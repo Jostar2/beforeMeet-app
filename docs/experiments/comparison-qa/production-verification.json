@@ -1,0 +1,29 @@
+{
+  "url": "https://beforemeet-app.vercel.app/",
+  "mergeCommit": "02a28d5e0bc5e4e7d3583c229477930c46803048",
+  "githubDeploymentId": 6343823548,
+  "existingProject": {
+    "schemaVersion": 1,
+    "revision": 5,
+    "sourceCount": 1,
+    "findingCount": 1,
+    "comparisonCount": 0,
+    "approvalPresent": true
+  },
+  "comparisonUi": {
+    "title": "같은 질문으로, 자료를 비교합니다.",
+    "availableSourceChoices": 1
+  },
+  "existingProjectUnchanged": true,
+  "existingApprovalRendered": true,
+  "localAi": {
+    "status": 404,
+    "body": {
+      "error": {
+        "code": "DISABLED",
+        "message": "로컬 AI는 이 컴퓨터에서 로컬 실행으로 열었을 때 사용할 수 있습니다."
+      }
+    }
+  },
+  "scope": "Read-only production check; user record content not exported or changed"
+}
