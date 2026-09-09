@@ -40,3 +40,9 @@
 `npm run check`(단위 93개·린트·타입), `npm run build` 통과. 새 비교 E2E 6개와 기존 E2E 22개를 같은 production 빌드에서 두 번의 실행으로 확인했고 모두 통과했다. 새 테스트는 직접 3종 비교, 비교만 확정·내보내기·복원, 질문 A→B→A, 미저장 편집 확정 차단·필터·원문 이동, 저장 실패 재시도, v2 답변 검증·동일 팩 복원, 두 탭 팩 CAS, 320px 화면/팩 접근성·가로 넘침을 포함한다.
 
 E2E 답변은 계약 검사를 위해 작성한 테스트 입력이며 이 실제 모델 응답과 구분한다. 320px Chromium axe 통과는 모든 기기·모든 접근성 상태를 보장하지 않는다. GitHub CI와 Vercel PR preview 결과는 [STATUS.md](../../STATUS.md)에 별도로 기록한다.
+
+## 원격 preview 확인과 테스트 기록 정리
+
+구현 `d7bfa7e`의 [GitHub CI](https://github.com/Jostar2/beforeMeet-app/actions/runs/34317108578)가 성공했고 [PR #5](https://github.com/Jostar2/beforeMeet-app/pull/5)의 Vercel Preview가 준비됐다. Ego의 실제 preview에서 파일 두 개 가져오기 → 직접 비교 작성 → 개별 확인 → 확정 → 새로고침 후 동일 기록 복원을 확인했다. 로컬 AI GET 경로는 404 `DISABLED`였다. 이 preview 검사는 직접 작성한 비교이며 모델을 새로 실행하지 않았다. [검증 결과](preview-verification.json), [preview 기록](preview-project.json).
+
+로컬과 preview에 만든 QA 기록은 각 확정 JSON을 보관하고 현재 project ID·revision·내용 전체가 동일한지 비교한 뒤 앱의 작업 삭제 기능으로만 정리했다. [정리 기록](cleanup.json). 사용자의 기존 공개 앱 자료와 다른 작업 공간은 변경하지 않았다.

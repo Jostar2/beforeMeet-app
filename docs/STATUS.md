@@ -113,3 +113,11 @@ GitHub `Jostar2/beforeMeet-app`, private, branch main. Vercel `whtjrgh2-4591s-pr
 - 실제 Ego에서 예시 파일 세 개를 가져오고 팩 TXT를 다운로드했다. 기존 Qwen에 정확한 텍스트를 앱 밖에서 전달한 결과 **47.24초·초안 5개·인용 11/11 일치**였다. 의미 검토에서는 합의 단정·잘못 선택한 근거 때문에 **2개 제외**, 나머지 **3개 편집 후 각각 확인**했다. 확정/실제 Markdown 다운로드/새로고침 전체 기록 일치를 검증했다. [원본 답변·실패와 한계·검토 기록·스크린샷](experiments/comparison-qa/README.md).
 - 외부 AI API·새 유료 자원·모델 다운로드는 추가하지 않았다. GitHub 자료 연결, PDF 등 새 형식, Supabase 앱 연동, 계정·공유·당사자 합의 확인은 이번 범위에 포함되지 않는다.
 - [자료 비교 사용법](COMPARISON.md), 제품·아키텍처·로드맵·[독립 검토 안내](REVIEW_GUIDE.md)를 현재 구현에 맞춰 갱신했다.
+
+## 2026-09-09 · M2.2 PR과 원격 검증
+
+- 구현 커밋 `d7bfa7e8be7cf8a8e627b8b0eea5f294e0b6ef9a`를 `Jostar2/beforeMeet-app`의 `feat/multi-source-comparison` 브랜치에 push하고 [PR #5](https://github.com/Jostar2/beforeMeet-app/pull/5)를 생성했다. 원격 쓰기 전에 `gh api user`가 **Jostar2**임을 확인했다. main에 직접 push하거나 PR을 merge하지 않았다.
+- 구현 커밋의 [GitHub CI #34317108578](https://github.com/Jostar2/beforeMeet-app/actions/runs/34317108578)가 **success**다. 설치·린트·타입·단위 93개·build·전체 Chromium E2E 28개를 검사했다.
+- Vercel preview 배포 `9JmpdRRyEvmraJ8b5z6qNpukDBPu`, GitHub deployment `6343559072`가 **success**다. [브랜치 미리보기](https://beforemeet-app-git-feat-multi-so-b94fbb-whtjrgh2-4591s-projects.vercel.app)에서 Ego로 실제 파일 두 개의 비교 작성·확인·확정·복원을 확인했고, 로컬 AI GET은 404 DISABLED였다. [preview 검증 값](experiments/comparison-qa/preview-verification.json).
+- 로컬/preview QA 기록은 확정 파일로 보관하고 정확한 ID·revision·내용 대조 후 앱 기능으로만 삭제했다. 기존 공개 앱의 사용자 자료는 보존했다. 위 CI/배포 ID는 구현 커밋의 기록이며, 후속 문서 커밋의 최신 검사는 PR checks를 기준으로 본다.
+- 공개 production main은 `b113d0e`이고 새 자료 비교는 PR review/preview 단계다. 검토 기준은 `git diff b113d0e...feat/multi-source-comparison`이다.
