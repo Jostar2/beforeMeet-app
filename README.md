@@ -12,7 +12,7 @@ M1 완료: 실제 UTF-8 MD/TXT·폴더 가져오기, 정확한 읽기 범위, �
 
 AI 자동 생성·GitHub 연결·문서 변환·계정 및 팀 공유는 이후 단계입니다. 현재 동작으로 가장하지 않습니다.
 
-단위 테스트 22개와 브라우저 테스트 4개를 포함한 [GitHub CI](https://github.com/Jostar2/beforeMeet-app/actions/runs/34296128699)를 통과했고, Vercel 공개 주소에서 실제 파일로 검토본 확정까지 확인했습니다. 다음 개발 단위는 [원문에 연결되는 실제 AI 초안 · M2](https://github.com/Jostar2/beforeMeet-app/issues/2)입니다.
+검토 후 수정 코드 `5d58eeb`는 단위 테스트 32개와 브라우저 테스트 8개를 포함한 [GitHub CI](https://github.com/Jostar2/beforeMeet-app/actions/runs/34301548228)를 통과했고 Vercel에 배포됐습니다. 사용자의 추가 비용 금지·외부 API 미연결 조건에 따라 다음 M2는 [로컬 AI와 API 없는 답변 교환](docs/decisions/2026-09-09-no-cost-ai.md)을 검증합니다. OpenAI 로그인·키는 필요하지 않습니다.
 
 ## 실행
 
@@ -36,7 +36,9 @@ npm run test:e2e
 
 - [Claude 독립 검토 결과와 추가 확인](docs/reviews/README.md)
 - [Claude 독립 검토 시작점](docs/REVIEW_GUIDE.md)
-- [Supabase 연결 현황과 도입 순서](docs/INFRASTRUCTURE.md)
+- [현재 인프라와 비용 제약](docs/INFRASTRUCTURE.md)
+- [추가 비용 없는 AI 대안](docs/decisions/2026-09-09-no-cost-ai.md)
+- [실제 로컬 AI 실행 결과와 재현 방법](docs/experiments/2026-09-09-local-ai.md)
 - [제품 정의와 완료 기준](docs/PRODUCT.md)
 - [모듈 구조와 불변 조건](docs/ARCHITECTURE.md)
 - [단계별 로드맵](docs/ROADMAP.md)

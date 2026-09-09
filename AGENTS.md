@@ -5,6 +5,7 @@
 - Read `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, and `docs/ROADMAP.md` before changing behavior.
 - Read relevant Next.js 16 guides in `node_modules/next/dist/docs/` before writing framework code.
 - No mock output in real workflows. AI generation, human confirmation, and approval are separate events.
+- The user requires no new monetary cost and no external AI API connection. Do not request provider login/keys, enable metered inference, upgrade plans, or add billable resources. Evaluate existing local models or explicit user-mediated exchange first; see docs/decisions/2026-09-09-no-cost-ai.md.
 - Source evidence pins an immutable source version and actual line range. A material edit invalidates prior approval.
 - Do not copy legacy environment variables, personal application materials, uploaded user files, or provider keys.
 - Keep approved coral/ink SVG geometry and outlined wordmark. Never substitute a font for the logo.

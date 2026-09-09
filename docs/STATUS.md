@@ -1,6 +1,6 @@
 # 현재 개발 상태
 
-2026-09-09 · M1 최초 배포 검증 완료. Claude 검토 후 입력·복구 수정은 로컬 검사 완료이며, 최초 배포 기록과 구분한다.
+2026-09-09 · M1 입력·복구 수정의 로컬 검사·GitHub CI·Vercel 배포 확인 완료. 이후 외부 API 연결과 추가 비용 금지 제약에 따라 M2 대안을 검증한다.
 
 ## 구현
 실제 MD/TXT·폴더·대화 붙여넣기, 읽기 상태와 범위, SHA-256 원문 버전, 실제 줄 인용, 사람의 메모·확인·제외, 변경 후 재검토, 결정 질문과 현재 검토본 확정, Markdown 내보내기, IndexedDB 저장/복원과 다른 탭 충돌 방지.
@@ -31,7 +31,7 @@ GitHub `Jostar2/beforeMeet-app`, private, branch main. Vercel `whtjrgh2-4591s-pr
 한 브라우저의 단일 작업 공간이다. 원문과 검토 기록은 서버에 전송되지 않고 IndexedDB에 저장된다. 다른 기기로 동기화하지 않는다. 새 검토본 확정은 마지막 확정본을 교체하며 전체 확정 이력 탐색은 아직 없다. Markdown은 현재 유효한 확정본만 내보낸다. 실제 AI 생성·GitHub 수집·계정·팀 공유·MD/TXT 외 문서 처리는 다음 단계다.
 
 ## 다음 작업
-[M2 · 원문에 연결되는 실제 AI 초안](https://github.com/Jostar2/beforeMeet-app/issues/2). 서버 키/계정 연결, 입력 범위와 생성 근거 검증, 사용자의 명시적 확인을 한 흐름으로 구현한다. 다른 provider나 가상 결과로 준비되지 않은 연동을 우회하지 않는다.
+[M2 · 추가 비용 없는 AI 초안](https://github.com/Jostar2/beforeMeet-app/issues/2). 사용자는 외부 API 연결과 추가 비용을 거부했다. [로컬 추론·검토팩 교환·브라우저 추론](decisions/2026-09-09-no-cost-ai.md)을 검토한다. OpenAI 로그인이나 키가 현재 막힘이 아니다. 앱의 실제 AI 생성·답변 가져오기는 아직 구현되지 않았다.
 
 ## 2026-09-09 · Claude 검토 준비
 - 현재 요청에 따라 [검토 안내](REVIEW_GUIDE.md)와 [Supabase 연결 현황](INFRASTRUCTURE.md)을 추가했다. 새 앱의 Supabase·AI·계정·클라우드 자료 저장은 미연동/미구현이다.
@@ -51,5 +51,19 @@ GitHub `Jostar2/beforeMeet-app`, private, branch main. Vercel `whtjrgh2-4591s-pr
 - 순환 참조·BigInt·undefined·Map·Blob 등 JSON으로 손실 없이 표현할 수 없는 원본은 보존하고 초기화하지 않는다. 내려받은 복구 JSON을 앱으로 다시 가져오는 기능은 아직 없다.
 - 검토 상태 계산은 프로젝트가 바뀔 때 재사용하며, core의 근거 검증은 유지했다. 체감 성능 향상을 측정한 결과는 아니다.
 - 이번 수정의 로컬 `npm run check` 통과: 린트·타입·단위 테스트 **32개**. `npm run build` 통과. `CI=1 npm run test:e2e` production Chromium **8개 통과**(12.4초). 질문 정규화·입력 오류·복구 다운로드/확인·복구 중 다른 탭의 교체를 회귀 검증했다.
-- 최초 E2E 실행에서 복구 후 비어 있는 화면의 heading selector 1개가 맞지 않아 실패했다. selector를 실제 heading에 맞춘 뒤 앱 코드를 바꾸지 않고 8개 전체를 재실행해 통과했다.
+- 최초 E2E 실행에서 값이 있는 「맥락 내용」 입력란의 getByLabel selector가 실패했다. 접근성 기록으로 값 보존을 확인하고 getByRole textbox로 변경한 뒤 앱 코드를 바꾸지 않고 8개 전체를 재실행해 통과했다.
 - 이 항목은 로컬 검증 기록이다. 이 수정의 새 GitHub CI·공개 배포 확인은 아직 이 기록에 포함하지 않는다. [수정 범위와 검증 상세](reviews/2026-09-09-review-fixes.md).
+
+## 2026-09-09 · 수정 배포와 추가 비용 금지 전환
+- 수정 코드 `5d58eeb8069e5045dc603fe099f6fc830f9da56a`의 [GitHub CI #34301548228](https://github.com/Jostar2/beforeMeet-app/actions/runs/34301548228)는 최종 success다. 이전 턴의 실행 중 안내를 갱신한다.
+- 같은 코드의 Vercel production `dpl_GaDatA9u94nVF9ZHE6dSpAjibRGq`가 Ready이며 공개 주소에 연결됐다. 새 배포 페이지도 에고에서 열었다. 로컬 에고에서는 앞뒤 공백이 있는 질문이 저장 후 정규화되고 성공 문구가 표시됨을 확인했다.
+- Supabase 새 Free 프로젝트는 생성 완료했지만 앱 런타임과 API 키는 미연동이다. [정확한 연결 상태](INFRASTRUCTURE.md)를 참조한다.
+- 이후 사용자가 API 연결을 거부하고 추가 비용 금지를 명시했다. 이전 OpenAI 로그인 대기와 서버 AI 선행 계획을 중단하고, 이미 설치된 로컬 모델의 실제 추론을 시험한다.
+- 이 변경으로 앱 기능이 자동 생성까지 구현된 것은 아니다. 아래 로컬 실험 결과와 웹 앱의 구현 상태를 구분한다.
+
+## 2026-09-09 · 유료 API 없는 로컬 추론 시험
+- 기존 Qwen 3.5 9B 모델로 직접 작성한 한국어 6줄에서 fact/interpretation/question을 생성했다. 외부 모델 요청·추가 다운로드·계정 연결 없이 고정 loopback 통신만 사용했다.
+- 직접 인용 작성 방식은 약 36초에 생성됐지만 정확 인용 0/3으로 실패했다. 줄 ID 선택 후 코드가 원문 인용을 구성하는 별도 계약은 약 43초, 3/3 인용 일치로 구조 검사를 통과했다. 두 호출 모두 모델 로드 시간을 포함한다.
+- 두 번째 결과도 해석이 사실의 재서술에 가깝고 질문의 초점이 일부 바뀌었다. 이 시험을 제품 수준의 맥락 정렬 품질 통과로 평가하지 않는다.
+- [실험 원문·실측·한계](experiments/2026-09-09-local-ai.md)와 [재현 스크립트](../scripts/local-ai-smoke.mjs)를 보존했다. 스크립트 구문·린트 검사를 수행했다. 앱 화면·모델·저장 형식·런타임 기능은 이번 실험에서 변경하지 않았다.
+- GitHub M2 이슈 #2도 외부 API 연결·추가 비용 없는 조건으로 갱신했다. 실제 앱에서 생성 결과를 저장·검토하는 M2 통합은 아직 남아 있다.

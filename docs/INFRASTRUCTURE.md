@@ -1,47 +1,32 @@
-# 연결 현황과 Supabase 도입 순서
+# 연결 현황과 비용 제약
 
-2026-09-09 · 현재 코드와 설정을 확인한 문서. 아래의 **현재 상태**와 **다음 단계 제안**은 별개다.
+2026-09-09 · 사용자 최신 지시: **외부 AI API 연결 없음, 추가 비용 없음.** OpenAI 로그인 대기는 취소됐다. [비용 없는 AI 대안](decisions/2026-09-09-no-cost-ai.md)을 기준으로 다음 개발을 진행한다.
 
-## 현재 상태
+## 실제 상태
 
 | 대상 | 상태 | 근거·역할 |
 | --- | --- | --- |
 | GitHub | 연결됨 | `Jostar2/beforeMeet-app`, private, main |
 | Vercel | 연결됨 | `beforemeet-app`; GitHub main 자동 배포, https://beforemeet-app.vercel.app |
-| 브라우저 저장 | 구현됨 | [storage.ts](../src/core/storage.ts)의 IndexedDB `beforemeet-projects`, 단일 활성 프로젝트 |
-| Supabase | 새 앱에 미연동 | SDK 의존성·클라이언트·Auth·DB migration·Storage 업로드 코드 없음 |
-| 서버 AI 호출 | 미구현 | 모델 SDK·분석 API·사용자 인증·호출량 제한 없음 |
-| 클라우드 자료 저장·동기화·공유 | 미구현 | 업로드 API 없음. 사용자 원문과 검토 기록은 이 브라우저 안에 있음 |
+| 브라우저 저장 | 구현됨 | IndexedDB `beforemeet-projects`, 단일 활성 프로젝트 |
+| Supabase 프로젝트 | 새 Free 프로젝트 생성 완료 | `Jostar2's Org` → `beforeMeet-app`, Seoul, `nzvksgyfqhonbxgkpysu`. 생성 직후 Healthy 확인 |
+| 앱과 Supabase | 미연동 | SDK·Auth·DB migration·Storage 코드 없음. API 키 로컬 설정도 없음 |
+| 외부 AI API | 미연동, 현재 도입 중단 | 키·provider SDK·유료 호출 없음. 로그인/키 발급을 더 이상 요청하지 않음 |
+| 로컬 AI | 실행 환경 확인, 앱 미연동 | Mac M1 Pro·16 GiB, Ollama 0.30.11, 설치된 `qwen3.5:9b`. 별도 실험과 공개 앱 기능을 구분 |
+| 클라우드 자료 저장·공유 | 미구현 | 사용자 원문과 검토 기록은 여전히 브라우저에 있음 |
 
-근거는 [package.json](../package.json), [src/app](../src/app), [Workspace.tsx](../src/components/Workspace.tsx), [storage.ts](../src/core/storage.ts)다. 테스트의 네트워크 검사는 해당 브라우저 시나리오에서 POST/PUT/PATCH가 발생하지 않음을 확인한다. 모든 가능한 전송 경로를 검증한 네트워크 감사라는 뜻은 아니다.
+새 Supabase 프로젝트: https://supabase.com/dashboard/project/nzvksgyfqhonbxgkpysu
 
-이 문서는 새 앱의 연동 상태를 설명한다. Supabase 계정 전체에 프로젝트가 존재하지 않는다고 주장하지 않는다. 기존 저장소의 Supabase 폴더나 환경변수는 새 앱의 연결 근거가 아니다.
+프로젝트 생성 시 Data API는 켜고 새 테이블 자동 권한 부여는 끄며 자동 RLS는 켰다. 이 설정은 이후 개별 테이블·함수의 권한 검증을 대체하지 않는다. 테이블·migration은 아직 없다. 기존 두 Supabase 프로젝트, 기존 `Jostar2/BeforeMeet`, 기존 Vercel `beforemeet-ai`는 변경하지 않았다.
 
-## Supabase가 필요한가
+새 DB 암호만 Git에서 제외된 로컬 파일에 보관돼 있다. `.env.local`에는 기존 Vercel 변수만 있고 Supabase/API 키가 추가되지 않았음을 이름 수준에서 재확인했다. 비밀정보 값은 문서에 기록하지 않는다. Vercel에도 새 Supabase/AI 환경변수를 설정하지 않았다.
 
-현재처럼 계정 없이 한 브라우저에서 자료·근거·검토 규칙을 검증하는 M1은 서버 DB 없이 동작한다. Vercel은 앱을 제공하고 IndexedDB는 그 앱을 연 브라우저에 데이터를 저장한다. 배포와 사용자 자료 저장을 구분해야 한다.
+## 현재 개발에 Supabase가 필요한가
 
-다른 기기에서 복원하고, 계정별 소유권을 확인하고, 다른 사람에게 특정 검토본을 공유하려면 인증과 지속적인 서버 저장이 필요하다. 그 역할의 구현 후보가 **새 Supabase 프로젝트의 Auth + Postgres + private Storage**다. Supabase는 기술적으로 유일한 선택지는 아니지만 기존 로드맵의 후보를 유지한다. 이번 문서 정리에서는 프로젝트 생성·키 연결·자료 업로드를 수행하지 않았다.
+M1과 로컬 AI 실험, 사용자 매개 검토팩 교환에는 서버 DB가 필요하지 않다. 자료·검토본은 IndexedDB에 남고, 선택한 로컬 모델은 이 Mac에서 실행한다. 프로젝트가 생성돼 있다는 이유로 인증·과금 DB·파일 업로드를 먼저 도입하지 않는다.
 
-Auth는 사용자 인증을 제공하고, DB의 행 수준 접근 정책(RLS)과 결합할 수 있다. 파일을 저장할 때도 private bucket과 접근 정책을 검증해야 한다. 이 구분은 [Supabase Auth 문서](https://supabase.com/docs/guides/auth), [RLS 문서](https://supabase.com/docs/guides/database/postgres/row-level-security), [Storage bucket 문서](https://supabase.com/docs/guides/storage/buckets/fundamentals)를 따른다.
+계정별 소유권·다른 기기 복원·특정 검토본 공유가 필요한 M3에서 Auth·Postgres·private Storage를 검토한다. 무료 범위를 넘는 자원·유료 플랜·사용량 과금은 현재 승인 범위가 아니다. 공급자의 무료 제공 범위를 제품의 영구 무제한 운영으로 설명하지 않는다.
 
-## 다음 단계 제안: 최소 인증을 M2 앞으로
+Vercel은 웹 앱을 제공한다. 이 Mac의 Ollama가 Vercel 서버 안에 있는 것은 아니다. 공개 웹에서 로컬 AI를 쓰게 하려면 각 방문자의 설치·실행·접근 허용이 필요하다. 브라우저 자체 추론은 WebGPU·모델 다운로드·기기 메모리를 별도로 검증해야 한다.
 
-M3의 전체 자료 저장·팀 공유를 모두 끝내야 AI 개발을 시작할 필요는 없다. 그러나 공개 앱에 비용이 드는 AI API를 붙이기 전에 최소 사용자 경계와 호출 제어는 필요하다. 이는 새로 구현된 기능이나 Supabase 선정 완료를 뜻하지 않고, 다음 구현의 선행 조건을 명확히 한 것이다.
-
-1. **공개 AI 호출 활성화 조건:** 서버에서 검증하는 사용자 인증 또는 제한된 테스터 접근, 사용자별 호출량·동시 실행 제한, 전체 비용 상한, 입력·출력 예산, 반복 요청 중복 처리. 서버 인스턴스의 메모리만으로 전역 제한이 된다고 가정하지 않는다. 인증 제공자와 제한 저장 방식을 결정한 뒤 구현한다. 로컬 또는 접근이 제한된 환경에서는 AI 흐름과 인증을 병행 개발할 수 있으며, 공개 활성화 전에 이 조건을 충족한다.
-2. **실제 AI 초안:** 사용자가 선택한 전송 구간과 모델 제공자를 보여주고, 서버에서 검증한 본문으로 모델을 호출한다. 생성 이력과 원문 근거를 연결하고 사용자의 확인을 별도 사건으로 기록한다. 이 단계는 원문 전체를 클라우드에 영구 보관하는 기능과 분리할 수 있다.
-3. **M3 지속 저장·공유:** 프로젝트·자료 버전·검토 기록의 소유권과 DB 권한을 설계한다. 원문 파일 저장이 필요한 시점에 private Storage를 연결한다. 명시적 로컬→서버 가져오기, 다른 기기 복원, 삭제, 공유·철회를 검증한다.
-
-Supabase를 선택하면 Auth와 최소 사용량 기록부터 도입하고 본문 저장·공유를 나눠 구현하는 방안이 가능하다. 인증·요청 제한용 서버 기록과 사용자 원문 전체 저장은 같은 범위가 아니다. 현재 브라우저의 revision 비교는 서버 사용자 권한 검증을 대체하지 않는다.
-
-실제 연결 시 새 프로젝트/소유 계정과 환경별 설정을 확인하고 필요한 로그인·키가 없으면 사용자에게 요청한다. 기존 서비스의 프로젝트·데이터·비밀키를 자동 재사용하지 않는다. 비밀키는 문서·브라우저 번들에 넣지 않는다. [공개용 키와 서버 비밀키의 구분](https://supabase.com/docs/guides/getting-started/api-keys)은 연결 시 다시 확인한다.
-
-## Claude가 결정안을 검토할 지점
-
-- 최소 인증을 M2에 두고 전체 클라우드 저장을 M3에 두는 순서가 실제 사용자 가치와 운영 비용에 맞는가?
-- 원문을 저장하지 않는 초기 AI 요청에서도 인증·예산·재시도·생성 결과 추적을 어떻게 보장할 것인가?
-- 현재 모델의 ID·원본 바이트 해시·확인 상태를 서버가 신뢰하지 않고 어떤 값으로 다시 검증할 것인가?
-- 데이터 모델과 마이그레이션을 어떤 첫 기능에 맞춰 최소화할 것인가? 지금 모든 테이블·어댑터를 확정할 필요는 없다.
-
-제품 전체 방향은 [PRODUCT.md](PRODUCT.md), 구현 구조는 [ARCHITECTURE.md](ARCHITECTURE.md), 개발 순서는 [ROADMAP.md](ROADMAP.md)를 참조한다.
+이전 서버 AI 연결과 인증·과금 ledger 제안은 [과거 경계 문서](decisions/2026-09-09-m2-ai-boundary.md)에 보존하며 현재 구현 조건으로 사용하지 않는다. 원문 근거와 출처·사람 확인을 분리하는 제품 원칙은 유지한다.
