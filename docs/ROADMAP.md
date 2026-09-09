@@ -15,12 +15,12 @@
 
 - 기존 로컬 Qwen 모델과 앱의 실제 생성 경로를 연결했다. 선택 범위 확인·미리보기·미확인 초안 저장·편집/확인·출처 내보내기를 구현했다. [실행 범위와 검증](LOCAL_AI.md)을 기준으로 확인한다. 새 모델 다운로드·클라우드 전환·유료 자원 생성은 하지 않는다.
 - 구현한 흐름은 선택한 원문 버전·구간·질문 고정 → 실제 결과 검증 → 미확인 초안 저장 → 편집·사람 확인 → 검토본 확정이다. 검토팩 답변 가져오기도 같은 근거 불변 조건을 지킨다.
-- 공개 앱에는 사용자 매개 검토팩 복사/답변 가져오기를 구현한다. WebLLM 브라우저 추론은 이번 범위에 포함하지 않는다. 개인 Mac에서 실행한 모델이 Vercel에서도 실행된다고 설명하지 않는다.
+- 공개 앱에는 사용자 매개 검토팩 복사/답변 가져오기를 구현했다. WebLLM 브라우저 추론은 이번 범위에 포함하지 않는다. 개인 Mac에서 실행한 모델이 Vercel에서도 실행된다고 설명하지 않는다.
 - 생성/가져오기 출처와 사람의 편집·확인을 저장·UI·Markdown에서 구분한다. 외부 답변의 자기 신고 모델 정보는 검증된 실행 증명이 아니다.
 - 잘못된 JSON·근거·버전, timeout, 결과 대기 중 자료 변경, 중복 반영, 다른 탭 저장 충돌을 명시적으로 처리한다. 사람의 확인을 자동 기록하지 않는다.
 - OpenAI 로그인·키·Supabase Auth·과금 ledger를 현재 개발의 선행 조건으로 두지 않는다. 기존 서버 AI 제안은 폐기된 전제로 보존한다.
 
-M2의 첫 로컬 앱 통합 단위는 완료했다. 공개 앱의 검토팩 교환은 독립 단위 [#4](https://github.com/Jostar2/beforeMeet-app/issues/4)이며, [사용법과 경계](REVIEW_PACK.md)를 기준으로 확인한다. [M2 이슈 #2](https://github.com/Jostar2/beforeMeet-app/issues/2)와 [실제 모델 통합 검증](experiments/local-app-qa/README.md)을 참조한다.
+M2의 첫 로컬 앱 통합 단위는 완료했다. 공개 앱의 검토팩 교환은 완료한 독립 단위 [#4](https://github.com/Jostar2/beforeMeet-app/issues/4)이며, [사용법과 경계](REVIEW_PACK.md)를 기준으로 확인한다. [M2 이슈 #2](https://github.com/Jostar2/beforeMeet-app/issues/2)와 [실제 모델 통합 검증](experiments/local-app-qa/README.md)을 참조한다.
 
 ## M3 · 계정과 함께 쓰는 작업 공간
 - M2의 최소 사용자 경계 위에 지속적인 자료 저장을 추가한다. Supabase 채택 시 새 프로젝트의 Auth·Postgres·private Storage, 소유자 경계와 RLS를 검증한다. 새 Free 프로젝트는 생성했으나 앱은 미연동 상태다. 추가 비용 금지 제약을 유지한다.

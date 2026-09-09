@@ -18,6 +18,8 @@ M2에서는 **이 Mac에 설치된 Qwen 모델로 실제 AI 초안**을 생성�
 
 앞서 로컬 AI를 구현한 커밋 `e10af97`은 [GitHub CI](https://github.com/Jostar2/beforeMeet-app/actions/runs/34305329400)를 통과하고 공개 배포됐습니다. 로컬 실측은 17.29초에 초안 3개, 조립 인용 3/3 일치였으며 의미 정확성 전반의 보증은 아닙니다. [로컬 직접 생성 기록](docs/experiments/local-app-qa/README.md)과 [새 검토팩 교환의 실제 시험·실패·한계](docs/experiments/review-pack-qa/README.md)를 구분해 확인하세요.
 
+검토팩 구현 `fdd102a`의 [GitHub CI](https://github.com/Jostar2/beforeMeet-app/actions/runs/34308367480)가 통과했고 공개 앱에서 답변 검증·미확인 저장·복원을 확인했습니다. 단위 68개와 E2E 22개를 검사했습니다. [상태와 배포 근거](docs/STATUS.md).
+
 ## 실행
 
 Node.js 22 또는 24, npm을 사용합니다. API 키나 Supabase 로그인이 필요하지 않습니다.

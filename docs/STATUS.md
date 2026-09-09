@@ -92,3 +92,12 @@ GitHub `Jostar2/beforeMeet-app`, private, branch main. Vercel `whtjrgh2-4591s-pr
 - 단위 68개·린트·타입·build, 전체 Chromium E2E 22개 통과. 실제 모델에서 범위 밖 줄을 반환해 반영을 거절한 실패를 기록하고, 프롬프트 안내 보강 후 check/build와 관련 E2E 9개를 다시 통과했다.
 - 실제 에고 클립보드 교환은 기존 Qwen을 QA 실행자가 별도 호출했다. 두 번째 실행 31.32초, 초안 3개, 인용 3/3 일치. 질문을 편집한 뒤 개별 확인·확정·Markdown 다운로드·복원을 검증했다. [실제 결과·실패·한계·스크린샷](experiments/review-pack-qa/README.md).
 - [Claude 재검토 안내](REVIEW_GUIDE.md), 제품·아키텍처·로드맵·인프라 문서를 갱신했다. 이 항목은 로컬 완료 기록이며 원격 CI/배포는 아래 후속 기록에서 확인한다.
+
+
+## 2026-09-09 · #4 원격 검사와 공개 배포 확인
+- 구현 커밋 `fdd102ade30af6d482929d13f42a5880278d1cac`의 [GitHub CI #34308367480](https://github.com/Jostar2/beforeMeet-app/actions/runs/34308367480)가 최종 **success**다. 설치·린트·타입·단위 68개·build·Chromium E2E 22개를 통과했다.
+- Vercel production `HKAWB3b4Kb1vUqwSzyYt5j4NT18S`와 GitHub deployment `6342074151`이 **success**이며 [공개 앱](https://beforemeet-app.vercel.app)에 연결됐다.
+- 에고의 공개 페이지에서 새 검토팩 진입점과 기존 작업 복원을 확인했다. 자동 로컬 AI 요청 0건, `/api/local-ai` GET/POST는 404 DISABLED다. 기존 공개 브라우저 자료는 변경하지 않았다.
+- 별도 임시 Chromium context에 직접 작성한 QA의 준비 기록을 복원하고 실제 모델의 답변 문자열을 변경 없이 가져왔다. 공개 앱에서 검증 → pending 3개 저장 → 새로고침 후 3개 복원을 통과했으며 이 교환 중 POST/PUT/PATCH 요청은 0건이었다. 저장소 복원은 QA 세팅이며 제품의 JSON 가져오기 기능이 아니다. [공개 검증 결과](experiments/review-pack-qa/public-verification.json).
+- #4를 완료 처리한다. Claude가 검토할 변경 범위는 `fa70a33..fdd102a`다. 새 비용이나 API 연결 없이 다음 개발을 이어갈 수 있다. Supabase 앱 연결·계정·공유는 여전히 미구현이며 #3과 구분한다.
+- 실제 테스트용 작업은 승인 기록을 파일로 보관한 뒤 ID/revision과 내용 전체가 동일한지 대조하여 로컬 앱의 삭제 기능으로만 정리했다. 현재 사용자의 공개 작업과 기존 서비스는 보존했다.
