@@ -121,3 +121,12 @@ GitHub `Jostar2/beforeMeet-app`, private, branch main. Vercel `whtjrgh2-4591s-pr
 - Vercel preview 배포 `9JmpdRRyEvmraJ8b5z6qNpukDBPu`, GitHub deployment `6343559072`가 **success**다. [브랜치 미리보기](https://beforemeet-app-git-feat-multi-so-b94fbb-whtjrgh2-4591s-projects.vercel.app)에서 Ego로 실제 파일 두 개의 비교 작성·확인·확정·복원을 확인했고, 로컬 AI GET은 404 DISABLED였다. [preview 검증 값](experiments/comparison-qa/preview-verification.json).
 - 로컬/preview QA 기록은 확정 파일로 보관하고 정확한 ID·revision·내용 대조 후 앱 기능으로만 삭제했다. 기존 공개 앱의 사용자 자료는 보존했다. 위 CI/배포 ID는 구현 커밋의 기록이며, 후속 문서 커밋의 최신 검사는 PR checks를 기준으로 본다.
 - 공개 production main은 `b113d0e`이고 새 자료 비교는 PR review/preview 단계다. 검토 기준은 `git diff b113d0e...feat/multi-source-comparison`이다.
+
+## 2026-09-09 · M2.2 병합·정식 배포와 후속 검토
+
+- 사용자 요청에 따라 [PR #5](https://github.com/Jostar2/beforeMeet-app/pull/5)를 merge했다. 직전 head `0f9610b32ea86d672c1653ab7492f2672aa74c9a`가 최신 검사 성공·MERGEABLE/CLEAN임을 확인하고, 해당 head와 일치할 때만 merge하도록 실행했다. 병합 커밋은 `02a28d5e0bc5e4e7d3583c229477930c46803048`이다.
+- 병합된 main의 [GitHub CI #34318604304](https://github.com/Jostar2/beforeMeet-app/actions/runs/34318604304)가 **success**다. PR 최신 검사 [#34317489056](https://github.com/Jostar2/beforeMeet-app/actions/runs/34317489056)도 단위 93개·Chromium E2E 28개를 포함해 성공했다.
+- GitHub production deployment `6343823548`이 success이며 [정식 앱](https://beforemeet-app.vercel.app)에 새 비교 기능이 배포됐다. Ego에서 기존 v1 자료·맥락·확정본을 정상 복원하고 비교 화면으로 이동했다. 읽기 전후 전체 프로젝트가 동일함을 확인했고 기존 사용자 기록은 수정·삭제·내용 내보내기하지 않았다. 공개 로컬 AI GET은 404 DISABLED다. [정식 배포 검증](experiments/comparison-qa/production-verification.json).
+- 고정 범위 `b113d0e...0f9610b`에 대해 Standards와 Spec 독립 검토를 수행했다. 명시 규칙 위반 0건, 확정된 명세 위반 0건이며 배포 차단 문제를 발견하지 못했다. 검토는 전체 무결점 선언이 아니며 기존 테스트 수를 근거로 코드 대조를 생략하지 않았다.
+- 후속 개발 우선순위는 **정상 작업 전체 백업·복원 → 비교 답변 의미 품질 평가 → 변경된 비교 재작성 동선**이다. 외부 AI API·추가 비용·계정 연결을 다음 단위의 선행 조건으로 두지 않는다. [검토 근거와 구체적인 다음 단위](reviews/2026-09-09-comparison-release-review.md).
+- 병합 전 상태 문구를 현재 제품·아키텍처·로드맵·사용법에 맞게 정리했다. 기존 QA·PR 전 검증 기록은 당시 이력으로 보존한다. 이슈 #3의 오래된 M2 인증·이미 연결된 Supabase 전제도 계정·공유라는 기존 목적을 유지하면서 현재 사실에 맞게 본문을 갱신했다.
