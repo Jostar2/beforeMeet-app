@@ -11,6 +11,81 @@ export class StorageConflictError extends Error {
   }
 }
 
+type RecoveryDownload = Readonly<{ token: string; download: string; fileName: string }>;
+
+/** A recoverable format failure, not a browser/storage access failure. */
+export class RecoveryRequiredError extends Error {
+  readonly recovery: RecoveryDownload;
+
+  constructor(recovery: RecoveryDownload) {
+    super("저장된 작업의 형식을 읽을 수 없습니다. 원본을 다운로드한 뒤 새 작업을 시작할 수 있습니다. 기존 데이터는 아직 그대로 보존되어 있습니다.");
+    this.name = "RecoveryRequiredError";
+    this.recovery = recovery;
+  }
+}
+
+class InvalidProjectError extends Error {
+  constructor() {
+    super("저장된 작업의 형식을 읽을 수 없습니다. 기존 데이터를 덮어쓰지 않았습니다.");
+    this.name = "InvalidProjectError";
+  }
+}
+
+// Only the last unreadable snapshot needs a recovery capability in this tab.
+// Repeated reads reuse it; a different snapshot invalidates its predecessor.
+let pendingRecovery: RecoveryDownload | null = null;
+
+/**
+ * JSON must preserve every stored value, not silently drop or convert it.
+ * Non-JSON structured-clone data (cycles, BigInt, Map, Blob, undefined, etc.)
+ * stays in IndexedDB and receives no reset capability. A dedicated exporter
+ * for those formats is required before destructive recovery can be offered.
+ */
+function serializeRecovery(value: unknown): string {
+  const seen = new WeakSet<object>();
+  function inspect(part: unknown): void {
+    if (part === null || typeof part === "string" || typeof part === "boolean") return;
+    if (typeof part === "number" && Number.isFinite(part) && !Object.is(part, -0)) return;
+    if (typeof part !== "object" || part === null || seen.has(part)) throw new Error("non-JSON value");
+    seen.add(part);
+    if (!Array.isArray(part) && Object.getPrototypeOf(part) !== Object.prototype) throw new Error("non-JSON object");
+    const keys = Reflect.ownKeys(part);
+    if (Array.isArray(part)) {
+      if (keys.length !== part.length + 1) throw new Error("sparse array or additional properties");
+      for (let index = 0; index < part.length; index++) {
+        if (!Object.hasOwn(part, index)) throw new Error("sparse array");
+        inspect(part[index]);
+      }
+      return;
+    }
+    for (const key of keys) {
+      const descriptor = Object.getOwnPropertyDescriptor(part, key);
+      if (typeof key !== "string" || !descriptor?.enumerable || !("value" in descriptor)) throw new Error("non-JSON property");
+      inspect(descriptor.value);
+    }
+  }
+  try {
+    inspect(value);
+    const download = JSON.stringify(value, null, 2);
+    if (download === undefined) throw new Error("missing JSON");
+    return download;
+  } catch {
+    throw new Error("저장된 원본을 손실 없이 JSON으로 내보낼 수 없어 초기화를 중단했습니다. 원본은 브라우저에 그대로 보존되어 있습니다. 사이트 데이터를 지우지 말고 원본 복구를 요청해 주세요.");
+  }
+}
+
+function recoveryError(value: unknown): RecoveryRequiredError {
+  const download = serializeRecovery(value);
+  if (pendingRecovery?.download !== download) {
+    pendingRecovery = Object.freeze({
+      token: crypto.randomUUID(),
+      download,
+      fileName: `beforeMeet-recovery-${new Date().toISOString().replaceAll(":", "-")}.json`,
+    });
+  }
+  return new RecoveryRequiredError(pendingRecovery);
+}
+
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -24,7 +99,7 @@ function evidence(value: unknown): value is EvidenceRef {
 function version(value: unknown): value is SourceVersion {
   return record(value) && string(value.id) && (value.hash === null || string(value.hash)) &&
     string(value.createdAt) && integer(value.bytes) && ["md", "txt", null].includes(value.format as string | null) &&
-    ["ready", "excluded", "error"].includes(String(value.status)) && (value.reason === null || string(value.reason)) &&
+    string(value.status) && ["ready", "excluded", "error"].includes(value.status) && (value.reason === null || string(value.reason)) &&
     string(value.text) && Array.isArray(value.lines) && value.lines.every(string) &&
     integer(value.totalLines) && integer(value.readLines) && value.readLines <= value.totalLines &&
     value.lines.length === value.readLines;
@@ -40,18 +115,18 @@ function assertProject(value: unknown): asserts value is Project {
       string(source.currentVersionId) && Array.isArray(source.versions) && source.versions.every(version) &&
       source.versions.some((v: SourceVersion) => v.id === source.currentVersionId)) &&
     Array.isArray(value.findings) && value.findings.every((finding) => record(finding) &&
-      string(finding.id) && ["fact", "interpretation", "question"].includes(String(finding.kind)) &&
+      string(finding.id) && string(finding.kind) && ["fact", "interpretation", "question"].includes(finding.kind) &&
       string(finding.text) && string(finding.updatedAt) && Array.isArray(finding.evidence) && finding.evidence.every(evidence) &&
-      ["pending", "confirmed", "dismissed"].includes(String(finding.review))) &&
+      string(finding.review) && ["pending", "confirmed", "dismissed"].includes(finding.review)) &&
     (value.approval === null || (record(value.approval) && string(value.approval.id) &&
       integer(value.approval.revision) && string(value.approval.createdAt) &&
       string(value.approval.title) && string(value.approval.question) &&
       Array.isArray(value.approval.sources) && value.approval.sources.every((source) => record(source) &&
         string(source.sourceId) && string(source.path) && string(source.versionId) && string(source.hash)) &&
       Array.isArray(value.approval.findings) && value.approval.findings.every((finding) => record(finding) &&
-        string(finding.id) && string(finding.text) && ["fact", "interpretation", "question"].includes(String(finding.kind)) &&
+        string(finding.id) && string(finding.text) && string(finding.kind) && ["fact", "interpretation", "question"].includes(finding.kind) &&
         Array.isArray(finding.evidence) && finding.evidence.every(evidence))));
-  if (!valid) throw new Error("저장된 작업의 형식을 읽을 수 없습니다. 기존 데이터를 덮어쓰지 않았습니다.");
+  if (!valid) throw new InvalidProjectError();
 }
 
 function storageError(error: unknown): Error {
@@ -88,17 +163,62 @@ function openDatabase(): Promise<IDBDatabase> {
 
 export async function loadProject(): Promise<Project | null> {
   const database = await openDatabase();
-  return new Promise((resolve, reject) => {
+  const saved = await new Promise<{ exists: boolean; value: unknown }>((resolve, reject) => {
     const transaction = database.transaction(STORE, "readonly");
-    const request = transaction.objectStore(STORE).get(ACTIVE_KEY);
-    let result: Project | null = null;
-    let failure: unknown;
+    // A cursor distinguishes a stored undefined value from an absent record.
+    const request = transaction.objectStore(STORE).openCursor(ACTIVE_KEY);
+    let result: { exists: boolean; value: unknown } = { exists: false, value: undefined };
     request.onsuccess = () => {
-      if (request.result === undefined) return;
-      try { assertProject(request.result); result = request.result; }
-      catch (error) { failure = error; transaction.abort(); }
+      if (request.result) result = { exists: true, value: request.result.value };
     };
     transaction.oncomplete = () => { database.close(); resolve(result); };
+    transaction.onabort = transaction.onerror = () => {
+      database.close(); reject(storageError(transaction.error));
+    };
+  });
+  if (!saved.exists) { pendingRecovery = null; return null; }
+  // Serialization and token generation happen after the read transaction ends.
+  try { assertProject(saved.value); }
+  catch (error) {
+    if (error instanceof InvalidProjectError) throw recoveryError(saved.value);
+    throw error;
+  }
+  pendingRecovery = null;
+  return saved.value;
+}
+
+/** Remove only the unreadable value the user was offered for download. */
+export async function resetRecoveredProject(token: string): Promise<void> {
+  const snapshot = pendingRecovery;
+  if (!snapshot || snapshot.token !== token) throw new StorageConflictError();
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(STORE, "readwrite");
+    const request = transaction.objectStore(STORE).openCursor(ACTIVE_KEY);
+    let failure: unknown;
+    request.onsuccess = () => {
+      try {
+        const cursor = request.result;
+        if (!cursor || pendingRecovery?.token !== token) throw new StorageConflictError();
+        try {
+          assertProject(cursor.value);
+          throw new StorageConflictError(); // A valid project is never recover-resettable.
+        } catch (error) {
+          if (!(error instanceof InvalidProjectError)) throw error;
+        }
+        let current: string;
+        try { current = serializeRecovery(cursor.value); }
+        catch { throw new StorageConflictError(); }
+        if (current !== snapshot.download) throw new StorageConflictError();
+        // No await inside this transaction: compare and delete stay atomic.
+        cursor.delete();
+      } catch (error) { failure = error; transaction.abort(); }
+    };
+    transaction.oncomplete = () => {
+      database.close();
+      if (pendingRecovery?.token === token) pendingRecovery = null;
+      resolve();
+    };
     transaction.onabort = transaction.onerror = () => {
       database.close(); reject(storageError(failure ?? transaction.error));
     };
@@ -112,13 +232,14 @@ async function writeProject(project: Project | null, expectedRevision: number | 
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(STORE, "readwrite");
     const store = transaction.objectStore(STORE);
-    const request = store.get(ACTIVE_KEY);
+    const request = store.openCursor(ACTIVE_KEY);
     let failure: unknown;
     request.onsuccess = () => {
       try {
-        const previous: unknown = request.result;
-        if (previous !== undefined) assertProject(previous);
-        if (expectedRevision === null ? previous !== undefined :
+        const exists = request.result !== null;
+        const previous: unknown = request.result?.value;
+        if (exists) assertProject(previous);
+        if (expectedRevision === null ? exists :
           !previous || (previous as Project).revision !== expectedRevision ||
           (expectedId !== undefined && (previous as Project).id !== expectedId)) throw new StorageConflictError();
         if (project && previous) {

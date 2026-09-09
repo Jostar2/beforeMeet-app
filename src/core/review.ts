@@ -199,9 +199,10 @@ export function exportBrief(project: Project): string {
   snapshot.findings.forEach((finding, index) => {
     lines.push(`### ${index + 1}. ${labels[finding.kind]}`, "", finding.text, "");
     finding.evidence.forEach((reference) => {
-      const source = snapshot.sources.find((entry) => entry.sourceId === reference.sourceId && entry.versionId === reference.versionId)!;
+      const source = snapshot.sources.find((entry) => entry.sourceId === reference.sourceId && entry.versionId === reference.versionId);
+      if (!source) throw new Error("검토본의 원문 버전을 찾을 수 없습니다. 근거를 다시 확인해 주세요.");
       lines.push(`근거: ${source.path} · ${reference.startLine}–${reference.endLine}줄`,
-        `원문 버전: ${source.versionId}`, `SHA-256: ${source.hash}`, "", literalBlock(reference.quote), "");
+        `원문 버전: ${source.versionId}`, `원본 파일 바이트 SHA-256: ${source.hash}`, "", literalBlock(reference.quote), "");
     });
   });
   lines.push("---", "이 기록은 사용자가 원문을 검토하고 확정한 내용입니다. AI가 자동 생성하거나 타인에게 공유한 기록이 아닙니다.", "");

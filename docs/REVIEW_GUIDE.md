@@ -2,16 +2,17 @@
 
 실행된 검토 결과: [2026-09-09 Claude 원문과 추가 확인 기록](reviews/README.md). 아래는 재검토에도 사용할 수 있는 기준과 방법이다.
 
-기준일: 2026-09-09. 사용자는 실제 개발을 새 저장소에서 시작했고, 첫 구현과 Supabase 도입 순서를 별도 검토받으려 한다. **기존 평가를 지지하는 것이 목표가 아니다. 코드·테스트·문서가 일치하는지 확인하고 다음 구현의 막힘을 찾아 달라.**
+기준일: 2026-09-09. 첫 구현의 독립 검토를 마쳤고, 사용자는 검토 결과에 기반한 수정과 다음 개발 진행을 요청했다. 재검토에서는 [검토 후 수정 기록](reviews/2026-09-09-review-fixes.md)을 함께 읽는다. **기존 평가를 지지하는 것이 목표가 아니다. 코드·테스트·문서가 일치하는지 확인하고 다음 구현의 막힘을 찾아 달라.**
 
 ## 검토 대상과 기준점
 
 - 작업 디렉토리: 이 파일을 포함한 저장소 루트 `beforeMeet/`.
 - 저장소: https://github.com/Jostar2/beforeMeet-app · 소유자 **Jostar2**, private.
 - 앱: https://beforemeet-app.vercel.app
-- 구현 기준: `37e195ad1751d98bdb89b8c4234d74f518da0694`.
+- 최초 M1 구현 기준: `37e195ad1751d98bdb89b8c4234d74f518da0694`.
 - 그 구현의 상태·스크린샷 기록: `5f4c36a3d995044199aa8196befbbf26bdfb772c`.
-- 이후 이번 정리는 문서와 진입 안내만 변경한다. 검토 시작 시 `git status --short`, `git log -5 --oneline`, `git diff 37e195a..HEAD -- src tests e2e package.json package-lock.json`으로 현재 차이를 직접 확인한다.
+- Claude가 읽은 코드 복사본의 기준은 `ba28607`, 원문·추가 확인 기록은 `01e7275`다. 검토 후에는 앱과 테스트를 실제 수정했으므로 문서 변경만 있었다고 가정하지 않는다.
+- 검토 시작 시 `git status --short`, `git log -5 --oneline`, `git diff 01e7275 -- src tests e2e package.json package-lock.json`으로 검토 이후 차이를 확인한다. 마지막 명령은 기준 커밋 이후 커밋된 변경과 현재 작업 트리 변경을 함께 보여준다. 최초 M1부터 비교하려면 기준을 `37e195a`로 바꾼다.
 
 상위 작업실의 `repo/`와 `beforemeet-release-20260909/`는 기존 프로젝트다. 기존 브랜드·지원서·배포는 보존한다. 과거 HANDOFF나 CLAUDE 문서가 새 개발 위치를 덮어쓰지 않는다.
 
@@ -33,7 +34,7 @@
 | [model.ts](../src/core/model.ts) | 자료 버전, 근거, 메모, 확정 스냅샷의 관계 |
 | [import.ts](../src/core/import.ts) | 실제 바이트 읽기, 경로 제외, 크기 제한, 해시·정규화·중복 |
 | [review.ts](../src/core/review.ts) | 근거 검증, 사람의 확인, 변경 후 무효화, 확정·내보내기 |
-| [storage.ts](../src/core/storage.ts) | IndexedDB 복원·저장 오류, 같은 트랜잭션의 ID/revision 비교 |
+| [storage.ts](../src/core/storage.ts) | IndexedDB 복원·저장 오류, ID/revision 비교, 원본 다운로드와 복구 스냅샷의 원자적 삭제 |
 | [Workspace.tsx](../src/components/Workspace.tsx) | 비동기 저장 결과와 UI 상태, 실제 사용자 흐름·실패 복구 |
 | [core.test.ts](../tests/core.test.ts), [storage.test.ts](../tests/storage.test.ts) | 공개 인터페이스로 확인하는 도메인·저장 동작 |
 | [workspace.spec.ts](../e2e/workspace.spec.ts) | 실제 입력·파일 변경·여러 탭·모바일 시나리오 |
@@ -63,7 +64,7 @@ CI=1 npm run test:e2e
 
 재현 예: 새 MD 파일 가져오기 → 원문 줄 선택 → 맥락 작성 → 내용 확인 → 결정 질문 저장 → 검토본 확정 → Markdown 다운로드 → 새로고침 → 같은 경로의 내용 수정 파일 가져오기 → 이전 근거 재검토 확인.
 
-기록된 검증은 단위 테스트 22개·production Chromium E2E 4개, 타입·린트·build 및 [GitHub CI 성공](https://github.com/Jostar2/beforeMeet-app/actions/runs/34296128699)이다. 이는 구현 커밋의 실행 기록이다. 이번 문서 정리만으로 동일 검사를 다시 실행했다고 주장하지 않는다. 리뷰에서 새로 실행한 검사와 기존 기록을 구분해 보고하라.
+최초 M1 커밋의 기록은 단위 테스트 22개·production Chromium E2E 4개, 타입·린트·build 및 [GitHub CI 성공](https://github.com/Jostar2/beforeMeet-app/actions/runs/34296128699)이다. 검토 후 입력·복구 수정에서는 로컬 `npm run check`의 단위 테스트 32개, build, production Chromium E2E 8개를 통과했다. [최신 수정 검증 기록](reviews/2026-09-09-review-fixes.md)은 최초 배포와 이후 로컬 실행을 구분한다. 재검토에서 새로 실행한 검사와 이전 기록을 구분해 보고하라.
 
 ## 기대하는 검토 결과
 
@@ -81,4 +82,4 @@ CI=1 npm run test:e2e
 - [M2 실제 AI 초안 #2](https://github.com/Jostar2/beforeMeet-app/issues/2)
 - [M3 계정별 저장과 공유 #3](https://github.com/Jostar2/beforeMeet-app/issues/3)
 
-사용자의 최신 요청은 Supabase의 현재 상태를 이해하고 Claude 검토를 준비하는 것이다. 이번 작업에서 Supabase 프로젝트나 모델 계정은 새로 연결하지 않았다.
+검토 원문은 당시 상태의 기록으로 보존한다. 현재 코드 수정과 검증 상태는 [STATUS.md](STATUS.md), 계정·서버 연결 상태는 [INFRASTRUCTURE.md](INFRASTRUCTURE.md)를 기준으로 확인한다.

@@ -9,6 +9,15 @@
 
 `src/components/Workspace.tsx`는 위 모듈을 호출하고 실제 결과를 렌더링한다. 서버는 앱을 제공하며 M1에서 사용자 원문을 수신하는 업로드/분석 API를 제공하지 않는다.
 
+## 저장 형식 오류의 복구
+`loadProject()`는 저장소 접근 오류와 작업 형식 검증 실패를 구분한다. 형식을 읽을 수 없지만 JSON으로 손실 없이 표현되는 기록에는 `RecoveryRequiredError`와 `{ token, download, fileName }`을 제공한다. 읽기 트랜잭션이 끝난 뒤 원본 전체를 직렬화하고 opaque token을 만든다. 같은 원본을 반복해서 읽으면 같은 복구 정보를 사용한다.
+
+화면은 JSON 다운로드를 시작한 뒤 사용자가 파일 보관과 기존 기록 삭제를 명시적으로 확인해야 새 작업 시작을 허용한다. 브라우저가 실제 파일 보관 완료를 앱에 보증하는 것은 아니므로, 보관 여부는 사용자가 확인한다. JSON 파일 재가져오기와 자동 마이그레이션은 아직 제공하지 않는다.
+
+`resetRecoveredProject(token)`은 readwrite 트랜잭션 안에서 현재 원본이 여전히 유효하지 않고, 다운로드 대상으로 읽었던 JSON 스냅샷과 정확히 일치하는지 동기적으로 비교한 뒤 그 레코드만 삭제한다. 다른 탭이 정상 작업이나 다른 손상 기록으로 교체했으면 충돌 오류를 반환한다. 일반 저장·삭제의 ID/revision 검사와 별개인 제한된 복구 경로이며 범용 강제 덮어쓰기 옵션은 없다. 저장된 `undefined`와 레코드가 없는 경우도 구분한다.
+
+JSON 변환이 일부 값을 지우거나 바꿀 수 있는 구조는 초기화 대상에서 제외한다. 순환·공유 객체 참조, BigInt, undefined, 비유한 수, Map, Blob 등의 원본은 IndexedDB에 그대로 남기고 명시적 오류를 보여준다. 직렬화 실패나 저장 공간 오류도 원본을 성공적으로 보관·삭제한 것으로 처리하지 않는다.
+
 ## 데이터
 Project → Source → SourceVersion. Finding → EvidenceRef → 특정 SourceVersion의 실제 줄 구간. ApprovalSnapshot은 확정 당시 질문·메모·근거와 revision을 남긴다.
 

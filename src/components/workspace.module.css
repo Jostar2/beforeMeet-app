@@ -337,3 +337,9 @@
 }
 
 .modalError { color: var(--coral-text); background: var(--coral-wash); border-radius: 6px; padding: 13px 16px; margin-bottom: 20px; font-size: 14px; }
+.recovery { max-width: 760px; padding: 30px 0 24px; }
+.recovery h2 { font-size: clamp(24px, 3vw, 32px); font-weight: 600; letter-spacing: -.035em; margin: 8px 0 18px; }
+.recovery > p { color: var(--muted); line-height: 1.85; margin: 14px 0 22px; }
+.recovery > .fieldHelp { font-size: 13px; margin-top: 12px; }
+.recoveryConfirmation { display: flex; align-items: flex-start; gap: 12px; padding-top: 23px; margin: 24px 0; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.8; }
+.recoveryConfirmation input { flex-shrink: 0; width: 18px; height: 18px; margin-top: 4px; accent-color: var(--ink); }

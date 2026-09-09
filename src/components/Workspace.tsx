@@ -1,18 +1,19 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { ArrowDownToLine, ArrowRight, Check, ChevronLeft, ChevronRight, CircleHelp, FileText, FolderOpen, Link2, LoaderCircle, MessageSquare, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { BrandWordmark } from "@/components/BrandWordmark";
 import { importSources } from "@/core/import";
-import type { EvidenceRef, Finding, FindingKind, ImportResult, ImportSummary, Project, SourceInput, SourceVersion } from "@/core/model";
+import type { EvidenceRef, Finding, FindingKind, FindingState, ImportResult, ImportSummary, Project, SourceInput, SourceVersion } from "@/core/model";
 import { addFinding, approvalState, approveProject, createEvidence, createProject, exportBrief, findingState, setSourceIncluded, updateFinding, updateProject } from "@/core/review";
-import { deleteProject, loadProject, saveProject } from "@/core/storage";
+import { deleteProject, loadProject, RecoveryRequiredError, resetRecoveredProject, saveProject } from "@/core/storage";
 import s from "./workspace.module.css";
 
 type View = "sources" | "context" | "brief";
 type DialogName = "paste" | "help" | "delete" | "title" | null;
 type SourceFocus = { sourceId: string; versionId?: string };
+type ErrorKind = "input" | "storage" | "load" | "export";
 const kindLabels: Record<FindingKind, string> = { fact: "자료 내용", interpretation: "내 해석", question: "확인할 질문" };
 const reviewLabels = { pending: "확인 전", confirmed: "확인함", dismissed: "검토에서 제외", stale: "다시 검토" };
 const PAGE_LINES = 100;
@@ -32,15 +33,14 @@ function Modal({ title, children, onClose, error }: { title: string; children: R
   </dialog>;
 }
 
-function FindingEntry({ project, finding, busy, onChange, onEvidence }: {
-  project: Project; finding: Finding; busy: boolean;
+function FindingEntry({ project, finding, state, busy, onChange, onEvidence }: {
+  project: Project; finding: Finding; state: FindingState; busy: boolean;
   onChange: (id: string, patch: { text?: string; kind?: FindingKind; review?: "pending" | "confirmed" | "dismissed" }) => Promise<boolean>;
   onEvidence: (ref: EvidenceRef) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(finding.text);
   const [kind, setKind] = useState(finding.kind);
-  const state = findingState(project, finding);
   return <article className={s.finding} data-state={state}>
     <div className={s.findingMeta}><span>{kindLabels[finding.kind]}</span><span className={s.reviewStatus} data-state={state}>{state === "confirmed" && <Check size={15} />}{reviewLabels[state]}</span></div>
     {editing ? <form onSubmit={async (event) => { event.preventDefault(); if (await onChange(finding.id, { text, kind })) setEditing(false); }}>
@@ -71,9 +71,14 @@ export default function Workspace() {
   const [project, setProject] = useState<Project | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState("");
+  const [errorKind, setErrorKind] = useState<ErrorKind>("input");
+  const [recovery, setRecovery] = useState<RecoveryRequiredError["recovery"] | null>(null);
+  const [recoveryDownloaded, setRecoveryDownloaded] = useState(false);
+  const [recoveryConfirmed, setRecoveryConfirmed] = useState(false);
   const [notice, setNotice] = useState("");
   const [view, setView] = useState<View>("sources");
   const [dialog, setDialog] = useState<DialogName>(null);
@@ -104,30 +109,60 @@ export default function Workspace() {
       const next = stored ?? createProject("새 작업");
       savedRevision.current = stored?.revision ?? null; setHasSaved(stored !== null);
       setProject(next); setQuestionDraft(next.question); setTitleDraft(next.title); setReady(true);
-    }).catch((cause: unknown) => { if (active) { setError(messageOf(cause)); setReady(false); } });
+    }).catch((cause: unknown) => { if (active) { setError(messageOf(cause)); setErrorKind("load"); setRecovery(cause instanceof RecoveryRequiredError ? cause.recovery : null); setReady(false); } });
     return () => { active = false; };
   }, []);
 
   async function reload() {
     if (working.current) return;
-    working.current = true; setBusy(true); setError("");
+    working.current = true; setBusy(true); setError(""); setNotice("");
     try {
       const stored = await loadProject(); const next = stored ?? createProject("새 작업");
       savedRevision.current = stored?.revision ?? null; setHasSaved(stored !== null); setProject(next); setQuestionDraft(next.question); setTitleDraft(next.title);
-      setReady(true); setConflict(false); setFocus(null); setView("sources"); setNoteText(""); setNotice(stored ? "저장된 작업을 다시 불러왔습니다." : "새 작업을 시작할 수 있습니다.");
-    } catch (cause) { setError(messageOf(cause)); }
+      setReady(true); setConflict(false); setRecovery(null); setRecoveryDownloaded(false); setRecoveryConfirmed(false); setFocus(null); setView("sources"); setNoteText(""); setNotice(stored ? "저장된 작업을 다시 불러왔습니다." : "새 작업을 시작할 수 있습니다.");
+    } catch (cause) { setError(messageOf(cause)); setErrorKind("load"); setReady(false); setRecovery(cause instanceof RecoveryRequiredError ? cause.recovery : null); setRecoveryDownloaded(false); setRecoveryConfirmed(false); setConflict(false); }
     finally { working.current = false; setBusy(false); }
   }
 
-  async function change(operation: (current: Project) => Project | Promise<Project>, success: string): Promise<boolean> {
+  async function change(operation: (current: Project) => Project | Promise<Project>, success: string, options?: { onSuccess?: (next: Project) => void; unchanged?: string }): Promise<boolean> {
     if (!project || working.current || conflict || !ready) return false;
     working.current = true; setBusy(true); setError(""); setNotice("");
+    let stage: ErrorKind = "input";
     try {
       const next = await operation(project);
-      if (next !== project) { await saveProject(next, savedRevision.current); savedRevision.current = next.revision; setHasSaved(true); setProject(next); }
-      setNotice(success); return true;
-    } catch (cause) { setError(messageOf(cause)); if (cause instanceof Error && cause.name === "StorageConflictError") { setConflict(true); setDialog(null); } return false; }
-    finally { working.current = false; setBusy(false); }
+      if (next !== project) {
+        stage = "storage"; setSaving(true);
+        await saveProject(next, savedRevision.current); savedRevision.current = next.revision; setHasSaved(true); setProject(next);
+      }
+      options?.onSuccess?.(next);
+      setNotice(next === project ? options?.unchanged ?? "변경된 내용이 없습니다. 기존 기록을 유지합니다." : success); return true;
+    } catch (cause) { setError(messageOf(cause)); setErrorKind(stage); if (cause instanceof Error && cause.name === "StorageConflictError") { setConflict(true); setDialog(null); } return false; }
+    finally { working.current = false; setBusy(false); setSaving(false); }
+  }
+
+  function downloadRecovery() {
+    if (!recovery) return;
+    try {
+      const url = URL.createObjectURL(new Blob([recovery.download], { type: "application/json;charset=utf-8" }));
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = recovery.fileName; anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000); setRecoveryDownloaded(true);
+      setNotice("원본 기록 다운로드를 시작했습니다. 파일이 보관됐는지 확인해 주세요.");
+    } catch (cause) { setError(messageOf(cause)); setErrorKind("export"); }
+  }
+
+  async function startAfterRecovery() {
+    if (!recovery || !recoveryDownloaded || !recoveryConfirmed || working.current || conflict) return;
+    working.current = true; setBusy(true); setError(""); setNotice("");
+    try {
+      await resetRecoveredProject(recovery.token);
+      savedRevision.current = null; setHasSaved(false); const next = createProject("새 작업");
+      setProject(next); setQuestionDraft(""); setTitleDraft(next.title); setNoteText(""); setFocus(null); setSummary(null); setView("sources");
+      setRecovery(null); setRecoveryDownloaded(false); setRecoveryConfirmed(false); setReady(true);
+      setNotice("보관한 원본은 다운로드 파일에 남아 있습니다. 이 브라우저에서 새 작업을 시작합니다.");
+    } catch (cause) {
+      setError(messageOf(cause)); setErrorKind("storage");
+      if (cause instanceof Error && cause.name === "StorageConflictError") setConflict(true);
+    } finally { working.current = false; setBusy(false); }
   }
 
   function go(next: View) { setView(next); requestAnimationFrame(() => contentHeading.current?.focus()); }
@@ -142,7 +177,7 @@ export default function Workspace() {
 
   async function importInputs(inputs: SourceInput[]) {
     let result: ImportResult | undefined;
-    const ok = await change(async (current) => { result = await importSources(current, inputs); return result.project; }, "가져온 자료의 읽기 결과를 저장했습니다.");
+    const ok = await change(async (current) => { result = await importSources(current, inputs); return result.project; }, "가져온 자료의 읽기 결과를 저장했습니다.", { unchanged: "가져온 자료가 기존 기록과 같습니다. 새 버전을 만들지 않았습니다." });
     if (ok && result) {
       setSummary(result.summary); setView("sources");
       const source = result.project.sources.find((item) => item.included && currentVersion(item)?.status === "ready");
@@ -170,18 +205,30 @@ export default function Workspace() {
       const text = exportBrief(project); const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
       const anchor = document.createElement("a"); anchor.href = url; anchor.download = `${project.title.replace(/[\\/:*?"<>|]/g, "-")}-검토본.md`; anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000); setNotice("현재 검토본의 Markdown 다운로드를 시작했습니다.");
-    } catch (cause) { setError(messageOf(cause)); }
+    } catch (cause) { setError(messageOf(cause)); setErrorKind("export"); }
   }
 
   const disabled = busy || conflict || !ready;
   const activeSource = project?.sources.find((source) => source.id === focus?.sourceId);
   const version: SourceVersion | undefined = activeSource?.versions.find((item) => item.id === (focus?.versionId ?? activeSource.currentVersionId));
   const oldVersion = !!activeSource && !!version && version.id !== activeSource.currentVersionId;
-  const rangeValid = !!version && Number.isInteger(Number(startLine)) && Number.isInteger(Number(endLine)) && Number(startLine) >= 1 && Number(endLine) >= Number(startLine) && Number(endLine) <= version.lines.length;
-  const includedCount = project?.sources.filter((source) => source.included && currentVersion(source)?.status === "ready").length ?? 0;
-  const confirmedCount = project?.findings.filter((finding) => findingState(project, finding) === "confirmed").length ?? 0;
-  const pendingCount = project?.findings.filter((finding) => ["pending", "stale"].includes(findingState(project, finding))).length ?? 0;
-  const approved = project ? approvalState(project) : "none";
+  const rangeBoundsValid = !!version && Number.isInteger(Number(startLine)) && Number.isInteger(Number(endLine)) && Number(startLine) >= 1 && Number(endLine) >= Number(startLine) && Number(endLine) <= version.lines.length;
+  const rangeHasContent = rangeBoundsValid && version.lines.slice(Number(startLine) - 1, Number(endLine)).some((line) => !!line.trim());
+  const rangeValid = rangeBoundsValid && rangeHasContent;
+  const { includedCount, confirmedCount, pendingCount, approved, findingStates } = useMemo(() => {
+    const states = new Map<string, FindingState>();
+    let confirmed = 0; let pending = 0;
+    for (const finding of project?.findings ?? []) {
+      const state = findingState(project!, finding); states.set(finding.id, state);
+      if (state === "confirmed") confirmed++;
+      if (state === "pending" || state === "stale") pending++;
+    }
+    return {
+      includedCount: project?.sources.filter((source) => source.included && currentVersion(source)?.status === "ready").length ?? 0,
+      confirmedCount: confirmed, pendingCount: pending, findingStates: states,
+      approved: project ? approvalState(project) : "none",
+    };
+  }, [project]);
   const canApprove = !!project && confirmedCount > 0 && pendingCount === 0 && !!project.question.trim() && questionDraft === project.question;
   const visibleSources = project?.sources.filter((source) => source.path.toLowerCase().includes(query.toLowerCase())) ?? [];
   const importButtons = <div className={s.importActions}>
@@ -198,15 +245,24 @@ export default function Workspace() {
     <main id="workspace-main" className={s.main}>
       {project && <>
         <div className={s.projectHeading}><div className={s.projectTitle}><h1>{project.title}</h1><button type="button" className={s.iconButton} disabled={disabled} aria-label="작업 이름 바꾸기" onClick={() => { setTitleDraft(project.title); setDialog("title"); }}><Pencil size={16} /></button></div>
-          <div className={s.projectTools}><span className={s.saveState}>{busy ? <><LoaderCircle size={15} className={s.spinner} />저장 중</> : conflict ? "저장된 내용 다시 확인 필요" : error ? "변경 내용을 저장하지 못함" : !hasSaved ? "아직 저장한 자료가 없습니다" : <>이 브라우저에 저장</>}</span><button type="button" className={s.iconButton} disabled={disabled || !hasSaved} onClick={() => setDialog("delete")} aria-label="이 작업 삭제"><Trash2 size={17} /></button></div>
+          <div className={s.projectTools}><span className={s.saveState}>{busy ? <><LoaderCircle size={15} className={s.spinner} />{saving ? "저장 중" : "처리 중"}</> : conflict ? "저장된 내용 다시 확인 필요" : error && errorKind === "storage" ? "변경 내용을 저장하지 못함" : error && errorKind === "load" ? "저장된 작업을 불러오지 못함" : !hasSaved ? "아직 저장한 자료가 없습니다" : <>이 브라우저에 저장</>}</span><button type="button" className={s.iconButton} disabled={disabled || !hasSaved} onClick={() => setDialog("delete")} aria-label="이 작업 삭제"><Trash2 size={17} /></button></div>
         </div>
         <nav className={s.nav} aria-label="작업 단계">{([{ id: "sources", label: "자료", count: project.sources.length }, { id: "context", label: "맥락 검토", count: project.findings.length }, { id: "brief", label: "검토본", count: null }] as const).map((item) => <button type="button" key={item.id} aria-current={view === item.id ? "page" : undefined} onClick={() => go(item.id)}>{item.label}{item.count !== null && <span>{item.count}</span>}{item.id === "brief" && approved === "current" && <Check size={16} />}</button>)}</nav>
       </>}
       <div className={s.feedback}>
-        {error && <div className={s.error} role="alert"><div><strong>{conflict ? "다른 탭에서 작업이 변경되었습니다." : "저장하지 못했습니다."}</strong><p>{error}</p>{conflict && <p>저장된 내용을 불러온 뒤 다시 작업해 주세요. 현재 화면의 저장되지 않은 입력은 반영하지 않습니다.</p>}</div>{(conflict || !ready) && <button type="button" className={s.secondaryButton} disabled={busy} onClick={reload}><RotateCcw size={16} />저장된 내용 불러오기</button>}</div>}
+        {error && <div className={s.error} role="alert"><div><strong>{conflict ? "다른 탭에서 작업이 변경되었습니다." : errorKind === "load" ? "저장된 작업을 불러오지 못했습니다." : errorKind === "storage" ? "저장하지 못했습니다." : errorKind === "export" ? "다운로드하지 못했습니다." : "입력 내용을 확인해 주세요."}</strong><p>{error}</p>{conflict && <p>저장된 내용을 불러온 뒤 다시 작업해 주세요. 현재 화면의 저장되지 않은 입력은 반영하지 않습니다.</p>}</div>{(conflict || !ready) && <button type="button" className={s.secondaryButton} disabled={busy} onClick={reload}><RotateCcw size={16} />저장된 내용 불러오기</button>}</div>}
         <p role="status" className={notice ? s.notice : s.srOnly}>{notice}</p>
       </div>
       {!ready && !error && <div className={s.loading}><LoaderCircle size={24} className={s.spinner} /><p>이 브라우저의 작업을 불러옵니다.</p></div>}
+      {!ready && recovery && <section className={s.recovery} aria-labelledby="recovery-heading">
+        <span className={s.eyebrow}>기존 기록 보관</span><h2 id="recovery-heading">원본을 보관한 뒤, 새로 시작할 수 있습니다.</h2>
+        <p>현재 기록은 앱에서 열 수 있는 형식이 아닙니다. 내용은 그대로 남아 있습니다. 먼저 원본 기록을 JSON 파일로 내려받아 보관해 주세요.</p>
+        <button type="button" className={s.secondaryButton} disabled={busy} onClick={downloadRecovery}><ArrowDownToLine size={18} />원본 기록 다운로드</button>
+        <p className={s.fieldHelp}>이 파일은 복구를 위한 원본 보관용입니다. 현재 앱은 이 파일을 다시 가져오는 기능을 제공하지 않습니다.</p>
+        <label className={s.recoveryConfirmation}><input type="checkbox" checked={recoveryConfirmed} disabled={busy || !recoveryDownloaded || conflict} onChange={(event) => setRecoveryConfirmed(event.target.checked)} /><span>원본 파일을 보관했으며, 이 브라우저의 기존 기록을 지우고 새 작업을 시작하는 데 동의합니다.</span></label>
+        <button type="button" className={s.dangerButton} disabled={busy || !recoveryDownloaded || !recoveryConfirmed || conflict} onClick={startAfterRecovery}>기존 기록 지우고 새 작업 시작</button>
+        <p className={s.fieldHelp}>확인한 뒤 다른 탭이 기록을 바꿨다면 삭제하지 않고 다시 불러오도록 안내합니다.</p>
+      </section>}
 
       {ready && project && view === "sources" && <section aria-labelledby="sources-heading">
         {project.sources.length === 0 ? <div className={s.empty}>
@@ -239,7 +295,7 @@ export default function Workspace() {
                   <form className={s.composer} onSubmit={(event) => { event.preventDefault(); void addNote(); }}><fieldset disabled={disabled || oldVersion || !activeSource.included}>
                     <div className={s.composerHeading}><h3>이 원문에서 남길 맥락</h3><span>직접 작성</span></div><p className={s.fieldHelp}>원문의 시작 줄과 끝 줄을 차례로 누르거나 숫자로 지정해 주세요.</p>
                     <div className={s.rangeFields}><label>시작 줄<input type="number" min="1" max={version.lines.length} value={startLine} onChange={(event) => { setStartLine(event.target.value); setLineAnchor(null); const line = Number(event.target.value); if (line >= 1 && line <= version.lines.length) setLinePage(Math.floor((line - 1) / PAGE_LINES)); }} required /></label><span>—</span><label>끝 줄<input type="number" min="1" max={version.lines.length} value={endLine} onChange={(event) => { setEndLine(event.target.value); setLineAnchor(null); const line = Number(event.target.value); if (line >= 1 && line <= version.lines.length) setLinePage(Math.floor((line - 1) / PAGE_LINES)); }} required /></label><label className={s.kindSelect}>맥락 종류<select value={noteKind} onChange={(event) => setNoteKind(event.target.value as FindingKind)}>{Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label></div>
-                    {!rangeValid && <p className={s.warningText}>이 원문에 있는 시작 줄과 끝 줄을 순서대로 입력해 주세요.</p>}
+                    {!rangeValid && <p className={s.warningText}>{rangeBoundsValid ? "선택한 구간에는 공백만 있습니다. 내용이 있는 원문 구간을 선택해 주세요." : "이 원문에 있는 시작 줄과 끝 줄을 순서대로 입력해 주세요."}</p>}
                     <label className={s.noteLabel}>맥락 내용<textarea rows={3} value={noteText} placeholder="이 자료에서 확인한 내용이나 내 해석을 적어 주세요." onChange={(event) => setNoteText(event.target.value)} required /></label>
                     <div className={s.composerFoot}><span>{rangeValid ? `${startLine}–${endLine}행을 근거로 연결합니다.` : "줄 범위를 먼저 선택해 주세요."}</span><button className={s.primaryButton} disabled={!rangeValid || !noteText.trim()}><Plus size={17} />맥락 남기기</button></div>
                   </fieldset>{!activeSource.included && <p className={s.warningText}>검토에서 제외한 자료입니다. 목록에서 다시 포함하면 맥락을 작성할 수 있습니다.</p>}</form>
@@ -252,10 +308,10 @@ export default function Workspace() {
 
       {ready && project && view === "context" && <section aria-labelledby="context-heading">
         <div className={s.sectionHeading}><div><h2 id="context-heading" ref={contentHeading} tabIndex={-1}>근거를 곁에 두고, 맥락을 검토합니다.</h2><p>자료 내용과 내 해석을 구분하고, 함께 볼 문장을 직접 확인해 주세요.</p></div><div className={s.reviewCount}><strong>{confirmedCount}<span> / {project.findings.length}</span></strong><span>내용 확인</span></div></div>
-        <div className={s.reviewLayout}><div className={s.findings}>{project.findings.length ? project.findings.map((finding) => <FindingEntry key={finding.id} project={project} finding={finding} busy={disabled} onChange={(id, patch) => change((current) => updateFinding(current, id, patch), "맥락의 검토 상태를 저장했습니다.")} onEvidence={openEvidence} />) : <div className={s.contextEmpty}><Link2 size={28} /><h3>아직 남긴 맥락이 없습니다.</h3><p>자료의 원문에서 줄을 선택하고, 확인한 내용이나 질문을 남겨 보세요.</p><button type="button" className={s.secondaryButton} onClick={() => go("sources")}>자료에서 시작하기<ArrowRight size={16} /></button></div>}</div>
+        <div className={s.reviewLayout}><div className={s.findings}>{project.findings.length ? project.findings.map((finding) => <FindingEntry key={finding.id} project={project} finding={finding} state={findingStates.get(finding.id)!} busy={disabled} onChange={(id, patch) => change((current) => updateFinding(current, id, patch), "맥락의 검토 상태를 저장했습니다.")} onEvidence={openEvidence} />) : <div className={s.contextEmpty}><Link2 size={28} /><h3>아직 남긴 맥락이 없습니다.</h3><p>자료의 원문에서 줄을 선택하고, 확인한 내용이나 질문을 남겨 보세요.</p><button type="button" className={s.secondaryButton} onClick={() => go("sources")}>자료에서 시작하기<ArrowRight size={16} /></button></div>}</div>
           <aside className={s.reviewAside}><span className={s.eyebrow}>검토의 기준</span><h3>근거는 그대로,<br />생각은 더 선명하게.</h3><p>문장을 바꾸면 확인이 풀립니다. 원문이 달라진 항목은 다시 살펴본 뒤 현재 자료로 작성해 주세요.</p><p>확인하지 않을 항목은 검토에서 제외할 수 있습니다. 제외한 항목은 검토본에 담기지 않습니다.</p></aside>
         </div>
-        <form className={s.questionSection} onSubmit={(event) => { event.preventDefault(); void change((current) => updateProject(current, { question: questionDraft }), "결정할 질문을 저장했습니다."); }}><div><h3>이 맥락으로, 무엇을 함께 정할까요?</h3><p>검토본의 중심이 될 질문 하나를 남겨 주세요.</p></div><fieldset disabled={disabled}><label>결정할 질문<textarea rows={3} value={questionDraft} onChange={(event) => setQuestionDraft(event.target.value)} placeholder="함께 판단하거나 결정해야 할 것은 무엇인가요?" /></label><div className={s.questionActions}><span>{questionDraft === project.question ? project.question ? "저장된 질문입니다." : "아직 질문을 남기지 않았습니다." : "질문을 저장해 주세요."}</span><button className={s.secondaryButton} disabled={questionDraft === project.question}>질문 저장</button></div></fieldset></form>
+        <form className={s.questionSection} onSubmit={(event) => { event.preventDefault(); void change((current) => updateProject(current, { question: questionDraft }), "결정할 질문을 저장했습니다.", { onSuccess: (next) => setQuestionDraft(next.question) }); }}><div><h3>이 맥락으로, 무엇을 함께 정할까요?</h3><p>검토본의 중심이 될 질문 하나를 남겨 주세요.</p></div><fieldset disabled={disabled}><label>결정할 질문<textarea rows={3} value={questionDraft} onChange={(event) => setQuestionDraft(event.target.value)} placeholder="함께 판단하거나 결정해야 할 것은 무엇인가요?" /></label><div className={s.questionActions}><span>{questionDraft === project.question ? project.question ? "저장된 질문입니다." : "아직 질문을 남기지 않았습니다." : "질문을 저장해 주세요."}</span><button className={s.secondaryButton} disabled={questionDraft === project.question}>질문 저장</button></div></fieldset></form>
         <div className={s.approveFoot}><div><strong>{canApprove ? "현재 맥락을 검토본으로 남길 수 있습니다." : "확인한 맥락과 저장된 질문이 필요합니다."}</strong><p>{pendingCount ? `${pendingCount}개 항목을 확인하거나 제외해 주세요.` : confirmedCount === 0 ? "원문 근거가 있는 맥락을 하나 이상 확인해 주세요." : questionDraft !== project.question ? "작성한 질문을 먼저 저장해 주세요." : !project.question.trim() ? "결정할 질문을 입력하고 저장해 주세요." : "원문 버전과 인용을 함께 기록합니다."}</p></div><button type="button" className={s.primaryButton} disabled={disabled || !canApprove || approved === "current"} onClick={async () => { if (await change(approveProject, "현재 자료와 맥락으로 검토본을 확정했습니다.")) go("brief"); }}>{approved === "current" ? "현재 검토본 확정됨" : "현재 검토본 확정"}<Check size={18} /></button></div>
       </section>}
 
@@ -270,6 +326,6 @@ export default function Workspace() {
     {dialog === "help" && <Modal title="이 작업 공간에 대해" onClose={() => setDialog(null)}><div className={s.helpContent}><p>beforeMeet은 흩어진 작업 자료를 근거와 함께 검토하는 공간입니다. 지금은 원문을 읽고 직접 맥락을 작성하는 첫 개발 단계입니다.</p><h3>지금 할 수 있는 것</h3><p>UTF-8 MD·TXT 파일과 폴더 가져오기, 대화 붙여넣기, 줄 인용, 맥락 확인과 검토본 다운로드를 지원합니다. 파일당 1 MiB, 한 번에 200개·총 5 MiB까지 읽습니다.</p><h3>자료는 이 기기에 머뭅니다</h3><p>원문과 검토 기록은 이 브라우저의 저장 공간에 남습니다. 파일을 서버로 전송하지 않습니다. 사이트 데이터를 지우면 작업도 사라지므로 필요한 검토본은 다운로드해 주세요.</p><h3>다음으로 준비하는 기능</h3><p>AI 초안 생성, 다른 문서 형식, 계정과 GitHub 연결은 아직 제공하지 않습니다. 여기서 남기는 맥락은 사용자가 직접 작성하고 확인합니다.</p></div><button type="button" className={s.primaryButton} onClick={() => setDialog(null)}>확인했습니다</button></Modal>}
     {dialog === "paste" && <Modal title="대화 붙여넣기" error={error} onClose={() => { if (!busy) setDialog(null); }}><form onSubmit={async (event) => { event.preventDefault(); const bytes = new TextEncoder().encode(pasteText); const name = /\.(md|txt)$/i.test(pasteName.trim()) ? pasteName.trim() : `${pasteName.trim()}.txt`; if (await importInputs([{ path: `대화/${name}`, size: bytes.byteLength, read: async () => bytes.buffer }])) { setPasteText(""); setDialog(null); } }}><fieldset disabled={disabled} className={s.dialogFields}><p>필요한 대화만 붙여넣어 주세요. 사람이 한 말과 AI의 답변을 함께 남기면 원문에서 흐름을 읽기 좋습니다.</p><label>자료 이름<input value={pasteName} onChange={(event) => setPasteName(event.target.value)} required /></label><label>대화 원문<textarea value={pasteText} onChange={(event) => setPasteText(event.target.value)} rows={9} required placeholder="실제 대화 내용을 붙여넣어 주세요." /></label><p className={s.fieldHelp}>같은 이름으로 가져오면 내용이 바뀐 경우 새 원문 버전을 남깁니다.</p><button className={s.primaryButton} disabled={!pasteText.trim() || !pasteName.trim()}>텍스트 자료로 가져오기<ArrowRight size={17} /></button></fieldset></form></Modal>}
     {dialog === "title" && project && <Modal title="작업 이름 바꾸기" error={error} onClose={() => { if (!busy) setDialog(null); }}><form onSubmit={async (event) => { event.preventDefault(); if (await change((current) => updateProject(current, { title: titleDraft }), "작업 이름을 저장했습니다.")) setDialog(null); }}><fieldset disabled={disabled} className={s.dialogFields}><label>작업 이름<input value={titleDraft} onChange={(event) => setTitleDraft(event.target.value)} required maxLength={120} /></label><button className={s.primaryButton} disabled={!titleDraft.trim()}>이름 저장</button></fieldset></form></Modal>}
-    {dialog === "delete" && project && <Modal title="이 브라우저의 작업을 삭제할까요?" onClose={() => { if (!busy) setDialog(null); }}><div className={s.dialogFields}><p>이 작업의 원문 버전, 맥락, 검토본이 함께 삭제됩니다. 필요한 기록은 먼저 다운로드해 주세요.</p><div className={s.inlineActions}><button type="button" className={s.dangerButton} disabled={disabled} onClick={async () => { if (savedRevision.current === null || working.current) return; working.current = true; setBusy(true); setError(""); try { await deleteProject(project.id, savedRevision.current); savedRevision.current = null; setHasSaved(false); const next = createProject("새 작업"); setProject(next); setQuestionDraft(""); setNoteText(""); setFocus(null); setSummary(null); setView("sources"); setDialog(null); setNotice("이 브라우저에서 작업을 삭제했습니다."); } catch (cause) { setError(messageOf(cause)); if (cause instanceof Error && cause.name === "StorageConflictError") setConflict(true); setDialog(null); } finally { working.current = false; setBusy(false); } }}>작업 삭제</button><button type="button" className={s.secondaryButton} disabled={busy} onClick={() => setDialog(null)}>계속 보관</button></div></div></Modal>}
+    {dialog === "delete" && project && <Modal title="이 브라우저의 작업을 삭제할까요?" onClose={() => { if (!busy) setDialog(null); }}><div className={s.dialogFields}><p>이 작업의 원문 버전, 맥락, 검토본이 함께 삭제됩니다. 필요한 기록은 먼저 다운로드해 주세요.</p><div className={s.inlineActions}><button type="button" className={s.dangerButton} disabled={disabled} onClick={async () => { if (savedRevision.current === null || working.current) return; working.current = true; setBusy(true); setError(""); try { await deleteProject(project.id, savedRevision.current); savedRevision.current = null; setHasSaved(false); const next = createProject("새 작업"); setProject(next); setQuestionDraft(""); setNoteText(""); setFocus(null); setSummary(null); setView("sources"); setDialog(null); setNotice("이 브라우저에서 작업을 삭제했습니다."); } catch (cause) { setError(messageOf(cause)); setErrorKind("storage"); if (cause instanceof Error && cause.name === "StorageConflictError") setConflict(true); setDialog(null); } finally { working.current = false; setBusy(false); } }}>작업 삭제</button><button type="button" className={s.secondaryButton} disabled={busy} onClick={() => setDialog(null)}>계속 보관</button></div></div></Modal>}
   </div>;
 }
