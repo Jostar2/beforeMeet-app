@@ -1,3 +1,4 @@
+import { isAiProvenance } from "./provenance";
 import type {
   AddFindingInput, ApprovalState, EvidenceRef, Finding, FindingKind,
   FindingPatch, FindingState, Project, ProjectPatch, SourceVersion,
@@ -104,7 +105,7 @@ export function updateFinding(project: Project, findingId: string, patch: Findin
   if (!materialEdit && review === finding.review) return project;
   return changed(project, {
     findings: project.findings.map((entry) => entry.id === findingId
-      ? { ...entry, text, kind, review, updatedAt: now() } : entry),
+      ? { ...entry, text, kind, review, updatedAt: now(), ...(entry.provenance && materialEdit ? { provenance: { ...entry.provenance, editedByUser: true } } : {}) } : entry),
   });
 }
 
@@ -138,6 +139,7 @@ function requireApprovable(project: Project): Finding[] {
     requireText(finding.text);
     requireKind(finding.kind);
     requireEvidence(project, finding.evidence);
+    if (finding.provenance !== undefined && !isAiProvenance(finding.provenance)) throw new Error("AI 생성 출처를 확인할 수 없습니다.");
     if (finding.review !== "confirmed") throw new Error("남은 맥락을 확인하거나 이번 검토에서 제외해 주세요.");
   }
   return findings;
@@ -158,6 +160,7 @@ export function approveProject(project: Project): Project {
       findings: findings.map((finding) => ({
         id: finding.id, kind: finding.kind, text: finding.text,
         evidence: finding.evidence.map((reference) => ({ ...reference })),
+        ...(finding.provenance ? { provenance: { ...finding.provenance, input: { ...finding.provenance.input } } } : {}),
       })),
     },
   };
@@ -169,7 +172,7 @@ export function approvalState(project: Project): ApprovalState {
   if (approval.revision !== project.revision || approval.title !== project.title || approval.question !== project.question) return "stale";
   try {
     const findings = requireApprovable(project);
-    const expected = findings.map((finding) => ({ id: finding.id, kind: finding.kind, text: finding.text, evidence: finding.evidence }));
+    const expected = findings.map((finding) => ({ id: finding.id, kind: finding.kind, text: finding.text, evidence: finding.evidence, ...(finding.provenance ? { provenance: finding.provenance } : {}) }));
     if (JSON.stringify(expected) !== JSON.stringify(approval.findings)) return "stale";
     const sources = project.sources.filter((source) => source.included).map((source) => {
       const version = currentReadableVersion(project, source.id);
@@ -190,7 +193,7 @@ export function exportBrief(project: Project): string {
     throw new Error("현재 내용으로 검토본을 확정한 뒤 내보내 주세요.");
   }
   const snapshot = project.approval;
-  const labels: Record<FindingKind, string> = { fact: "자료에 적힌 내용", interpretation: "내 해석", question: "확인할 질문" };
+  const labels: Record<FindingKind, string> = { fact: "자료에 적힌 내용", interpretation: "해석", question: "확인할 질문" };
   const lines = [
     "# beforeMeet 검토본", "", snapshot.title, "", `확정 시각: ${snapshot.createdAt}`,
     `검토 버전: ${snapshot.revision}`, "", "## 결정할 질문", "", snapshot.question,
@@ -198,6 +201,13 @@ export function exportBrief(project: Project): string {
   ];
   snapshot.findings.forEach((finding, index) => {
     lines.push(`### ${index + 1}. ${labels[finding.kind]}`, "", finding.text, "");
+    if (finding.provenance) {
+      const p = finding.provenance;
+      lines.push(`초안 출처: 로컬 AI · ${p.model} · ${p.editedByUser ? "사람이 편집함" : "생성 후 내용 확인"}`,
+        `AI가 읽은 범위: ${p.input.startLine}–${p.input.endLine}줄 · 원문 버전 ${p.input.versionId}`, `생성 시 결정 질문: ${p.input.question || "없음"}`,
+        `생성 시각: ${p.generatedAt}`, `생성 ID: ${p.generationId}`, `모델 버전: ${p.modelDigest}`,
+        `프롬프트 버전: ${p.promptVersion}`, `전달 구간 SHA-256: ${p.selectionHash}`, "");
+    } else lines.push("초안 출처: 직접 작성", "");
     finding.evidence.forEach((reference) => {
       const source = snapshot.sources.find((entry) => entry.sourceId === reference.sourceId && entry.versionId === reference.versionId);
       if (!source) throw new Error("검토본의 원문 버전을 찾을 수 없습니다. 근거를 다시 확인해 주세요.");
@@ -205,6 +215,8 @@ export function exportBrief(project: Project): string {
         `원문 버전: ${source.versionId}`, `원본 파일 바이트 SHA-256: ${source.hash}`, "", literalBlock(reference.quote), "");
     });
   });
-  lines.push("---", "이 기록은 사용자가 원문을 검토하고 확정한 내용입니다. AI가 자동 생성하거나 타인에게 공유한 기록이 아닙니다.", "");
+  lines.push("---", snapshot.findings.some((finding) => finding.provenance)
+    ? "로컬 AI 초안과 직접 작성한 내용을 사용자가 원문과 함께 확인하고 검토본으로 확정했습니다. 근거의 문자열 일치가 해석의 정확성을 보증하지 않습니다. 이 파일은 자동 공유되지 않았습니다."
+    : "이 기록은 사용자가 원문을 검토하고 확정한 내용입니다. AI가 자동 생성하거나 타인에게 공유한 기록이 아닙니다.", "");
   return lines.join("\n");
 }

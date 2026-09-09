@@ -33,11 +33,28 @@ export interface EvidenceRef {
   quote: string;
 }
 
+export interface AiProvenance {
+  type: "ai";
+  provider: "ollama-local";
+  generationId: string;
+  requestId: string;
+  requestHash: string;
+  selectionHash: string;
+  resultHash: string;
+  model: string;
+  modelDigest: string;
+  promptVersion: string;
+  generatedAt: string;
+  editedByUser: boolean;
+  input: { sourceId: string; versionId: string; startLine: number; endLine: number; question: string };
+}
+
 export interface Finding {
   id: string;
   kind: FindingKind;
   text: string;
   evidence: EvidenceRef[];
+  provenance?: AiProvenance;
   review: ReviewStatus;
   updatedAt: string;
 }
@@ -54,6 +71,7 @@ export interface ApprovalFinding {
   kind: FindingKind;
   text: string;
   evidence: EvidenceRef[];
+  provenance?: AiProvenance;
 }
 
 /** An immutable-by-value record of precisely what the user approved. */

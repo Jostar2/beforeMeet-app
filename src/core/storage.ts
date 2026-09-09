@@ -1,3 +1,4 @@
+import { isAiProvenance } from "./provenance";
 import type { EvidenceRef, Project, SourceVersion } from "./model";
 
 const DATABASE = "beforemeet-projects";
@@ -115,6 +116,7 @@ function assertProject(value: unknown): asserts value is Project {
       string(source.currentVersionId) && Array.isArray(source.versions) && source.versions.every(version) &&
       source.versions.some((v: SourceVersion) => v.id === source.currentVersionId)) &&
     Array.isArray(value.findings) && value.findings.every((finding) => record(finding) &&
+      (finding.provenance === undefined || isAiProvenance(finding.provenance)) &&
       string(finding.id) && string(finding.kind) && ["fact", "interpretation", "question"].includes(finding.kind) &&
       string(finding.text) && string(finding.updatedAt) && Array.isArray(finding.evidence) && finding.evidence.every(evidence) &&
       string(finding.review) && ["pending", "confirmed", "dismissed"].includes(finding.review)) &&
@@ -124,6 +126,7 @@ function assertProject(value: unknown): asserts value is Project {
       Array.isArray(value.approval.sources) && value.approval.sources.every((source) => record(source) &&
         string(source.sourceId) && string(source.path) && string(source.versionId) && string(source.hash)) &&
       Array.isArray(value.approval.findings) && value.approval.findings.every((finding) => record(finding) &&
+      (finding.provenance === undefined || isAiProvenance(finding.provenance)) &&
         string(finding.id) && string(finding.text) && string(finding.kind) && ["fact", "interpretation", "question"].includes(finding.kind) &&
         Array.isArray(finding.evidence) && finding.evidence.every(evidence))));
   if (!valid) throw new InvalidProjectError();

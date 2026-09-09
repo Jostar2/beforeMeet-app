@@ -4,8 +4,10 @@ import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type Rea
 import { ArrowDownToLine, ArrowRight, Check, ChevronLeft, ChevronRight, CircleHelp, FileText, FolderOpen, Link2, LoaderCircle, MessageSquare, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { BrandWordmark } from "@/components/BrandWordmark";
+import LocalAiPanel, { useLocalAiAvailability } from "@/components/LocalAiPanel";
+import { addAiDrafts, buildAiRequest, type AiDraftRequest } from "@/core/ai";
 import { importSources } from "@/core/import";
-import type { EvidenceRef, Finding, FindingKind, FindingState, ImportResult, ImportSummary, Project, SourceInput, SourceVersion } from "@/core/model";
+import type { AiProvenance, EvidenceRef, Finding, FindingKind, FindingState, ImportResult, ImportSummary, Project, SourceInput, SourceVersion } from "@/core/model";
 import { addFinding, approvalState, approveProject, createEvidence, createProject, exportBrief, findingState, setSourceIncluded, updateFinding, updateProject } from "@/core/review";
 import { deleteProject, loadProject, RecoveryRequiredError, resetRecoveredProject, saveProject } from "@/core/storage";
 import s from "./workspace.module.css";
@@ -14,7 +16,7 @@ type View = "sources" | "context" | "brief";
 type DialogName = "paste" | "help" | "delete" | "title" | null;
 type SourceFocus = { sourceId: string; versionId?: string };
 type ErrorKind = "input" | "storage" | "load" | "export";
-const kindLabels: Record<FindingKind, string> = { fact: "자료 내용", interpretation: "내 해석", question: "확인할 질문" };
+const kindLabels: Record<FindingKind, string> = { fact: "자료 내용", interpretation: "해석", question: "확인할 질문" };
 const reviewLabels = { pending: "확인 전", confirmed: "확인함", dismissed: "검토에서 제외", stale: "다시 검토" };
 const PAGE_LINES = 100;
 
@@ -33,6 +35,17 @@ function Modal({ title, children, onClose, error }: { title: string; children: R
   </dialog>;
 }
 
+function GenerationScope({ project, provenance }: { project: Project; provenance: AiProvenance }) {
+  const input = provenance.input;
+  const source = project.sources.find((item) => item.id === input.sourceId);
+  const version = (source?.versions.findIndex((item) => item.id === input.versionId) ?? -1) + 1;
+  return <details className={s.generationScope}><summary>생성에 사용한 범위</summary>
+    <p>{source?.path ?? "원문"} · 버전 {version} · {input.startLine}–{input.endLine}행</p>
+    <p>당시 질문: {input.question || "질문 없이 원문만 검토"}</p>
+    <p>{formatDate(provenance.generatedAt)} 생성 · 각 문장 아래 인용은 이 범위에서 선택한 근거입니다.</p>
+  </details>;
+}
+
 function FindingEntry({ project, finding, state, busy, onChange, onEvidence }: {
   project: Project; finding: Finding; state: FindingState; busy: boolean;
   onChange: (id: string, patch: { text?: string; kind?: FindingKind; review?: "pending" | "confirmed" | "dismissed" }) => Promise<boolean>;
@@ -43,6 +56,8 @@ function FindingEntry({ project, finding, state, busy, onChange, onEvidence }: {
   const [kind, setKind] = useState(finding.kind);
   return <article className={s.finding} data-state={state}>
     <div className={s.findingMeta}><span>{kindLabels[finding.kind]}</span><span className={s.reviewStatus} data-state={state}>{state === "confirmed" && <Check size={15} />}{reviewLabels[state]}</span></div>
+    <p className={s.findingOrigin}>{finding.provenance ? `로컬 AI · ${finding.provenance.model} · ${finding.provenance.editedByUser ? "사람이 편집함" : "AI 초안에서 시작"}` : "직접 작성"}</p>
+    {finding.provenance && <GenerationScope project={project} provenance={finding.provenance} />}
     {editing ? <form onSubmit={async (event) => { event.preventDefault(); if (await onChange(finding.id, { text, kind })) setEditing(false); }}>
       <fieldset disabled={busy} className={s.editFields}><label>맥락 종류<select value={kind} onChange={(event) => setKind(event.target.value as FindingKind)}>{Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>맥락 내용<textarea value={text} onChange={(event) => setText(event.target.value)} rows={3} required /></label>
         <div className={s.inlineActions}><button className={s.primaryButton} disabled={!text.trim()}>수정 저장</button><button type="button" className={s.textButton} onClick={() => setEditing(false)}>취소</button></div>
@@ -68,6 +83,8 @@ function FindingEntry({ project, finding, state, busy, onChange, onEvidence }: {
 }
 
 export default function Workspace() {
+  const localAi = useLocalAiAvailability();
+  const [aiRequest, setAiRequest] = useState<{ request: AiDraftRequest; path: string } | null>(null);
   const [project, setProject] = useState<Project | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -298,11 +315,16 @@ export default function Workspace() {
                     {!rangeValid && <p className={s.warningText}>{rangeBoundsValid ? "선택한 구간에는 공백만 있습니다. 내용이 있는 원문 구간을 선택해 주세요." : "이 원문에 있는 시작 줄과 끝 줄을 순서대로 입력해 주세요."}</p>}
                     <label className={s.noteLabel}>맥락 내용<textarea rows={3} value={noteText} placeholder="이 자료에서 확인한 내용이나 내 해석을 적어 주세요." onChange={(event) => setNoteText(event.target.value)} required /></label>
                     <div className={s.composerFoot}><span>{rangeValid ? `${startLine}–${endLine}행을 근거로 연결합니다.` : "줄 범위를 먼저 선택해 주세요."}</span><button className={s.primaryButton} disabled={!rangeValid || !noteText.trim()}><Plus size={17} />맥락 남기기</button></div>
+                    <div className={s.aiEntry}><div><strong>다른 관점이 필요할 때</strong><p>{localAi.reason}</p></div><button type="button" className={s.secondaryButton} disabled={!localAi.available || !rangeValid || !!aiRequest || questionDraft !== project.question} onClick={() => {
+                      try { setAiRequest({ request: buildAiRequest(project, activeSource.id, Number(startLine), Number(endLine)), path: activeSource.path }); setError(""); }
+                      catch (cause) { setError(messageOf(cause)); setErrorKind("input"); }
+                    }}>선택 구간으로 AI 초안 준비</button></div>
+                    {questionDraft !== project.question && <p className={s.fieldHelp}>작성 중인 결정 질문을 먼저 저장하면 AI 초안을 준비할 수 있습니다.</p>}
                   </fieldset>{!activeSource.included && <p className={s.warningText}>검토에서 제외한 자료입니다. 목록에서 다시 포함하면 맥락을 작성할 수 있습니다.</p>}</form>
                 </> : <div className={s.unread}><FileText size={30} /><h3>{version.status === "error" ? "이 자료를 읽지 못했습니다." : "이번 읽기에서 제외했습니다."}</h3><p>{version.reason}</p><p>원문을 읽은 것처럼 처리하지 않습니다. UTF-8 MD·TXT 파일로 다시 가져와 주세요.</p></div>}
               </> : <div className={s.inspectorEmpty}><FileText size={32} /><h3>자료 옆에서 원문을 읽습니다.</h3><p>왼쪽 목록의 파일을 열면 읽힌 내용과 줄 번호가 나타납니다. 인용할 부분을 선택해 맥락을 남겨 주세요.</p></div>}
             </section>
-          </div><div className={s.sectionFoot}><span>자료를 읽은 결과이며, AI가 생성한 해석은 포함하지 않습니다.</span><button type="button" className={s.textButton} onClick={() => go("context")}>맥락 검토하기<ArrowRight size={18} /></button></div>
+          </div><div className={s.sectionFoot}><span>자료 읽기와 AI 초안 생성은 별개입니다. 모든 맥락은 근거를 보고 직접 확인해 주세요.</span><button type="button" className={s.textButton} onClick={() => go("context")}>맥락 검토하기<ArrowRight size={18} /></button></div>
         </>}
       </section>}
 
@@ -318,12 +340,16 @@ export default function Workspace() {
       {ready && project && view === "brief" && <section className={s.briefSection} aria-labelledby="brief-heading"><div className={s.sectionHeading}><div><span className={s.eyebrow}>{approved === "current" ? "현재 버전의 검토를 마쳤습니다" : approved === "stale" ? "이전 검토 기록" : "확인한 맥락을 한곳에"}</span><h2 id="brief-heading" ref={contentHeading} tabIndex={-1}>{approved === "current" ? "함께 볼 맥락이 준비되었습니다." : approved === "stale" ? "자료가 달라져, 다시 검토가 필요합니다." : "검토한 내용을 기록합니다."}</h2></div>{approved === "current" && <button type="button" className={s.primaryButton} disabled={disabled} onClick={download}><ArrowDownToLine size={18} />Markdown 다운로드</button>}</div>
         {approved === "stale" && <div className={s.inlineWarning}><p>아래는 이전에 확정한 기록입니다. 변경된 자료·맥락·질문을 검토하고 다시 확정해 주세요.</p><button type="button" className={s.secondaryButton} onClick={() => go("context")}>다시 검토하기<ArrowRight size={16} /></button></div>}
         {project.approval ? <article className={s.briefPaper}><div className={s.briefTop}><BrandWordmark /><span>{approved === "current" ? "확정한 검토본" : "이전 검토본"}<br />{formatDate(project.approval.createdAt)}</span></div><p className={s.briefProject}>{project.approval.title}</p><h3>{project.approval.question}</h3><p className={s.briefIntro}>직접 확인한 맥락 {project.approval.findings.length}개 · 원문 버전과 인용을 함께 기록했습니다.</p>
-          <div className={s.briefFindings}>{project.approval.findings.map((finding) => <section key={finding.id}><span className={s.eyebrow}>{kindLabels[finding.kind]}</span><h4>{finding.text}</h4>{finding.evidence.map((ref, index) => <div className={s.evidenceQuote} key={index}><button type="button" className={s.evidenceLink} onClick={() => openEvidence(ref)}><Link2 size={14} /><span>{project.sources.find((source) => source.id === ref.sourceId)?.path ?? "원문"} · {ref.startLine}–{ref.endLine}행</span></button><blockquote tabIndex={0} aria-label="인용한 원문">{ref.quote}</blockquote></div>)}</section>)}</div><footer className={s.briefFoot}>이 브라우저에서 직접 검토한 기록입니다. 다른 사람의 확인이나 동의를 뜻하지 않습니다.</footer></article> : <div className={s.contextEmpty}><Check size={28} /><h3>아직 확정한 검토본이 없습니다.</h3><p>근거가 있는 맥락을 확인하고, 결정할 질문을 저장한 뒤 현재 검토본을 확정해 주세요.</p><button type="button" className={s.secondaryButton} onClick={() => go("context")}>맥락 검토하기<ArrowRight size={16} /></button></div>}
+          <div className={s.briefFindings}>{project.approval.findings.map((finding) => <section key={finding.id}><span className={s.eyebrow}>{kindLabels[finding.kind]}</span><h4>{finding.text}</h4><p className={s.findingOrigin}>{finding.provenance ? `로컬 AI · ${finding.provenance.model} · ${finding.provenance.editedByUser ? "사람이 편집 후 확인" : "사람이 내용 확인"}` : "직접 작성·확인"}</p>{finding.provenance && <GenerationScope project={project} provenance={finding.provenance} />}{finding.evidence.map((ref, index) => <div className={s.evidenceQuote} key={index}><button type="button" className={s.evidenceLink} onClick={() => openEvidence(ref)}><Link2 size={14} /><span>{project.sources.find((source) => source.id === ref.sourceId)?.path ?? "원문"} · {ref.startLine}–{ref.endLine}행</span></button><blockquote tabIndex={0} aria-label="인용한 원문">{ref.quote}</blockquote></div>)}</section>)}</div><footer className={s.briefFoot}>이 브라우저에서 직접 검토한 기록입니다. 다른 사람의 확인이나 동의를 뜻하지 않습니다.</footer></article> : <div className={s.contextEmpty}><Check size={28} /><h3>아직 확정한 검토본이 없습니다.</h3><p>근거가 있는 맥락을 확인하고, 결정할 질문을 저장한 뒤 현재 검토본을 확정해 주세요.</p><button type="button" className={s.secondaryButton} onClick={() => go("context")}>맥락 검토하기<ArrowRight size={16} /></button></div>}
       </section>}
+      {ready && project && aiRequest && <LocalAiPanel key={aiRequest.request.requestId} request={aiRequest.request} sourcePath={aiRequest.path} project={project} disabled={disabled} onDiscard={() => setAiRequest(null)} onApply={async (request, result) => {
+        const ok = await change((current) => addAiDrafts(current, request, result), "로컬 AI 초안을 저장했습니다. 근거와 문장을 직접 확인해 주세요.", { unchanged: "이미 담은 AI 초안입니다. 같은 초안을 다시 만들지 않았습니다." });
+        if (ok) go("context"); return ok;
+      }} />}
       <footer className={s.footer}><p>자료와 검토 기록은 이 브라우저에 저장됩니다. 다른 기기로 동기화되지 않습니다.</p><button type="button" className={s.textButton} onClick={() => setDialog("help")}>현재 지원 범위<CircleHelp size={15} /></button></footer>
     </main>
 
-    {dialog === "help" && <Modal title="이 작업 공간에 대해" onClose={() => setDialog(null)}><div className={s.helpContent}><p>beforeMeet은 흩어진 작업 자료를 근거와 함께 검토하는 공간입니다. 지금은 원문을 읽고 직접 맥락을 작성하는 첫 개발 단계입니다.</p><h3>지금 할 수 있는 것</h3><p>UTF-8 MD·TXT 파일과 폴더 가져오기, 대화 붙여넣기, 줄 인용, 맥락 확인과 검토본 다운로드를 지원합니다. 파일당 1 MiB, 한 번에 200개·총 5 MiB까지 읽습니다.</p><h3>자료는 이 기기에 머뭅니다</h3><p>원문과 검토 기록은 이 브라우저의 저장 공간에 남습니다. 파일을 서버로 전송하지 않습니다. 사이트 데이터를 지우면 작업도 사라지므로 필요한 검토본은 다운로드해 주세요.</p><h3>다음으로 준비하는 기능</h3><p>AI 초안 생성, 다른 문서 형식, 계정과 GitHub 연결은 아직 제공하지 않습니다. 여기서 남기는 맥락은 사용자가 직접 작성하고 확인합니다.</p></div><button type="button" className={s.primaryButton} onClick={() => setDialog(null)}>확인했습니다</button></Modal>}
+    {dialog === "help" && <Modal title="이 작업 공간에 대해" onClose={() => setDialog(null)}><div className={s.helpContent}><p>beforeMeet은 흩어진 작업 자료를 근거와 함께 검토하는 공간입니다. 원문을 읽고 직접 맥락을 작성하며, 로컬 실행에서는 이 컴퓨터의 AI로 초안을 만들 수 있습니다.</p><h3>지금 할 수 있는 것</h3><p>UTF-8 MD·TXT 파일과 폴더 가져오기, 대화 붙여넣기, 줄 인용, 맥락 확인과 검토본 다운로드를 지원합니다. 파일당 1 MiB, 한 번에 200개·총 5 MiB까지 읽습니다.</p><h3>자료는 이 기기에 머뭅니다</h3><p>원문과 검토 기록은 이 브라우저의 저장 공간에 남습니다. 로컬 AI를 요청하면 선택한 구간과 저장된 질문만 이 컴퓨터의 실행 프로그램과 모델에 전달합니다. 외부 AI 서버로 전송하지 않습니다. 저장 전 생성 결과는 로컬 실행 프로세스에 최대 10분 남습니다. 사이트 데이터를 지우면 작업도 사라지므로 필요한 검토본은 다운로드해 주세요.</p><h3>다음으로 준비하는 기능</h3><p>다른 문서 형식, 계정과 GitHub 연결은 아직 제공하지 않습니다. 공개 웹에서는 로컬 AI를 실행하지 않습니다. 로컬 AI 초안도 사람이 별도로 확인해야 검토본에 담깁니다.</p></div><button type="button" className={s.primaryButton} onClick={() => setDialog(null)}>확인했습니다</button></Modal>}
     {dialog === "paste" && <Modal title="대화 붙여넣기" error={error} onClose={() => { if (!busy) setDialog(null); }}><form onSubmit={async (event) => { event.preventDefault(); const bytes = new TextEncoder().encode(pasteText); const name = /\.(md|txt)$/i.test(pasteName.trim()) ? pasteName.trim() : `${pasteName.trim()}.txt`; if (await importInputs([{ path: `대화/${name}`, size: bytes.byteLength, read: async () => bytes.buffer }])) { setPasteText(""); setDialog(null); } }}><fieldset disabled={disabled} className={s.dialogFields}><p>필요한 대화만 붙여넣어 주세요. 사람이 한 말과 AI의 답변을 함께 남기면 원문에서 흐름을 읽기 좋습니다.</p><label>자료 이름<input value={pasteName} onChange={(event) => setPasteName(event.target.value)} required /></label><label>대화 원문<textarea value={pasteText} onChange={(event) => setPasteText(event.target.value)} rows={9} required placeholder="실제 대화 내용을 붙여넣어 주세요." /></label><p className={s.fieldHelp}>같은 이름으로 가져오면 내용이 바뀐 경우 새 원문 버전을 남깁니다.</p><button className={s.primaryButton} disabled={!pasteText.trim() || !pasteName.trim()}>텍스트 자료로 가져오기<ArrowRight size={17} /></button></fieldset></form></Modal>}
     {dialog === "title" && project && <Modal title="작업 이름 바꾸기" error={error} onClose={() => { if (!busy) setDialog(null); }}><form onSubmit={async (event) => { event.preventDefault(); if (await change((current) => updateProject(current, { title: titleDraft }), "작업 이름을 저장했습니다.")) setDialog(null); }}><fieldset disabled={disabled} className={s.dialogFields}><label>작업 이름<input value={titleDraft} onChange={(event) => setTitleDraft(event.target.value)} required maxLength={120} /></label><button className={s.primaryButton} disabled={!titleDraft.trim()}>이름 저장</button></fieldset></form></Modal>}
     {dialog === "delete" && project && <Modal title="이 브라우저의 작업을 삭제할까요?" onClose={() => { if (!busy) setDialog(null); }}><div className={s.dialogFields}><p>이 작업의 원문 버전, 맥락, 검토본이 함께 삭제됩니다. 필요한 기록은 먼저 다운로드해 주세요.</p><div className={s.inlineActions}><button type="button" className={s.dangerButton} disabled={disabled} onClick={async () => { if (savedRevision.current === null || working.current) return; working.current = true; setBusy(true); setError(""); try { await deleteProject(project.id, savedRevision.current); savedRevision.current = null; setHasSaved(false); const next = createProject("새 작업"); setProject(next); setQuestionDraft(""); setNoteText(""); setFocus(null); setSummary(null); setView("sources"); setDialog(null); setNotice("이 브라우저에서 작업을 삭제했습니다."); } catch (cause) { setError(messageOf(cause)); setErrorKind("storage"); if (cause instanceof Error && cause.name === "StorageConflictError") setConflict(true); setDialog(null); } finally { working.current = false; setBusy(false); } }}>작업 삭제</button><button type="button" className={s.secondaryButton} disabled={busy} onClick={() => setDialog(null)}>계속 보관</button></div></div></Modal>}

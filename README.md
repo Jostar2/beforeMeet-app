@@ -8,34 +8,45 @@
 
 ## 현재 개발 단위
 
-M1 완료: 실제 UTF-8 MD/TXT·폴더 가져오기, 정확한 읽기 범위, 원문 줄 인용, 사람의 검토와 Markdown 내보내기가 동작합니다. 원문과 검토 기록은 **이 브라우저의 IndexedDB**에 저장하며 서버에 업로드하지 않습니다. 다른 기기로 동기화되지 않으며 사이트 데이터 삭제 시 지워집니다.
+실제 UTF-8 MD/TXT·폴더 가져오기, 읽힌 범위와 원문 버전 확인, 줄 인용, 맥락 검토, 사람의 확인과 Markdown 내보내기가 동작합니다. 원문·검토 기록은 **이 브라우저의 IndexedDB**에 저장합니다. 다른 기기로 동기화되지 않으며 사이트 데이터 삭제 시 지워집니다.
 
-AI 자동 생성·GitHub 연결·문서 변환·계정 및 팀 공유는 이후 단계입니다. 현재 동작으로 가장하지 않습니다.
+M2에서는 **이 Mac에 설치된 Qwen 모델로 실제 AI 초안**을 생성합니다. 선택한 구간과 저장된 질문을 먼저 확인하고 실행하면, 초안을 미리 본 뒤 명시적으로 검토에 담을 수 있습니다. 새 초안은 항상 확인 전 상태입니다. AI가 고른 줄 번호에 따라 앱이 원문 인용을 붙이며, 해석의 정확성은 사람이 확인합니다.
 
-검토 후 수정 코드 `5d58eeb`는 단위 테스트 32개와 브라우저 테스트 8개를 포함한 [GitHub CI](https://github.com/Jostar2/beforeMeet-app/actions/runs/34301548228)를 통과했고 Vercel에 배포됐습니다. 사용자의 추가 비용 금지·외부 API 미연결 조건에 따라 다음 M2는 [로컬 AI와 API 없는 답변 교환](docs/decisions/2026-09-09-no-cost-ai.md)을 검증합니다. OpenAI 로그인·키는 필요하지 않습니다.
+공개 Vercel 앱은 로컬 모델에 연결하지 않습니다. 공개 주소에서는 자료·사람의 검토 기능이 동작하며 AI 생성은 비활성입니다. GitHub 자료 연결, 다른 문서 형식, 계정·팀 공유, 외부 답변 가져오기와 브라우저 자체 추론은 아직 구현하지 않았습니다.
 
 ## 실행
 
-Node.js 22 또는 24, npm을 사용합니다.
+Node.js 22 또는 24, npm을 사용합니다. API 키나 Supabase 로그인이 필요하지 않습니다.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-개발 앱은 http://localhost:3010 입니다. 기존 앱의 포트와 별개입니다. M1에는 환경변수나 API 키가 필요하지 않습니다.
+일반 앱: http://localhost:3010. AI는 기본적으로 꺼져 있습니다.
+
+이미 설치된 Ollama와 정확한 `qwen3.5:9b` 로컬 모델을 사용하려면:
+
+```sh
+npm run dev:local
+```
+
+로컬 AI 앱: http://127.0.0.1:3010. 이 컴퓨터에서만 접속하도록 실행합니다. 외부 AI API·키·자동 모델 다운로드·클라우드 전환이 없습니다. 모델 조건·입력 제한·재시도·보관 범위는 [로컬 AI 안내](docs/LOCAL_AI.md)를 확인하세요.
 
 ```sh
 npm run check
 npm run build
 npx playwright install chromium
-npm run test:e2e
+CI=1 npm run test:e2e
 ```
+
+E2E는 포트 3010에 일반 production 서버를 실행합니다. AI 화면 테스트에는 명시적 테스트 응답을 사용하며 실제 모델 시험과 구분합니다. production 빌드로 실제 로컬 모델을 사용하려면 `npm run start:local`을 실행합니다.
 
 ## 문서
 
 - [Claude 독립 검토 결과와 추가 확인](docs/reviews/README.md)
 - [Claude 독립 검토 시작점](docs/REVIEW_GUIDE.md)
+- [로컬 AI 실행·제한·검증](docs/LOCAL_AI.md)
 - [현재 인프라와 비용 제약](docs/INFRASTRUCTURE.md)
 - [추가 비용 없는 AI 대안](docs/decisions/2026-09-09-no-cost-ai.md)
 - [실제 로컬 AI 실행 결과와 재현 방법](docs/experiments/2026-09-09-local-ai.md)

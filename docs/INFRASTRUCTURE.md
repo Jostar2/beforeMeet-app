@@ -12,7 +12,7 @@
 | Supabase 프로젝트 | 새 Free 프로젝트 생성 완료 | `Jostar2's Org` → `beforeMeet-app`, Seoul, `nzvksgyfqhonbxgkpysu`. 생성 직후 Healthy 확인 |
 | 앱과 Supabase | 미연동 | SDK·Auth·DB migration·Storage 코드 없음. API 키 로컬 설정도 없음 |
 | 외부 AI API | 미연동, 현재 도입 중단 | 키·provider SDK·유료 호출 없음. 로그인/키 발급을 더 이상 요청하지 않음 |
-| 로컬 AI | 실행 환경 확인, 앱 미연동 | Mac M1 Pro·16 GiB, Ollama 0.30.11, 설치된 `qwen3.5:9b`. 별도 실험과 공개 앱 기능을 구분 |
+| 로컬 AI | 로컬 앱 연결 구현 | Mac M1 Pro·16 GiB, Ollama 0.30.11, 고정 `qwen3.5:9b`. `dev:local`/`start:local`에서 실행. 공개 Vercel AI 경로는 비활성 |
 | 클라우드 자료 저장·공유 | 미구현 | 사용자 원문과 검토 기록은 여전히 브라우저에 있음 |
 
 새 Supabase 프로젝트: https://supabase.com/dashboard/project/nzvksgyfqhonbxgkpysu
@@ -23,7 +23,7 @@
 
 ## 현재 개발에 Supabase가 필요한가
 
-M1과 로컬 AI 실험, 사용자 매개 검토팩 교환에는 서버 DB가 필요하지 않다. 자료·검토본은 IndexedDB에 남고, 선택한 로컬 모델은 이 Mac에서 실행한다. 프로젝트가 생성돼 있다는 이유로 인증·과금 DB·파일 업로드를 먼저 도입하지 않는다.
+M1과 현재 로컬 AI 생성에는 서버 DB가 필요하지 않다. 자료·검토본은 IndexedDB에 남고, 선택한 로컬 모델은 이 Mac에서 실행한다. 프로젝트가 생성돼 있다는 이유로 인증·과금 DB·파일 업로드를 먼저 도입하지 않는다.
 
 계정별 소유권·다른 기기 복원·특정 검토본 공유가 필요한 M3에서 Auth·Postgres·private Storage를 검토한다. 무료 범위를 넘는 자원·유료 플랜·사용량 과금은 현재 승인 범위가 아니다. 공급자의 무료 제공 범위를 제품의 영구 무제한 운영으로 설명하지 않는다.
 
