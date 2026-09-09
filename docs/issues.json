@@ -10,6 +10,12 @@
     "url": "https://github.com/Jostar2/beforeMeet-app/issues/2"
   },
   {
+    "milestone": 2,
+    "stage": "public",
+    "title": "feat: 공개 앱에서 검토팩 복사와 AI 답변 가져오기",
+    "url": "https://github.com/Jostar2/beforeMeet-app/issues/4"
+  },
+  {
     "milestone": 3,
     "title": "feat: 계정별 자료 저장과 특정 검토본 공유",
     "url": "https://github.com/Jostar2/beforeMeet-app/issues/3"

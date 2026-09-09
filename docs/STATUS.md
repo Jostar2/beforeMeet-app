@@ -76,3 +76,9 @@ GitHub `Jostar2/beforeMeet-app`, private, branch main. Vercel `whtjrgh2-4591s-pr
 - 에고 브라우저의 실제 로컬 생성은 **17.29초**, 초안 3개, 조립 인용 **3/3 일치**였다. pending 저장 → 해석 편집 → 근거 열기 → 세 항목 확인 → 확정·Markdown 실제 다운로드 → 새로고침 복원 → 변경 원문에서 stale 3개/내보내기 차단까지 확인했다. 한 번의 짧은 입력 검증이며 제품 전반의 의미 정확성을 보장하지 않는다.
 - 에고 캡처 timeout 때문에 같은 실제 저장 기록을 별도 Chromium에 복원해 스크린샷을 촬영·시각 검토했다. [원문·실제 응답·검토본·시각 검증 기록](experiments/local-app-qa/README.md).
 - 로컬 검사 완료 상태다. 이 변경의 원격 CI와 Vercel 결과는 다음 배포 확인 항목에 기록한다.
+
+## 2026-09-09 · M2 원격 검사와 공개 배포 확인
+- 구현 커밋 `e10af97ce6ea7fcf2af02c467ee0bf4f2e15d147`의 [GitHub CI #34305329400](https://github.com/Jostar2/beforeMeet-app/actions/runs/34305329400)가 최종 **success**다. 설치·린트·타입·단위·build·브라우저 검사 모두 성공했다.
+- 같은 커밋의 Vercel production `91JYb5Urjk16u696F4PtmYbSuGDA`가 완료됐다. GitHub production deployment `6341566702`도 success다. [공개 주소](https://beforemeet-app.vercel.app)에서 `/api/local-ai` GET/POST가 **404 DISABLED**를 반환하며, 화면 진입 시 자동 로컬 AI 요청이 0건임을 에고에서 확인했다.
+- [M2 #2](https://github.com/Jostar2/beforeMeet-app/issues/2)는 첫 로컬 앱 통합 단위로 완료 처리한다. 공개 앱의 사용자 매개 [검토팩 복사·답변 가져오기 #4](https://github.com/Jostar2/beforeMeet-app/issues/4)는 후속 미구현 작업이다.
+- 실제 QA의 기록을 모두 파일로 보관한 뒤, 별도로 생성했던 127.0.0.1 검증용 작업만 ID와 revision을 대조해 앱의 삭제 기능으로 정리했다. 기존 localhost 작업·사용자 자료·기존 서비스는 보존했다. 로컬 실행 서버는 127.0.0.1:3010에서 사용 가능하다.

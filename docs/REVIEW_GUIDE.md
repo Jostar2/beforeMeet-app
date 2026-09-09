@@ -82,6 +82,7 @@ CI=1 npm run test:e2e
 ## 다음 작업의 연결
 
 - [M1 완료 이슈 #1](https://github.com/Jostar2/beforeMeet-app/issues/1)
+- [공개 앱의 검토팩 복사·답변 가져오기 #4](https://github.com/Jostar2/beforeMeet-app/issues/4)
 - [M2 실제 AI 초안 #2](https://github.com/Jostar2/beforeMeet-app/issues/2)
 - [M3 계정별 저장과 공유 #3](https://github.com/Jostar2/beforeMeet-app/issues/3)
 

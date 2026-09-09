@@ -14,6 +14,8 @@ M2에서는 **이 Mac에 설치된 Qwen 모델로 실제 AI 초안**을 생성�
 
 공개 Vercel 앱은 로컬 모델에 연결하지 않습니다. 공개 주소에서는 자료·사람의 검토 기능이 동작하며 AI 생성은 비활성입니다. GitHub 자료 연결, 다른 문서 형식, 계정·팀 공유, 외부 답변 가져오기와 브라우저 자체 추론은 아직 구현하지 않았습니다.
 
+구현 커밋 `e10af97`은 [GitHub CI](https://github.com/Jostar2/beforeMeet-app/actions/runs/34305329400)를 통과하고 공개 배포됐습니다. 로컬 실측은 17.29초에 초안 3개, 조립 인용 3/3 일치였으며 의미 정확성 전반의 보증은 아닙니다. [실제 실행 기록](docs/experiments/local-app-qa/README.md)을 확인하세요.
+
 ## 실행
 
 Node.js 22 또는 24, npm을 사용합니다. API 키나 Supabase 로그인이 필요하지 않습니다.

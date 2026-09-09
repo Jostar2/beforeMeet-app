@@ -20,7 +20,7 @@
 - 잘못된 JSON·근거·버전, timeout, 결과 대기 중 자료 변경, 중복 반영, 다른 탭 저장 충돌을 명시적으로 처리한다. 사람의 확인을 자동 기록하지 않는다.
 - OpenAI 로그인·키·Supabase Auth·과금 ledger를 현재 개발의 선행 조건으로 두지 않는다. 기존 서버 AI 제안은 폐기된 전제로 보존한다.
 
-M2의 첫 단위는 로컬 앱 통합이다. 공개 앱의 AI 기능은 다음 독립 단위로 남는다. [M2 이슈 #2](https://github.com/Jostar2/beforeMeet-app/issues/2)와 [실제 모델 통합 검증](experiments/local-app-qa/README.md)을 참조한다.
+M2의 첫 로컬 앱 통합 단위는 완료했다. 공개 앱의 AI 기능은 다음 독립 단위 [#4](https://github.com/Jostar2/beforeMeet-app/issues/4)로 남는다. [M2 이슈 #2](https://github.com/Jostar2/beforeMeet-app/issues/2)와 [실제 모델 통합 검증](experiments/local-app-qa/README.md)을 참조한다.
 
 ## M3 · 계정과 함께 쓰는 작업 공간
 - M2의 최소 사용자 경계 위에 지속적인 자료 저장을 추가한다. Supabase 채택 시 새 프로젝트의 Auth·Postgres·private Storage, 소유자 경계와 RLS를 검증한다. 새 Free 프로젝트는 생성했으나 앱은 미연동 상태다. 추가 비용 금지 제약을 유지한다.
