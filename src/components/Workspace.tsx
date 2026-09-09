@@ -1,0 +1,275 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { ArrowDownToLine, ArrowRight, Check, ChevronLeft, ChevronRight, CircleHelp, FileText, FolderOpen, Link2, LoaderCircle, MessageSquare, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { BrandWordmark } from "@/components/BrandWordmark";
+import { importSources } from "@/core/import";
+import type { EvidenceRef, Finding, FindingKind, ImportResult, ImportSummary, Project, SourceInput, SourceVersion } from "@/core/model";
+import { addFinding, approvalState, approveProject, createEvidence, createProject, exportBrief, findingState, setSourceIncluded, updateFinding, updateProject } from "@/core/review";
+import { deleteProject, loadProject, saveProject } from "@/core/storage";
+import s from "./workspace.module.css";
+
+type View = "sources" | "context" | "brief";
+type DialogName = "paste" | "help" | "delete" | "title" | null;
+type SourceFocus = { sourceId: string; versionId?: string };
+const kindLabels: Record<FindingKind, string> = { fact: "자료 내용", interpretation: "내 해석", question: "확인할 질문" };
+const reviewLabels = { pending: "확인 전", confirmed: "확인함", dismissed: "검토에서 제외", stale: "다시 검토" };
+const PAGE_LINES = 100;
+
+function messageOf(error: unknown) { return error instanceof Error ? error.message : "처리하지 못했습니다. 잠시 후 다시 시도해 주세요."; }
+function formatDate(value: string) { return new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value)); }
+function fileName(path: string) { return path.split("/").at(-1) || path; }
+function currentVersion(source: Project["sources"][number]) { return source.versions.find((version) => version.id === source.currentVersionId); }
+
+function Modal({ title, children, onClose, error }: { title: string; children: ReactNode; onClose: () => void; error?: string }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return <dialog ref={ref} className={s.dialog} aria-labelledby={id} onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    <div className={s.dialogHeading}><h2 id={id}>{title}</h2><button type="button" className={s.iconButton} onClick={onClose} aria-label="닫기"><X size={20} /></button></div>
+    <div className={s.dialogBody}>{error && <p className={s.modalError} role="alert">{error}</p>}{children}</div>
+  </dialog>;
+}
+
+function FindingEntry({ project, finding, busy, onChange, onEvidence }: {
+  project: Project; finding: Finding; busy: boolean;
+  onChange: (id: string, patch: { text?: string; kind?: FindingKind; review?: "pending" | "confirmed" | "dismissed" }) => Promise<boolean>;
+  onEvidence: (ref: EvidenceRef) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(finding.text);
+  const [kind, setKind] = useState(finding.kind);
+  const state = findingState(project, finding);
+  return <article className={s.finding} data-state={state}>
+    <div className={s.findingMeta}><span>{kindLabels[finding.kind]}</span><span className={s.reviewStatus} data-state={state}>{state === "confirmed" && <Check size={15} />}{reviewLabels[state]}</span></div>
+    {editing ? <form onSubmit={async (event) => { event.preventDefault(); if (await onChange(finding.id, { text, kind })) setEditing(false); }}>
+      <fieldset disabled={busy} className={s.editFields}><label>맥락 종류<select value={kind} onChange={(event) => setKind(event.target.value as FindingKind)}>{Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>맥락 내용<textarea value={text} onChange={(event) => setText(event.target.value)} rows={3} required /></label>
+        <div className={s.inlineActions}><button className={s.primaryButton} disabled={!text.trim()}>수정 저장</button><button type="button" className={s.textButton} onClick={() => setEditing(false)}>취소</button></div>
+      </fieldset>
+    </form> : <p className={s.findingText}>{finding.text}</p>}
+    <div className={s.evidenceGroup}>{finding.evidence.map((ref, index) => {
+      const source = project.sources.find((item) => item.id === ref.sourceId);
+      const versionIndex = source?.versions.findIndex((version) => version.id === ref.versionId) ?? -1;
+      return <div key={`${ref.sourceId}:${ref.versionId}:${index}`} className={s.evidenceQuote}>
+        <button type="button" className={s.evidenceLink} onClick={() => onEvidence(ref)}><Link2 size={14} /><span>{source ? fileName(source.path) : "원본 자료"} · 버전 {versionIndex + 1} · {ref.startLine}–{ref.endLine}행</span><ArrowRight size={14} /></button>
+        <blockquote tabIndex={0} aria-label="인용한 원문">{ref.quote}</blockquote>
+      </div>;
+    })}</div>
+    {state === "stale" && <p className={s.warningText}>원문 버전이나 포함 범위가 달라졌습니다. 이전 인용을 확인한 뒤 이 항목을 제외하고, 현재 원문으로 맥락을 새로 남겨 주세요.</p>}
+    {!editing && <div className={s.findingActions}>
+      {state === "dismissed" ? <button type="button" className={s.textButton} disabled={busy} onClick={() => onChange(finding.id, { review: "pending" })}><RotateCcw size={16} />다시 검토하기</button> : <>
+        <button type="button" className={s.textButton} disabled={busy || state === "stale"} onClick={() => onChange(finding.id, { review: state === "confirmed" ? "pending" : "confirmed" })}><Check size={17} />{state === "confirmed" ? "확인 취소" : "내용 확인"}</button>
+        <button type="button" className={s.textButton} disabled={busy} onClick={() => { setText(finding.text); setKind(finding.kind); setEditing(true); }}><Pencil size={15} />문장 다듬기</button>
+        <button type="button" className={s.textButton} disabled={busy} onClick={() => onChange(finding.id, { review: "dismissed" })}>검토에서 제외</button>
+      </>}
+    </div>}
+  </article>;
+}
+
+export default function Workspace() {
+  const [project, setProject] = useState<Project | null>(null);
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [hasSaved, setHasSaved] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [view, setView] = useState<View>("sources");
+  const [dialog, setDialog] = useState<DialogName>(null);
+  const [focus, setFocus] = useState<SourceFocus | null>(null);
+  const [query, setQuery] = useState("");
+  const [summary, setSummary] = useState<ImportSummary | null>(null);
+  const [titleDraft, setTitleDraft] = useState("");
+  const [questionDraft, setQuestionDraft] = useState("");
+  const [pasteName, setPasteName] = useState("붙여넣은 대화.txt");
+  const [pasteText, setPasteText] = useState("");
+  const [startLine, setStartLine] = useState("1");
+  const [endLine, setEndLine] = useState("1");
+  const [lineAnchor, setLineAnchor] = useState<number | null>(null);
+  const [linePage, setLinePage] = useState(0);
+  const [noteText, setNoteText] = useState("");
+  const [noteKind, setNoteKind] = useState<FindingKind>("fact");
+  const savedRevision = useRef<number | null>(null);
+  const working = useRef(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const contentHeading = useRef<HTMLHeadingElement>(null);
+  const inspector = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    loadProject().then((stored) => {
+      if (!active) return;
+      const next = stored ?? createProject("새 작업");
+      savedRevision.current = stored?.revision ?? null; setHasSaved(stored !== null);
+      setProject(next); setQuestionDraft(next.question); setTitleDraft(next.title); setReady(true);
+    }).catch((cause: unknown) => { if (active) { setError(messageOf(cause)); setReady(false); } });
+    return () => { active = false; };
+  }, []);
+
+  async function reload() {
+    if (working.current) return;
+    working.current = true; setBusy(true); setError("");
+    try {
+      const stored = await loadProject(); const next = stored ?? createProject("새 작업");
+      savedRevision.current = stored?.revision ?? null; setHasSaved(stored !== null); setProject(next); setQuestionDraft(next.question); setTitleDraft(next.title);
+      setReady(true); setConflict(false); setFocus(null); setView("sources"); setNoteText(""); setNotice(stored ? "저장된 작업을 다시 불러왔습니다." : "새 작업을 시작할 수 있습니다.");
+    } catch (cause) { setError(messageOf(cause)); }
+    finally { working.current = false; setBusy(false); }
+  }
+
+  async function change(operation: (current: Project) => Project | Promise<Project>, success: string): Promise<boolean> {
+    if (!project || working.current || conflict || !ready) return false;
+    working.current = true; setBusy(true); setError(""); setNotice("");
+    try {
+      const next = await operation(project);
+      if (next !== project) { await saveProject(next, savedRevision.current); savedRevision.current = next.revision; setHasSaved(true); setProject(next); }
+      setNotice(success); return true;
+    } catch (cause) { setError(messageOf(cause)); if (cause instanceof Error && cause.name === "StorageConflictError") { setConflict(true); setDialog(null); } return false; }
+    finally { working.current = false; setBusy(false); }
+  }
+
+  function go(next: View) { setView(next); requestAnimationFrame(() => contentHeading.current?.focus()); }
+  function selectSource(sourceId: string, versionId?: string, range?: EvidenceRef) {
+    setFocus({ sourceId, versionId }); setStartLine(String(range?.startLine ?? 1)); setEndLine(String(range?.endLine ?? 1));
+    setLinePage(Math.floor(((range?.startLine ?? 1) - 1) / PAGE_LINES)); setLineAnchor(null);
+  }
+  function openEvidence(ref: EvidenceRef) {
+    selectSource(ref.sourceId, ref.versionId, ref); setView("sources");
+    requestAnimationFrame(() => { inspector.current?.scrollIntoView({ block: "start", behavior: "smooth" }); inspector.current?.focus(); });
+  }
+
+  async function importInputs(inputs: SourceInput[]) {
+    let result: ImportResult | undefined;
+    const ok = await change(async (current) => { result = await importSources(current, inputs); return result.project; }, "가져온 자료의 읽기 결과를 저장했습니다.");
+    if (ok && result) {
+      setSummary(result.summary); setView("sources");
+      const source = result.project.sources.find((item) => item.included && currentVersion(item)?.status === "ready");
+      if (source) selectSource(source.id);
+    }
+    return ok;
+  }
+  async function importFiles(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []); event.target.value = "";
+    if (!files.length) return;
+    await importInputs(files.map((file) => ({ path: file.webkitRelativePath || file.name, size: file.size, read: () => file.arrayBuffer() })));
+  }
+  async function addNote() {
+    if (!activeSource || !version) return;
+    const ok = await change((current) => addFinding(current, { kind: noteKind, text: noteText, evidence: [createEvidence(current, activeSource.id, Number(startLine), Number(endLine))] }), "근거에 연결된 맥락을 저장했습니다. 맥락 검토에서 내용을 확인해 주세요.");
+    if (ok) setNoteText("");
+  }
+  function pickLine(line: number) {
+    if (lineAnchor === null) { setStartLine(String(line)); setEndLine(String(line)); setLineAnchor(line); }
+    else { setStartLine(String(Math.min(lineAnchor, line))); setEndLine(String(Math.max(lineAnchor, line))); setLineAnchor(null); }
+  }
+  function download() {
+    if (!project) return;
+    try {
+      const text = exportBrief(project); const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = `${project.title.replace(/[\\/:*?"<>|]/g, "-")}-검토본.md`; anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000); setNotice("현재 검토본의 Markdown 다운로드를 시작했습니다.");
+    } catch (cause) { setError(messageOf(cause)); }
+  }
+
+  const disabled = busy || conflict || !ready;
+  const activeSource = project?.sources.find((source) => source.id === focus?.sourceId);
+  const version: SourceVersion | undefined = activeSource?.versions.find((item) => item.id === (focus?.versionId ?? activeSource.currentVersionId));
+  const oldVersion = !!activeSource && !!version && version.id !== activeSource.currentVersionId;
+  const rangeValid = !!version && Number.isInteger(Number(startLine)) && Number.isInteger(Number(endLine)) && Number(startLine) >= 1 && Number(endLine) >= Number(startLine) && Number(endLine) <= version.lines.length;
+  const includedCount = project?.sources.filter((source) => source.included && currentVersion(source)?.status === "ready").length ?? 0;
+  const confirmedCount = project?.findings.filter((finding) => findingState(project, finding) === "confirmed").length ?? 0;
+  const pendingCount = project?.findings.filter((finding) => ["pending", "stale"].includes(findingState(project, finding))).length ?? 0;
+  const approved = project ? approvalState(project) : "none";
+  const canApprove = !!project && confirmedCount > 0 && pendingCount === 0 && !!project.question.trim() && questionDraft === project.question;
+  const visibleSources = project?.sources.filter((source) => source.path.toLowerCase().includes(query.toLowerCase())) ?? [];
+  const importButtons = <div className={s.importActions}>
+    <button type="button" className={s.primaryButton} disabled={disabled} onClick={() => fileInput.current?.click()}><Plus size={18} />파일 가져오기</button>
+    <button type="button" className={s.secondaryButton} disabled={disabled} onClick={() => folderInput.current?.click()}><FolderOpen size={18} />폴더 가져오기</button>
+    <button type="button" className={s.textButton} disabled={disabled} onClick={() => setDialog("paste")}><MessageSquare size={17} />대화 붙여넣기</button>
+  </div>;
+
+  return <div className={s.app} aria-busy={busy}>
+    <a className={s.skip} href="#workspace-main">본문으로 건너뛰기</a>
+    <header className={s.header}><Link href="/" aria-label="beforeMeet 작업 공간" className={s.brand}><BrandWordmark /></Link><span className={s.headerCaption}>맥락을 함께 보는 준비</span><button type="button" className={s.helpButton} aria-label="이용 안내" onClick={() => setDialog("help")}><CircleHelp size={18} /><span>이용 안내</span></button></header>
+    <input ref={fileInput} data-testid="file-input" className={s.hiddenInput} type="file" multiple aria-label="자료 파일 선택" onChange={importFiles} disabled={disabled} />
+    <input ref={(node) => { folderInput.current = node; node?.setAttribute("webkitdirectory", ""); }} data-testid="folder-input" className={s.hiddenInput} type="file" multiple aria-label="작업 폴더 선택" onChange={importFiles} disabled={disabled} />
+    <main id="workspace-main" className={s.main}>
+      {project && <>
+        <div className={s.projectHeading}><div className={s.projectTitle}><h1>{project.title}</h1><button type="button" className={s.iconButton} disabled={disabled} aria-label="작업 이름 바꾸기" onClick={() => { setTitleDraft(project.title); setDialog("title"); }}><Pencil size={16} /></button></div>
+          <div className={s.projectTools}><span className={s.saveState}>{busy ? <><LoaderCircle size={15} className={s.spinner} />저장 중</> : conflict ? "저장된 내용 다시 확인 필요" : error ? "변경 내용을 저장하지 못함" : !hasSaved ? "아직 저장한 자료가 없습니다" : <>이 브라우저에 저장</>}</span><button type="button" className={s.iconButton} disabled={disabled || !hasSaved} onClick={() => setDialog("delete")} aria-label="이 작업 삭제"><Trash2 size={17} /></button></div>
+        </div>
+        <nav className={s.nav} aria-label="작업 단계">{([{ id: "sources", label: "자료", count: project.sources.length }, { id: "context", label: "맥락 검토", count: project.findings.length }, { id: "brief", label: "검토본", count: null }] as const).map((item) => <button type="button" key={item.id} aria-current={view === item.id ? "page" : undefined} onClick={() => go(item.id)}>{item.label}{item.count !== null && <span>{item.count}</span>}{item.id === "brief" && approved === "current" && <Check size={16} />}</button>)}</nav>
+      </>}
+      <div className={s.feedback}>
+        {error && <div className={s.error} role="alert"><div><strong>{conflict ? "다른 탭에서 작업이 변경되었습니다." : "저장하지 못했습니다."}</strong><p>{error}</p>{conflict && <p>저장된 내용을 불러온 뒤 다시 작업해 주세요. 현재 화면의 저장되지 않은 입력은 반영하지 않습니다.</p>}</div>{(conflict || !ready) && <button type="button" className={s.secondaryButton} disabled={busy} onClick={reload}><RotateCcw size={16} />저장된 내용 불러오기</button>}</div>}
+        <p role="status" className={notice ? s.notice : s.srOnly}>{notice}</p>
+      </div>
+      {!ready && !error && <div className={s.loading}><LoaderCircle size={24} className={s.spinner} /><p>이 브라우저의 작업을 불러옵니다.</p></div>}
+
+      {ready && project && view === "sources" && <section aria-labelledby="sources-heading">
+        {project.sources.length === 0 ? <div className={s.empty}>
+          <div className={s.emptyLead}><span className={s.eyebrow}>하던 일에서 시작하세요</span><h2 id="sources-heading" ref={contentHeading} tabIndex={-1}>흩어진 작업을,<br />함께 볼 맥락으로.</h2><p>자료를 가져오고 원문을 읽으며,<br className={s.desktopBreak} />함께 확인할 맥락을 남겨 보세요.</p>{importButtons}<p className={s.supported}>UTF-8 MD·TXT 파일을 읽습니다. 자료는 이 기기에 머뭅니다.</p></div>
+          <ol className={s.emptySteps}><li><FileText size={23} /><div><h3>무엇을 읽었는지</h3><p>자료별 줄 수와 제외된 이유를 확인합니다.</p></div></li><li><Link2 size={23} /><div><h3>어디에서 나온 생각인지</h3><p>원문을 선택해 내 해석과 질문을 연결합니다.</p></div></li><li><Check size={23} /><div><h3>무엇을 함께 볼 것인지</h3><p>직접 확인한 맥락을 검토본으로 남깁니다.</p></div></li></ol>
+        </div> : <>
+          <div className={s.sectionHeading}><div><h2 id="sources-heading" ref={contentHeading} tabIndex={-1}>자료에서 맥락으로.</h2><p>원문을 선택하고, 함께 확인할 내용을 남겨 주세요.</p></div>{importButtons}</div>
+          {summary && <div className={s.importSummary}><span>이번 가져오기</span><p>새 자료 {summary.added} · 새 버전 {summary.updated} · 동일한 자료 {summary.unchanged} · 제외·실패 {summary.excluded}</p><button type="button" className={s.iconButton} onClick={() => setSummary(null)} aria-label="가져오기 결과 닫기"><X size={16} /></button></div>}
+          <div className={s.sourceWorkspace}>
+            <section className={s.library} aria-label="가져온 자료 목록"><div className={s.libraryHeading}><h3>작업 자료 <span>{project.sources.length}</span></h3><span>{includedCount}개 검토에 포함</span></div><label className={s.search}><span className={s.srOnly}>자료 경로로 찾기</span><input type="search" placeholder="자료 찾기" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+              <div className={s.sourceList}>{visibleSources.map((source) => {
+                const latest = currentVersion(source); if (!latest) return null;
+                return <div className={s.sourceRow} data-active={focus?.sourceId === source.id} key={source.id}>
+                  <input type="checkbox" aria-label={`${source.path} 검토에 포함`} checked={source.included} disabled={disabled || latest.status !== "ready"} onChange={(event) => change((current) => setSourceIncluded(current, source.id, event.target.checked), "자료의 포함 범위를 저장했습니다.")} />
+                  <button type="button" className={s.sourceButton} aria-pressed={focus?.sourceId === source.id} onClick={() => { selectSource(source.id); if (window.matchMedia("(max-width: 900px)").matches) requestAnimationFrame(() => inspector.current?.scrollIntoView({ block: "start" })); }}><span className={s.sourceName}><FileText size={17} /><strong>{fileName(source.path)}</strong></span><span className={s.sourcePath}>{source.path}</span><span className={s.sourceStatus} data-status={latest.status}>{latest.status === "ready" ? `${latest.readLines}/${latest.totalLines}줄 읽음${source.included ? "" : " · 검토 제외"}` : latest.status === "error" ? "읽기 실패" : "읽기 제외"}{source.versions.length > 1 && ` · 버전 ${source.versions.length}`}</span>{latest.reason && <span className={s.sourceReason}>{latest.reason}</span>}</button>
+                </div>;
+              })}{visibleSources.length === 0 && <p className={s.smallEmpty}>이름이 일치하는 자료가 없습니다.</p>}</div>
+              <p className={s.libraryFoot}>같은 경로의 파일을 다시 가져오면 원문 버전을 비교합니다. 이전 인용은 보존됩니다.</p>
+            </section>
+            <section className={s.inspector} ref={inspector} tabIndex={-1} aria-label="원문과 근거 작성">
+              {activeSource && version ? <>
+                <div className={s.documentHeading}><div><span className={s.eyebrow}>원문</span><h3>{fileName(activeSource.path)}</h3><p>{activeSource.path}</p></div><label className={s.versionPicker}><span>원문 버전</span><select value={version.id} onChange={(event) => selectSource(activeSource.id, event.target.value)}>{activeSource.versions.map((item, index) => <option value={item.id} key={item.id}>버전 {index + 1}{item.id === activeSource.currentVersionId ? " · 현재" : " · 이전"}</option>)}</select></label></div>
+                {oldVersion && <div className={s.inlineWarning}><p>이전 버전의 원문입니다. 인용한 당시의 내용을 보여드립니다.</p><button type="button" className={s.textButton} onClick={() => selectSource(activeSource.id)}>현재 원문 보기<ArrowRight size={15} /></button></div>}
+                {version.status === "ready" ? <>
+                  <div className={s.coverage}><span><Check size={15} />전체 {version.totalLines}줄 중 {version.readLines}줄 읽음</span><span>{Math.max(1, Math.ceil(version.bytes / 1024))} KB · UTF-8</span></div>
+                  <div className={s.reader} tabIndex={0} role="region" aria-label={`${activeSource.path} 줄 번호 원문`}>
+                    {version.lines.slice(linePage * PAGE_LINES, (linePage + 1) * PAGE_LINES).map((line, index) => { const number = linePage * PAGE_LINES + index + 1; return <button type="button" key={number} className={s.line} data-selected={rangeValid && number >= Number(startLine) && number <= Number(endLine)} disabled={busy} onClick={() => pickLine(number)} aria-label={`${number}행 선택`} aria-describedby={`line-${version.id}-${number}`} aria-pressed={rangeValid && number >= Number(startLine) && number <= Number(endLine)}><span className={s.lineNumber}>{number}</span><span id={`line-${version.id}-${number}`} className={s.lineText}>{line || " "}</span></button>; })}
+                  </div>
+                  <div className={s.readerFoot}><span>{linePage * PAGE_LINES + 1}–{Math.min((linePage + 1) * PAGE_LINES, version.lines.length)}행 / {version.lines.length}행</span><div><button type="button" className={s.iconButton} disabled={linePage === 0} aria-label="이전 원문 100줄" onClick={() => setLinePage((page) => page - 1)}><ChevronLeft size={17} /></button><button type="button" className={s.iconButton} disabled={(linePage + 1) * PAGE_LINES >= version.lines.length} aria-label="다음 원문 100줄" onClick={() => setLinePage((page) => page + 1)}><ChevronRight size={17} /></button></div></div>
+                  <form className={s.composer} onSubmit={(event) => { event.preventDefault(); void addNote(); }}><fieldset disabled={disabled || oldVersion || !activeSource.included}>
+                    <div className={s.composerHeading}><h3>이 원문에서 남길 맥락</h3><span>직접 작성</span></div><p className={s.fieldHelp}>원문의 시작 줄과 끝 줄을 차례로 누르거나 숫자로 지정해 주세요.</p>
+                    <div className={s.rangeFields}><label>시작 줄<input type="number" min="1" max={version.lines.length} value={startLine} onChange={(event) => { setStartLine(event.target.value); setLineAnchor(null); const line = Number(event.target.value); if (line >= 1 && line <= version.lines.length) setLinePage(Math.floor((line - 1) / PAGE_LINES)); }} required /></label><span>—</span><label>끝 줄<input type="number" min="1" max={version.lines.length} value={endLine} onChange={(event) => { setEndLine(event.target.value); setLineAnchor(null); const line = Number(event.target.value); if (line >= 1 && line <= version.lines.length) setLinePage(Math.floor((line - 1) / PAGE_LINES)); }} required /></label><label className={s.kindSelect}>맥락 종류<select value={noteKind} onChange={(event) => setNoteKind(event.target.value as FindingKind)}>{Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label></div>
+                    {!rangeValid && <p className={s.warningText}>이 원문에 있는 시작 줄과 끝 줄을 순서대로 입력해 주세요.</p>}
+                    <label className={s.noteLabel}>맥락 내용<textarea rows={3} value={noteText} placeholder="이 자료에서 확인한 내용이나 내 해석을 적어 주세요." onChange={(event) => setNoteText(event.target.value)} required /></label>
+                    <div className={s.composerFoot}><span>{rangeValid ? `${startLine}–${endLine}행을 근거로 연결합니다.` : "줄 범위를 먼저 선택해 주세요."}</span><button className={s.primaryButton} disabled={!rangeValid || !noteText.trim()}><Plus size={17} />맥락 남기기</button></div>
+                  </fieldset>{!activeSource.included && <p className={s.warningText}>검토에서 제외한 자료입니다. 목록에서 다시 포함하면 맥락을 작성할 수 있습니다.</p>}</form>
+                </> : <div className={s.unread}><FileText size={30} /><h3>{version.status === "error" ? "이 자료를 읽지 못했습니다." : "이번 읽기에서 제외했습니다."}</h3><p>{version.reason}</p><p>원문을 읽은 것처럼 처리하지 않습니다. UTF-8 MD·TXT 파일로 다시 가져와 주세요.</p></div>}
+              </> : <div className={s.inspectorEmpty}><FileText size={32} /><h3>자료 옆에서 원문을 읽습니다.</h3><p>왼쪽 목록의 파일을 열면 읽힌 내용과 줄 번호가 나타납니다. 인용할 부분을 선택해 맥락을 남겨 주세요.</p></div>}
+            </section>
+          </div><div className={s.sectionFoot}><span>자료를 읽은 결과이며, AI가 생성한 해석은 포함하지 않습니다.</span><button type="button" className={s.textButton} onClick={() => go("context")}>맥락 검토하기<ArrowRight size={18} /></button></div>
+        </>}
+      </section>}
+
+      {ready && project && view === "context" && <section aria-labelledby="context-heading">
+        <div className={s.sectionHeading}><div><h2 id="context-heading" ref={contentHeading} tabIndex={-1}>근거를 곁에 두고, 맥락을 검토합니다.</h2><p>자료 내용과 내 해석을 구분하고, 함께 볼 문장을 직접 확인해 주세요.</p></div><div className={s.reviewCount}><strong>{confirmedCount}<span> / {project.findings.length}</span></strong><span>내용 확인</span></div></div>
+        <div className={s.reviewLayout}><div className={s.findings}>{project.findings.length ? project.findings.map((finding) => <FindingEntry key={finding.id} project={project} finding={finding} busy={disabled} onChange={(id, patch) => change((current) => updateFinding(current, id, patch), "맥락의 검토 상태를 저장했습니다.")} onEvidence={openEvidence} />) : <div className={s.contextEmpty}><Link2 size={28} /><h3>아직 남긴 맥락이 없습니다.</h3><p>자료의 원문에서 줄을 선택하고, 확인한 내용이나 질문을 남겨 보세요.</p><button type="button" className={s.secondaryButton} onClick={() => go("sources")}>자료에서 시작하기<ArrowRight size={16} /></button></div>}</div>
+          <aside className={s.reviewAside}><span className={s.eyebrow}>검토의 기준</span><h3>근거는 그대로,<br />생각은 더 선명하게.</h3><p>문장을 바꾸면 확인이 풀립니다. 원문이 달라진 항목은 다시 살펴본 뒤 현재 자료로 작성해 주세요.</p><p>확인하지 않을 항목은 검토에서 제외할 수 있습니다. 제외한 항목은 검토본에 담기지 않습니다.</p></aside>
+        </div>
+        <form className={s.questionSection} onSubmit={(event) => { event.preventDefault(); void change((current) => updateProject(current, { question: questionDraft }), "결정할 질문을 저장했습니다."); }}><div><h3>이 맥락으로, 무엇을 함께 정할까요?</h3><p>검토본의 중심이 될 질문 하나를 남겨 주세요.</p></div><fieldset disabled={disabled}><label>결정할 질문<textarea rows={3} value={questionDraft} onChange={(event) => setQuestionDraft(event.target.value)} placeholder="함께 판단하거나 결정해야 할 것은 무엇인가요?" /></label><div className={s.questionActions}><span>{questionDraft === project.question ? project.question ? "저장된 질문입니다." : "아직 질문을 남기지 않았습니다." : "질문을 저장해 주세요."}</span><button className={s.secondaryButton} disabled={questionDraft === project.question}>질문 저장</button></div></fieldset></form>
+        <div className={s.approveFoot}><div><strong>{canApprove ? "현재 맥락을 검토본으로 남길 수 있습니다." : "확인한 맥락과 저장된 질문이 필요합니다."}</strong><p>{pendingCount ? `${pendingCount}개 항목을 확인하거나 제외해 주세요.` : confirmedCount === 0 ? "원문 근거가 있는 맥락을 하나 이상 확인해 주세요." : questionDraft !== project.question ? "작성한 질문을 먼저 저장해 주세요." : !project.question.trim() ? "결정할 질문을 입력하고 저장해 주세요." : "원문 버전과 인용을 함께 기록합니다."}</p></div><button type="button" className={s.primaryButton} disabled={disabled || !canApprove || approved === "current"} onClick={async () => { if (await change(approveProject, "현재 자료와 맥락으로 검토본을 확정했습니다.")) go("brief"); }}>{approved === "current" ? "현재 검토본 확정됨" : "현재 검토본 확정"}<Check size={18} /></button></div>
+      </section>}
+
+      {ready && project && view === "brief" && <section className={s.briefSection} aria-labelledby="brief-heading"><div className={s.sectionHeading}><div><span className={s.eyebrow}>{approved === "current" ? "현재 버전의 검토를 마쳤습니다" : approved === "stale" ? "이전 검토 기록" : "확인한 맥락을 한곳에"}</span><h2 id="brief-heading" ref={contentHeading} tabIndex={-1}>{approved === "current" ? "함께 볼 맥락이 준비되었습니다." : approved === "stale" ? "자료가 달라져, 다시 검토가 필요합니다." : "검토한 내용을 기록합니다."}</h2></div>{approved === "current" && <button type="button" className={s.primaryButton} disabled={disabled} onClick={download}><ArrowDownToLine size={18} />Markdown 다운로드</button>}</div>
+        {approved === "stale" && <div className={s.inlineWarning}><p>아래는 이전에 확정한 기록입니다. 변경된 자료·맥락·질문을 검토하고 다시 확정해 주세요.</p><button type="button" className={s.secondaryButton} onClick={() => go("context")}>다시 검토하기<ArrowRight size={16} /></button></div>}
+        {project.approval ? <article className={s.briefPaper}><div className={s.briefTop}><BrandWordmark /><span>{approved === "current" ? "확정한 검토본" : "이전 검토본"}<br />{formatDate(project.approval.createdAt)}</span></div><p className={s.briefProject}>{project.approval.title}</p><h3>{project.approval.question}</h3><p className={s.briefIntro}>직접 확인한 맥락 {project.approval.findings.length}개 · 원문 버전과 인용을 함께 기록했습니다.</p>
+          <div className={s.briefFindings}>{project.approval.findings.map((finding) => <section key={finding.id}><span className={s.eyebrow}>{kindLabels[finding.kind]}</span><h4>{finding.text}</h4>{finding.evidence.map((ref, index) => <div className={s.evidenceQuote} key={index}><button type="button" className={s.evidenceLink} onClick={() => openEvidence(ref)}><Link2 size={14} /><span>{project.sources.find((source) => source.id === ref.sourceId)?.path ?? "원문"} · {ref.startLine}–{ref.endLine}행</span></button><blockquote tabIndex={0} aria-label="인용한 원문">{ref.quote}</blockquote></div>)}</section>)}</div><footer className={s.briefFoot}>이 브라우저에서 직접 검토한 기록입니다. 다른 사람의 확인이나 동의를 뜻하지 않습니다.</footer></article> : <div className={s.contextEmpty}><Check size={28} /><h3>아직 확정한 검토본이 없습니다.</h3><p>근거가 있는 맥락을 확인하고, 결정할 질문을 저장한 뒤 현재 검토본을 확정해 주세요.</p><button type="button" className={s.secondaryButton} onClick={() => go("context")}>맥락 검토하기<ArrowRight size={16} /></button></div>}
+      </section>}
+      <footer className={s.footer}><p>자료와 검토 기록은 이 브라우저에 저장됩니다. 다른 기기로 동기화되지 않습니다.</p><button type="button" className={s.textButton} onClick={() => setDialog("help")}>현재 지원 범위<CircleHelp size={15} /></button></footer>
+    </main>
+
+    {dialog === "help" && <Modal title="이 작업 공간에 대해" onClose={() => setDialog(null)}><div className={s.helpContent}><p>beforeMeet은 흩어진 작업 자료를 근거와 함께 검토하는 공간입니다. 지금은 원문을 읽고 직접 맥락을 작성하는 첫 개발 단계입니다.</p><h3>지금 할 수 있는 것</h3><p>UTF-8 MD·TXT 파일과 폴더 가져오기, 대화 붙여넣기, 줄 인용, 맥락 확인과 검토본 다운로드를 지원합니다. 파일당 1 MiB, 한 번에 200개·총 5 MiB까지 읽습니다.</p><h3>자료는 이 기기에 머뭅니다</h3><p>원문과 검토 기록은 이 브라우저의 저장 공간에 남습니다. 파일을 서버로 전송하지 않습니다. 사이트 데이터를 지우면 작업도 사라지므로 필요한 검토본은 다운로드해 주세요.</p><h3>다음으로 준비하는 기능</h3><p>AI 초안 생성, 다른 문서 형식, 계정과 GitHub 연결은 아직 제공하지 않습니다. 여기서 남기는 맥락은 사용자가 직접 작성하고 확인합니다.</p></div><button type="button" className={s.primaryButton} onClick={() => setDialog(null)}>확인했습니다</button></Modal>}
+    {dialog === "paste" && <Modal title="대화 붙여넣기" error={error} onClose={() => { if (!busy) setDialog(null); }}><form onSubmit={async (event) => { event.preventDefault(); const bytes = new TextEncoder().encode(pasteText); const name = /\.(md|txt)$/i.test(pasteName.trim()) ? pasteName.trim() : `${pasteName.trim()}.txt`; if (await importInputs([{ path: `대화/${name}`, size: bytes.byteLength, read: async () => bytes.buffer }])) { setPasteText(""); setDialog(null); } }}><fieldset disabled={disabled} className={s.dialogFields}><p>필요한 대화만 붙여넣어 주세요. 사람이 한 말과 AI의 답변을 함께 남기면 원문에서 흐름을 읽기 좋습니다.</p><label>자료 이름<input value={pasteName} onChange={(event) => setPasteName(event.target.value)} required /></label><label>대화 원문<textarea value={pasteText} onChange={(event) => setPasteText(event.target.value)} rows={9} required placeholder="실제 대화 내용을 붙여넣어 주세요." /></label><p className={s.fieldHelp}>같은 이름으로 가져오면 내용이 바뀐 경우 새 원문 버전을 남깁니다.</p><button className={s.primaryButton} disabled={!pasteText.trim() || !pasteName.trim()}>텍스트 자료로 가져오기<ArrowRight size={17} /></button></fieldset></form></Modal>}
+    {dialog === "title" && project && <Modal title="작업 이름 바꾸기" error={error} onClose={() => { if (!busy) setDialog(null); }}><form onSubmit={async (event) => { event.preventDefault(); if (await change((current) => updateProject(current, { title: titleDraft }), "작업 이름을 저장했습니다.")) setDialog(null); }}><fieldset disabled={disabled} className={s.dialogFields}><label>작업 이름<input value={titleDraft} onChange={(event) => setTitleDraft(event.target.value)} required maxLength={120} /></label><button className={s.primaryButton} disabled={!titleDraft.trim()}>이름 저장</button></fieldset></form></Modal>}
+    {dialog === "delete" && project && <Modal title="이 브라우저의 작업을 삭제할까요?" onClose={() => { if (!busy) setDialog(null); }}><div className={s.dialogFields}><p>이 작업의 원문 버전, 맥락, 검토본이 함께 삭제됩니다. 필요한 기록은 먼저 다운로드해 주세요.</p><div className={s.inlineActions}><button type="button" className={s.dangerButton} disabled={disabled} onClick={async () => { if (savedRevision.current === null || working.current) return; working.current = true; setBusy(true); setError(""); try { await deleteProject(project.id, savedRevision.current); savedRevision.current = null; setHasSaved(false); const next = createProject("새 작업"); setProject(next); setQuestionDraft(""); setNoteText(""); setFocus(null); setSummary(null); setView("sources"); setDialog(null); setNotice("이 브라우저에서 작업을 삭제했습니다."); } catch (cause) { setError(messageOf(cause)); if (cause instanceof Error && cause.name === "StorageConflictError") setConflict(true); setDialog(null); } finally { working.current = false; setBusy(false); } }}>작업 삭제</button><button type="button" className={s.secondaryButton} disabled={busy} onClick={() => setDialog(null)}>계속 보관</button></div></div></Modal>}
+  </div>;
+}

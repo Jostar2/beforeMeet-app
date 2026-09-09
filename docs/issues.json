@@ -1,0 +1,17 @@
+[
+  {
+    "milestone": 1,
+    "title": "feat: 실제 자료에서 원문 근거가 연결된 검토본까지",
+    "url": "https://github.com/Jostar2/beforeMeet-app/issues/1"
+  },
+  {
+    "milestone": 2,
+    "title": "feat: 선택한 원문 버전에서 근거가 붙은 AI 초안 생성",
+    "url": "https://github.com/Jostar2/beforeMeet-app/issues/2"
+  },
+  {
+    "milestone": 3,
+    "title": "feat: 계정별 자료 저장과 특정 검토본 공유",
+    "url": "https://github.com/Jostar2/beforeMeet-app/issues/3"
+  }
+]

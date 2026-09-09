@@ -1,0 +1,35 @@
+:root {
+  --paper: #f7f6f1;
+  --surface: #fffefa;
+  --ink: #2d3239;
+  --muted: #62666c;
+  --line: #dcdcd5;
+  --brand-coral: #e75746;
+  --coral-text: #b94336;
+  --coral-wash: #f8e8e1;
+  --success: #3d6553;
+  --font-sans: var(--font-suit), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { min-width: 320px; background: var(--paper); scroll-behavior: smooth; }
+body { margin: 0; color: var(--ink); background: var(--paper); font-family: var(--font-sans); font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; }
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; color: inherit; }
+button:disabled, input:disabled, textarea:disabled, select:disabled { cursor: not-allowed; }
+a { color: inherit; }
+button, input, select, textarea { touch-action: manipulation; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--coral-text); outline-offset: 4px; }
+input, select, textarea { min-width: 0; color: var(--ink); border: 1px solid #a9aaa5; border-radius: 6px; background: var(--surface); padding: 11px 13px; }
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { color: #73757a; }
+input[type="checkbox"] { accent-color: var(--ink); width: 18px; height: 18px; padding: 0; flex-shrink: 0; }
+input[type="number"] { font-variant-numeric: tabular-nums; }
+fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
+h1, h2, h3, h4, p { margin: 0; }
+p, label { word-break: keep-all; overflow-wrap: anywhere; }
+h1, h2, h3, h4 { line-height: 1.35; font-weight: 650; letter-spacing: -.045em; word-break: keep-all; overflow-wrap: anywhere; }
+svg { display: block; flex-shrink: 0; }
+::selection { background: #f2c9bd; color: #252a31; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
