@@ -27,7 +27,7 @@
 
 ## 정식 배포 확인
 
-Vercel production deployment `6343823548`이 성공한 뒤 Ego에서 [정식 앱](https://beforemeet-app.vercel.app)을 확인했다. 기존 v1 작업과 확정본이 정상적으로 열리고 새 비교 화면으로 이동할 수 있었다. 화면 이동 전후 전체 프로젝트가 동일한지 비교했고 사용자 기록을 변경하거나 원문 내용을 파일로 내보내지 않았다. 공개 `/api/local-ai` GET은 404 `DISABLED`다. [검증 메타데이터](../experiments/comparison-qa/production-verification.json).
+GitHub production deployment `6343823548`이 성공한 뒤 Ego에서 [정식 앱](https://beforemeet-app.vercel.app)을 확인했다. 기존 v1 작업과 확정본이 정상적으로 열리고 새 비교 화면으로 이동할 수 있었다. 화면 이동 전후 전체 프로젝트가 동일한지 비교했고 사용자 기록을 변경하거나 원문 내용을 파일로 내보내지 않았다. 공개 `/api/local-ai` GET은 404 `DISABLED`다. [검증 메타데이터](../experiments/comparison-qa/production-verification.json).
 
 새 비교의 파일 가져오기·작성·확정·복원 전체 동작은 같은 앱 코드의 PR preview에서 검사했다. 이 정식 배포 확인은 기존 사용자 기록 보존을 위한 읽기 전용 검사이며 새 모델 실행이나 추가 파일 쓰기를 하지 않았다.
 
