@@ -1,0 +1,5 @@
+tests/
+e2e/
+docs/
+playwright-report/
+test-results/
