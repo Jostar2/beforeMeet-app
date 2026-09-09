@@ -1,22 +1,14 @@
-import type { AiProvenance, Finding, FindingKind, Project } from "./model";
+import type { AiDraftRequest, AiProvenance, Finding, FindingKind, Project } from "./model";
 import { createEvidence } from "./review";
 import { exactKeys, isDate, isRecord, SHA256, UUID } from "./provenance";
+
+export type { AiDraftRequest } from "./model";
 
 export const LOCAL_AI_MODEL = "qwen3.5:9b";
 export const LOCAL_AI_MODEL_DIGEST = "6488c96fa5faab64bb65cbd30d4289e20e6130ef535a93ef9a49f42eda893ea7";
 export const AI_PROMPT_VERSION = "local-source-lines-v1";
 export const AI_LIMITS = Object.freeze({ maxSelectionBytes: 4000, maxSelectionLines: 80, maxQuestionChars: 240, maxDrafts: 3, maxDraftChars: 500 });
-export interface AiDraftRequest {
-  contractVersion: 1;
-  requestId: string;
-  projectId: string;
-  sourceId: string;
-  versionId: string;
-  startLine: number;
-  endLine: number;
-  text: string;
-  question: string;
-}
+
 export interface AiDraft { kind: FindingKind; text: string; sourceLine: number }
 export interface AiDraftResult {
   contractVersion: 1;
@@ -43,7 +35,7 @@ export function validateAiRequest(value: unknown): AiDraftRequest {
   }
   if (value.text.split("\n").length !== Number(value.endLine) - Number(value.startLine) + 1) throw new Error("전달 구간의 줄 수가 원문 범위와 다릅니다.");
   if (new TextEncoder().encode(value.text).length > AI_LIMITS.maxSelectionBytes || value.text.split("\n").length > AI_LIMITS.maxSelectionLines) {
-    throw new Error(`로컬 AI는 한 번에 ${AI_LIMITS.maxSelectionLines}줄·${AI_LIMITS.maxSelectionBytes.toLocaleString()}바이트까지 읽습니다. 선택 구간을 줄여 주세요.`);
+    throw new Error(`AI 검토는 한 번에 ${AI_LIMITS.maxSelectionLines}줄·${AI_LIMITS.maxSelectionBytes.toLocaleString()}바이트까지 읽습니다. 선택 구간을 줄여 주세요.`);
   }
   if (value.question.length > AI_LIMITS.maxQuestionChars) throw new Error(`결정할 질문을 ${AI_LIMITS.maxQuestionChars}자 이내로 줄여 주세요.`);
   // Rebuild to obtain a stable property order and detach caller-owned values.
@@ -100,9 +92,9 @@ export async function addAiDrafts(project: Project, request: AiDraftRequest, val
   const ref = createEvidence(project, request.sourceId, request.startLine, request.endLine);
   if (ref.versionId !== request.versionId || ref.quote !== request.text) throw new Error("생성 중 원문 버전이 바뀌었습니다. 이전 초안을 현재 자료에 반영하지 않았습니다.");
   const resultHash = await hashAiSelection(JSON.stringify(result));
-  const previous = project.findings.filter((f) => f.provenance?.generationId === result.generationId || f.provenance?.requestId === request.requestId);
+  const previous = project.findings.filter((f) => f.provenance?.provider === "ollama-local" && (f.provenance.generationId === result.generationId || f.provenance.requestId === request.requestId));
   if (previous.length) {
-    if (previous.some((f) => f.provenance?.generationId !== result.generationId || f.provenance.requestHash !== result.requestHash || f.provenance.resultHash !== resultHash)) {
+    if (previous.some((f) => f.provenance?.provider !== "ollama-local" || f.provenance.generationId !== result.generationId || f.provenance.requestHash !== result.requestHash || f.provenance.resultHash !== resultHash)) {
       throw new Error("이미 반영한 생성 기록과 다른 결과입니다.");
     }
     return project;

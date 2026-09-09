@@ -378,3 +378,34 @@
 .generationScope { font-size: 12px; color: var(--muted); margin: 12px 0 18px; line-height: 1.8; }
 .generationScope summary { cursor: pointer; }
 .generationScope p { margin-top: 7px; overflow-wrap: anywhere; }
+
+.packDialog { max-width: 800px; }
+.packDialog .dialogHeading h2:focus { outline: none; }
+.packSessionNotice { flex-basis: 100%; color: var(--success); font-size: 13px; line-height: 1.7; }
+.packStep { padding: 25px 0 27px; border-top: 1px solid var(--line); }
+.packStepHeading { display: flex; align-items: baseline; gap: 13px; }
+.packStepHeading > span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.packStepHeading h3 { font-size: 20px; font-weight: 600; }
+.packField { display: block; margin-top: 19px; font-size: 14px; line-height: 1.7; }
+.packField > input, .packField > textarea { display: block; width: 100%; min-width: 0; margin-top: 8px; font-size: 14px; line-height: 1.8; }
+.packField > textarea { white-space: pre-wrap; overflow-wrap: anywhere; }
+.packField > .packContent { max-height: 270px; background: #f3f2ec; font-size: 13px; color: var(--ink); }
+.packField > input[readonly], .packField > textarea[readonly] { color: var(--ink); background: #f3f2ec; }
+.packOptional { color: var(--muted); margin-left: 7px; font-size: 12px; }
+.packCopyActions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; margin-top: 16px; }
+.packCopyActions .textButton { min-height: 40px; }
+.packNotice { color: var(--success); font-size: 13px; line-height: 1.8; margin: 0 0 22px; }
+.packApplied { display: flex; align-items: flex-start; gap: 9px; font-size: 14px; line-height: 1.8; margin-bottom: 22px; color: var(--success); }
+.packApplied > svg { margin-top: 4px; }
+.packDiscard { border-top: 1px solid var(--line); padding-top: 20px; }
+.packDiscard > p { font-size: 14px; color: var(--muted); line-height: 1.8; }
+.findingOrigin { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .packStep { padding-block: 22px; }
+  .packStepHeading { gap: 10px; }
+  .packStepHeading h3 { font-size: 18px; }
+  .packField > input, .packField > textarea { font-size: 16px; }
+  .packField > .packContent { max-height: 230px; font-size: 14px; }
+  .packCopyActions { gap: 9px 18px; }
+  .packStep .aiActions > .primaryButton { width: 100%; }
+}

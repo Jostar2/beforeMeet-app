@@ -33,6 +33,18 @@ export interface EvidenceRef {
   quote: string;
 }
 
+export interface AiDraftRequest {
+  contractVersion: 1;
+  requestId: string;
+  projectId: string;
+  sourceId: string;
+  versionId: string;
+  startLine: number;
+  endLine: number;
+  text: string;
+  question: string;
+}
+
 export interface AiProvenance {
   type: "ai";
   provider: "ollama-local";
@@ -49,12 +61,28 @@ export interface AiProvenance {
   input: { sourceId: string; versionId: string; startLine: number; endLine: number; question: string };
 }
 
+/** User-mediated answer; sourceLabel is self-reported, never an observed model run. */
+export interface ImportedAnswerProvenance {
+  type: "imported-answer";
+  provider: "user-exchange";
+  requestId: string;
+  requestHash: string;
+  selectionHash: string;
+  responseHash: string;
+  templateVersion: "review-pack-v1";
+  importedAt: string;
+  sourceLabel: string;
+  editedByUser: boolean;
+  input: { sourceId: string; versionId: string; startLine: number; endLine: number; question: string };
+}
+export type FindingProvenance = AiProvenance | ImportedAnswerProvenance;
+
 export interface Finding {
   id: string;
   kind: FindingKind;
   text: string;
   evidence: EvidenceRef[];
-  provenance?: AiProvenance;
+  provenance?: FindingProvenance;
   review: ReviewStatus;
   updatedAt: string;
 }
@@ -71,7 +99,7 @@ export interface ApprovalFinding {
   kind: FindingKind;
   text: string;
   evidence: EvidenceRef[];
-  provenance?: AiProvenance;
+  provenance?: FindingProvenance;
 }
 
 /** An immutable-by-value record of precisely what the user approved. */

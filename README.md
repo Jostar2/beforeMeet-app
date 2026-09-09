@@ -12,9 +12,11 @@
 
 M2에서는 **이 Mac에 설치된 Qwen 모델로 실제 AI 초안**을 생성합니다. 선택한 구간과 저장된 질문을 먼저 확인하고 실행하면, 초안을 미리 본 뒤 명시적으로 검토에 담을 수 있습니다. 새 초안은 항상 확인 전 상태입니다. AI가 고른 줄 번호에 따라 앱이 원문 인용을 붙이며, 해석의 정확성은 사람이 확인합니다.
 
-공개 Vercel 앱은 로컬 모델에 연결하지 않습니다. 공개 주소에서는 자료·사람의 검토 기능이 동작하며 AI 생성은 비활성입니다. GitHub 자료 연결, 다른 문서 형식, 계정·팀 공유, 외부 답변 가져오기와 브라우저 자체 추론은 아직 구현하지 않았습니다.
+공개 앱에서는 **검토팩 복사 → 사용하는 AI에 직접 붙여넣기 → JSON 답변 가져오기 → 근거 검토 → 사람 확인**이 동작합니다. API 키·서버 AI 호출 없이 자료 범위와 요청 ID를 확인하며, 가져온 답변의 외부 실행 출처는 확인되지 않았음을 표시합니다. [검토팩 사용법과 보관 범위](docs/REVIEW_PACK.md)를 확인하세요.
 
-구현 커밋 `e10af97`은 [GitHub CI](https://github.com/Jostar2/beforeMeet-app/actions/runs/34305329400)를 통과하고 공개 배포됐습니다. 로컬 실측은 17.29초에 초안 3개, 조립 인용 3/3 일치였으며 의미 정확성 전반의 보증은 아닙니다. [실제 실행 기록](docs/experiments/local-app-qa/README.md)을 확인하세요.
+공개 Vercel 앱은 로컬 모델에 연결하지 않습니다. GitHub 자료 연결, 다른 문서 형식, 계정·팀 공유와 브라우저 자체 추론은 아직 구현하지 않았습니다.
+
+앞서 로컬 AI를 구현한 커밋 `e10af97`은 [GitHub CI](https://github.com/Jostar2/beforeMeet-app/actions/runs/34305329400)를 통과하고 공개 배포됐습니다. 로컬 실측은 17.29초에 초안 3개, 조립 인용 3/3 일치였으며 의미 정확성 전반의 보증은 아닙니다. [로컬 직접 생성 기록](docs/experiments/local-app-qa/README.md)과 [새 검토팩 교환의 실제 시험·실패·한계](docs/experiments/review-pack-qa/README.md)를 구분해 확인하세요.
 
 ## 실행
 
@@ -25,7 +27,7 @@ npm ci
 npm run dev
 ```
 
-일반 앱: http://localhost:3010. AI는 기본적으로 꺼져 있습니다.
+일반 앱: http://localhost:3010. 검토팩 교환을 사용할 수 있으며 직접 로컬 모델 실행은 기본적으로 꺼져 있습니다.
 
 이미 설치된 Ollama와 정확한 `qwen3.5:9b` 로컬 모델을 사용하려면:
 
@@ -48,6 +50,7 @@ E2E는 포트 3010에 일반 production 서버를 실행합니다. AI 화면 테
 
 - [Claude 독립 검토 결과와 추가 확인](docs/reviews/README.md)
 - [Claude 독립 검토 시작점](docs/REVIEW_GUIDE.md)
+- [공개 앱 검토팩 교환·출처·보관](docs/REVIEW_PACK.md)
 - [로컬 AI 실행·제한·검증](docs/LOCAL_AI.md)
 - [현재 인프라와 비용 제약](docs/INFRASTRUCTURE.md)
 - [추가 비용 없는 AI 대안](docs/decisions/2026-09-09-no-cost-ai.md)

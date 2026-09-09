@@ -1,4 +1,4 @@
-import { isAiProvenance } from "./provenance";
+import { isFindingProvenance } from "./provenance";
 import type {
   AddFindingInput, ApprovalState, EvidenceRef, Finding, FindingKind,
   FindingPatch, FindingState, Project, ProjectPatch, SourceVersion,
@@ -139,7 +139,7 @@ function requireApprovable(project: Project): Finding[] {
     requireText(finding.text);
     requireKind(finding.kind);
     requireEvidence(project, finding.evidence);
-    if (finding.provenance !== undefined && !isAiProvenance(finding.provenance)) throw new Error("AI 생성 출처를 확인할 수 없습니다.");
+    if (finding.provenance !== undefined && !isFindingProvenance(finding.provenance)) throw new Error("AI 생성 출처를 확인할 수 없습니다.");
     if (finding.review !== "confirmed") throw new Error("남은 맥락을 확인하거나 이번 검토에서 제외해 주세요.");
   }
   return findings;
@@ -201,12 +201,20 @@ export function exportBrief(project: Project): string {
   ];
   snapshot.findings.forEach((finding, index) => {
     lines.push(`### ${index + 1}. ${labels[finding.kind]}`, "", finding.text, "");
-    if (finding.provenance) {
+    if (finding.provenance?.provider === "ollama-local") {
       const p = finding.provenance;
       lines.push(`초안 출처: 로컬 AI · ${p.model} · ${p.editedByUser ? "사람이 편집함" : "생성 후 내용 확인"}`,
         `AI가 읽은 범위: ${p.input.startLine}–${p.input.endLine}줄 · 원문 버전 ${p.input.versionId}`, `생성 시 결정 질문: ${p.input.question || "없음"}`,
         `생성 시각: ${p.generatedAt}`, `생성 ID: ${p.generationId}`, `모델 버전: ${p.modelDigest}`,
         `프롬프트 버전: ${p.promptVersion}`, `전달 구간 SHA-256: ${p.selectionHash}`, "");
+    } else if (finding.provenance?.provider === "user-exchange") {
+      const p = finding.provenance;
+      lines.push(`초안 출처: AI 답변 가져오기 · 외부 실행 출처 미확인 · ${p.editedByUser ? "사람이 편집 후 확인" : "가져온 뒤 내용 확인"}`,
+        `사용자가 입력한 서비스·모델: ${p.sourceLabel || "기록하지 않음"} (앱에서 확인하지 않음)`,
+        `검토팩에 담은 범위: ${p.input.startLine}–${p.input.endLine}줄 · 원문 버전 ${p.input.versionId}`,
+        `검토팩의 결정 질문: ${p.input.question || "없음"}`, `답변을 가져온 시각: ${p.importedAt}`,
+        `검토팩 요청 ID: ${p.requestId}`, `검토팩 형식: ${p.templateVersion}`,
+        `전달 구간 SHA-256: ${p.selectionHash}`, `가져온 답변 SHA-256: ${p.responseHash}`, "");
     } else lines.push("초안 출처: 직접 작성", "");
     finding.evidence.forEach((reference) => {
       const source = snapshot.sources.find((entry) => entry.sourceId === reference.sourceId && entry.versionId === reference.versionId);
@@ -216,7 +224,7 @@ export function exportBrief(project: Project): string {
     });
   });
   lines.push("---", snapshot.findings.some((finding) => finding.provenance)
-    ? "로컬 AI 초안과 직접 작성한 내용을 사용자가 원문과 함께 확인하고 검토본으로 확정했습니다. 근거의 문자열 일치가 해석의 정확성을 보증하지 않습니다. 이 파일은 자동 공유되지 않았습니다."
+    ? "이 검토본에는 AI 초안 또는 외부에서 가져온 답변이 포함돼 있습니다. 사용자가 원문과 함께 내용을 확인하고 확정했습니다. 근거의 문자열 일치가 해석의 정확성을 보증하지 않습니다. 이 파일은 자동 공유되지 않았습니다."
     : "이 기록은 사용자가 원문을 검토하고 확정한 내용입니다. AI가 자동 생성하거나 타인에게 공유한 기록이 아닙니다.", "");
   return lines.join("\n");
 }

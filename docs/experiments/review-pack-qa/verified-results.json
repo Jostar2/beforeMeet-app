@@ -1,0 +1,10 @@
+{
+  "findings": 3,
+  "allPendingBeforeReview": true,
+  "exactQuotes": 3,
+  "approvalState": "current",
+  "downloadEqualsCore": true,
+  "externalExecutionLabel": true,
+  "sourceLabelIsUnverified": true,
+  "humanEdited": 1
+}

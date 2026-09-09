@@ -13,6 +13,7 @@
 | 앱과 Supabase | 미연동 | SDK·Auth·DB migration·Storage 코드 없음. API 키 로컬 설정도 없음 |
 | 외부 AI API | 미연동, 현재 도입 중단 | 키·provider SDK·유료 호출 없음. 로그인/키 발급을 더 이상 요청하지 않음 |
 | 로컬 AI | 로컬 앱 연결 구현 | Mac M1 Pro·16 GiB, Ollama 0.30.11, 고정 `qwen3.5:9b`. `dev:local`/`start:local`에서 실행. 공개 Vercel AI 경로는 비활성 |
+| 검토팩 교환 | 공개/로컬 앱 구현 | 클립보드·TXT와 JSON 답변 가져오기. 앱의 외부 AI 연결 없이 브라우저에서 검증·보관하며 출처는 사용자 입력으로 구분 |
 | 클라우드 자료 저장·공유 | 미구현 | 사용자 원문과 검토 기록은 여전히 브라우저에 있음 |
 
 새 Supabase 프로젝트: https://supabase.com/dashboard/project/nzvksgyfqhonbxgkpysu

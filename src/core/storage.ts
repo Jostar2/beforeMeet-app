@@ -1,9 +1,11 @@
-import { isAiProvenance } from "./provenance";
+import { isFindingProvenance } from "./provenance";
+import { InvalidReviewPackError, isReviewPack, validateReviewPack, type ReviewPack } from "./exchange";
 import type { EvidenceRef, Project, SourceVersion } from "./model";
 
 const DATABASE = "beforemeet-projects";
 const STORE = "projects";
 const ACTIVE_KEY = "active";
+const reviewPackKey = (projectId: string) => `review-pack:${projectId}`;
 
 export class StorageConflictError extends Error {
   constructor() {
@@ -32,9 +34,30 @@ class InvalidProjectError extends Error {
   }
 }
 
+/** A damaged exchange request never prevents restoring the source project. */
+export class ReviewPackRecoveryRequiredError extends Error {
+  readonly recovery: RecoveryDownload;
+  readonly projectId: string;
+
+  constructor(projectId: string, recovery: RecoveryDownload) {
+    super("저장된 검토팩을 읽을 수 없습니다. 원본을 다운로드하고 보관 여부를 확인한 뒤 이 검토팩만 지울 수 있습니다. 자료와 검토 기록은 그대로 사용할 수 있습니다.");
+    this.name = "ReviewPackRecoveryRequiredError";
+    this.projectId = projectId;
+    this.recovery = recovery;
+  }
+}
+
+export class ReviewPackUnavailableError extends Error {
+  constructor() {
+    super("검토팩 원본을 손실 없이 JSON으로 내보낼 수 없어 삭제를 중단했습니다. 원본은 브라우저에 보존했습니다. 자료와 검토 기록은 계속 사용할 수 있습니다.");
+    this.name = "ReviewPackUnavailableError";
+  }
+}
+
 // Only the last unreadable snapshot needs a recovery capability in this tab.
 // Repeated reads reuse it; a different snapshot invalidates its predecessor.
 let pendingRecovery: RecoveryDownload | null = null;
+let pendingPackRecovery: { projectId: string; recovery: RecoveryDownload } | null = null;
 
 /**
  * JSON must preserve every stored value, not silently drop or convert it.
@@ -116,7 +139,7 @@ function assertProject(value: unknown): asserts value is Project {
       string(source.currentVersionId) && Array.isArray(source.versions) && source.versions.every(version) &&
       source.versions.some((v: SourceVersion) => v.id === source.currentVersionId)) &&
     Array.isArray(value.findings) && value.findings.every((finding) => record(finding) &&
-      (finding.provenance === undefined || isAiProvenance(finding.provenance)) &&
+      (finding.provenance === undefined || isFindingProvenance(finding.provenance)) &&
       string(finding.id) && string(finding.kind) && ["fact", "interpretation", "question"].includes(finding.kind) &&
       string(finding.text) && string(finding.updatedAt) && Array.isArray(finding.evidence) && finding.evidence.every(evidence) &&
       string(finding.review) && ["pending", "confirmed", "dismissed"].includes(finding.review)) &&
@@ -126,7 +149,7 @@ function assertProject(value: unknown): asserts value is Project {
       Array.isArray(value.approval.sources) && value.approval.sources.every((source) => record(source) &&
         string(source.sourceId) && string(source.path) && string(source.versionId) && string(source.hash)) &&
       Array.isArray(value.approval.findings) && value.approval.findings.every((finding) => record(finding) &&
-      (finding.provenance === undefined || isAiProvenance(finding.provenance)) &&
+      (finding.provenance === undefined || isFindingProvenance(finding.provenance)) &&
         string(finding.id) && string(finding.text) && string(finding.kind) && ["fact", "interpretation", "question"].includes(finding.kind) &&
         Array.isArray(finding.evidence) && finding.evidence.every(evidence))));
   if (!valid) throw new InvalidProjectError();
@@ -228,9 +251,166 @@ export async function resetRecoveredProject(token: string): Promise<void> {
   });
 }
 
+type StoredValue = { exists: boolean; value: unknown };
+
+async function readStoredValue(key: string): Promise<StoredValue> {
+  const database = await openDatabase();
+  return new Promise<StoredValue>((resolve, reject) => {
+    const transaction = database.transaction(STORE, "readonly");
+    const request = transaction.objectStore(STORE).openCursor(key);
+    let result: StoredValue = { exists: false, value: undefined };
+    request.onsuccess = () => {
+      if (request.result) result = { exists: true, value: request.result.value };
+    };
+    transaction.oncomplete = () => { database.close(); resolve(result); };
+    transaction.onabort = transaction.onerror = () => {
+      database.close(); reject(storageError(transaction.error));
+    };
+  });
+}
+
+function reviewPackRecoveryError(projectId: string, value: unknown): ReviewPackRecoveryRequiredError {
+  let download: string;
+  try { download = serializeRecovery(value); }
+  catch { throw new ReviewPackUnavailableError(); }
+  if (pendingPackRecovery?.projectId !== projectId || pendingPackRecovery.recovery.download !== download) {
+    pendingPackRecovery = { projectId, recovery: Object.freeze({
+      token: crypto.randomUUID(), download,
+      fileName: `beforeMeet-review-pack-recovery-${new Date().toISOString().replaceAll(":", "-")}.json`,
+    }) };
+  }
+  return new ReviewPackRecoveryRequiredError(projectId, pendingPackRecovery.recovery);
+}
+
+/** Loading an exchange request is separate from loading the user's actual work. */
+export async function loadReviewPack(projectId: string): Promise<ReviewPack | null> {
+  const saved = await readStoredValue(reviewPackKey(projectId));
+  if (!saved.exists) {
+    if (pendingPackRecovery?.projectId === projectId) pendingPackRecovery = null;
+    return null;
+  }
+  // WebCrypto runs after the IndexedDB transaction closes; no async gaps in writes.
+  if (!isReviewPack(saved.value) || saved.value.request.projectId !== projectId) {
+    throw reviewPackRecoveryError(projectId, saved.value);
+  }
+  try {
+    await validateReviewPack(saved.value);
+  } catch (error) {
+    if (error instanceof InvalidReviewPackError) throw reviewPackRecoveryError(projectId, saved.value);
+    // A temporary crypto/runtime failure is not evidence that the saved request is corrupt.
+    if (pendingPackRecovery?.projectId === projectId) pendingPackRecovery = null;
+    throw error;
+  }
+  if (pendingPackRecovery?.projectId === projectId) pendingPackRecovery = null;
+  return saved.value as ReviewPack;
+}
+
+/** Preflight hash validation is paired with an exact snapshot comparison in the write transaction. */
+async function expectedReviewPack(projectId: string, expectedPackId: string | null): Promise<ReviewPack | null> {
+  const pack = await loadReviewPack(projectId);
+  if ((pack?.request.requestId ?? null) !== expectedPackId) throw new StorageConflictError();
+  return pack;
+}
+
+function matchesReviewPack(cursor: IDBCursorWithValue | null, expected: ReviewPack | null): boolean {
+  if (!expected) return cursor === null;
+  if (!cursor || !isReviewPack(cursor.value)) return false;
+  try { return JSON.stringify(cursor.value) === JSON.stringify(expected); }
+  catch { return false; }
+}
+
+function requireStoredProject(value: unknown, projectId: string, expectedRevision: number): void {
+  if (!value) throw new StorageConflictError();
+  assertProject(value);
+  if (value.id !== projectId || value.revision !== expectedRevision) throw new StorageConflictError();
+}
+
+/** Pack metadata has its own key and identity CAS, so preparation does not stale an approval. */
+async function writeReviewPack(pack: ReviewPack | null, projectId: string, expectedPackId: string | null, expectedProjectRevision: number): Promise<void> {
+  const candidate = pack ? structuredClone(pack) : null;
+  if (candidate) {
+    await validateReviewPack(candidate);
+    if (candidate.request.projectId !== projectId) throw new StorageConflictError();
+  }
+  const expected = await expectedReviewPack(projectId, expectedPackId);
+  if (candidate && expected?.request.requestId === candidate.request.requestId && JSON.stringify(candidate) !== JSON.stringify(expected)) {
+    throw new StorageConflictError(); // An existing request identity is immutable.
+  }
+  const database = await openDatabase();
+  return new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(STORE, "readwrite");
+    const store = transaction.objectStore(STORE);
+    const projectRequest = store.get(ACTIVE_KEY);
+    let failure: unknown;
+    projectRequest.onsuccess = () => {
+      try {
+        requireStoredProject(projectRequest.result, projectId, expectedProjectRevision);
+        const packRequest = store.openCursor(reviewPackKey(projectId));
+        packRequest.onsuccess = () => {
+          try {
+            if (!matchesReviewPack(packRequest.result, expected)) throw new StorageConflictError();
+            if (candidate) store.put(candidate, reviewPackKey(projectId));
+            else if (packRequest.result) packRequest.result.delete();
+          } catch (error) { failure = error; transaction.abort(); }
+        };
+      } catch (error) { failure = error; transaction.abort(); }
+    };
+    transaction.oncomplete = () => { database.close(); resolve(); };
+    transaction.onabort = transaction.onerror = () => {
+      database.close(); reject(storageError(failure ?? transaction.error));
+    };
+  });
+}
+
+export const saveReviewPack = (pack: ReviewPack, expectedPackId: string | null, expectedProjectRevision: number): Promise<void> =>
+  writeReviewPack(pack, pack.request.projectId, expectedPackId, expectedProjectRevision);
+
+export const deleteReviewPack = (projectId: string, expectedPackId: string, expectedProjectRevision: number): Promise<void> =>
+  writeReviewPack(null, projectId, expectedPackId, expectedProjectRevision);
+
+/** Delete only the exact invalid pack offered for backup, without touching sources or findings. */
+export async function resetRecoveredReviewPack(projectId: string, token: string, expectedProjectRevision: number): Promise<void> {
+  const pending = pendingPackRecovery;
+  if (!pending || pending.projectId !== projectId || pending.recovery.token !== token) throw new StorageConflictError();
+  const database = await openDatabase();
+  return new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(STORE, "readwrite");
+    const store = transaction.objectStore(STORE);
+    const projectRequest = store.get(ACTIVE_KEY);
+    let failure: unknown;
+    projectRequest.onsuccess = () => {
+      try {
+        requireStoredProject(projectRequest.result, projectId, expectedProjectRevision);
+        const packRequest = store.openCursor(reviewPackKey(projectId));
+        packRequest.onsuccess = () => {
+          try {
+            if (!packRequest.result || pendingPackRecovery !== pending) throw new StorageConflictError();
+            let snapshot: string;
+            try { snapshot = serializeRecovery(packRequest.result.value); }
+            catch { throw new StorageConflictError(); }
+            // This exact snapshot already failed the complete shape/hash validation in loadReviewPack.
+            if (snapshot !== pending.recovery.download) throw new StorageConflictError();
+            packRequest.result.delete();
+          } catch (error) { failure = error; transaction.abort(); }
+        };
+      } catch (error) { failure = error; transaction.abort(); }
+    };
+    transaction.oncomplete = () => {
+      database.close();
+      if (pendingPackRecovery === pending) pendingPackRecovery = null;
+      resolve();
+    };
+    transaction.onabort = transaction.onerror = () => {
+      database.close(); reject(storageError(failure ?? transaction.error));
+    };
+  });
+}
+
 /** Compare and write happen in one IndexedDB transaction, including across tabs. */
-async function writeProject(project: Project | null, expectedRevision: number | null, expectedId?: string): Promise<void> {
+async function writeProject(project: Project | null, expectedRevision: number | null, expectedId?: string, requiredPackId?: string): Promise<void> {
   if (project) assertProject(project);
+  const requiredPack = requiredPackId !== undefined && project
+    ? await expectedReviewPack(project.id, requiredPackId) : null;
   const database = await openDatabase();
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(STORE, "readwrite");
@@ -249,8 +429,19 @@ async function writeProject(project: Project | null, expectedRevision: number | 
           const existing = previous as Project;
           if (existing.id !== project.id || project.revision <= existing.revision) throw new StorageConflictError();
         }
-        if (project) store.put(project, ACTIVE_KEY);
-        else store.delete(ACTIVE_KEY);
+        if (project && requiredPackId !== undefined) {
+          const packRequest = store.openCursor(reviewPackKey(project.id));
+          packRequest.onsuccess = () => {
+            try {
+              if (!matchesReviewPack(packRequest.result, requiredPack)) throw new StorageConflictError();
+              store.put(project, ACTIVE_KEY);
+            } catch (error) { failure = error; transaction.abort(); }
+          };
+        } else if (project) store.put(project, ACTIVE_KEY);
+        else {
+          store.delete(ACTIVE_KEY);
+          store.delete(reviewPackKey((previous as Project).id));
+        }
       } catch (error) { failure = error; transaction.abort(); }
     };
     transaction.oncomplete = () => { database.close(); resolve(); };
@@ -260,5 +451,6 @@ async function writeProject(project: Project | null, expectedRevision: number | 
   });
 }
 
-export const saveProject = (project: Project, expectedRevision: number | null): Promise<void> => writeProject(project, expectedRevision);
+export const saveProject = (project: Project, expectedRevision: number | null, requiredPackId?: string): Promise<void> =>
+  writeProject(project, expectedRevision, undefined, requiredPackId);
 export const deleteProject = (projectId: string, expectedRevision: number): Promise<void> => writeProject(null, expectedRevision, projectId);

@@ -1,4 +1,4 @@
-import type { AiProvenance } from "./model";
+import type { AiProvenance, FindingProvenance, ImportedAnswerProvenance } from "./model";
 
 export const SHA256 = /^[a-f\d]{64}$/;
 export const UUID = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
@@ -24,3 +24,21 @@ export function isAiProvenance(value: unknown): value is AiProvenance {
     Number(value.input.endLine) - Number(value.input.startLine) < 80 &&
     typeof value.input.question === "string" && value.input.question.length <= 240;
 }
+
+export function isImportedAnswerProvenance(value: unknown): value is ImportedAnswerProvenance {
+  return isRecord(value) && exactKeys(value, ["type", "provider", "requestId", "requestHash", "selectionHash",
+    "responseHash", "templateVersion", "importedAt", "sourceLabel", "editedByUser", "input"]) &&
+    value.type === "imported-answer" && value.provider === "user-exchange" &&
+    typeof value.requestId === "string" && UUID.test(value.requestId) &&
+    [value.requestHash, value.selectionHash, value.responseHash].every((v) => typeof v === "string" && SHA256.test(v)) &&
+    value.templateVersion === "review-pack-v1" && isDate(value.importedAt) && typeof value.editedByUser === "boolean" &&
+    typeof value.sourceLabel === "string" && value.sourceLabel.length <= 100 && !/[\r\n\u0000-\u001f\u007f]/.test(value.sourceLabel) &&
+    isRecord(value.input) && exactKeys(value.input, ["sourceId", "versionId", "startLine", "endLine", "question"]) &&
+    [value.input.sourceId, value.input.versionId].every((v) => typeof v === "string" && UUID.test(v)) &&
+    Number.isSafeInteger(value.input.startLine) && Number(value.input.startLine) > 0 &&
+    Number.isSafeInteger(value.input.endLine) && Number(value.input.endLine) >= Number(value.input.startLine) &&
+    Number(value.input.endLine) - Number(value.input.startLine) < 80 &&
+    typeof value.input.question === "string" && value.input.question.length <= 240;
+}
+export const isFindingProvenance = (value: unknown): value is FindingProvenance =>
+  isAiProvenance(value) || isImportedAnswerProvenance(value);

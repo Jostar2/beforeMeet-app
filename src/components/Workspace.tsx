@@ -4,12 +4,14 @@ import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type Rea
 import { ArrowDownToLine, ArrowRight, Check, ChevronLeft, ChevronRight, CircleHelp, FileText, FolderOpen, Link2, LoaderCircle, MessageSquare, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { BrandWordmark } from "@/components/BrandWordmark";
+import ReviewPackPanel from "@/components/ReviewPackPanel";
+import { addImportedAnswer, prepareReviewPack, type ReviewPack } from "@/core/exchange";
 import LocalAiPanel, { useLocalAiAvailability } from "@/components/LocalAiPanel";
 import { addAiDrafts, buildAiRequest, type AiDraftRequest } from "@/core/ai";
 import { importSources } from "@/core/import";
-import type { AiProvenance, EvidenceRef, Finding, FindingKind, FindingState, ImportResult, ImportSummary, Project, SourceInput, SourceVersion } from "@/core/model";
+import type { FindingProvenance, EvidenceRef, Finding, FindingKind, FindingState, ImportResult, ImportSummary, Project, SourceInput, SourceVersion } from "@/core/model";
 import { addFinding, approvalState, approveProject, createEvidence, createProject, exportBrief, findingState, setSourceIncluded, updateFinding, updateProject } from "@/core/review";
-import { deleteProject, loadProject, RecoveryRequiredError, resetRecoveredProject, saveProject } from "@/core/storage";
+import { deleteProject, loadProject, RecoveryRequiredError, resetRecoveredProject, saveProject, loadReviewPack, saveReviewPack, deleteReviewPack, ReviewPackRecoveryRequiredError, resetRecoveredReviewPack } from "@/core/storage";
 import s from "./workspace.module.css";
 
 type View = "sources" | "context" | "brief";
@@ -35,14 +37,21 @@ function Modal({ title, children, onClose, error }: { title: string; children: R
   </dialog>;
 }
 
-function GenerationScope({ project, provenance }: { project: Project; provenance: AiProvenance }) {
+function originLabel(provenance: FindingProvenance | undefined, approved = false) {
+  if (!provenance) return approved ? "직접 작성·확인" : "직접 작성";
+  const action = provenance.editedByUser ? approved ? "사람이 편집 후 확인" : "사람이 편집함" : approved ? "사람이 내용 확인" : provenance.provider === "ollama-local" ? "AI 초안에서 시작" : "가져온 답변에서 시작";
+  return provenance.provider === "ollama-local" ? `로컬 AI · ${provenance.model} · ${action}`
+    : `AI 답변 가져오기 · 외부 실행 출처 미확인${provenance.sourceLabel ? ` · 사용자 입력: ${provenance.sourceLabel}` : ""} · ${action}`;
+}
+
+function GenerationScope({ project, provenance }: { project: Project; provenance: FindingProvenance }) {
   const input = provenance.input;
   const source = project.sources.find((item) => item.id === input.sourceId);
   const version = (source?.versions.findIndex((item) => item.id === input.versionId) ?? -1) + 1;
-  return <details className={s.generationScope}><summary>생성에 사용한 범위</summary>
+  return <details className={s.generationScope}><summary>{provenance.provider === "ollama-local" ? "생성에 사용한 범위" : "검토팩에 담은 범위"}</summary>
     <p>{source?.path ?? "원문"} · 버전 {version} · {input.startLine}–{input.endLine}행</p>
     <p>당시 질문: {input.question || "질문 없이 원문만 검토"}</p>
-    <p>{formatDate(provenance.generatedAt)} 생성 · 각 문장 아래 인용은 이 범위에서 선택한 근거입니다.</p>
+    <p>{provenance.provider === "ollama-local" ? `${formatDate(provenance.generatedAt)} 생성` : `${formatDate(provenance.importedAt)} 답변 가져옴 · 외부 실행은 확인하지 않았습니다.`} · 각 문장 아래 인용은 이 범위에서 선택한 근거입니다.</p>
   </details>;
 }
 
@@ -56,7 +65,7 @@ function FindingEntry({ project, finding, state, busy, onChange, onEvidence }: {
   const [kind, setKind] = useState(finding.kind);
   return <article className={s.finding} data-state={state}>
     <div className={s.findingMeta}><span>{kindLabels[finding.kind]}</span><span className={s.reviewStatus} data-state={state}>{state === "confirmed" && <Check size={15} />}{reviewLabels[state]}</span></div>
-    <p className={s.findingOrigin}>{finding.provenance ? `로컬 AI · ${finding.provenance.model} · ${finding.provenance.editedByUser ? "사람이 편집함" : "AI 초안에서 시작"}` : "직접 작성"}</p>
+    <p className={s.findingOrigin}>{originLabel(finding.provenance)}</p>
     {finding.provenance && <GenerationScope project={project} provenance={finding.provenance} />}
     {editing ? <form onSubmit={async (event) => { event.preventDefault(); if (await onChange(finding.id, { text, kind })) setEditing(false); }}>
       <fieldset disabled={busy} className={s.editFields}><label>맥락 종류<select value={kind} onChange={(event) => setKind(event.target.value as FindingKind)}>{Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>맥락 내용<textarea value={text} onChange={(event) => setText(event.target.value)} rows={3} required /></label>
@@ -84,6 +93,14 @@ function FindingEntry({ project, finding, state, busy, onChange, onEvidence }: {
 
 export default function Workspace() {
   const localAi = useLocalAiAvailability();
+  const [reviewPack, setReviewPack] = useState<ReviewPack | null>(null);
+  const [packInitialOpen, setPackInitialOpen] = useState(false);
+  const [packLoadedId, setPackLoadedId] = useState<string | null>(null);
+  const [packNeedsReload, setPackNeedsReload] = useState(false);
+  const [packError, setPackError] = useState("");
+  const [packRecovery, setPackRecovery] = useState<ReviewPackRecoveryRequiredError["recovery"] | null>(null);
+  const [packBackupStarted, setPackBackupStarted] = useState(false);
+  const [packBackupConfirmed, setPackBackupConfirmed] = useState(false);
   const [aiRequest, setAiRequest] = useState<{ request: AiDraftRequest; path: string } | null>(null);
   const [project, setProject] = useState<Project | null>(null);
   const [ready, setReady] = useState(false);
@@ -130,6 +147,23 @@ export default function Workspace() {
     return () => { active = false; };
   }, []);
 
+  const projectId = project?.id;
+  useEffect(() => {
+    if (!projectId) return;
+    let active = true;
+    loadReviewPack(projectId).then((pack) => {
+      if (!active) return;
+      setReviewPack(pack); setPackInitialOpen(false); setPackError(""); setPackRecovery(null);
+      setPackBackupStarted(false); setPackBackupConfirmed(false); setPackLoadedId(projectId); setPackNeedsReload(false);
+    }).catch((cause) => {
+      if (!active) return;
+      setReviewPack(null); setPackInitialOpen(false); setPackError(messageOf(cause));
+      setPackRecovery(cause instanceof ReviewPackRecoveryRequiredError ? cause.recovery : null);
+      setPackBackupStarted(false); setPackBackupConfirmed(false); setPackLoadedId(projectId); setPackNeedsReload(false);
+    });
+    return () => { active = false; };
+  }, [projectId]);
+
   async function reload() {
     if (working.current) return;
     working.current = true; setBusy(true); setError(""); setNotice("");
@@ -141,7 +175,7 @@ export default function Workspace() {
     finally { working.current = false; setBusy(false); }
   }
 
-  async function change(operation: (current: Project) => Project | Promise<Project>, success: string, options?: { onSuccess?: (next: Project) => void; unchanged?: string }): Promise<boolean> {
+  async function change(operation: (current: Project) => Project | Promise<Project>, success: string, options?: { onSuccess?: (next: Project) => void; unchanged?: string; requiredPackId?: string }): Promise<boolean> {
     if (!project || working.current || conflict || !ready) return false;
     working.current = true; setBusy(true); setError(""); setNotice("");
     let stage: ErrorKind = "input";
@@ -149,12 +183,71 @@ export default function Workspace() {
       const next = await operation(project);
       if (next !== project) {
         stage = "storage"; setSaving(true);
-        await saveProject(next, savedRevision.current); savedRevision.current = next.revision; setHasSaved(true); setProject(next);
+        await saveProject(next, savedRevision.current, options?.requiredPackId); savedRevision.current = next.revision; setHasSaved(true); setProject(next);
       }
       options?.onSuccess?.(next);
       setNotice(next === project ? options?.unchanged ?? "변경된 내용이 없습니다. 기존 기록을 유지합니다." : success); return true;
-    } catch (cause) { setError(messageOf(cause)); setErrorKind(stage); if (cause instanceof Error && cause.name === "StorageConflictError") { setConflict(true); setDialog(null); } return false; }
+    } catch (cause) {
+      setError(messageOf(cause)); setErrorKind(stage);
+      if (cause instanceof Error && cause.name === "StorageConflictError") { setConflict(true); setDialog(null); if (reviewPack || options?.requiredPackId) setPackNeedsReload(true); }
+      if (options?.requiredPackId && cause instanceof ReviewPackRecoveryRequiredError) {
+        setPackRecovery(cause.recovery); setPackError(messageOf(cause)); setPackBackupStarted(false); setPackBackupConfirmed(false);
+      }
+      return false;
+    }
     finally { working.current = false; setBusy(false); setSaving(false); }
+  }
+
+  async function packChange(operation: (storageStage: () => void) => Promise<void>, success: string, initialStage: ErrorKind = "storage"): Promise<boolean> {
+    if (!project || working.current || conflict || !ready) return false;
+    working.current = true; setBusy(true); setError(""); setNotice("");
+    let stage = initialStage;
+    try { await operation(() => { stage = "storage"; }); setNotice(success); return true; }
+    catch (cause) {
+      setError(messageOf(cause)); setErrorKind(stage);
+      if (cause instanceof Error && cause.name === "StorageConflictError") { setConflict(true); setPackNeedsReload(true); }
+      if (cause instanceof ReviewPackRecoveryRequiredError) {
+        setPackRecovery(cause.recovery); setPackError(messageOf(cause)); setPackBackupStarted(false); setPackBackupConfirmed(false);
+      }
+      return false;
+    } finally { working.current = false; setBusy(false); }
+  }
+  async function preparePack() {
+    if (!project || !activeSource || reviewPack || packError || packLoadedId !== project.id || !rangeValid || questionDraft !== project.question) return;
+    await packChange(async (storageStage) => {
+      const pack = await prepareReviewPack(project, activeSource.id, Number(startLine), Number(endLine));
+      storageStage();
+      await saveReviewPack(pack, null, project.revision);
+      setPackInitialOpen(true); setReviewPack(pack);
+    }, "선택한 원문과 질문을 담은 검토팩을 보관했습니다.", "input");
+  }
+
+  function downloadPackBackup() {
+    if (!packRecovery) return;
+    try {
+      const url = URL.createObjectURL(new Blob([packRecovery.download], { type: "application/json;charset=utf-8" }));
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = packRecovery.fileName; anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000); setPackBackupStarted(true);
+      setNotice("검토팩 원본 다운로드를 시작했습니다. 파일이 보관됐는지 확인해 주세요.");
+    } catch (cause) { setError(messageOf(cause)); setErrorKind("export"); }
+  }
+  async function resetPack() {
+    if (!project || !packRecovery || !packBackupStarted || !packBackupConfirmed) return;
+    if (await packChange(() => resetRecoveredReviewPack(project.id, packRecovery.token, project.revision), "읽지 못한 검토팩만 정리했습니다. 자료와 검토 기록은 유지됩니다.")) {
+      setPackRecovery(null); setPackError(""); setReviewPack(null); setPackBackupStarted(false); setPackBackupConfirmed(false);
+    }
+  }
+  async function refreshPack() {
+    if (!project || working.current || !ready) return;
+    working.current = true; setBusy(true);
+    try {
+      const pack = await loadReviewPack(project.id);
+      setReviewPack(pack); setPackInitialOpen(false); setPackError(""); setPackRecovery(null);
+      setPackBackupStarted(false); setPackBackupConfirmed(false); setPackLoadedId(project.id); setPackNeedsReload(false);
+    } catch (cause) {
+      setPackError(messageOf(cause)); setPackRecovery(cause instanceof ReviewPackRecoveryRequiredError ? cause.recovery : null);
+      setPackBackupStarted(false); setPackBackupConfirmed(false);
+    } finally { working.current = false; setBusy(false); }
   }
 
   function downloadRecovery() {
@@ -315,11 +408,12 @@ export default function Workspace() {
                     {!rangeValid && <p className={s.warningText}>{rangeBoundsValid ? "선택한 구간에는 공백만 있습니다. 내용이 있는 원문 구간을 선택해 주세요." : "이 원문에 있는 시작 줄과 끝 줄을 순서대로 입력해 주세요."}</p>}
                     <label className={s.noteLabel}>맥락 내용<textarea rows={3} value={noteText} placeholder="이 자료에서 확인한 내용이나 내 해석을 적어 주세요." onChange={(event) => setNoteText(event.target.value)} required /></label>
                     <div className={s.composerFoot}><span>{rangeValid ? `${startLine}–${endLine}행을 근거로 연결합니다.` : "줄 범위를 먼저 선택해 주세요."}</span><button className={s.primaryButton} disabled={!rangeValid || !noteText.trim()}><Plus size={17} />맥락 남기기</button></div>
-                    <div className={s.aiEntry}><div><strong>다른 관점이 필요할 때</strong><p>{localAi.reason}</p></div><button type="button" className={s.secondaryButton} disabled={!localAi.available || !rangeValid || !!aiRequest || questionDraft !== project.question} onClick={() => {
+                    <div className={s.aiEntry}><div><strong>사용하는 AI와 함께 검토하기</strong><p>{reviewPack ? "보관한 검토팩을 아래에서 열 수 있습니다." : "원문과 질문을 복사하고, 받은 답변을 근거와 함께 가져옵니다."}</p></div><button type="button" className={s.secondaryButton} disabled={!rangeValid || !!reviewPack || !!packError || packLoadedId !== project.id || questionDraft !== project.question} onClick={preparePack}>선택 구간으로 검토팩 준비</button></div>
+                    <div className={s.aiEntry}><div><strong>이 컴퓨터에서 바로 생성하기</strong><p>{localAi.reason}</p></div><button type="button" className={s.secondaryButton} disabled={!localAi.available || !rangeValid || !!aiRequest || questionDraft !== project.question} onClick={() => {
                       try { setAiRequest({ request: buildAiRequest(project, activeSource.id, Number(startLine), Number(endLine)), path: activeSource.path }); setError(""); }
                       catch (cause) { setError(messageOf(cause)); setErrorKind("input"); }
                     }}>선택 구간으로 AI 초안 준비</button></div>
-                    {questionDraft !== project.question && <p className={s.fieldHelp}>작성 중인 결정 질문을 먼저 저장하면 AI 초안을 준비할 수 있습니다.</p>}
+                    {questionDraft !== project.question && <p className={s.fieldHelp}>작성 중인 결정 질문을 먼저 저장하면 AI 초안이나 검토팩을 준비할 수 있습니다.</p>}
                   </fieldset>{!activeSource.included && <p className={s.warningText}>검토에서 제외한 자료입니다. 목록에서 다시 포함하면 맥락을 작성할 수 있습니다.</p>}</form>
                 </> : <div className={s.unread}><FileText size={30} /><h3>{version.status === "error" ? "이 자료를 읽지 못했습니다." : "이번 읽기에서 제외했습니다."}</h3><p>{version.reason}</p><p>원문을 읽은 것처럼 처리하지 않습니다. UTF-8 MD·TXT 파일로 다시 가져와 주세요.</p></div>}
               </> : <div className={s.inspectorEmpty}><FileText size={32} /><h3>자료 옆에서 원문을 읽습니다.</h3><p>왼쪽 목록의 파일을 열면 읽힌 내용과 줄 번호가 나타납니다. 인용할 부분을 선택해 맥락을 남겨 주세요.</p></div>}
@@ -340,7 +434,24 @@ export default function Workspace() {
       {ready && project && view === "brief" && <section className={s.briefSection} aria-labelledby="brief-heading"><div className={s.sectionHeading}><div><span className={s.eyebrow}>{approved === "current" ? "현재 버전의 검토를 마쳤습니다" : approved === "stale" ? "이전 검토 기록" : "확인한 맥락을 한곳에"}</span><h2 id="brief-heading" ref={contentHeading} tabIndex={-1}>{approved === "current" ? "함께 볼 맥락이 준비되었습니다." : approved === "stale" ? "자료가 달라져, 다시 검토가 필요합니다." : "검토한 내용을 기록합니다."}</h2></div>{approved === "current" && <button type="button" className={s.primaryButton} disabled={disabled} onClick={download}><ArrowDownToLine size={18} />Markdown 다운로드</button>}</div>
         {approved === "stale" && <div className={s.inlineWarning}><p>아래는 이전에 확정한 기록입니다. 변경된 자료·맥락·질문을 검토하고 다시 확정해 주세요.</p><button type="button" className={s.secondaryButton} onClick={() => go("context")}>다시 검토하기<ArrowRight size={16} /></button></div>}
         {project.approval ? <article className={s.briefPaper}><div className={s.briefTop}><BrandWordmark /><span>{approved === "current" ? "확정한 검토본" : "이전 검토본"}<br />{formatDate(project.approval.createdAt)}</span></div><p className={s.briefProject}>{project.approval.title}</p><h3>{project.approval.question}</h3><p className={s.briefIntro}>직접 확인한 맥락 {project.approval.findings.length}개 · 원문 버전과 인용을 함께 기록했습니다.</p>
-          <div className={s.briefFindings}>{project.approval.findings.map((finding) => <section key={finding.id}><span className={s.eyebrow}>{kindLabels[finding.kind]}</span><h4>{finding.text}</h4><p className={s.findingOrigin}>{finding.provenance ? `로컬 AI · ${finding.provenance.model} · ${finding.provenance.editedByUser ? "사람이 편집 후 확인" : "사람이 내용 확인"}` : "직접 작성·확인"}</p>{finding.provenance && <GenerationScope project={project} provenance={finding.provenance} />}{finding.evidence.map((ref, index) => <div className={s.evidenceQuote} key={index}><button type="button" className={s.evidenceLink} onClick={() => openEvidence(ref)}><Link2 size={14} /><span>{project.sources.find((source) => source.id === ref.sourceId)?.path ?? "원문"} · {ref.startLine}–{ref.endLine}행</span></button><blockquote tabIndex={0} aria-label="인용한 원문">{ref.quote}</blockquote></div>)}</section>)}</div><footer className={s.briefFoot}>이 브라우저에서 직접 검토한 기록입니다. 다른 사람의 확인이나 동의를 뜻하지 않습니다.</footer></article> : <div className={s.contextEmpty}><Check size={28} /><h3>아직 확정한 검토본이 없습니다.</h3><p>근거가 있는 맥락을 확인하고, 결정할 질문을 저장한 뒤 현재 검토본을 확정해 주세요.</p><button type="button" className={s.secondaryButton} onClick={() => go("context")}>맥락 검토하기<ArrowRight size={16} /></button></div>}
+          <div className={s.briefFindings}>{project.approval.findings.map((finding) => <section key={finding.id}><span className={s.eyebrow}>{kindLabels[finding.kind]}</span><h4>{finding.text}</h4><p className={s.findingOrigin}>{originLabel(finding.provenance, true)}</p>{finding.provenance && <GenerationScope project={project} provenance={finding.provenance} />}{finding.evidence.map((ref, index) => <div className={s.evidenceQuote} key={index}><button type="button" className={s.evidenceLink} onClick={() => openEvidence(ref)}><Link2 size={14} /><span>{project.sources.find((source) => source.id === ref.sourceId)?.path ?? "원문"} · {ref.startLine}–{ref.endLine}행</span></button><blockquote tabIndex={0} aria-label="인용한 원문">{ref.quote}</blockquote></div>)}</section>)}</div><footer className={s.briefFoot}>이 브라우저에서 직접 검토한 기록입니다. 다른 사람의 확인이나 동의를 뜻하지 않습니다.</footer></article> : <div className={s.contextEmpty}><Check size={28} /><h3>아직 확정한 검토본이 없습니다.</h3><p>근거가 있는 맥락을 확인하고, 결정할 질문을 저장한 뒤 현재 검토본을 확정해 주세요.</p><button type="button" className={s.secondaryButton} onClick={() => go("context")}>맥락 검토하기<ArrowRight size={16} /></button></div>}
+      </section>}
+      {ready && project && packLoadedId === project.id && reviewPack && <ReviewPackPanel pack={reviewPack} project={project} initialOpen={packInitialOpen} disabled={disabled} onApply={async (pack, raw, label) => {
+        const ok = await change((current) => addImportedAnswer(current, pack, raw, label), "가져온 답변을 미확인 초안으로 저장했습니다. 근거와 내용을 직접 확인해 주세요.", { requiredPackId: pack.request.requestId, unchanged: "이미 담은 답변입니다. 기존 문장과 사람의 편집·확인 기록을 유지합니다." });
+        if (ok) go("context"); return ok;
+      }} onDiscard={async () => {
+        const ok = await packChange(() => deleteReviewPack(project.id, reviewPack.request.requestId, project.revision), "보관한 검토팩만 삭제했습니다. 검토에 담은 문장은 그대로 남습니다.");
+        if (ok) setReviewPack(null); return ok;
+      }} />}
+      {ready && project && (packError || packNeedsReload) && <section className={s.recovery} aria-label="검토팩 보관 상태">
+        <h3>보관한 검토팩 확인</h3><p role="alert">{packError || "다른 탭의 변경을 확인해 주세요. 작성 중인 답변을 먼저 복사해 보관한 뒤 저장된 작업과 검토팩을 다시 불러올 수 있습니다."}</p>
+        {packRecovery && <>
+          <button type="button" className={s.secondaryButton} disabled={busy} onClick={downloadPackBackup}>검토팩 원본 다운로드</button>
+          <label className={s.recoveryConfirmation}><input type="checkbox" checked={packBackupConfirmed} disabled={!packBackupStarted || disabled} onChange={(event) => setPackBackupConfirmed(event.target.checked)} />원본 파일을 보관했으며, 읽지 못한 검토팩만 지우는 데 동의합니다.</label>
+          <button type="button" className={s.secondaryButton} disabled={disabled || !packBackupStarted || !packBackupConfirmed} onClick={resetPack}>읽지 못한 검토팩 정리</button>
+        </>}
+        <p className={s.fieldHelp}>자료와 검토 기록은 따로 보관합니다. 다른 검토팩을 불러오면 현재 창의 미저장 답변은 사라지므로 필요한 내용은 먼저 복사해 주세요.</p>
+        <button type="button" className={s.textButton} disabled={busy} onClick={refreshPack}>보관된 검토팩 다시 불러오기</button>
       </section>}
       {ready && project && aiRequest && <LocalAiPanel key={aiRequest.request.requestId} request={aiRequest.request} sourcePath={aiRequest.path} project={project} disabled={disabled} onDiscard={() => setAiRequest(null)} onApply={async (request, result) => {
         const ok = await change((current) => addAiDrafts(current, request, result), "로컬 AI 초안을 저장했습니다. 근거와 문장을 직접 확인해 주세요.", { unchanged: "이미 담은 AI 초안입니다. 같은 초안을 다시 만들지 않았습니다." });
@@ -349,9 +460,9 @@ export default function Workspace() {
       <footer className={s.footer}><p>자료와 검토 기록은 이 브라우저에 저장됩니다. 다른 기기로 동기화되지 않습니다.</p><button type="button" className={s.textButton} onClick={() => setDialog("help")}>현재 지원 범위<CircleHelp size={15} /></button></footer>
     </main>
 
-    {dialog === "help" && <Modal title="이 작업 공간에 대해" onClose={() => setDialog(null)}><div className={s.helpContent}><p>beforeMeet은 흩어진 작업 자료를 근거와 함께 검토하는 공간입니다. 원문을 읽고 직접 맥락을 작성하며, 로컬 실행에서는 이 컴퓨터의 AI로 초안을 만들 수 있습니다.</p><h3>지금 할 수 있는 것</h3><p>UTF-8 MD·TXT 파일과 폴더 가져오기, 대화 붙여넣기, 줄 인용, 맥락 확인과 검토본 다운로드를 지원합니다. 파일당 1 MiB, 한 번에 200개·총 5 MiB까지 읽습니다.</p><h3>자료는 이 기기에 머뭅니다</h3><p>원문과 검토 기록은 이 브라우저의 저장 공간에 남습니다. 로컬 AI를 요청하면 선택한 구간과 저장된 질문만 이 컴퓨터의 실행 프로그램과 모델에 전달합니다. 외부 AI 서버로 전송하지 않습니다. 저장 전 생성 결과는 로컬 실행 프로세스에 최대 10분 남습니다. 사이트 데이터를 지우면 작업도 사라지므로 필요한 검토본은 다운로드해 주세요.</p><h3>다음으로 준비하는 기능</h3><p>다른 문서 형식, 계정과 GitHub 연결은 아직 제공하지 않습니다. 공개 웹에서는 로컬 AI를 실행하지 않습니다. 로컬 AI 초안도 사람이 별도로 확인해야 검토본에 담깁니다.</p></div><button type="button" className={s.primaryButton} onClick={() => setDialog(null)}>확인했습니다</button></Modal>}
+    {dialog === "help" && <Modal title="이 작업 공간에 대해" onClose={() => setDialog(null)}><div className={s.helpContent}><p>beforeMeet은 흩어진 작업 자료를 근거와 함께 검토하는 공간입니다. 원문을 읽고 직접 맥락을 작성하거나 검토팩을 복사해 받은 AI 답변을 가져올 수 있습니다. 로컬 실행에서는 이 컴퓨터의 AI로 초안을 만들 수 있습니다.</p><h3>지금 할 수 있는 것</h3><p>UTF-8 MD·TXT 파일과 폴더 가져오기, 대화 붙여넣기, 줄 인용, 맥락 확인과 검토본 다운로드를 지원합니다. 파일당 1 MiB, 한 번에 200개·총 5 MiB까지 읽습니다.</p><h3>자료를 어디에 전달할지 직접 선택합니다</h3><p>원문과 검토 기록, 보관한 검토팩은 이 브라우저의 저장 공간에 남습니다. 검토팩을 복사해 다른 AI 서비스에 직접 붙여넣으면 그 서비스로 자료가 전달되며 해당 서비스의 이용 한도와 데이터 처리 조건이 적용됩니다. 앱은 이를 자동 전송하지 않습니다. 로컬 AI를 요청하면 선택한 구간과 저장된 질문만 이 컴퓨터의 실행 프로그램과 모델에 전달합니다. 외부 AI 서버로 전송하지 않습니다. 저장 전 생성 결과는 로컬 실행 프로세스에 최대 10분 남습니다. 사이트 데이터를 지우면 작업도 사라지므로 필요한 검토본은 다운로드해 주세요.</p><h3>다음으로 준비하는 기능</h3><p>다른 문서 형식, 계정과 GitHub 연결은 아직 제공하지 않습니다. 공개 웹에서는 로컬 AI를 실행하지 않습니다. 로컬 AI 초안도 사람이 별도로 확인해야 검토본에 담깁니다.</p></div><button type="button" className={s.primaryButton} onClick={() => setDialog(null)}>확인했습니다</button></Modal>}
     {dialog === "paste" && <Modal title="대화 붙여넣기" error={error} onClose={() => { if (!busy) setDialog(null); }}><form onSubmit={async (event) => { event.preventDefault(); const bytes = new TextEncoder().encode(pasteText); const name = /\.(md|txt)$/i.test(pasteName.trim()) ? pasteName.trim() : `${pasteName.trim()}.txt`; if (await importInputs([{ path: `대화/${name}`, size: bytes.byteLength, read: async () => bytes.buffer }])) { setPasteText(""); setDialog(null); } }}><fieldset disabled={disabled} className={s.dialogFields}><p>필요한 대화만 붙여넣어 주세요. 사람이 한 말과 AI의 답변을 함께 남기면 원문에서 흐름을 읽기 좋습니다.</p><label>자료 이름<input value={pasteName} onChange={(event) => setPasteName(event.target.value)} required /></label><label>대화 원문<textarea value={pasteText} onChange={(event) => setPasteText(event.target.value)} rows={9} required placeholder="실제 대화 내용을 붙여넣어 주세요." /></label><p className={s.fieldHelp}>같은 이름으로 가져오면 내용이 바뀐 경우 새 원문 버전을 남깁니다.</p><button className={s.primaryButton} disabled={!pasteText.trim() || !pasteName.trim()}>텍스트 자료로 가져오기<ArrowRight size={17} /></button></fieldset></form></Modal>}
     {dialog === "title" && project && <Modal title="작업 이름 바꾸기" error={error} onClose={() => { if (!busy) setDialog(null); }}><form onSubmit={async (event) => { event.preventDefault(); if (await change((current) => updateProject(current, { title: titleDraft }), "작업 이름을 저장했습니다.")) setDialog(null); }}><fieldset disabled={disabled} className={s.dialogFields}><label>작업 이름<input value={titleDraft} onChange={(event) => setTitleDraft(event.target.value)} required maxLength={120} /></label><button className={s.primaryButton} disabled={!titleDraft.trim()}>이름 저장</button></fieldset></form></Modal>}
-    {dialog === "delete" && project && <Modal title="이 브라우저의 작업을 삭제할까요?" onClose={() => { if (!busy) setDialog(null); }}><div className={s.dialogFields}><p>이 작업의 원문 버전, 맥락, 검토본이 함께 삭제됩니다. 필요한 기록은 먼저 다운로드해 주세요.</p><div className={s.inlineActions}><button type="button" className={s.dangerButton} disabled={disabled} onClick={async () => { if (savedRevision.current === null || working.current) return; working.current = true; setBusy(true); setError(""); try { await deleteProject(project.id, savedRevision.current); savedRevision.current = null; setHasSaved(false); const next = createProject("새 작업"); setProject(next); setQuestionDraft(""); setNoteText(""); setFocus(null); setSummary(null); setView("sources"); setDialog(null); setNotice("이 브라우저에서 작업을 삭제했습니다."); } catch (cause) { setError(messageOf(cause)); setErrorKind("storage"); if (cause instanceof Error && cause.name === "StorageConflictError") setConflict(true); setDialog(null); } finally { working.current = false; setBusy(false); } }}>작업 삭제</button><button type="button" className={s.secondaryButton} disabled={busy} onClick={() => setDialog(null)}>계속 보관</button></div></div></Modal>}
+    {dialog === "delete" && project && <Modal title="이 브라우저의 작업을 삭제할까요?" onClose={() => { if (!busy) setDialog(null); }}><div className={s.dialogFields}><p>이 작업의 원문 버전, 맥락, 검토본이 함께 삭제됩니다. 필요한 기록은 먼저 다운로드해 주세요.</p><div className={s.inlineActions}><button type="button" className={s.dangerButton} disabled={disabled} onClick={async () => { if (savedRevision.current === null || working.current) return; working.current = true; setBusy(true); setError(""); try { await deleteProject(project.id, savedRevision.current); savedRevision.current = null; setHasSaved(false); const next = createProject("새 작업"); setProject(next); setQuestionDraft(""); setNoteText(""); setFocus(null); setSummary(null); setView("sources"); setDialog(null); setNotice("이 브라우저에서 작업을 삭제했습니다."); } catch (cause) { setError(messageOf(cause)); setErrorKind("storage"); if (cause instanceof Error && cause.name === "StorageConflictError") setConflict(true); setDialog(null); if (reviewPack) setPackNeedsReload(true); } finally { working.current = false; setBusy(false); } }}>작업 삭제</button><button type="button" className={s.secondaryButton} disabled={busy} onClick={() => setDialog(null)}>계속 보관</button></div></div></Modal>}
   </div>;
 }
