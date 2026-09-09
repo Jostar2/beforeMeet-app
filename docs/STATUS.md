@@ -32,3 +32,9 @@ GitHub `Jostar2/beforeMeet-app`, private, branch main. Vercel `whtjrgh2-4591s-pr
 
 ## 다음 작업
 [M2 · 원문에 연결되는 실제 AI 초안](https://github.com/Jostar2/beforeMeet-app/issues/2). 서버 키/계정 연결, 입력 범위와 생성 근거 검증, 사용자의 명시적 확인을 한 흐름으로 구현한다. 다른 provider나 가상 결과로 준비되지 않은 연동을 우회하지 않는다.
+
+## 2026-09-09 · Claude 검토 준비
+- 현재 요청에 따라 [검토 안내](REVIEW_GUIDE.md)와 [Supabase 연결 현황](INFRASTRUCTURE.md)을 추가했다. 새 앱의 Supabase·AI·계정·클라우드 자료 저장은 미연동/미구현이다.
+- 다음 M2의 공개 AI 호출 전에 최소 인증·요청 제한이 필요함을 명시하고, 전체 자료 저장·공유는 M3로 구분했다. 이 문서 보완은 해당 기능의 구현이나 Supabase 선정 완료가 아니다.
+- 상위 작업실 PROJECT.md의 오래된 개발 경로를 바로잡고, 기존 안내는 작업실의 맥락 이력에 보관했다. 상위 작업실 정리는 이 Git 저장소 밖의 로컬 문서다.
+- 이번 변경은 문서와 Claude 진입 안내뿐이다. 앱 소스·테스트·의존성은 변경하지 않았으며 위 구현 커밋의 검증 기록을 유지한다. 현재 요청의 다음 행동은 Claude 독립 검토다.
