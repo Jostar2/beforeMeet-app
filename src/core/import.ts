@@ -115,6 +115,8 @@ export async function importSources(project: Project, inputs: SourceInput[]): Pr
       ...project, sources, revision: project.revision + 1, updatedAt,
       findings: project.findings.map((finding) => finding.review === "confirmed" && finding.evidence.some((reference) => changedSourceIds.has(reference.sourceId))
         ? { ...finding, review: "pending", updatedAt } : finding),
+      ...(project.comparisons ? { comparisons: project.comparisons.map((comparison) => comparison.review === "confirmed" && comparison.basis.some((reference) => changedSourceIds.has(reference.sourceId))
+        ? { ...comparison, review: "pending" as const, updatedAt } : comparison) } : {}),
     },
     summary,
   };

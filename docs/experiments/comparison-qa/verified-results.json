@@ -1,0 +1,95 @@
+{
+  "requestId": "06b626e9-549d-4c0b-9aa3-726553828820",
+  "sourceCount": 3,
+  "sourceRangeLines": 18,
+  "sourceBytes": 1271,
+  "actualModelSeconds": 47.24,
+  "rawDrafts": 5,
+  "initiallyPending": 5,
+  "exactCitations": [
+    {
+      "comparisonId": "14bfb264-5322-4801-8c6d-bd4d1fb17d73",
+      "path": "제품기획.md",
+      "line": 4,
+      "matches": true
+    },
+    {
+      "comparisonId": "14bfb264-5322-4801-8c6d-bd4d1fb17d73",
+      "path": "개발검토.md",
+      "line": 2,
+      "matches": true
+    },
+    {
+      "comparisonId": "301fd18e-ba2f-42c1-8e55-4b5fcd2ca2fa",
+      "path": "제품기획.md",
+      "line": 3,
+      "matches": true
+    },
+    {
+      "comparisonId": "301fd18e-ba2f-42c1-8e55-4b5fcd2ca2fa",
+      "path": "사용자인터뷰.md",
+      "line": 2,
+      "matches": true
+    },
+    {
+      "comparisonId": "301fd18e-ba2f-42c1-8e55-4b5fcd2ca2fa",
+      "path": "개발검토.md",
+      "line": 5,
+      "matches": true
+    },
+    {
+      "comparisonId": "73e231d9-a458-487c-8c0c-e881ba3f7025",
+      "path": "제품기획.md",
+      "line": 6,
+      "matches": true
+    },
+    {
+      "comparisonId": "73e231d9-a458-487c-8c0c-e881ba3f7025",
+      "path": "사용자인터뷰.md",
+      "line": 3,
+      "matches": true
+    },
+    {
+      "comparisonId": "f801e89a-b64a-48f2-b3aa-1fbd63103f7e",
+      "path": "제품기획.md",
+      "line": 4,
+      "matches": true
+    },
+    {
+      "comparisonId": "f801e89a-b64a-48f2-b3aa-1fbd63103f7e",
+      "path": "개발검토.md",
+      "line": 2,
+      "matches": true
+    },
+    {
+      "comparisonId": "b791a79b-92be-417c-90bf-13bd7894acc3",
+      "path": "제품기획.md",
+      "line": 6,
+      "matches": true
+    },
+    {
+      "comparisonId": "b791a79b-92be-417c-90bf-13bd7894acc3",
+      "path": "개발검토.md",
+      "line": 4,
+      "matches": true
+    }
+  ],
+  "discarded": [
+    {
+      "id": "14bfb264-5322-4801-8c6d-bd4d1fb17d73",
+      "reason": "Unwarranted consensus claim: a proposal and implementation status do not establish agreement."
+    },
+    {
+      "id": "f801e89a-b64a-48f2-b3aa-1fbd63103f7e",
+      "reason": "Cited planning and development lines do not substantiate its user-interview claim."
+    }
+  ],
+  "humanEditedAndConfirmed": 3,
+  "approvedComparisonCount": 3,
+  "restoredRecordExact": true,
+  "visibleRestoredComparisons": 3,
+  "markdownSha256": "15bbcd6ef84337e6e1b999c083932fe830e630c6eddb2dbff1554fed4df5afca",
+  "browser": "Ego Lite Chromium, localhost app; 390px approved view, automated comparison/pack 320px axe and overflow",
+  "transport": "App comparison pack downloaded as TXT; QA operator sent exact content to existing loopback Ollama outside app. No external AI API or model download.",
+  "note": "Citations existing exactly is not semantic accuracy. Failed clipboard attempt interrupted with browser user-control transition; downloaded pack used for actual model input."
+}

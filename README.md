@@ -8,6 +8,8 @@
 
 ## 현재 개발 단위
 
+이번 `feat/multi-source-comparison` 브랜치는 **자료 2–4개를 한 결정 질문에 연결하고 공통점·이견·미결정 사항을 원문과 비교하는 화면**을 추가합니다. 직접 작성과 비교팩 답변 가져오기, 별도 확인·확정·Markdown 내보내기를 제공합니다. `main` 반영 전 PR 검토 범위이며, [사용법](docs/COMPARISON.md)과 [실제 모델 결과·사람의 수정 기록](docs/experiments/comparison-qa/README.md)을 확인하세요. 최신 검증·PR 상태는 [STATUS](docs/STATUS.md)에 기록합니다.
+
 실제 UTF-8 MD/TXT·폴더 가져오기, 읽힌 범위와 원문 버전 확인, 줄 인용, 맥락 검토, 사람의 확인과 Markdown 내보내기가 동작합니다. 원문·검토 기록은 **이 브라우저의 IndexedDB**에 저장합니다. 다른 기기로 동기화되지 않으며 사이트 데이터 삭제 시 지워집니다.
 
 M2에서는 **이 Mac에 설치된 Qwen 모델로 실제 AI 초안**을 생성합니다. 선택한 구간과 저장된 질문을 먼저 확인하고 실행하면, 초안을 미리 본 뒤 명시적으로 검토에 담을 수 있습니다. 새 초안은 항상 확인 전 상태입니다. AI가 고른 줄 번호에 따라 앱이 원문 인용을 붙이며, 해석의 정확성은 사람이 확인합니다.
@@ -52,6 +54,7 @@ E2E는 포트 3010에 일반 production 서버를 실행합니다. AI 화면 테
 
 - [Claude 독립 검토 결과와 추가 확인](docs/reviews/README.md)
 - [Claude 독립 검토 시작점](docs/REVIEW_GUIDE.md)
+- [여러 자료 비교 사용법·근거·저장](docs/COMPARISON.md)
 - [공개 앱 검토팩 교환·출처·보관](docs/REVIEW_PACK.md)
 - [로컬 AI 실행·제한·검증](docs/LOCAL_AI.md)
 - [현재 인프라와 비용 제약](docs/INFRASTRUCTURE.md)

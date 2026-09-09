@@ -1,11 +1,24 @@
 import { isFindingProvenance } from "./provenance";
 import { InvalidReviewPackError, isReviewPack, validateReviewPack, type ReviewPack } from "./exchange";
+import { isComparisonPack, validateComparisonPack, type ComparisonPack } from "./comparison-exchange";
+import { isApprovalComparison, isComparison } from "./comparison";
 import type { EvidenceRef, Project, SourceVersion } from "./model";
 
 const DATABASE = "beforemeet-projects";
 const STORE = "projects";
 const ACTIVE_KEY = "active";
 const reviewPackKey = (projectId: string) => `review-pack:${projectId}`;
+export type StoredReviewPack = ReviewPack | ComparisonPack;
+
+function isStoredReviewPack(value: unknown): value is StoredReviewPack {
+  return isReviewPack(value) || isComparisonPack(value);
+}
+
+async function validateStoredReviewPack(value: unknown): Promise<void> {
+  if (isReviewPack(value)) { await validateReviewPack(value); return; }
+  if (isComparisonPack(value)) { await validateComparisonPack(value); return; }
+  throw new InvalidReviewPackError("보관한 검토팩의 형식을 확인할 수 없습니다.");
+}
 
 export class StorageConflictError extends Error {
   constructor() {
@@ -131,9 +144,12 @@ function version(value: unknown): value is SourceVersion {
 
 /** Reject incompatible/corrupt saved data instead of silently resetting user work. */
 function assertProject(value: unknown): asserts value is Project {
-  const valid = record(value) && value.schemaVersion === 1 && string(value.id) &&
+  const valid = record(value) && (value.schemaVersion === 1 || value.schemaVersion === 2) && string(value.id) &&
     string(value.title) && string(value.question) && integer(value.revision) &&
     string(value.createdAt) && string(value.updatedAt) &&
+    (value.schemaVersion === 1 ? !Object.hasOwn(value, "comparisons") && (!record(value.approval) || !Object.hasOwn(value.approval, "comparisons")) :
+      Array.isArray(value.comparisons) && value.comparisons.every(isComparison) &&
+      new Set(value.comparisons.map((comparison) => comparison.id)).size === value.comparisons.length) &&
     Array.isArray(value.sources) && value.sources.every((source) => record(source) &&
       string(source.id) && string(source.path) && typeof source.included === "boolean" &&
       string(source.currentVersionId) && Array.isArray(source.versions) && source.versions.every(version) &&
@@ -146,6 +162,8 @@ function assertProject(value: unknown): asserts value is Project {
     (value.approval === null || (record(value.approval) && string(value.approval.id) &&
       integer(value.approval.revision) && string(value.approval.createdAt) &&
       string(value.approval.title) && string(value.approval.question) &&
+      (value.approval.comparisons === undefined || (Array.isArray(value.approval.comparisons) && value.approval.comparisons.every(isApprovalComparison) &&
+        new Set(value.approval.comparisons.map((comparison) => comparison.id)).size === value.approval.comparisons.length)) &&
       Array.isArray(value.approval.sources) && value.approval.sources.every((source) => record(source) &&
         string(source.sourceId) && string(source.path) && string(source.versionId) && string(source.hash)) &&
       Array.isArray(value.approval.findings) && value.approval.findings.every((finding) => record(finding) &&
@@ -283,18 +301,18 @@ function reviewPackRecoveryError(projectId: string, value: unknown): ReviewPackR
 }
 
 /** Loading an exchange request is separate from loading the user's actual work. */
-export async function loadReviewPack(projectId: string): Promise<ReviewPack | null> {
+export async function loadReviewPack(projectId: string): Promise<StoredReviewPack | null> {
   const saved = await readStoredValue(reviewPackKey(projectId));
   if (!saved.exists) {
     if (pendingPackRecovery?.projectId === projectId) pendingPackRecovery = null;
     return null;
   }
   // WebCrypto runs after the IndexedDB transaction closes; no async gaps in writes.
-  if (!isReviewPack(saved.value) || saved.value.request.projectId !== projectId) {
+  if (!isStoredReviewPack(saved.value) || saved.value.request.projectId !== projectId) {
     throw reviewPackRecoveryError(projectId, saved.value);
   }
   try {
-    await validateReviewPack(saved.value);
+    await validateStoredReviewPack(saved.value);
   } catch (error) {
     if (error instanceof InvalidReviewPackError) throw reviewPackRecoveryError(projectId, saved.value);
     // A temporary crypto/runtime failure is not evidence that the saved request is corrupt.
@@ -302,19 +320,19 @@ export async function loadReviewPack(projectId: string): Promise<ReviewPack | nu
     throw error;
   }
   if (pendingPackRecovery?.projectId === projectId) pendingPackRecovery = null;
-  return saved.value as ReviewPack;
+  return saved.value;
 }
 
 /** Preflight hash validation is paired with an exact snapshot comparison in the write transaction. */
-async function expectedReviewPack(projectId: string, expectedPackId: string | null): Promise<ReviewPack | null> {
+async function expectedReviewPack(projectId: string, expectedPackId: string | null): Promise<StoredReviewPack | null> {
   const pack = await loadReviewPack(projectId);
   if ((pack?.request.requestId ?? null) !== expectedPackId) throw new StorageConflictError();
   return pack;
 }
 
-function matchesReviewPack(cursor: IDBCursorWithValue | null, expected: ReviewPack | null): boolean {
+function matchesReviewPack(cursor: IDBCursorWithValue | null, expected: StoredReviewPack | null): boolean {
   if (!expected) return cursor === null;
-  if (!cursor || !isReviewPack(cursor.value)) return false;
+  if (!cursor || !isStoredReviewPack(cursor.value)) return false;
   try { return JSON.stringify(cursor.value) === JSON.stringify(expected); }
   catch { return false; }
 }
@@ -326,10 +344,10 @@ function requireStoredProject(value: unknown, projectId: string, expectedRevisio
 }
 
 /** Pack metadata has its own key and identity CAS, so preparation does not stale an approval. */
-async function writeReviewPack(pack: ReviewPack | null, projectId: string, expectedPackId: string | null, expectedProjectRevision: number): Promise<void> {
+async function writeReviewPack(pack: StoredReviewPack | null, projectId: string, expectedPackId: string | null, expectedProjectRevision: number): Promise<void> {
   const candidate = pack ? structuredClone(pack) : null;
   if (candidate) {
-    await validateReviewPack(candidate);
+    await validateStoredReviewPack(candidate);
     if (candidate.request.projectId !== projectId) throw new StorageConflictError();
   }
   const expected = await expectedReviewPack(projectId, expectedPackId);
@@ -362,7 +380,7 @@ async function writeReviewPack(pack: ReviewPack | null, projectId: string, expec
   });
 }
 
-export const saveReviewPack = (pack: ReviewPack, expectedPackId: string | null, expectedProjectRevision: number): Promise<void> =>
+export const saveReviewPack = (pack: StoredReviewPack, expectedPackId: string | null, expectedProjectRevision: number): Promise<void> =>
   writeReviewPack(pack, pack.request.projectId, expectedPackId, expectedProjectRevision);
 
 export const deleteReviewPack = (projectId: string, expectedPackId: string, expectedProjectRevision: number): Promise<void> =>

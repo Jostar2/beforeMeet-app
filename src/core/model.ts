@@ -2,6 +2,14 @@ export type FindingKind = "fact" | "interpretation" | "question";
 export type ReviewStatus = "pending" | "confirmed" | "dismissed";
 export type FindingState = ReviewStatus | "stale";
 export type ApprovalState = "none" | "current" | "stale";
+export type ComparisonKind = "common" | "difference" | "open";
+
+export interface ComparisonSelection {
+  sourceId: string;
+  versionId: string;
+  startLine: number;
+  endLine: number;
+}
 
 export interface SourceVersion {
   id: string;
@@ -102,6 +110,42 @@ export interface ApprovalFinding {
   provenance?: FindingProvenance;
 }
 
+/** Imported comparison metadata records an import, not an observed external model run. */
+export interface ComparisonProvenance {
+  type: "imported-comparison";
+  provider: "user-exchange";
+  requestId: string;
+  requestHash: string;
+  selectionHash: string;
+  responseHash: string;
+  templateVersion: "comparison-pack-v1";
+  importedAt: string;
+  sourceLabel: string;
+  editedByUser: boolean;
+}
+
+export interface Comparison {
+  id: string;
+  kind: ComparisonKind;
+  text: string;
+  question: string;
+  basis: EvidenceRef[];
+  evidence: EvidenceRef[];
+  review: ReviewStatus;
+  updatedAt: string;
+  provenance?: ComparisonProvenance;
+}
+
+export interface ApprovalComparison {
+  id: string;
+  kind: ComparisonKind;
+  text: string;
+  question: string;
+  basis: EvidenceRef[];
+  evidence: EvidenceRef[];
+  provenance?: ComparisonProvenance;
+}
+
 /** An immutable-by-value record of precisely what the user approved. */
 export interface ApprovalSnapshot {
   id: string;
@@ -111,10 +155,11 @@ export interface ApprovalSnapshot {
   question: string;
   sources: ApprovalSource[];
   findings: ApprovalFinding[];
+  comparisons?: ApprovalComparison[];
 }
 
 export interface Project {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   id: string;
   title: string;
   question: string;
@@ -123,6 +168,8 @@ export interface Project {
   updatedAt: string;
   sources: Source[];
   findings: Finding[];
+  /** Absent in v1; required and validated in v2. */
+  comparisons?: Comparison[];
   approval: ApprovalSnapshot | null;
 }
 

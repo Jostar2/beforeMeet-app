@@ -1,7 +1,10 @@
+import { currentReadableVersion, requireEvidence } from "./evidence";
+export { createEvidence } from "./evidence";
+import { comparisonState, snapshotComparison } from "./comparison";
 import { isFindingProvenance } from "./provenance";
 import type {
   AddFindingInput, ApprovalState, EvidenceRef, Finding, FindingKind,
-  FindingPatch, FindingState, Project, ProjectPatch, SourceVersion,
+  FindingPatch, FindingState, Project, ProjectPatch,
 } from "./model";
 
 const kinds: FindingKind[] = ["fact", "interpretation", "question"];
@@ -21,52 +24,12 @@ function requireKind(kind: FindingKind) {
   if (!kinds.includes(kind)) throw new Error("올바른 맥락 종류를 선택해 주세요.");
 }
 
-function currentReadableVersion(project: Project, sourceId: string): SourceVersion {
-  const source = project.sources.find((entry) => entry.id === sourceId);
-  if (!source) throw new Error("자료를 찾을 수 없습니다.");
-  if (!source.included) throw new Error("검토에서 제외한 자료는 근거로 사용할 수 없습니다.");
-  const version = source.versions.find((entry) => entry.id === source.currentVersionId);
-  if (!version || version.status !== "ready" || !version.hash || !/^[a-f\d]{64}$/.test(version.hash)) {
-    throw new Error("읽지 못한 자료는 근거로 사용할 수 없습니다.");
-  }
-  return version;
-}
-
-function quoteAt(version: SourceVersion, start: number, end: number): string {
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start ||
-      end > version.readLines || version.readLines !== version.totalLines ||
-      version.totalLines !== version.lines.length || version.lines.join("\n") !== version.text) {
-    throw new Error("실제로 읽힌 원문의 줄 범위를 선택해 주세요.");
-  }
-  const quote = version.lines.slice(start - 1, end).join("\n");
-  if (!quote.trim()) throw new Error("내용이 있는 원문 구간을 선택해 주세요.");
-  return quote;
-}
-
-function requireEvidence(project: Project, evidence: readonly EvidenceRef[]) {
-  if (!Array.isArray(evidence) || evidence.length === 0) {
-    throw new Error("검토 문장에 실제 원문 근거를 하나 이상 연결해 주세요.");
-  }
-  for (const reference of evidence) {
-    const version = currentReadableVersion(project, reference.sourceId);
-    if (version.id !== reference.versionId) throw new Error("자료 버전이 바뀌었습니다. 최신 원문을 다시 확인해 주세요.");
-    if (quoteAt(version, reference.startLine, reference.endLine) !== reference.quote) {
-      throw new Error("인용과 실제 원문이 일치하지 않습니다. 근거를 다시 선택해 주세요.");
-    }
-  }
-}
-
 export function createProject(title = "새 작업"): Project {
   const createdAt = now();
   return {
     schemaVersion: 1, id: id(), title: title.trim() || "새 작업", question: "",
     revision: 0, createdAt, updatedAt: createdAt, sources: [], findings: [], approval: null,
   };
-}
-
-export function createEvidence(project: Project, sourceId: string, startLine: number, endLine: number): EvidenceRef {
-  const version = currentReadableVersion(project, sourceId);
-  return { sourceId, versionId: version.id, startLine, endLine, quote: quoteAt(version, startLine, endLine) };
 }
 
 export function addFinding(project: Project, input: AddFindingInput): Project {
@@ -120,6 +83,8 @@ export function setSourceIncluded(project: Project, sourceId: string, included: 
     sources: project.sources.map((entry) => entry.id === sourceId ? { ...entry, included } : entry),
     findings: project.findings.map((finding) => finding.review === "confirmed" && finding.evidence.some((reference) => reference.sourceId === sourceId)
       ? { ...finding, review: "pending", updatedAt: now() } : finding),
+    ...(project.comparisons ? { comparisons: project.comparisons.map((comparison) => comparison.review === "confirmed" && comparison.basis.some((reference) => reference.sourceId === sourceId)
+      ? { ...comparison, review: "pending" as const, updatedAt: now() } : comparison) } : {}),
   });
 }
 
@@ -128,19 +93,28 @@ export function updateProject(project: Project, patch: ProjectPatch): Project {
   const question = patch.question === undefined ? project.question : patch.question.trim();
   if (!title) throw new Error("작업 이름을 입력해 주세요.");
   if (title === project.title && question === project.question) return project;
-  return changed(project, { title, question });
+  return changed(project, { title, question,
+    ...(question !== project.question && project.comparisons ? {
+      comparisons: project.comparisons.map((comparison) => comparison.review === "confirmed"
+        ? { ...comparison, review: "pending" as const, updatedAt: now() } : comparison),
+    } : {}),
+  });
 }
 
 function requireApprovable(project: Project): Finding[] {
   if (!project.question.trim()) throw new Error("함께 결정할 질문을 입력해 주세요.");
   const findings = project.findings.filter((finding) => finding.review !== "dismissed");
-  if (findings.length === 0) throw new Error("현재 원문에 연결된 맥락을 하나 이상 확인해 주세요.");
+  const comparisons = (project.comparisons ?? []).filter((comparison) => comparison.review !== "dismissed");
+  if (findings.length === 0 && comparisons.length === 0) throw new Error("현재 원문에 연결된 맥락이나 비교를 하나 이상 확인해 주세요.");
   for (const finding of findings) {
     requireText(finding.text);
     requireKind(finding.kind);
     requireEvidence(project, finding.evidence);
     if (finding.provenance !== undefined && !isFindingProvenance(finding.provenance)) throw new Error("AI 생성 출처를 확인할 수 없습니다.");
     if (finding.review !== "confirmed") throw new Error("남은 맥락을 확인하거나 이번 검토에서 제외해 주세요.");
+  }
+  for (const comparison of comparisons) {
+    if (comparisonState(project, comparison) !== "confirmed") throw new Error("남은 비교의 기준과 근거를 확인하거나 이번 검토에서 제외해 주세요.");
   }
   return findings;
 }
@@ -162,6 +136,7 @@ export function approveProject(project: Project): Project {
         evidence: finding.evidence.map((reference) => ({ ...reference })),
         ...(finding.provenance ? { provenance: { ...finding.provenance, input: { ...finding.provenance.input } } } : {}),
       })),
+      ...(project.schemaVersion === 2 ? { comparisons: (project.comparisons ?? []).filter((comparison) => comparison.review !== "dismissed").map(snapshotComparison) } : {}),
     },
   };
 }
@@ -174,6 +149,8 @@ export function approvalState(project: Project): ApprovalState {
     const findings = requireApprovable(project);
     const expected = findings.map((finding) => ({ id: finding.id, kind: finding.kind, text: finding.text, evidence: finding.evidence, ...(finding.provenance ? { provenance: finding.provenance } : {}) }));
     if (JSON.stringify(expected) !== JSON.stringify(approval.findings)) return "stale";
+    const comparisons = (project.comparisons ?? []).filter((comparison) => comparison.review !== "dismissed").map(snapshotComparison);
+    if (JSON.stringify(comparisons) !== JSON.stringify(approval.comparisons ?? [])) return "stale";
     const sources = project.sources.filter((source) => source.included).map((source) => {
       const version = currentReadableVersion(project, source.id);
       return { sourceId: source.id, path: source.path, versionId: version.id, hash: version.hash };
@@ -197,7 +174,7 @@ export function exportBrief(project: Project): string {
   const lines = [
     "# beforeMeet 검토본", "", snapshot.title, "", `확정 시각: ${snapshot.createdAt}`,
     `검토 버전: ${snapshot.revision}`, "", "## 결정할 질문", "", snapshot.question,
-    "", "## 확인한 맥락", "",
+    ...(snapshot.findings.length ? ["", "## 확인한 맥락", ""] : []),
   ];
   snapshot.findings.forEach((finding, index) => {
     lines.push(`### ${index + 1}. ${labels[finding.kind]}`, "", finding.text, "");
@@ -223,7 +200,32 @@ export function exportBrief(project: Project): string {
         `원문 버전: ${source.versionId}`, `원본 파일 바이트 SHA-256: ${source.hash}`, "", literalBlock(reference.quote), "");
     });
   });
-  lines.push("---", snapshot.findings.some((finding) => finding.provenance)
+  if (snapshot.comparisons?.length) {
+    const comparisonLabels = { common: "공통점", difference: "이견", open: "미결정 사항" };
+    lines.push("", "## 결정 질문에 연결한 자료 비교", "", "아래 분류는 사용자가 자료를 읽고 확인한 비교입니다. 자료 작성자들이 합의하거나 동의했다는 뜻은 아닙니다.", "");
+    snapshot.comparisons.forEach((comparison, index) => {
+      lines.push(`### ${index + 1}. 사용자 분류: ${comparisonLabels[comparison.kind]}`, "", comparison.text, "", `비교한 결정 질문: ${comparison.question}`, "");
+      if (comparison.provenance) {
+        const p = comparison.provenance;
+        lines.push(`초안 출처: 비교 답변 가져오기 · 외부 실행 출처 미확인 · ${p.editedByUser ? "사람이 편집 후 확인" : "가져온 뒤 내용 확인"}`,
+          `사용자가 입력한 서비스·모델: ${p.sourceLabel || "기록하지 않음"} (앱에서 확인하지 않음)`,
+          `답변을 가져온 시각: ${p.importedAt}`, `비교 검토팩 요청 ID: ${p.requestId}`, `검토팩 형식: ${p.templateVersion}`,
+          `전달 구간 SHA-256: ${p.selectionHash}`, `가져온 답변 SHA-256: ${p.responseHash}`, "");
+      } else lines.push("초안 출처: 직접 비교 작성·확인", "");
+      const appendReferences = (label: string, references: EvidenceRef[]) => {
+        lines.push(`#### ${label}`, "");
+        for (const reference of references) {
+          const source = snapshot.sources.find((entry) => entry.sourceId === reference.sourceId && entry.versionId === reference.versionId);
+          if (!source) throw new Error("검토본의 비교 기준 원문 버전을 찾을 수 없습니다. 기준과 근거를 다시 확인해 주세요.");
+          lines.push(`${label}: ${source.path} · ${reference.startLine}–${reference.endLine}줄`,
+            `원문 버전: ${source.versionId}`, `원본 파일 바이트 SHA-256: ${source.hash}`, "", literalBlock(reference.quote), "");
+        }
+      };
+      appendReferences("비교한 전체 기준", comparison.basis);
+      appendReferences("실제로 연결한 인용", comparison.evidence);
+    });
+  }
+  lines.push("---", snapshot.findings.some((finding) => finding.provenance) || snapshot.comparisons?.some((comparison) => comparison.provenance)
     ? "이 검토본에는 AI 초안 또는 외부에서 가져온 답변이 포함돼 있습니다. 사용자가 원문과 함께 내용을 확인하고 확정했습니다. 근거의 문자열 일치가 해석의 정확성을 보증하지 않습니다. 이 파일은 자동 공유되지 않았습니다."
     : "이 기록은 사용자가 원문을 검토하고 확정한 내용입니다. AI가 자동 생성하거나 타인에게 공유한 기록이 아닙니다.", "");
   return lines.join("\n");

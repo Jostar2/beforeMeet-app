@@ -1,0 +1,16 @@
+[
+  {
+    "url": "http://127.0.0.1:3010/",
+    "projectId": "8651c5e4-92a8-4c6c-b0dd-e9f876b9b3b0",
+    "revision": 14,
+    "exactSnapshotMatched": true,
+    "removedThroughApp": true
+  },
+  {
+    "url": "https://beforemeet-app-git-feat-multi-so-b94fbb-whtjrgh2-4591s-projects.vercel.app/",
+    "projectId": "a3349e23-0213-4732-8d19-dad531dfa624",
+    "revision": 5,
+    "exactSnapshotMatched": true,
+    "removedThroughApp": true
+  }
+]
