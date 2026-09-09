@@ -48,8 +48,27 @@
 .packEntry p { color: var(--muted); font-size: 13px; max-width: 660px; margin-top: 7px; line-height: 1.8; }
 .notice { color: var(--success); font-size: 14px; margin-top: 20px; }
 .saved { padding-top: 34px; }
-.filter { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 7px; flex-shrink: 0; }
-.filter select { font-size: 14px; min-width: 130px; }
+.filter { font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+.filter select, .editKind select {
+  appearance: none;
+  min-height: 45px;
+  padding: 10px 43px 10px 17px;
+  border-color: #b9bbb5;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%232d3239' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  cursor: pointer;
+  transition: background-color .15s;
+}
+.filter select { min-width: 160px; }
+.filter select:hover, .editKind select:not(:disabled):hover { background-color: #efeee7; }
+.editKind select:disabled { cursor: not-allowed; opacity: .65; }
+@media (forced-colors: active) {
+  .filter select, .editKind select { appearance: auto; background-image: none; }
+}
 .empty { padding: 21px 0; color: var(--muted); font-size: 14px; line-height: 1.9; }
 .entry { padding: 25px 0 28px; border-top: 1px solid var(--line); }
 .entryMeta { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 12px; color: var(--muted); }
@@ -89,7 +108,7 @@
   .composer { padding-block: 25px; }
   .packEntry > button { width: 100%; }
   .filter { width: 100%; flex-direction: row; align-items: center; justify-content: space-between; }
-  .filter select { font-size: 16px; min-width: 130px; }
+  .filter select { font-size: 16px; }
   .entryText { font-size: 18px; }
   .entryActions { gap: 12px 20px; }
   .entryActions > button { min-height: 42px; }
