@@ -1,0 +1,20 @@
+{
+  "reviewer": "Claude Code",
+  "cliVersion": "2.1.266",
+  "primaryModel": "claude-opus-5[1m]",
+  "modelIdsReported": [
+    "claude-haiku-4-5-20251001",
+    "claude-opus-5[1m]"
+  ],
+  "reviewedCommit": "ba28607f16e1c96416b250416c2a1e09d3455f6c",
+  "sourceMethod": "git archive of tracked files; no credentials, node_modules or legacy workspaces",
+  "mode": "restricted, read-only Read/Glob/Grep tools",
+  "testsRunByClaude": false,
+  "liveServicesCheckedByClaude": false,
+  "durationMs": 678195,
+  "turns": 30,
+  "status": "success",
+  "permissionDenials": 0,
+  "reportSha256": "56b2cd6e0fe23fa21c48b9118bd11ee102f2c4592541deed4fe9048e455acf4f",
+  "reportTextEditedByCodex": false
+}

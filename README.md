@@ -34,6 +34,7 @@ npm run test:e2e
 
 ## 문서
 
+- [Claude 독립 검토 결과와 추가 확인](docs/reviews/README.md)
 - [Claude 독립 검토 시작점](docs/REVIEW_GUIDE.md)
 - [Supabase 연결 현황과 도입 순서](docs/INFRASTRUCTURE.md)
 - [제품 정의와 완료 기준](docs/PRODUCT.md)
