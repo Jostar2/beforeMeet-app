@@ -1,6 +1,8 @@
 # 개발 순서
 
 ## M1 · 실제 자료에서 검토본까지
+상태: 2026-09-09 완료. [검증 기록](STATUS.md) · [완료 이슈 #1](https://github.com/Jostar2/beforeMeet-app/issues/1)
+
 목표: 실제 입력 한 건이 검토 가능한 결과물로 이어진다.
 - 독립 GitHub 저장소·Vercel 프로젝트·CI.
 - 실제 MD/TXT/폴더 읽기, 제외 내역, 줄 수, 불변 원문 버전.
