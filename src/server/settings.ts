@@ -96,10 +96,14 @@ function readKeychain(): string | null {
   return value;
 }
 
-/** LAB_API_KEY 또는 macOS 키체인. 값은 이 모듈 밖으로 로그·응답에 내보내지 않는다. 없으면 null. */
+/** LAB_API_KEY → OPENAI_API_KEY → ANTHROPIC_API_KEY → macOS 키체인 순서로 찾는다. 값은 이 모듈 밖으로 로그·응답에 내보내지 않는다. 없으면 null. */
 export function readApiKey(): string | null {
-  const env = process.env.LAB_API_KEY?.trim();
-  if (env) return env;
+  const lab = process.env.LAB_API_KEY?.trim();
+  if (lab) return lab;
+  const openai = process.env.OPENAI_API_KEY?.trim();
+  if (openai) return openai;
+  const anthropic = process.env.ANTHROPIC_API_KEY?.trim();
+  if (anthropic) return anthropic;
   return readKeychain();
 }
 
