@@ -7,8 +7,9 @@
 2. `docs/spec/domain.md` — 엔티티, 상태 전이, 권한, 불변 조건
 3. `docs/spec/architecture.md` — 코드 배치, API, 토큰, 제한
 4. `docs/spec/ai.md` — 게이트웨이 호출 방식, 단계, 근거 검증, 평가
-5. `docs/spec/screens.md` — 화면
-6. `docs/spec/harness.md` — 검증 단계와 완료 기준
+5. `docs/spec/screens.md` — 화면(무엇을 보이는가)
+6. `docs/spec/ui-rules.md` — 화면 규칙(어떻게 보이는가, `npm run ui:audit` 기준)
+7. `docs/spec/harness.md` — 검증 단계와 완료 기준
 
 ## 지켜야 할 것
 - AI 호출은 모두의 AI 실험실 게이트웨이(`https://gateway.aitestbed.kr`)로만 한다. 다른 provider, 개인 구독, 새 유료 자원을 붙이지 않는다. 키는 `LAB_API_KEY` 또는 macOS 키체인 `aitestbed-team-key`에서 서버가 읽고, 출력·저장·로그에 남기지 않는다.
