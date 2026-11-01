@@ -1,0 +1,67 @@
+# 도메인 모델, 상태, 불변 조건
+
+코드의 정본은 `src/domain/types.ts`다. 이 문서와 코드가 다르면 둘 다 고친다.
+
+## 저장
+- 서버 로컬 SQLite(`node:sqlite`, 파일 `.data/beforemeet.sqlite`, gitignore). 테스트는 `:memory:`.
+- 모든 쓰기는 `dispatch(actor, command)` 한 곳으로 들어온다. 한 명령 = 한 트랜잭션 = 1개 이상의 이벤트.
+- id는 접두사 + UUID(`mtg_`, `par_`, `agd_`, `art_`, `cand_`, `card_`, `para_`, `case_`, `ans_`, `div_`, `con_`, `brf_`, `dec_`, `act_`, `prc_`, `run_`, `evt_`). 시각은 ISO 문자열.
+- 수정 가능한 공유 객체(입장 카드, 사례, 결정)는 `revision`을 갖는다. 수정 명령은 `expectedRevision`을 받고 다르면 `ConflictError`.
+
+## 엔티티
+| 엔티티 | 핵심 필드 | 보는 사람 |
+|---|---|---|
+| Meeting | title, scheduledAt?, goal?, nonGoals?, successCriteria?, createdAt | 참석자 |
+| Participant | meetingId, name, roleLabel(자유 텍스트), isOrganizer, tokenVersion | 참석자 |
+| AgendaItem | meetingId, position, question, context?, ownerId?(Participant), reversibility: `one-way`/`two-way`/`unknown` | 참석자 |
+| Artifact | participantId, kind: `doc`/`code`/`config`/`design-note`/`ai-chat`/`other`, name, content, sha256, lineCount | **소유자만** |
+| StanceCandidate | participantId, agendaId?, kind, text, evidence: {artifactId, startLine, endLine, quote}[], needsConfirmation, status: `pending`/`included`/`excluded`/`deferred`, aiRunId | **소유자만** |
+| StanceCard | participantId, agendaId?(null이면 목적 이해 카드), kind: `requirement`/`constraint`/`priority`/`assumption`/`question`/`goal`, text, origin: `ai-verbatim`/`ai-edited`/`manual`, candidateId?, revision, status: `draft`/`shared`/`withdrawn` | draft는 소유자만, shared는 참석자 |
+| Submission | participantId, submittedAt? | 참석자 |
+| Paraphrase | cardId, cardRevision, authorId, text, status: `pending`/`confirmed`/`rejected`/`stale`, reason? | 참석자 |
+| Case | agendaId, scenario, question, rationale, predicted: {participantId, answer, cardIds[]}[], discriminating, origin, revision, status: `draft`/`open`/`revealed`, outcome: `aligned`/`diverged`/null, revealedAt?, missingAtReveal[] | draft는 여는 사람만 |
+| CaseAnswer | caseId, participantId, stance: `answer`/`not-mine`, answer, reason, cardIds[], revision | 공개 전에는 본인만 |
+| Divergence | meetingId, agendaId?, caseIds[], category: `term`/`constraint`/`priority`/`goal`/`owner`, summary, participantIds[], citations: Ref[], route: `inform`/`decide`/`clarify-goal`, inform?: {fromId, toIds[], what}, origin: `ai`/`manual`, status: `candidate`/`accepted`/`declined`/`merged`/`snoozed`, declineReason?, mergedInto?, evidenceChanged | candidate 이상 참석자 (candidate는 "AI 제안" 표시) |
+| Concern | targetType: `brief-item`/`decision`/`divergence`, targetId, raiserId, text, status: `open`/`resolved`/`dismissed`, resolvedBy?, reason? | 참석자 |
+| Brief | meetingId, version, content(BriefContent JSON), organizerNote?, publishedBy, publishedAt | 참석자 |
+| Decision | meetingId, agendaId, divergenceIds[], ownerId, statement, rationale, dissent?, consequences?, confirmation?, reviewAt?, appliesWhen?, origin: `ai-draft`/`ai-edited`/`manual`, revision, status: `draft`/`approved`/`rejected`/`postponed`, approvedRevision?, approvedAt? | 참석자 |
+| ActionItem | decisionId, assigneeId, text, status: `proposed`/`accepted`/`reflected`, link? | 참석자 |
+| Precedent | code(`BM-0001`, 재사용 안 함), decisionId, meetingId, snapshot(JSON), status: `active`/`superseded`, supersededBy? | 판례집 접근자 |
+| AiRun | stage: `extract`/`cases`/`compare`/`decision-draft`, model, effort, status: `queued`/`running`/`succeeded`/`failed`, error?, actorId, privateTo?(participantId), usage?, startedAt, finishedAt? | privateTo가 있으면 그 사람만 |
+| Event | actorId, type, targetType, targetId, revision?, payload, privateTo?, at | privateTo가 있으면 그 사람만 |
+
+`Ref`는 `{type: "card"|"answer"|"paraphrase", id, revision}`. 공유 산출물의 인용은 이것만 쓴다. Artifact나 StanceCandidate를 가리키는 Ref는 공유 객체에 저장할 수 없다.
+
+## 상태 전이와 권한
+- **입장 후보:** AI가 `pending`으로 만든다. 소유자만 `included`(카드 생성, 수정하면 origin `ai-edited`)/`excluded`/`deferred`로 바꾼다. 제외한 후보와 같은 문장은 다시 만들지 않는다(같은 정규화 텍스트면 저장 생략).
+- **제출:** 소유자만. 조건: `pending` 후보 0개, 목적 이해 카드 1개 이상. 제출하면 그 사람의 draft 카드가 모두 `shared`. 제출 뒤 새 카드를 만들면 바로 `shared`.
+- **제출 전 열람 금지:** 제출하지 않은 참석자에게는 남의 shared 카드를 내려주지 않는다(여는 사람 포함). 대신 "n명 제출함"만 보인다.
+- **카드 수정:** 소유자만. shared 카드 수정 → revision+1, 그 카드를 가리키던 `pending`/`confirmed` Paraphrase는 `stale`, 그 카드를 인용한 Divergence와 draft Decision은 `evidenceChanged=true`, approved Decision의 판례에는 "근거 변경됨" 표시(판례 내용은 그대로). 철회 → `withdrawn`, 인용 화면에는 "[철회됨]"으로 나온다.
+- **바꿔 말하기:** 카드 소유자가 아닌 제출자가 쓴다. 카드 소유자만 `confirmed`/`rejected`(사유 필수). `confirmed`가 상대이해. `rejected`는 `term` 분류 Divergence 후보를 자동으로 만들지 않는다. 대신 분류함에 "바꿔 말하기 거절" 신호로 보이고 비교 단계 입력이 된다.
+- **사례:** AI 또는 여는 사람이 `draft` 생성. 여는 사람만 수정·`open`. 답은 `open`일 때 본인만 제출·수정. 공개: 답 대상자(제출자 중 여는 사람이 지정, 기본 전원)가 모두 내면 자동으로 `revealed`, 또는 여는 사람이 강제 공개(미제출자 `missingAtReveal`에 기록, 이벤트 남김). 공개 뒤 답 수정 불가.
+- **분류함:** AI 비교가 `candidate`를 만든다. 여는 사람만 `accepted`(분류·경로 확정, 수정 가능)/`declined`(사유 필수)/`merged`/`snoozed`. 여는 사람은 수동 Divergence도 만들 수 있다(origin `manual`, 바로 `accepted`). 사례에 `accepted` Divergence가 연결되면 사례 outcome은 `diverged`. 여는 사람은 `revealed`이고 열린 Divergence가 없는 사례를 `aligned`로 표시할 수 있다.
+- **브리프:** 초안은 DB 상태에서 매번 결정적으로 계산(`compileBrief`). 게시는 여는 사람만, 스냅샷 version+1. `candidate` Divergence는 브리프에 들어가지 않는다.
+- **이의:** 참석자 누구나. `resolved`는 건 사람만. `dismissed`는 대상 Decision의 결정권자(브리프 항목·Divergence면 여는 사람)만, 사유 필수.
+- **결정:** 해당 안건 결정권자만 작성·승인. AI 초안(origin `ai-draft`)은 결정권자가 요청한 경우에만 만든다. 승인 조건: 결정권자 지정됨, 그 결정·관련 Divergence에 `open` Concern 0개, statement·rationale 비어 있지 않음. 승인하면 `approvedRevision` 고정, Precedent 생성(같은 트랜잭션). 승인 뒤 수정 금지.
+- **대체:** 새 결정이 승인될 때 `supersedes: precedentId`를 주면 같은 트랜잭션에서 옛 판례 `superseded`, 양쪽 링크.
+- **후속 작업:** 결정권자가 제안, 담당자만 `accepted`, 담당자만 `reflected`(link 필수).
+- **결정권자 없는 안건:** 결정 작성 불가. 브리프 owner 블록에 들어간다. 여는 사람이 결정권자를 지정하면 풀린다.
+
+## 브리프 조립 (`compileBrief`, 순수 함수)
+입력: 회의, 안건, 참석자, 제출, shared 카드, 공개 사례와 답, accepted Divergence, 열린 Concern, 연결 판례. 출력 섹션 순서:
+1. `goal`: 회의 목적 없음, 또는 category `goal`/route `clarify-goal` Divergence 존재. 목적 이해 카드들을 나란히 인용.
+2. `owner`: 결정권자 없는 안건, category `owner` Divergence.
+3. `aligned`: outcome `aligned` 사례(근거: 공개된 답).
+4. `inform`: route `inform` Divergence(누가 → 누구에게, 무엇을).
+5. `decide`: route `decide` Divergence를 안건별로 묶고 결정권자, 되돌림 가능성 표시.
+6. `pending`: 미제출 참석자, 공개되지 않은 사례, 비교하지 않은 안건.
+7. `precedents`: 연결된 active 판례.
+모든 항목은 Ref 인용을 가진다. 인용 없는 항목은 만들지 않는다. 열린 Concern은 해당 항목에 붙는다.
+
+## 불변 조건 (테스트로 지킨다)
+1. 소유자가 아닌 행위자의 어떤 뷰·API 응답에도 Artifact.content, StanceCandidate, evidence quote, privateTo가 다른 AiRun/Event가 나오지 않는다.
+2. 제출 전 참석자에게 남의 shared 카드·공개 전 답이 나오지 않는다.
+3. AI 단계 함수는 상태를 `pending`/`candidate`/`draft`로만 만든다. 확정 상태로의 전이는 사람 명령에만 있다.
+4. 승인·확인 이벤트는 대상 revision을 저장하고, 대상이 바뀌면 stale로 판정된다.
+5. Precedent는 생성 뒤 snapshot이 바뀌지 않는다. code는 재사용하지 않는다.
+6. 같은 DB 상태에서 `compileBrief`는 같은 결과를 낸다.
