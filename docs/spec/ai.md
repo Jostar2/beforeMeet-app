@@ -13,28 +13,37 @@
 | `claude-*`, `anthropic/*` | `POST /v1/messages`, `stream: true` | `tools:[{name:"emit", input_schema}]`, `tool_choice:{type:"tool", name:"emit"}` | `output_config: {effort}` (적용 여부 확인 불가, 화면에 표시) | 다른 구조화 방식은 오류 없이 무시된다. thinking과 tool_choice 강제는 같이 쓰지 않는다 |
 | `gemini-*` | `POST /v1/chat/completions` | `response_format: json_schema strict` | `reasoning_effort` | 스트리밍이 실제로 안 된다. 기본값으로 쓰지 않는다 |
 
-공통: 게이트웨이는 지원하지 않는 파라미터를 400 없이 무시한다. 그래서 **모든 출력을 zod로 검증**한다. 실패하면 같은 모델로 1회 재시도(검증 오류를 프롬프트에 붙임), 그래도 실패하면 AiRun `failed`와 오류 메시지를 화면에 그대로 보인다. 조용히 비우지 않는다. 호출 제한 시간 9분.
+공통: 게이트웨이는 지원하지 않는 파라미터를 400 없이 무시한다. 그래서 **모든 출력을 zod로 검증**한다. zod는 최상위 형태(키·타입, 사례 1개 이상, 결정 초안의 문장)만 본다. 항목 단위 제약(빈 문장, 길이·개수 상한, 근거 최소 개수)은 근거 검증 단계가 그 항목만 버리고 `dropped`로 센다. 사람이 읽는 문장 필드(후보 문장, 사례 상황·질문·근거·예상 답, 갈림 요지·전달 내용, 결정 초안 문장)는 한 응답 전체에서 한글 글자 / 글자(유니코드 문자 범주 L)가 0.3 미만이면 검증 실패로 본다. 검증 실패, JSON 아님, 스트림 끊김(응답 헤더를 받은 뒤 본문이 끊기면 "모델 응답 스트림이 N초 뒤 끊겼습니다")은 같은 모델로 1회 재시도(오류를 프롬프트에 붙임)한다. HTTP 오류·연결 실패·시간 초과는 재시도하지 않는다. 그래도 실패하면 AiRun `failed`와 오류 문장을 화면에 보인다. 조용히 비우지 않는다. 공유 실행(privateTo 없음)의 오류 문장과 이벤트에는 원응답·게이트웨이 본문을 넣지 않고 분류 문장만 쓴다: "모델 응답 형식 오류", "게이트웨이 HTTP <상태>", "시간 초과", "스트림 끊김", "모델 호출 실패", "게이트웨이 연결 실패". 자세한 문장은 서버 콘솔에만 남긴다(키 가림). 본인 전용 실행(`extract`)은 자세한 문장을 그대로 보인다. 호출 제한 시간 9분.
 
 ## 단계
 | 단계 | 기본 모델 / 강도 | 입력 (이것만) | 출력 | 결과 상태 |
 |---|---|---|---|---|
 | `extract` | gpt-6-sol / low | 회의 목적, 안건 목록, 본인 역할, **본인** 작업물(줄 번호 붙임) | 입장 후보[]: agendaId?, kind, text, evidence[{artifactId,startLine,endLine}], needsConfirmation | StanceCandidate `pending`, privateTo 본인 |
-| `cases` | gpt-6-astra / medium | 목적, 안건 1개, 그 안건의 shared 카드(역할·카드 id·문장) | 사례 2~4개: scenario, question, rationale, predicted[{participantId, answer, cardIds}], distinctGroups | Case `draft`, discriminating = distinctGroups ≥ 2 |
-| `compare` | gpt-6-astra / high | 목적, 안건 1개(또는 목적 비교), 공개된 사례와 답, shared 카드, 거절된 바꿔 말하기 | Divergence 후보[]: category, summary, participantIds, citations[Ref], route, inform? | Divergence `candidate` |
-| `decision-draft` | gpt-6-luna / low | 안건, accepted Divergence, 인용된 카드·답 | statement, rationale, dissent?, consequences?, confirmation? | Decision `draft`, origin `ai-draft` |
+| `cases` | gpt-6-astra / medium | 목적, 안건 1개, 그 안건의 shared 카드(역할·카드 id·문장) | 사례 2~4개(넘치면 앞 4개): scenario, question, rationale, predicted[{participantId, answer, cardIds}], distinctGroups | Case `draft`, discriminating = 남은 예상 답의 answer를 정규화해 센 서로 다른 답 수 ≥ 2 그리고 distinctGroups ≥ 2 |
+| `compare` | gpt-6-astra / high | 목적, 안건 1개(또는 목적 비교), 공개된 사례와 답, shared 카드, 거절된 바꿔 말하기 | Divergence 후보[]: category, summary, participantIds, citations[Ref], route, inform? | Divergence `candidate`. 저장할 때 인용이 지금 DB와 다르면(카드 revision 불일치·shared 아님, 답 revision 불일치) evidenceChanged=true |
+| `decision-draft` | gpt-6-luna / low | 안건, accepted Divergence, 인용된 카드·답 | statement, rationale, dissent?, consequences?, confirmation? | Decision `draft`, origin `ai-draft`. 실행 중 입력이 바뀌었거나(staleInput) 연결한 Divergence가 evidenceChanged면 evidenceChanged=true |
 
 단계별 모델·강도는 설정(settings 테이블)에서 바꾼다. 설정 화면은 모델 목록과 계열별 구조화 방식, "effort 적용 확인 불가" 경고를 보여 준다.
 
 ## 근거 처리 규칙
 - 모델은 줄 번호와 id만 고른다. 인용 문장은 **앱이** 원문·카드에서 잘라 붙인다(옛 저장소 `ai.ts`의 방식).
-- 검증: agendaId·artifactId·cardId·participantId가 입력에 실제 있던 것인지, 줄 범위가 원문 안인지, 공유 단계 인용이 shared 카드/공개 답인지. 틀린 근거는 버리고, 근거가 0개가 된 항목은 `extract`면 `needsConfirmation=true`로 남기고 다른 단계면 버린다. 버린 수는 AiRun에 기록하고 화면에 보인다.
+- 검증: agendaId·artifactId·cardId·participantId가 입력에 실제 있던 것인지, 줄 범위가 원문 안인지, 공유 단계 인용이 shared 카드/공개 답인지. 틀린 근거는 버리고, 근거가 0개가 된 항목은 `extract`면 `needsConfirmation=true`로 남기고 다른 단계면 버린다. 버린 수는 AiRun에 기록하고 화면에 보인다. 이미 있는 후보와 같은 문장이라 만들지 않은 수는 `skipped`로 따로 남긴다.
+- `extract` 인용은 최대 20줄·2000자다. 넘쳐서 끝 줄을 당기면 Evidence에 `requestedEndLine`(모델이 고른 원래 끝 줄)을 남긴다.
+- `compare`: participantIds 중 그 항목의 citations에 자기 카드·답이 없는 사람은 뺀다(dropped). route `inform`이면 inform.fromId도 그 항목에 자기 근거가 있어야 하고, inform이 유효하지 않으면 route를 `decide`로 바꾸고 dropped에 센다. route가 `inform`이 아니면 inform은 null.
 - `cases`, `compare`, `decision-draft`는 Artifact와 StanceCandidate를 절대 입력에 넣지 않는다(권한 경계). 코드에서 입력 조립 함수가 shared 데이터만 받도록 타입으로 막는다.
 
 ## 프롬프트 원칙
 - 시스템 지시: 역할(사전 조율 분석기), 하지 말 것(합의 결론 내리기, 누가 옳은지 판정, 입력에 없는 사실 만들기), 출력 언어(한국어), 분류 정의(product.md 표).
 - `cases`: "두 해석이 실제로 다른 답을 내는 구체 상황"만. 정책과 코드가 같은 답을 내는 사례는 판별력이 없다. predicted에서 서로 다른 답 묶음 수를 스스로 센다.
 - `compare`: 답이 같은데 이유가 다른 것도 찾는다(`term` 후보). 한 역할만 다른 답을 낸 경우 그 역할의 제약이 원인인지 본다(`constraint`). 정보를 다 알아도 갈리면 `priority`. route는 `constraint`→`inform`, `priority`→`decide`, `goal`→`clarify-goal`을 기본으로 제안한다.
+- 개수·길이 지시는 프롬프트에 숫자로 넣는다(`src/ai/schemas.ts` OUTPUT_LIMITS와 같은 값).
+- 승인된 것처럼 쓰지 않는다("~하기로 했다", "합의됐다", "확정됐다" 금지). `decision-draft`의 statement는 결정권자가 고를 제안이라 "~한다" 꼴로 쓴다.
 - 프롬프트 파일은 `src/ai/prompts/*.ts`에 버전 상수와 함께 둔다. 프롬프트를 바꾸면 버전을 올리고 평가를 다시 돌린다.
+
+## 실행 제한과 비용
+- 같은 회의·단계·대상(안건, 목적 비교는 null, `extract`는 행위자)의 `queued`/`running` 실행이 있으면 새 실행을 `invalid`("같은 실행이 진행 중입니다")로 막는다.
+- 호출 한도(aiRuns 행, 최근 1시간): 참석자당 30회, 회의당 120회, 서버 전체 400회. 회의당 동시 실행 4개. 넘으면 `rate_limited`. 한 실행은 재시도까지 최대 2번 호출한다. 실제 호출 수(재시도 포함)는 `ai.succeeded`/`ai.failed` 이벤트 payload의 `calls`에 남긴다.
+- 비용: 응답 헤더 `x-litellm-response-cost`가 있으면 그 값, 없으면(`/v1/responses` 스트림) 토큰 × 단가로 `usage.costUsd`를 채운다. 그래서 gpt 계열의 costUsd는 추정값이다(캐시 입력 할인 미반영, 과대 추정 쪽). 단가표는 `src/ai/models.ts` MODEL_PRICES(1M 토큰당 USD, 2026-11-01 측정: gpt-6-luna 0.1/0.5, gpt-6-sol 2/10, gpt-6-astra 10/50). 단가표에 없는 모델은 null.
 
 ## 전송 계층 (테스트 경계)
 - `AiTransport` 인터페이스 하나. 실제 구현 `LabGatewayTransport`. 테스트 구현 `FixtureTransport`는 `BM_TEST_MODE=1`이고 `BM_AI_TRANSPORT=fixture`일 때만 서버가 고른다. 이때 모든 화면 상단에 "테스트 모드: 고정 AI 응답" 띠가 보인다.

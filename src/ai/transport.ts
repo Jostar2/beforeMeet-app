@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { DomainError } from "@/domain/errors";
 import type { Effort } from "@/domain/types";
 import { gatewayBaseUrl, isTestMode, readApiKey } from "@/server/settings";
-import { modelFamily } from "./models";
+import { estimateCostUsd, modelFamily } from "./models";
 
 export interface AiUsage {
   inputTokens: number | null;
@@ -36,15 +36,30 @@ export interface AiTransport {
   callStructured(request: AiCallRequest): Promise<AiCallResult>;
 }
 
+/**
+ * 실패 분류. 공유 실행(privateTo null)의 오류 문장은 이 분류로만 만든다(원응답·게이트웨이 본문을 넣지 않음).
+ * format: 모델 응답 형식 오류, http: 게이트웨이 HTTP 오류, timeout: 시간 초과, stream: 스트림 끊김,
+ * model: 게이트웨이가 스트림 안에서 보낸 실패, network: 연결 실패, cancel: 취소, config: 키·모델 설정.
+ */
+export type AiFailureKind = "format" | "http" | "timeout" | "stream" | "model" | "network" | "cancel" | "config";
+
 /** 모델 출력이 JSON이 아니거나 중간에 끊김. 단계 검증이 재시도 대상으로 본다. */
 export class AiOutputError extends Error {
-  constructor(message: string, public readonly usage: AiUsage | null = null) {
+  constructor(message: string, public readonly usage: AiUsage | null = null, public readonly kind: "format" | "stream" = "format") {
     super(message);
     this.name = "AiOutputError";
   }
 }
 
-const aiFailed = (message: string) => new DomainError("ai_failed", message);
+/** 재시도하지 않는 전송 실패. message는 자세한 문장(본인 전용 실행·서버 콘솔용), kind·status로 공유 문장을 만든다. */
+export class AiCallError extends DomainError {
+  constructor(message: string, public readonly kind: AiFailureKind, public readonly status: number | null = null) {
+    super("ai_failed", message);
+    this.name = "AiCallError";
+  }
+}
+
+const aiFailed = (message: string, kind: AiFailureKind = "config") => new AiCallError(message, kind);
 
 // ── 공용 도우미 ────────────────────────────────────────────
 
@@ -57,13 +72,19 @@ export function redact(text: string, secrets: (string | null | undefined)[] = []
     .replace(/\bsk-[A-Za-z0-9._-]{6,}/g, "sk-***");
 }
 
-function httpError(status: number, body: string, key: string | null): DomainError {
+function httpError(status: number, body: string, key: string | null): AiCallError {
   const head = redact(body, [key]).replace(/\s+/g, " ").trim().slice(0, 300);
-  return aiFailed(`게이트웨이가 HTTP ${status}로 응답했습니다${head ? `: ${head}` : "."}`);
+  return new AiCallError(`게이트웨이가 HTTP ${status}로 응답했습니다${head ? `: ${head}` : "."}`, "http", status);
 }
 
 function num(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** 헤더 비용이 없으면 토큰 × 단가(src/ai/models.ts MODEL_PRICES)로 채운다. 모르는 모델이면 null 그대로. */
+export function fillCost(usage: AiUsage | null, model: string): AiUsage | null {
+  if (!usage || usage.costUsd !== null) return usage;
+  return { ...usage, costUsd: estimateCostUsd(model, usage) };
 }
 
 function costFrom(headers: Headers): number | null {
@@ -223,10 +244,10 @@ async function readResponsesStream(res: Response, cost: number | null): Promise<
       throw new AiOutputError("모델 응답이 중간에 끊겼습니다(response.incomplete).", usage);
     } else if (type === "response.failed" || type === "error") {
       const detail = errorText((ev.response as Record<string, unknown> | undefined)?.error ?? ev.error ?? ev);
-      throw aiFailed(`모델 호출이 실패했습니다${detail ? `: ${detail}` : "."}`);
+      throw aiFailed(`모델 호출이 실패했습니다${detail ? `: ${detail}` : "."}`, "model");
     }
   }
-  if (!completed) throw new AiOutputError("모델 응답 스트림이 완료 신호 없이 끝났습니다.", usage);
+  if (!completed) throw new AiOutputError("모델 응답 스트림이 완료 신호 없이 끝났습니다.", usage, "stream");
   return { output: parseJsonText(text || finalText || "", usage), usage, model };
 }
 
@@ -278,7 +299,7 @@ async function readMessagesStream(res: Response, cost: number | null): Promise<{
       outputTokens = num(u.output_tokens) ?? outputTokens;
     } else if (type === "error") {
       const detail = errorText(ev.error ?? ev);
-      throw aiFailed(`모델 호출이 실패했습니다${detail ? `: ${detail}` : "."}`);
+      throw aiFailed(`모델 호출이 실패했습니다${detail ? `: ${detail}` : "."}`, "model");
     }
   }
   const usage: AiUsage = { inputTokens, outputTokens, costUsd: cost };
@@ -322,9 +343,9 @@ function combinedSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal {
 
 function networkError(error: unknown, timeoutMs: number): DomainError {
   const name = error instanceof Error ? error.name : "";
-  if (name === "TimeoutError") return aiFailed(`모델 응답이 ${Math.round(timeoutMs / 1000)}초 안에 끝나지 않았습니다.`);
-  if (name === "AbortError") return aiFailed("모델 호출이 취소되었습니다.");
-  return aiFailed("게이트웨이에 연결하지 못했습니다. 네트워크와 게이트웨이 주소를 확인하세요.");
+  if (name === "TimeoutError") return aiFailed(`모델 응답이 ${Math.round(timeoutMs / 1000)}초 안에 끝나지 않았습니다.`, "timeout");
+  if (name === "AbortError") return aiFailed("모델 호출이 취소되었습니다.", "cancel");
+  return aiFailed("게이트웨이에 연결하지 못했습니다. 네트워크와 게이트웨이 주소를 확인하세요.", "network");
 }
 
 export class LabGatewayTransport implements AiTransport {
@@ -343,6 +364,7 @@ export class LabGatewayTransport implements AiTransport {
     const key = this.apiKey();
     if (!key) throw aiFailed(NO_KEY);
     const signal = combinedSignal(req.timeoutMs, req.signal);
+    const t0 = Date.now();
     let res: Response;
     try {
       res = await this.fetchImpl(built.url, {
@@ -364,10 +386,15 @@ export class LabGatewayTransport implements AiTransport {
       const read = built.family === "openai" ? await readResponsesStream(res, cost)
         : built.family === "anthropic" ? await readMessagesStream(res, cost)
           : await readChatResponse(res, cost);
-      return { output: read.output, usage: read.usage, model: read.model ?? req.model };
+      return { output: read.output, usage: fillCost(read.usage, req.model), model: read.model ?? req.model };
     } catch (error) {
-      if (error instanceof AiOutputError || error instanceof DomainError) throw error;
-      throw networkError(error, req.timeoutMs);
+      if (error instanceof AiOutputError) throw new AiOutputError(error.message, fillCost(error.usage, req.model), error.kind);
+      if (error instanceof DomainError) throw error;
+      const name = error instanceof Error ? error.name : "";
+      if (name === "TimeoutError" || name === "AbortError") throw networkError(error, req.timeoutMs);
+      // 응답 헤더를 받은 뒤 본문이 끊겼다(연결 종료 등). 재시도 대상.
+      const sec = Math.round((Date.now() - t0) / 1000);
+      throw new AiOutputError(`모델 응답 스트림이 ${sec}초 뒤 끊겼습니다.`, null, "stream");
     }
   }
 }

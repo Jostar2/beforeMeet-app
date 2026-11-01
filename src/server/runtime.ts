@@ -2,7 +2,7 @@
 // dev 핫리로드로 모듈이 다시 읽혀도 DB 연결과 AI 실행기를 새로 만들지 않도록 globalThis에 둔다.
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { openDb } from "./db";
 import { update } from "./repo";
 import { makeIdFactory, type AiRunner, type Ctx } from "./context";
@@ -11,6 +11,9 @@ import { createAiRunner } from "@/ai/jobs";
 import type { Id } from "@/domain/types";
 
 const SECRET_BYTES = 32;
+const ADMIN_TOKEN_BYTES = 32;
+/** base64url(32바이트) = 43자. 이보다 짧으면 손상된 파일로 본다. */
+const ADMIN_TOKEN_MIN_LENGTH = 43;
 
 export function dataDir(): string {
   return process.env.BM_DATA_DIR || ".data";
@@ -37,6 +40,36 @@ function readSecret(path: string): Buffer {
   if (secret.length < SECRET_BYTES) throw new Error(`링크 서명 키 파일이 손상됐습니다(${secret.length}바이트): ${path}`);
   if ((statSync(path).mode & 0o077) !== 0) chmodSync(path, 0o600);
   return secret;
+}
+
+/** 관리자 토큰 파일 경로(데이터 폴더의 admin-token). */
+export function adminTokenPath(dir = dataDir()): string {
+  return join(dir, "admin-token");
+}
+
+/**
+ * 관리자 토큰. 없으면 randomBytes로 만들고(권한 600), 있으면 읽는다. 기존 토큰을 덮어쓰지 않는다.
+ * LAN 실행에서 다른 컴퓨터가 설정을 바꾸거나 회의를 만들려면 이 값을 x-admin-token 헤더로 보낸다.
+ */
+export function loadOrCreateAdminToken(path: string): string {
+  try {
+    return readAdminToken(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  try {
+    writeFileSync(path, `${randomBytes(ADMIN_TOKEN_BYTES).toString("base64url")}\n`, { flag: "wx", mode: 0o600 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+  return readAdminToken(path);
+}
+
+function readAdminToken(path: string): string {
+  const token = readFileSync(path, "utf8").trim();
+  if (token.length < ADMIN_TOKEN_MIN_LENGTH) throw new Error(`관리자 토큰 파일이 손상됐습니다(${token.length}자): ${path}`);
+  if ((statSync(path).mode & 0o077) !== 0) chmodSync(path, 0o600);
+  return token;
 }
 
 /**
@@ -77,6 +110,10 @@ function createRuntime(): Ctx {
   db.prepare("UPDATE aiRuns SET status = 'failed', error = ?, finishedAt = ? WHERE status IN ('queued', 'running')")
     .run("서버가 다시 시작되어 실행이 중단되었습니다. 다시 실행하세요.", new Date().toISOString());
   const secret = loadOrCreateSecret(join(dir, "secret"));
+  const tokenPath = adminTokenPath(dir);
+  (globalThis as RuntimeGlobal)[adminKey] = loadOrCreateAdminToken(tokenPath);
+  // LAN 실행에서는 관리자가 토큰 파일 위치를 알아야 한다. 토큰 값은 출력하지 않는다.
+  if (process.env.BM_LAN === "1") console.log(`관리자 토큰 파일: ${resolve(tokenPath)}`);
   const getCtx = () => ctx;
   const ctx: Ctx = {
     db,
@@ -90,11 +127,21 @@ function createRuntime(): Ctx {
 }
 
 const globalKey = Symbol.for("beforemeet.runtime");
-type RuntimeGlobal = typeof globalThis & { [globalKey]?: Ctx };
+const adminKey = Symbol.for("beforemeet.adminToken");
+type RuntimeGlobal = typeof globalThis & { [globalKey]?: Ctx; [adminKey]?: string };
 
 /** 프로세스 싱글턴 Ctx. 요청 처리 중에만 부른다(빌드 때 DB를 열지 않도록). */
 export function getRuntime(): Ctx {
   const g = globalThis as RuntimeGlobal;
   g[globalKey] ??= createRuntime();
   return g[globalKey];
+}
+
+/** 이 프로세스의 관리자 토큰(runtime 시작 때 읽거나 만든 값). 응답·로그에 내보내지 않는다. */
+export function getAdminToken(): string {
+  getRuntime();
+  const g = globalThis as RuntimeGlobal;
+  // 런타임이 이미 있는데 토큰이 없으면(이 모듈이 다시 읽히기 전 버전이 만든 런타임) 지금 읽는다.
+  g[adminKey] ??= loadOrCreateAdminToken(adminTokenPath());
+  return g[adminKey];
 }

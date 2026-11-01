@@ -31,6 +31,11 @@ for (const stage of STAGES) {
     for (const who of [organizer, member]) {
       const ctx = await browser.newContext({ viewport: { width: WIDTHS[1], height: 900 } });
       const page = await ctx.newPage();
+      if (who === organizer) {
+        // 발급 직후 표: 한 명은 이 탭에 발급 링크가 있고(복사 칸), 나머지는 없어서 재발급 버튼이 보이는 상태를 함께 검사한다.
+        const issued = { [seeded.participants[2].id]: seeded.participants[2].token };
+        await ctx.addInitScript(([key, value]) => { window.sessionStorage.setItem(key, value); }, [`beforemeet.issued.${seeded.meetingId}`, JSON.stringify(issued)] as const);
+      }
       // 작업공간을 한 번 열어 이 브라우저에 링크를 저장한다(판례집 접근에 필요).
       await page.goto(who.link);
       await expect(page.getByRole("tablist", { name: "회의 작업공간" })).toBeVisible();
@@ -69,6 +74,15 @@ for (const stage of STAGES) {
           },
           { path: "/settings", label: "설정", ready: async (p) => { await expect(p.getByRole("heading", { level: 1, name: "설정" })).toBeVisible(); } },
         );
+      }
+
+      // 처음 연 참석자에게는 "내 링크 새로 받기" 안내 카드가 보인다(검사 대상에 들어간다).
+      if (who !== organizer) await expect(page.getByRole("region", { name: "내 링크 안내" })).toBeVisible();
+      if (who === organizer && stage === "created") {
+        const send = page.getByRole("region", { name: "참석자에게 링크를 보내세요" });
+        await expect(send.getByLabel(`${seeded.participants[2].name} · ${seeded.participants[2].roleLabel}`)).toHaveValue(new RegExp(`/p/${seeded.participants[2].token}$`));
+        await expect(send.getByRole("button", { name: `${member.name} 링크 재발급` })).toBeVisible();
+        await expect(send.getByText("이 서버는 이 컴퓨터에서만 열립니다.", { exact: false })).toBeVisible();
       }
 
       // 씨앗이 그 단계까지 갔는지 화면으로 확인(빈 화면을 검사하고 통과하지 않게).

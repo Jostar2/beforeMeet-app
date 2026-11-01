@@ -2,12 +2,13 @@
 import type { DecisionDraftInput } from "../stages/decision-draft";
 import { dataBlock, systemPrompt } from "./common";
 
-export const DECISION_DRAFT_PROMPT_VERSION = "decision-draft-v1";
+export const DECISION_DRAFT_PROMPT_VERSION = "decision-draft-v2";
 
 const RULES = [
   "이번 단계: 결정문 초안.",
-  "- 결정권자가 요청해서 쓰는 초안이다. 결정권자가 고치고 승인해야 결정이 된다. 승인된 것처럼 쓰지 않는다.",
-  "- statement: 결정권자가 고를 수 있는 선택 하나를 '~한다' 형태로 제안. 갈린 지점의 근거 카드·답에 있는 선택지 안에서만 고른다.",
+  "- 결정권자가 요청해서 쓰는 초안이다. 결정권자가 고치고 승인해야 결정이 된다.",
+  "- 승인된 것처럼 쓰지 않는다: '~하기로 했다', '합의됐다', '확정됐다'를 쓰지 않는다.",
+  "- statement: 결정권자가 고를 수 있는 선택 하나를 '~한다' 꼴의 제안 문장으로 쓴다(이것은 제안이며 확정 문장이 아니다). 갈린 지점의 근거 카드·답에 있는 선택지 안에서만 고른다.",
   "- rationale: 그 선택을 제안한 이유. 갈린 지점과 근거 카드·답을 들어 설명한다.",
   "- dissent: 이 선택과 다른 답을 낸 역할과 그 이유. 없으면 null.",
   "- consequences: 이 선택으로 손해를 보거나 일이 늘어나는 역할과 내용. 없으면 null.",

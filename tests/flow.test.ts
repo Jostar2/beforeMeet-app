@@ -12,6 +12,7 @@ import { makeTestCtx } from "./helpers";
 import { createMeeting, type CreatedMeeting } from "@/server/commands/meeting";
 import { dispatch, parseCommand } from "@/server/commands/dispatch";
 import { getMeetingView } from "@/server/view";
+import { resolveActor } from "@/server/auth";
 import { getPrecedent, listPrecedents } from "@/server/casebook";
 import { get, list } from "@/server/repo";
 import type { Actor, Ctx } from "@/server/context";
@@ -117,11 +118,11 @@ function assertViewShape(view: MeetingView, stage: string): void {
     assert.deepEqual(view.decisions, [], `${who}: 제출 전인데 결정`);
     assert.ok(view.paraphrases.every((p) => p.authorId === me), `${who}: 제출 전인데 남의 바꿔 말하기`);
   }
+  assert.ok(view.participants.every((p) => !("link" in p)), `${who}: 뷰에 참석자 링크`);
   if (!view.me.isOrganizer) {
     assert.ok(view.cases.every((c) => c.status !== "draft" && c.predicted === null), `${who}: 초안 사례·예측 답`);
     assert.ok(view.divergences.every((d) => d.status === "accepted"), `${who}: 수락 전 갈린 지점`);
     assert.equal(view.brief.draft, null, `${who}: 브리프 초안`);
-    assert.ok(view.participants.every((p) => p.link === null), `${who}: 남의 링크`);
   }
   for (const c of view.cases) {
     if (c.status !== "revealed") assert.equal(c.answers, null, `${who}: 공개 전 답 목록`);
@@ -269,7 +270,11 @@ test("흐름 전체(dispatch): 등록부터 판례 대체까지, 매 단계 모�
   let v = snap("회의 생성");
   assert.equal(v.PM.readiness.phase, "setup");
   assert.ok(v.PM.todos.some((t) => t.kind === "assign-owner" && t.targetId === a2), "결정권자 없는 안건 지정 할 일");
-  assert.ok(v.PM.participants.every((p) => p.link?.startsWith("/p/")), "여는 사람은 링크를 본다");
+  // 링크는 회의 생성 응답에서만 받는다. 여는 사람의 뷰에도 남의 링크가 없다.
+  for (const p of created.participants) {
+    assert.equal(resolveActor(ctx, p.token).participantId, p.participantId, "발급 응답의 토큰으로 들어간다");
+    for (const r of ROLES) assert.ok(!JSON.stringify(v[r]).includes(p.token), `${r}의 뷰에 ${p.roleLabel}의 링크`);
+  }
 
   // ── 작업물 ──
   const artOf = {} as Record<Role, string>;
@@ -602,7 +607,9 @@ test("흐름 전체(dispatch): 등록부터 판례 대체까지, 매 단계 모�
 
   // ── 이의 걸기 → 승인 시도 막힘 → 이의 해결 ──
   rejects(() => run(ctx, A.백엔드, { type: "raise-concern", targetType: "brief-item", targetId: "decide:agd_nope", text: "x" }), "not_found");
-  rejects(() => run(ctx, A.백엔드, { type: "raise-concern", targetType: "divergence", targetId: c4.id, text: "x" }), "invalid", /수락된 갈린 지점에만/);
+  // 일반 참석자는 accepted가 아닌 항목을 볼 수 없어 없는 것과 같게 답한다. 여는 사람에게는 이유를 말한다.
+  rejects(() => run(ctx, A.백엔드, { type: "raise-concern", targetType: "divergence", targetId: c4.id, text: "x" }), "not_found");
+  rejects(() => run(ctx, A.PM, { type: "raise-concern", targetType: "divergence", targetId: c4.id, text: "x" }), "invalid", /수락된 갈린 지점에만/);
   const con1 = run(ctx, A.백엔드, { type: "raise-concern", targetType: "brief-item", targetId: `decide:${a1}`, text: "결제사 한도를 빠뜨렸다" }).concernId as string;
   const con2 = run(ctx, A.인프라, { type: "raise-concern", targetType: "divergence", targetId: c1.id, text: "큐 대기 시간도 알려야 한다" }).concernId as string;
   rejects(() => run(ctx, A.디자인, { type: "resolve-concern", concernId: con1 }), "forbidden");
@@ -854,12 +861,13 @@ interface HttpBody { ok: boolean; error?: { code: string; message: string }; [k:
 
 test("흐름 축약(HTTP route handler): 생성 → 추출 → 제출 → 사례 → 답 → 비교 → 분류 → 게시(충돌 409) → 결정 → 판례, 응답마다 누출 없음", async () => {
   const dir = mkdtempSync(join(tmpdir(), "bm-flow-"));
-  const keys = ["BM_DATA_DIR", "BM_TEST_MODE", "BM_AI_TRANSPORT", "BM_AI_FIXTURE_DIR"] as const;
+  const keys = ["BM_DATA_DIR", "BM_TEST_MODE", "BM_AI_TRANSPORT", "BM_AI_FIXTURE_DIR", "BM_ADMIN"] as const;
   const prev = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   const runtimeKey = Symbol.for("beforemeet.runtime");
   const g = globalThis as Record<symbol, unknown>;
   assert.equal(g[runtimeKey], undefined, "이 프로세스에 이미 런타임이 있다");
-  Object.assign(process.env, { BM_DATA_DIR: dir, BM_TEST_MODE: "1", BM_AI_TRANSPORT: "fixture", BM_AI_FIXTURE_DIR: FIXTURE_DIR });
+  // 회의 만들기는 관리자만: 이 컴퓨터에서 띄운 실행(BM_ADMIN=1)으로 돈다.
+  Object.assign(process.env, { BM_DATA_DIR: dir, BM_TEST_MODE: "1", BM_AI_TRANSPORT: "fixture", BM_AI_FIXTURE_DIR: FIXTURE_DIR, BM_ADMIN: "1" });
   let ctx: Ctx | null = null;
   try {
     const { getRuntime } = await import("@/server/runtime");
@@ -909,6 +917,20 @@ test("흐름 축약(HTTP route handler): 생성 → 추출 → 제출 → 사례
     };
     const agenda = (await getView("PM")).body.view as MeetingView;
     const [a1] = agenda.agenda.map((a) => a.id);
+    assert.ok(!JSON.stringify(agenda).includes(tokenOf.디자인), "여는 사람의 뷰에 남의 링크가 없다");
+
+    // 디자인이 처음 열 때 자기 링크를 새로 받는다: 여는 사람이 받은 사본(옛 토큰)은 더 이상 통하지 않는다.
+    const oldDesignToken = tokenOf.디자인;
+    const claimed = await command("디자인", { type: "rotate-own-link" });
+    assert.equal(claimed.status, 200, claimed.text);
+    const newDesignToken = (claimed.body.result as { token: string }).token;
+    assert.notEqual(newDesignToken, oldDesignToken);
+    assert.ok(!JSON.stringify(claimed.body.view).includes(newDesignToken), "새 링크는 result에만 있고 뷰에는 없다");
+    tokenOf.디자인 = newDesignToken;
+    assert.equal((await viewRoute.GET(new Request(`${base}/api/view`, { headers: { authorization: `Bearer ${oldDesignToken}` } }))).status, 401);
+    const pmAfterClaim = (await getView("PM")).body.view as MeetingView;
+    assert.ok(pmAfterClaim.timeline.some((e) => e.type === "participant.link-claimed" && e.targetId === pidOf("디자인")), "여는 사람도 링크를 새로 받은 사실을 안다");
+    assert.ok(!JSON.stringify(pmAfterClaim).includes(newDesignToken), "여는 사람의 뷰에 새 링크가 없다");
 
     // 작업물 → 추출(고정 응답) → 포함·제외·보류 → 목적 카드 → 제출
     for (const r of ROLES) {

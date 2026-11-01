@@ -14,7 +14,7 @@ export interface Seeded { stage: Stage; meetingId: string; participants: SeededP
 export interface SeedView {
   meeting: { id: string };
   me: { participantId: string; isOrganizer: boolean };
-  participants: { id: string; name: string; roleLabel: string; link: string | null }[];
+  participants: { id: string; name: string; roleLabel: string }[];
   agenda: { id: string; ownerId: string | null }[];
   artifacts: { id: string }[];
   candidates: { id: string; status: string; agendaId: string | null }[];
@@ -55,6 +55,18 @@ const SEED_ARTIFACTS: Record<string, string> = {
   인프라: "결제 서버는 동시 연결 500개를 넘으면 큐로 보낸다.\n재시도 폭주를 막기 위해 지수 백오프를 쓴다.",
 };
 
+/**
+ * 회의 생성 응답의 참석자별 토큰(링크는 뷰에 없고 발급 응답에서만 온다)을 뷰의 참석자 순서(여는 사람 먼저)로 맞춘다.
+ */
+export function issuedPeople(created: Json, view: Pick<SeedView, "participants">): SeededPerson[] {
+  const issued = created.participants as { participantId: string; token: string }[];
+  return view.participants.map((p) => {
+    const token = issued.find((x) => x.participantId === p.id)?.token;
+    if (!token) throw new Error(`생성 응답에 ${p.name}의 링크 토큰이 없습니다.`);
+    return { id: p.id, name: p.name, roleLabel: p.roleLabel, token, link: `/p/${token}` };
+  });
+}
+
 /** scripts/seed-demo.ts와 같은 합성 회의를 target 단계까지 진행한다. */
 export async function seedMeeting(api: APIRequestContext, target: Stage): Promise<Seeded> {
   const reached = (s: Stage) => STAGES.indexOf(target) >= STAGES.indexOf(s);
@@ -75,7 +87,7 @@ export async function seedMeeting(api: APIRequestContext, target: Stage): Promis
   });
   const orgToken = created.organizerToken as string;
   const orgView = await getView(api, orgToken);
-  const people: SeededPerson[] = orgView.participants.map((p) => ({ id: p.id, name: p.name, roleLabel: p.roleLabel, link: p.link!, token: p.link!.replace(/^\/p\//, "") }));
+  const people: SeededPerson[] = issuedPeople(created, orgView);
   const result = (code: string | null = null): Seeded => ({ stage: target, meetingId: orgView.meeting.id, participants: people, organizer: people[0], precedentCode: code });
   if (!reached("submitted")) return result();
 

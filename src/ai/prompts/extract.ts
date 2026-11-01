@@ -1,16 +1,18 @@
 // 입장 후보 추출 프롬프트. 바꾸면 버전을 올리고 평가를 다시 돌린다.
 import type { ExtractInput } from "../stages/extract";
+import { OUTPUT_LIMITS } from "../schemas";
 import { dataBlock, purposeLines, systemPrompt } from "./common";
 
-export const EXTRACT_PROMPT_VERSION = "extract-v1";
+export const EXTRACT_PROMPT_VERSION = "extract-v2";
 
 const RULES = [
   "이번 단계: 입장 후보 추출.",
   "- 참석자 한 사람의 작업물(문서, 코드, 설정, 디자인 메모, AI 대화)에서, 이 회의 안건에 대한 그 사람의 입장 후보를 뽑는다.",
   "- kind: requirement(요구: 꼭 되어야 하는 것), constraint(제약: 넘을 수 없는 한도·조건), priority(우선순위: 무엇을 앞에 두는지), assumption(전제: 확인 없이 깔고 있는 가정), question(질문: 이 사람이 회의에서 확인해야 할 것).",
   "- agendaId: 관련된 안건 id. 특정 안건과 관계없는 입장이면 null.",
-  "- text: 공유될 입장 카드 한 문장. 그 역할 담당자가 쓴 것처럼 짧고 구체적으로. 원문을 길게 베끼지 않는다.",
-  "- evidence: 그 입장을 뒷받침하는 원문 줄 범위 1~3개(artifactId, startLine, endLine). 한 범위는 20줄 이하. 줄 번호는 작업물 블록 왼쪽 숫자다.",
+  `- 후보는 ${OUTPUT_LIMITS.candidates}개 이하.`,
+  `- text: 공유될 입장 카드 한 문장(${OUTPUT_LIMITS.textChars}자 이하). 그 역할 담당자가 쓴 것처럼 짧고 구체적으로. 원문을 길게 베끼지 않는다.`,
+  "- evidence: 그 입장을 뒷받침하는 원문 줄 범위 1~3개(artifactId, startLine, endLine). 한 범위는 20줄·2000자 이하. 줄 번호는 작업물 블록 왼쪽 숫자다.",
   "- needsConfirmation: 원문이 직접 말하지 않고 네가 추론한 입장이면 true.",
   "- 같은 뜻의 후보를 겹쳐 내지 않는다. 입장이 아닌 일반 설명·코드 동작 설명은 뽑지 않는다. 뽑을 것이 없으면 빈 배열.",
 ].join("\n");

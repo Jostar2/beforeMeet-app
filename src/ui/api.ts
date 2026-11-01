@@ -32,17 +32,50 @@ const KNOWN_CODES = new Set<string>(["unauthorized", "forbidden", "not_found", "
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 
+// ── 관리자 토큰 ────────────────────────────────────────
+// 서버를 띄운 컴퓨터의 데이터 폴더에 있는 admin-token 파일 값. 회의 만들기·설정 쓰기에 x-admin-token으로 보낸다.
+// 탭을 닫으면 잊도록 sessionStorage에 둔다. 서버가 BM_ADMIN=1로 떠 있으면(adminVia "local") 필요 없다.
+
+export const ADMIN_TOKEN_KEY = "beforemeet.adminToken";
+export const ADMIN_TOKEN_HEADER = "x-admin-token";
+
+function adminStorage(): Storage | null {
+  try { return typeof window === "undefined" ? null : window.sessionStorage; } catch { return null; }
+}
+
+export function getAdminToken(): string | null {
+  try { return adminStorage()?.getItem(ADMIN_TOKEN_KEY)?.trim() || null; } catch { return null; }
+}
+
+/** 값을 저장한다. 빈 값이나 null이면 지운다. */
+export function setAdminToken(value: string | null): void {
+  const s = adminStorage();
+  if (!s) return;
+  try {
+    const v = value?.trim();
+    if (v) s.setItem(ADMIN_TOKEN_KEY, v); else s.removeItem(ADMIN_TOKEN_KEY);
+  } catch {
+    // 저장이 막히면 이번 요청에만 쓰지 못한다.
+  }
+}
+
 interface RequestOptions {
   method?: "GET" | "POST" | "PUT";
   token?: string;
   body?: unknown;
   signal?: AbortSignal;
   accept?: "json" | "text";
+  /** 저장된 관리자 토큰이 있으면 x-admin-token으로 보낸다. */
+  admin?: boolean;
 }
 
 async function request(path: string, options: RequestOptions = {}): Promise<unknown> {
   const headers: Record<string, string> = { Accept: options.accept === "text" ? "text/markdown, text/plain" : "application/json" };
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
+  if (options.admin) {
+    const adminToken = getAdminToken();
+    if (adminToken) headers[ADMIN_TOKEN_HEADER] = adminToken;
+  }
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
 
   let res: Response;
@@ -106,12 +139,13 @@ export interface CreatedMeetingResponse {
   meetingId: string;
   /** 여는 사람 링크 토큰. 이 브라우저에 저장한다. */
   organizerToken: string | null;
-  /** 참석자별 링크 토큰(여는 사람 포함) */
+  /** 참석자별 링크 토큰(여는 사람 포함). 링크는 이 응답에서 한 번만 받는다(뷰에는 없다). */
   participants: { participantId: string; name: string; roleLabel: string; isOrganizer: boolean; token: string }[];
 }
 
+/** 회의 만들기. 관리자만(BM_ADMIN=1 실행 또는 저장된 관리자 토큰). */
 export async function createMeeting(input: CreateMeetingInput, signal?: AbortSignal): Promise<CreatedMeetingResponse> {
-  return unwrap<CreatedMeetingResponse>(await request("/api/meetings", { method: "POST", body: input, signal }));
+  return unwrap<CreatedMeetingResponse>(await request("/api/meetings", { method: "POST", body: input, signal, admin: true }));
 }
 
 export async function getView(token: string, signal?: AbortSignal): Promise<MeetingView> {
@@ -178,11 +212,11 @@ export async function getPrecedentMarkdown(token: string, code: string, signal?:
 // ── 설정 ────────────────────────────────────────────────
 
 export async function getSettings(signal?: AbortSignal): Promise<SettingsView> {
-  return unwrap<SettingsView>(await request("/api/settings", { signal }), "settings");
+  return unwrap<SettingsView>(await request("/api/settings", { signal, admin: true }), "settings");
 }
 
 export async function putSettings(stages: StageSetting[], signal?: AbortSignal): Promise<SettingsView> {
-  return unwrap<SettingsView>(await request("/api/settings", { method: "PUT", body: { stages }, signal }), "settings");
+  return unwrap<SettingsView>(await request("/api/settings", { method: "PUT", body: { stages }, signal, admin: true }), "settings");
 }
 
 /** 게이트웨이 연결 시험 결과(응답의 ping). 키 값은 절대 오지 않는다. 연결 실패도 ok:false로 온다(throw 아님). */
@@ -195,7 +229,7 @@ export interface GatewayTestResult {
 }
 
 export async function testGateway(signal?: AbortSignal): Promise<GatewayTestResult> {
-  const v = unwrap<unknown>(await request("/api/settings/test", { method: "POST", signal }), "ping");
+  const v = unwrap<unknown>(await request("/api/settings/test", { method: "POST", signal, admin: true }), "ping");
   const p = isObject(v) ? v : {};
   return {
     ok: p.ok === true,

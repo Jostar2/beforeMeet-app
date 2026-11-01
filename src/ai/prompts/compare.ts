@@ -1,14 +1,17 @@
 // 갈린 지점 비교 프롬프트. 바꾸면 버전을 올리고 평가를 다시 돌린다.
 import type { CompareInput } from "../stages/compare";
+import { OUTPUT_LIMITS } from "../schemas";
 import { dataBlock, purposeLines, systemPrompt } from "./common";
 
-export const COMPARE_PROMPT_VERSION = "compare-v1";
+export const COMPARE_PROMPT_VERSION = "compare-v2";
 
 const COMMON = [
   "이번 단계: 갈린 지점 후보 찾기.",
-  "- 각 후보: category, summary(무엇이 어떻게 갈리는지 한두 문장, 누가 옳은지 판정하지 않음), participantIds(관련 참석자), citationIds(근거로 삼은 입력의 cardId 또는 answerId, 1개 이상), caseIds(관련 사례), route, inform.",
+  `- 후보는 ${OUTPUT_LIMITS.divergences}개 이하.`,
+  `- 각 후보: category, summary(무엇이 어떻게 갈리는지 한두 문장, ${OUTPUT_LIMITS.textChars}자 이하, 누가 옳은지 판정하지 않음), participantIds(관련 참석자), citationIds(근거로 삼은 입력의 cardId 또는 answerId, 1~${OUTPUT_LIMITS.ids}개), caseIds(관련 사례), route, inform.`,
+  "- participantIds에는 citationIds에 그 사람이 쓴 카드나 답이 있는 사람만 넣는다. 근거가 없는 사람은 버려진다.",
   "- route 기본 제안: constraint → inform, priority → decide, goal → clarify-goal. term은 각자의 뜻을 확인하면 풀리면 inform, 하나로 정해야 하면 decide. owner → decide.",
-  "- inform: route가 inform일 때 누가(fromId) 누구에게(toIds) 무엇을(what) 알리면 풀리는지. 아니면 null.",
+  "- inform: route가 inform일 때 누가(fromId) 누구에게(toIds) 무엇을(what) 알리면 풀리는지. fromId는 citationIds에 자기 카드나 답이 있는 사람이어야 한다. route가 inform이 아니면 null.",
   "- 근거로 고를 수 있는 것은 입력에 있는 카드와 답뿐이다. 바꿔 말하기는 신호로만 읽고 근거로는 그 원래 카드를 고른다.",
   "- 같은 지점을 두 번 내지 않는다. 갈린 것이 없으면 빈 배열.",
 ].join("\n");

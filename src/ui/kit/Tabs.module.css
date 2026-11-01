@@ -1,5 +1,6 @@
+/* position: relative — 탭 안의 sr-only(절대 위치) 글자가 가로 스크롤 상자를 벗어나 문서 폭을 넓히지 않게 */
 .list {
-  display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: thin;
+  position: relative; display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: thin;
   border-bottom: 1px solid var(--line); margin-bottom: -1px;
 }
 .tab {

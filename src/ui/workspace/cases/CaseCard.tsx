@@ -19,6 +19,7 @@ import styles from "./cases.module.css";
 import { useAction } from "./hooks";
 import { personLabel, personOf } from "./model";
 import { RevealedAnswers } from "./RevealedAnswers";
+import { notTargetReason, unsubmittedParticipants } from "../lock";
 
 export interface CaseCardProps {
   view: MeetingView;
@@ -73,7 +74,7 @@ export function CaseCard({ view, send, c, index }: CaseCardProps) {
             <div className={styles.labeled}><dt>상황</dt><dd>{c.scenario}</dd></div>
             {c.rationale ? <div className={styles.labeled}><dt>판별 이유</dt><dd className={styles.muted}>{c.rationale}</dd></div> : null}
           </dl>
-          {!c.discriminating ? <p className={styles.muted}>판별력 낮음: 역할마다 답이 비슷하게 나올 수 있습니다. 상황을 더 구체적으로 고치거나 지우세요.</p> : null}
+          {!c.discriminating && org && c.status === "draft" ? <p className={styles.muted}>판별력 낮음: 역할마다 답이 비슷하게 나올 수 있습니다. 상황을 더 구체적으로 고치거나 지우세요.</p> : null}
         </div>
       )}
 
@@ -100,7 +101,7 @@ export function CaseCard({ view, send, c, index }: CaseCardProps) {
               // 답 양식이 사라지므로 포커스를 사례 카드로 옮긴다(공개된 답이 이어서 읽힌다).
               requestAnimationFrame(() => document.getElementById(c.id)?.focus());
             }} />
-          ) : <p className={styles.muted}>이 사례의 답할 사람이 아닙니다. 공개되면 답을 볼 수 있습니다.</p>}
+          ) : <p className={styles.muted}>{notTargetReason(c, view.participants.find((p) => p.id === view.me.participantId)?.submittedAt ?? null, view.timeline)}</p>}
           {org ? (
             <div className={styles.actions}>
               <Button size="sm" variant="danger" onClick={() => { action.clearError(); setDialog("reveal"); }}>
@@ -195,6 +196,7 @@ interface DialogBaseProps {
 
 function OpenDialog({ view, open, pending, error, onCancel, onConfirm }: DialogBaseProps & { onConfirm: (targets: string[] | null) => void }) {
   const eligible = view.participants.filter((p) => p.submittedAt);
+  const unsubmitted = unsubmittedParticipants(view.participants);
   const [selected, setSelected] = useState<string[] | null>(null); // null = 전원(기본)
   const id = useId();
   const chosen = selected ?? eligible.map((p) => p.id);
@@ -212,6 +214,15 @@ function OpenDialog({ view, open, pending, error, onCancel, onConfirm }: DialogB
         ))}
       </fieldset>
       {tooFew ? <p className={styles.muted}>2명 이상 골라야 열 수 있습니다.</p> : null}
+      {unsubmitted.length > 0 ? (
+        <div className={styles.dialogNote}>
+          <p className={[styles.legend, styles.dialogLabel].join(" ")}>입장 미제출 {unsubmitted.length}명</p>
+          <ul className={styles.dialogList}>
+            {unsubmitted.map((p) => <li key={p.id}>{personLabel(p)}</li>)}
+          </ul>
+          <p className={styles.muted}>이 사람들은 이 사례에 답할 수 없습니다. 모두 제출한 뒤 열면 전원이 답합니다.</p>
+        </div>
+      ) : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
     </Dialog>
   );

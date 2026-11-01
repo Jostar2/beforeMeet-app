@@ -6,13 +6,14 @@ import type { MeetingView } from "@/domain/view-types";
 import { Badge } from "../../kit/Badge";
 import { Button } from "../../kit/Button";
 import { Card } from "../../kit/Card";
-import { CitationChip, CitationList } from "../../kit/CitationChip";
+import { CitationList } from "../../kit/CitationChip";
 import { KeyHint } from "../../kit/KeyHint";
 import { OriginTag } from "../../kit/OriginTag";
 import { meetingPath } from "../../format";
 import { CATEGORY_LABEL, CATEGORY_RESOLUTION, DIVERGENCE_STATUS_LABEL, ROUTE_LABEL } from "../../labels";
+import { CardCitation } from "../CardCitation";
 import { RevealedAnswers } from "../cases/RevealedAnswers";
-import { agendaLabel, namesOf, personLabel, personOf, refViewOf } from "../cases/model";
+import { agendaLabel, namesOf, personLabel, personOf } from "../cases/model";
 import type { TabProps } from "../types";
 import { AcceptForm, DeclineForm, MergeForm } from "./forms";
 import styles from "./triage.module.css";
@@ -79,7 +80,7 @@ export function Detail({ view, token, send, navigate, d, mode, setMode, onSnooze
         <h4 className={styles.blockTitle}>인용 <span className={styles.muted}>{d.citations.length}개</span></h4>
         {d.citations.length === 0 ? <p className={styles.muted}>인용이 없습니다.</p> : (
           <CitationList label="이 항목의 근거">
-            {d.citations.map((r) => <CitationChip key={`${r.type}:${r.id}`} citation={refViewOf(view, r)} defaultOpen />)}
+            {d.citations.map((r) => <CardCitation key={`${r.type}:${r.id}`} view={view} target={r} defaultOpen />)}
           </CitationList>
         )}
       </div>

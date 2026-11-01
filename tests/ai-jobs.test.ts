@@ -8,6 +8,12 @@ import { transaction } from "@/server/db";
 import { get, insert, list, update } from "@/server/repo";
 import { setStageSettings } from "@/server/settings";
 import { DomainError } from "@/domain/errors";
+import { AiCallError, AiOutputError } from "@/ai/transport";
+import { openDb, SCHEMA_VERSION } from "@/server/db";
+import { DatabaseSync } from "node:sqlite";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // 작업물·후보·근거·draft 카드·공개 전 답에 심는 표식. 공유 단계 입력에 나오면 누출이다.
 const SECRET = {
@@ -115,6 +121,7 @@ test("extract 흐름: queued → succeeded, 후보 pending·privateTo 본인, �
   assert.deepEqual(events.map((e) => e.type), ["ai.queued", "ai.succeeded"]);
   assert.ok(events.every((e) => e.privateTo === "par_be"));
   assert.equal(events[1].payload.skipped, 1);
+  assert.equal(done.skipped, 1, "건너뛴 수를 aiRuns에도 저장한다");
 
   // 다시 돌리면 같은 문장은 만들지 않는다(제외한 후보도 마찬가지).
   update(ctx.db, "candidates", { id: cands[0].id }, { status: "excluded" });
@@ -195,7 +202,7 @@ test("cases 흐름: 사례 draft(answerTargets [], missingAtReveal [], outcome n
   assert.deepEqual(input.participants.map((p) => p.id), ["par_org", "par_be"]);
   const ev = list(ctx.db, "events", { targetId: runId, type: "ai.succeeded" })[0];
   assert.equal(ev.privateTo, null);
-  assert.equal(ev.payload.promptVersion, "cases-v1");
+  assert.equal(ev.payload.promptVersion, "cases-v2");
 });
 
 test("compare 흐름: Divergence candidate, evidenceChanged false, Ref는 현재 revision", async () => {
@@ -215,7 +222,10 @@ test("compare 흐름: Divergence candidate, evidenceChanged false, Ref는 현재
   assert.equal(divs[0].evidenceChanged, false);
   assert.deepEqual(divs[0].citations, [{ type: "card", id: "card_be1", revision: 3 }, { type: "answer", id: "ans_be", revision: 2 }]);
   assert.deepEqual(divs[0].caseIds, ["case_rev"]);
-  assert.equal(r.dropped, 2, "봉인된 답, 열린 사례");
+  // par_org는 이 항목의 인용(card_be1, ans_be)에 자기 카드·답이 없어 빠진다.
+  assert.deepEqual(divs[0].participantIds, ["par_be"]);
+  assert.deepEqual(divs[0].inform, { fromId: "par_be", toIds: ["par_org"], what: "이중 결제 위험" });
+  assert.equal(r.dropped, 3, "봉인된 답, 열린 사례, 근거 없는 참석자");
   const input = transport.calls[0].input as { cases: { id: string }[]; rejectedParaphrases: { id: string }[] };
   assert.deepEqual(input.cases.map((c) => c.id), ["case_rev"]);
   assert.deepEqual(input.rejectedParaphrases.map((p) => p.id), ["para_1"]);
@@ -238,8 +248,6 @@ test("decision-draft 흐름: 결정권자만, draft origin ai-draft, 이미 결�
   assert.throws(() => run(ctx, ORG, { stage: "decision-draft", agendaId: "agd_1" }), code("forbidden"));
   assert.throws(() => run(ctx, ORG, { stage: "decision-draft", agendaId: "agd_2" }), code("invalid"), "결정권자 없음");
   const runId = run(ctx, PO, { stage: "decision-draft", agendaId: "agd_1" });
-  // 실행 중에 결정권자가 직접 초안을 만들었다.
-  const second = run(ctx, PO, { stage: "decision-draft", agendaId: "agd_1" });
   ctx.ai.start(runId);
   await ctx.ai.drain();
   const r = get(ctx.db, "aiRuns", { id: runId })!;
@@ -252,13 +260,186 @@ test("decision-draft 흐름: 결정권자만, draft origin ai-draft, 이미 결�
   assert.equal(decs[0].ownerId, "par_po");
   assert.deepEqual(decs[0].divergenceIds, ["div_1"]);
   assert.equal(decs[0].aiRunId, runId);
-  ctx.ai.start(second);
-  await ctx.ai.drain();
-  const r2 = get(ctx.db, "aiRuns", { id: second })!;
-  assert.equal(r2.status, "failed");
-  assert.equal(r2.error, "이미 작성 중인 결정이 있습니다");
-  assert.equal(list(ctx.db, "decisions", { agendaId: "agd_1" }).length, 1);
+  assert.equal(decs[0].evidenceChanged, false);
   assert.throws(() => run(ctx, PO, { stage: "decision-draft", agendaId: "agd_1" }), code("invalid"), "결정이 있으면 실행 자체를 막는다");
+});
+
+test("decision-draft: 실행 중에 결정권자가 직접 초안을 만들면 AI 초안은 저장하지 않는다", async () => {
+  let ctxRef: Ctx | null = null;
+  const { ctx } = setup(() => {
+    const at = "2026-11-01T00:00:00.000Z";
+    insert(ctxRef!.db, "decisions", {
+      id: "dec_manual", meetingId: "mtg_1", agendaId: "agd_1", divergenceIds: [], ownerId: "par_po", statement: "직접 쓴 결정", rationale: "이유",
+      dissent: null, consequences: null, confirmation: null, reviewAt: null, appliesWhen: null, supersedes: null, origin: "manual", aiRunId: null,
+      revision: 1, status: "draft", evidenceChanged: false, approvedRevision: null, approvedAt: null, precedentId: null, createdAt: at, updatedAt: at,
+    });
+    return { statement: "상태 확인 화면을 둔다", rationale: "이중 결제 방지", dissent: null, consequences: null, confirmation: null };
+  });
+  ctxRef = ctx;
+  const runId = run(ctx, PO, { stage: "decision-draft", agendaId: "agd_1" });
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  const r = get(ctx.db, "aiRuns", { id: runId })!;
+  assert.equal(r.status, "failed");
+  assert.equal(r.error, "이미 작성 중인 결정이 있습니다");
+  assert.deepEqual(list(ctx.db, "decisions", { agendaId: "agd_1" }).map((d) => d.id), ["dec_manual"]);
+});
+
+test("#25 같은 회의·단계·대상(extract는 행위자)의 queued/running 실행이 있으면 invalid", async () => {
+  const { ctx } = setup(() => EXTRACT_OUT);
+  const same = /같은 실행이 진행 중입니다/;
+  const rejectsSame = (fn: () => unknown) => assert.throws(fn, (e: unknown) => code("invalid")(e) && same.test((e as Error).message));
+  const ex = run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] });
+  rejectsSame(() => run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] }));
+  assert.ok(run(ctx, ORG, { stage: "extract", artifactIds: ["art_org"] }), "다른 사람의 extract는 따로");
+  const cs = run(ctx, ORG, { stage: "cases", agendaId: "agd_1" });
+  rejectsSame(() => run(ctx, ORG, { stage: "cases", agendaId: "agd_1" }));
+  const goal = run(ctx, ORG, { stage: "compare", agendaId: null });
+  rejectsSame(() => run(ctx, ORG, { stage: "compare", agendaId: null }));
+  assert.equal(list(ctx.db, "aiRuns").length, 4);
+  // 끝나면 다시 만들 수 있다.
+  update(ctx.db, "aiRuns", { id: cs }, { status: "succeeded" });
+  update(ctx.db, "aiRuns", { id: goal }, { status: "running" });
+  assert.ok(run(ctx, ORG, { stage: "cases", agendaId: "agd_1" }));
+  rejectsSame(() => run(ctx, ORG, { stage: "compare", agendaId: null }));
+  update(ctx.db, "aiRuns", { id: ex }, { status: "failed" });
+  assert.ok(run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] }));
+});
+
+test("#10 compare: 실행 중 인용 카드가 고쳐지면(카드 revision 불일치) 그 후보는 evidenceChanged=true", async () => {
+  let ctxRef: Ctx | null = null;
+  const { ctx } = setup(() => {
+    // 모델이 답하는 사이에 카드 소유자가 카드를 고쳤다.
+    update(ctxRef!.db, "cards", { id: "card_be1" }, { text: "바뀐 문장", revision: 4 });
+    return { divergences: [
+      { category: "constraint", summary: "카드 근거 항목", participantIds: ["par_be"], citationIds: ["card_be1"], caseIds: [], route: "decide", inform: null },
+      { category: "priority", summary: "답 근거 항목", participantIds: ["par_org"], citationIds: ["ans_org"], caseIds: [], route: "decide", inform: null },
+    ] };
+  });
+  ctxRef = ctx;
+  const runId = run(ctx, ORG, { stage: "compare", agendaId: "agd_1" });
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  const r = get(ctx.db, "aiRuns", { id: runId })!;
+  assert.equal(r.status, "succeeded", r.error ?? "");
+  const divs = list(ctx.db, "divergences", { aiRunId: runId }, "createdAt");
+  const bySummary = new Map(divs.map((d) => [d.summary, d]));
+  assert.equal(bySummary.get("카드 근거 항목")!.evidenceChanged, true);
+  assert.deepEqual(bySummary.get("카드 근거 항목")!.citations, [{ type: "card", id: "card_be1", revision: 3 }]);
+  assert.equal(bySummary.get("답 근거 항목")!.evidenceChanged, false, "바뀌지 않은 근거만 인용한 항목은 그대로");
+});
+
+test("#10 compare: 실행 중 인용 카드가 철회되거나 답 revision이 바뀌면 evidenceChanged=true", async () => {
+  let ctxRef: Ctx | null = null;
+  const { ctx } = setup(() => {
+    update(ctxRef!.db, "cards", { id: "card_org1" }, { status: "withdrawn" });
+    update(ctxRef!.db, "answers", { id: "ans_be" }, { revision: 3 });
+    return { divergences: [
+      { category: "constraint", summary: "철회 카드 항목", participantIds: ["par_org"], citationIds: ["card_org1"], caseIds: [], route: "decide", inform: null },
+      { category: "priority", summary: "바뀐 답 항목", participantIds: ["par_be"], citationIds: ["ans_be"], caseIds: [], route: "decide", inform: null },
+    ] };
+  });
+  ctxRef = ctx;
+  const runId = run(ctx, ORG, { stage: "compare", agendaId: "agd_1" });
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  const divs = list(ctx.db, "divergences", { aiRunId: runId });
+  assert.equal(divs.length, 2);
+  assert.ok(divs.every((d) => d.evidenceChanged), JSON.stringify(divs.map((d) => [d.summary, d.evidenceChanged])));
+});
+
+test("#11 decision-draft: 실행 중 입력이 바뀌었거나(staleInput) 연결 분류 항목의 근거가 바뀌었으면 결정 evidenceChanged=true", async () => {
+  // (가) 연결한 분류 항목이 이미 evidenceChanged
+  {
+    const { ctx } = setup(() => ({ statement: "상태 확인 화면을 둔다", rationale: "이중 결제 방지", dissent: null, consequences: null, confirmation: null }));
+    update(ctx.db, "divergences", { id: "div_1" }, { evidenceChanged: true });
+    const runId = run(ctx, PO, { stage: "decision-draft", agendaId: "agd_1" });
+    ctx.ai.start(runId);
+    await ctx.ai.drain();
+    assert.equal(get(ctx.db, "aiRuns", { id: runId })!.status, "succeeded");
+    assert.equal(list(ctx.db, "decisions", { aiRunId: runId })[0].evidenceChanged, true);
+  }
+  // (나) 실행 중 인용 카드가 바뀌어 staleInput
+  {
+    let ctxRef: Ctx | null = null;
+    const { ctx } = setup(() => {
+      update(ctxRef!.db, "cards", { id: "card_be1" }, { text: "바뀐 문장", revision: 4 });
+      return { statement: "상태 확인 화면을 둔다", rationale: "이중 결제 방지", dissent: null, consequences: null, confirmation: null };
+    });
+    ctxRef = ctx;
+    const runId = run(ctx, PO, { stage: "decision-draft", agendaId: "agd_1" });
+    ctx.ai.start(runId);
+    await ctx.ai.drain();
+    const r = get(ctx.db, "aiRuns", { id: runId })!;
+    assert.equal(r.staleInput, true);
+    assert.equal(list(ctx.db, "decisions", { aiRunId: runId })[0].evidenceChanged, true);
+  }
+});
+
+test("#6 공유 실행 실패: aiRuns.error·이벤트에 게이트웨이 본문·원응답을 넣지 않고 분류 문장만", async () => {
+  const LEAK = "LEAK_게이트웨이본문_원응답_3c1d";
+  const cases: [string, Error | unknown, RegExp][] = [
+    ["http", new AiCallError(`게이트웨이가 HTTP 500로 응답했습니다: ${LEAK}`, "http", 500), /^게이트웨이 HTTP 500/],
+    ["timeout", new AiCallError("모델 응답이 540초 안에 끝나지 않았습니다.", "timeout"), /^시간 초과/],
+    ["stream", new AiOutputError("모델 응답 스트림이 12초 뒤 끊겼습니다.", null, "stream"), /^스트림 끊김/],
+    ["format", { divergences: [{ category: "nope", summary: LEAK }] }, /^모델 응답 형식 오류/],
+    ["json", new AiOutputError(`모델 응답이 JSON이 아닙니다: ${LEAK}`), /^모델 응답 형식 오류/],
+  ];
+  for (const [what, reply, expected] of cases) {
+    const { ctx } = setup(() => reply);
+    const runId = run(ctx, ORG, { stage: "compare", agendaId: "agd_1" });
+    const original = console.error;
+    const logged: string[] = [];
+    console.error = (...args: unknown[]) => { logged.push(args.map(String).join(" ")); };
+    try {
+      ctx.ai.start(runId);
+      await ctx.ai.drain();
+    } finally {
+      console.error = original;
+    }
+    const r = get(ctx.db, "aiRuns", { id: runId })!;
+    assert.equal(r.status, "failed", what);
+    assert.match(r.error ?? "", expected, what);
+    assert.ok(!(r.error ?? "").includes(LEAK), `${what}: aiRuns.error에 원문`);
+    const ev = list(ctx.db, "events", { targetId: runId, type: "ai.failed" })[0];
+    assert.equal(ev.privateTo, null);
+    assert.ok(!JSON.stringify(ev.payload).includes(LEAK), `${what}: 이벤트에 원문`);
+    assert.equal(ev.payload.error, r.error);
+    if (what === "http" || what === "json") assert.ok(logged.some((l) => l.includes(LEAK)), `${what}: 자세한 문장은 서버 콘솔에`);
+  }
+  // 본인 전용(extract) 실행은 자세한 문장을 그대로 둔다.
+  const { ctx } = setup(() => new AiCallError(`게이트웨이가 HTTP 500로 응답했습니다: ${LEAK}`, "http", 500));
+  const runId = run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] });
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  const r = get(ctx.db, "aiRuns", { id: runId })!;
+  assert.equal(r.privateTo, "par_be");
+  assert.ok((r.error ?? "").includes(LEAK));
+});
+
+test("#28 DB 스키마 1 → 2: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 2", () => {
+  assert.equal(SCHEMA_VERSION, 2);
+  const fresh = openDb(":memory:");
+  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 2);
+  const freshCols = (fresh.prepare("PRAGMA table_info(aiRuns)").all() as { name: string }[]).map((c) => c.name);
+  assert.ok(freshCols.includes("skipped"));
+
+  const path = join(mkdtempSync(join(tmpdir(), "bm-mig-")), "v1.sqlite");
+  const v1 = new DatabaseSync(path);
+  v1.exec(`CREATE TABLE aiRuns (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL, stage TEXT NOT NULL, targetId TEXT, model TEXT NOT NULL, effort TEXT NOT NULL, status TEXT NOT NULL, error TEXT, actorId TEXT NOT NULL, privateTo TEXT, inputHash TEXT NOT NULL, request TEXT NOT NULL, staleInput INTEGER NOT NULL, created INTEGER NOT NULL, dropped INTEGER NOT NULL, usage TEXT, startedAt TEXT NOT NULL, finishedAt TEXT);
+    INSERT INTO aiRuns VALUES ('run_v1', 'mtg_1', 'cases', 'agd_1', 'm', 'low', 'succeeded', NULL, 'par_1', NULL, 'h', '{}', 0, 2, 0, NULL, '2026-11-01T00:00:00.000Z', NULL);
+    PRAGMA user_version = 1;`);
+  v1.close();
+  const db = openDb(path);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 2);
+  const row = get(db, "aiRuns", { id: "run_v1" })!;
+  assert.equal(row.skipped, 0);
+  assert.equal(row.created, 2);
+  db.close();
+  // 다시 열어도 그대로(마이그레이션을 두 번 하지 않는다).
+  const again = openDb(path);
+  assert.equal(get(again, "aiRuns", { id: "run_v1" })!.skipped, 0);
+  again.close();
 });
 
 test("실패는 aiRuns에 오류 문장과 사용량으로 남고 throw하지 않는다", async () => {
@@ -268,7 +449,7 @@ test("실패는 aiRuns에 오류 문장과 사용량으로 남고 throw하지 �
   await ctx.ai.drain();
   const r = get(ctx.db, "aiRuns", { id: runId })!;
   assert.equal(r.status, "failed");
-  assert.match(r.error ?? "", /형식 검증을 통과하지 못했습니다/);
+  assert.match(r.error ?? "", /^모델 응답 형식 오류/);
   assert.deepEqual(r.usage, { inputTokens: 200, outputTokens: 40, costUsd: 0.02 });
   assert.ok(r.finishedAt);
   assert.equal(list(ctx.db, "cases", { aiRunId: runId }).length, 0);
@@ -279,7 +460,7 @@ test("실행 중 입력이 바뀌면 결과는 저장하고 staleInput=true", as
   let ctxRef: Ctx | null = null;
   const { ctx } = setup(() => {
     update(ctxRef!.db, "cards", { id: "card_be1" }, { text: "바뀐 문장", revision: 4 });
-    return { divergences: [{ category: "constraint", summary: "s", participantIds: ["par_be"], citationIds: ["card_be1"], caseIds: [], route: "inform", inform: null }] };
+    return { divergences: [{ category: "constraint", summary: "제약 요지", participantIds: ["par_be"], citationIds: ["card_be1"], caseIds: [], route: "inform", inform: null }] };
   });
   ctxRef = ctx;
   const runId = run(ctx, ORG, { stage: "compare", agendaId: "agd_1" });
@@ -288,12 +469,16 @@ test("실행 중 입력이 바뀌면 결과는 저장하고 staleInput=true", as
   const r = get(ctx.db, "aiRuns", { id: runId })!;
   assert.equal(r.status, "succeeded", r.error ?? "");
   assert.equal(r.staleInput, true);
-  assert.equal(list(ctx.db, "divergences", { aiRunId: runId }).length, 1);
+  const divs = list(ctx.db, "divergences", { aiRunId: runId });
+  assert.equal(divs.length, 1);
+  assert.equal(divs[0].route, "decide", "inform 경로인데 전달 내용이 없으면 결정 경로로 바꾼다");
+  assert.equal(divs[0].inform, null);
+  assert.equal(divs[0].evidenceChanged, true, "실행 중 인용 카드가 바뀌었다");
 });
 
 test("호출 한도: 참석자당 최근 1시간 30회, 회의당 queued/running 4개 → rate_limited", () => {
   const { ctx } = setup(() => null);
-  const base = { meetingId: "mtg_1", stage: "extract" as const, targetId: null, model: "m", effort: "low" as const, error: null, privateTo: null, inputHash: "h", request: {}, staleInput: false, created: 0, dropped: 0, usage: null, finishedAt: null };
+  const base = { meetingId: "mtg_1", stage: "extract" as const, targetId: null, model: "m", effort: "low" as const, error: null, privateTo: null, inputHash: "h", request: {}, staleInput: false, created: 0, dropped: 0, skipped: 0, usage: null, finishedAt: null };
   for (let i = 0; i < 30; i++) insert(ctx.db, "aiRuns", { ...base, id: `run_h${i}`, actorId: "par_be", status: "succeeded", startedAt: "2026-11-01T00:00:00.500Z" });
   insert(ctx.db, "aiRuns", { ...base, id: "run_old", actorId: "par_org", status: "succeeded", startedAt: "2026-10-31T22:00:00.000Z" });
   assert.throws(() => run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] }), code("rate_limited"));
@@ -304,6 +489,27 @@ test("호출 한도: 참석자당 최근 1시간 30회, 회의당 queued/running
   // 회의당 동시 4개(방금 만든 queued 1개 + 3개)
   for (let i = 0; i < 3; i++) insert(ctx.db, "aiRuns", { ...base, id: `run_q${i}`, actorId: "par_po", status: i ? "queued" : "running", startedAt: "2026-10-31T20:00:00.000Z" });
   assert.throws(() => run(ctx, ORG, { stage: "cases", agendaId: "agd_1" }), (e: unknown) => code("rate_limited")(e) && /동시에/.test((e as Error).message));
+});
+
+test("#20 비용 한도: 회의당 최근 1시간 120회, 서버 전체 최근 1시간 400회", () => {
+  const base = { stage: "cases" as const, targetId: "agd_x", model: "m", effort: "low" as const, error: null, privateTo: null, inputHash: "h", request: {}, staleInput: false, created: 0, dropped: 0, skipped: 0, usage: null, finishedAt: null, status: "succeeded" as const };
+  const recent = "2026-11-01T00:00:00.500Z";
+  const old = "2026-10-31T22:00:00.000Z";
+  {
+    const { ctx } = setup(() => null);
+    // 사람마다 30회 미만이 되게 나눠서 회의 전체로 120회
+    for (let i = 0; i < 119; i++) insert(ctx.db, "aiRuns", { ...base, id: `run_m${i}`, meetingId: "mtg_1", actorId: `par_ghost${i % 5}`, startedAt: recent });
+    for (let i = 0; i < 10; i++) insert(ctx.db, "aiRuns", { ...base, id: `run_mo${i}`, meetingId: "mtg_1", actorId: `par_ghost${i}`, startedAt: old });
+    assert.ok(run(ctx, ORG, { stage: "cases", agendaId: "agd_1" }), "119회 + 1 = 120회까지는 된다");
+    assert.throws(() => run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] }), (e: unknown) => code("rate_limited")(e) && /한 회의에서 1시간에 120회/.test((e as Error).message));
+  }
+  {
+    const { ctx } = setup(() => null);
+    for (let i = 0; i < 400; i++) insert(ctx.db, "aiRuns", { ...base, id: `run_s${i}`, meetingId: `mtg_other${i % 10}`, actorId: `par_other${i % 40}`, startedAt: recent });
+    assert.throws(() => run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] }), (e: unknown) => code("rate_limited")(e) && /서버의 AI 실행은 1시간에 400회/.test((e as Error).message));
+    for (let i = 0; i < 400; i++) update(ctx.db, "aiRuns", { id: `run_s${i}` }, { startedAt: old });
+    assert.ok(run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] }), "1시간이 지난 기록은 세지 않는다");
+  }
 });
 
 test("권한: 사례·비교는 여는 사람만, 없는 안건은 not_found, 조건 미달은 invalid", () => {

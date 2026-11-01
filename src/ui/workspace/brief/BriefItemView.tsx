@@ -7,8 +7,11 @@ import type { BriefItem, CaseView, MeetingView, RefView } from "@/domain/view-ty
 import { casebookPath } from "../../format";
 import { Badge } from "../../kit/Badge";
 import { Button } from "../../kit/Button";
-import { CitationChip, CitationList } from "../../kit/CitationChip";
+import { CitationList } from "../../kit/CitationChip";
+import { OriginTag } from "../../kit/OriginTag";
 import { CATEGORY_LABEL, REVERSIBILITY_LABEL } from "../../labels";
+import { CardCitation } from "../CardCitation";
+import { cardConfirmedBy, citedCard, divergenceConfirmedBy } from "../confirm";
 import type { TabProps } from "../types";
 import { ConcernThread } from "./ConcernThread";
 import type { People } from "./shared";
@@ -37,6 +40,10 @@ export function BriefItemView({ item, view, people, send, navigate, markRelevant
   const goalCards = item.section === "goal" ? refs.filter((r) => r.view?.kind === "goal") : [];
   const otherRefs = item.section === "goal" ? refs.filter((r) => r.view?.kind !== "goal") : refs;
   const cases = item.caseIds.map((id) => view.cases.find((c) => c.id === id)).filter((c): c is CaseView => c !== undefined);
+  // 요지를 만든 갈린 지점(AI 제안이면 여는 사람이 수락해 확정). 수락한 사람과 시각은 view.divergences의 triagedBy/At.
+  const summaries = item.divergenceIds
+    .map((id) => view.divergences.find((d) => d.id === id))
+    .filter((d): d is NonNullable<typeof d> => d !== undefined);
 
   return (
     <article id={item.key} tabIndex={-1} className={styles.item} aria-labelledby={`${item.key}-title`}>
@@ -70,6 +77,12 @@ export function BriefItemView({ item, view, people, send, navigate, markRelevant
         </dl>
       ) : null}
 
+      {summaries.length > 0 ? (
+        <ul className={styles.origins} aria-label="요지 출처">
+          {summaries.map((d) => <li key={d.id}><OriginTag origin={d.origin} confirmedBy={divergenceConfirmedBy(view, d)} /></li>)}
+        </ul>
+      ) : null}
+
       {item.categories.length > 0 && item.section !== "owner" && item.section !== "goal" ? (
         <p className={styles.badges}>
           {item.categories.map((c) => <Badge key={c} tone={c === "goal" || c === "owner" ? "coral" : "neutral"}>{CATEGORY_LABEL[c]}</Badge>)}
@@ -78,19 +91,23 @@ export function BriefItemView({ item, view, people, send, navigate, markRelevant
 
       {goalCards.length > 0 ? (
         <ul className={styles.goalCards} aria-label="참석자별 목적 이해">
-          {goalCards.map(({ ref, view: rv }) => (
-            <li key={refKey(ref)} className={styles.goalCard}>
-              <p className={styles.goalWho}>{rv!.roleLabel} · {rv!.authorName}</p>
-              <p className={styles.body}>{rv!.text}</p>
-              {rv!.stale && !rv!.withdrawn ? <Badge tone="warn">인용 뒤 내용 바뀜</Badge> : null}
-            </li>
-          ))}
+          {goalCards.map(({ ref, view: rv }) => {
+            const card = citedCard(view, ref);
+            return (
+              <li key={refKey(ref)} className={styles.goalCard}>
+                <p className={styles.goalWho}>{rv!.roleLabel} · {rv!.authorName}</p>
+                <p className={styles.body}>{rv!.text}</p>
+                {card ? <p><OriginTag origin={card.origin} confirmedBy={cardConfirmedBy(view, card)} /></p> : null}
+                {rv!.stale && !rv!.withdrawn ? <Badge tone="warn">인용 뒤 내용 바뀜</Badge> : null}
+              </li>
+            );
+          })}
         </ul>
       ) : null}
 
       {otherRefs.length > 0 ? (
         <CitationList label={`${item.title} 근거`}>
-          {otherRefs.map(({ ref, view: rv }) => <CitationChip key={refKey(ref)} citation={rv} />)}
+          {otherRefs.map(({ ref }) => <CardCitation key={refKey(ref)} view={view} target={ref} />)}
         </CitationList>
       ) : null}
 

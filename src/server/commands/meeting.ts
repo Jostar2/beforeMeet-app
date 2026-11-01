@@ -158,17 +158,50 @@ export const meetingHandlers: HandlerMap = {
     }
     update(ctx.db, "participants", { id: participant.id }, { removedAt: ctx.now() });
     emit(ctx, { meetingId: actor.meetingId, actorId: actor.participantId, type: "participant.removed", targetType: "participant", targetId: participant.id });
-    return { result: { participantId: participant.id } };
+    const revealedCaseIds = revealCasesWaitingOnly(ctx, actor.meetingId, participant.id);
+    return { result: { participantId: participant.id, revealedCaseIds } };
   },
 
   "rotate-link": (ctx, actor, cmd) => {
     const participant = requireActiveParticipant(ctx, actor.meetingId, cmd.participantId);
     const tokenVersion = participant.tokenVersion + 1;
     update(ctx.db, "participants", { id: participant.id }, { tokenVersion });
+    // 공유 이벤트로 남겨 당사자가 링크가 바뀐 것을 안다(제출 전에도 participant.* 이벤트는 보인다). 링크 값은 넣지 않는다.
     emit(ctx, { meetingId: actor.meetingId, actorId: actor.participantId, type: "participant.link-rotated", targetType: "participant", targetId: participant.id });
     return { result: { participantId: participant.id, token: issueToken(ctx.secret, participant.id, tokenVersion) } };
   },
+
+  // 본인만: 여는 사람이 처음 받은 링크 사본을 무효로 만든다. 새 링크는 이 응답에서 한 번만 보인다.
+  "rotate-own-link": (ctx, actor) => {
+    const me = requireActiveParticipant(ctx, actor.meetingId, actor.participantId);
+    const tokenVersion = me.tokenVersion + 1;
+    update(ctx.db, "participants", { id: me.id }, { tokenVersion });
+    emit(ctx, { meetingId: actor.meetingId, actorId: me.id, type: "participant.link-claimed", targetType: "participant", targetId: me.id });
+    return { result: { token: issueToken(ctx.secret, me.id, tokenVersion) } };
+  },
 };
+
+/**
+ * 참석자를 뺀 뒤, 그 사람이 답 대상이던 open 사례 중 남은 대상이 모두 답한 것을 공개한다(같은 트랜잭션).
+ * 공개 규칙은 cases.ts reveal과 같다. 빠진 사람은 기다리지 않으므로 missingAtReveal은 비운다.
+ */
+function revealCasesWaitingOnly(ctx: Ctx, meetingId: Id, removedId: Id): Id[] {
+  const active = new Set(activeParticipants(ctx, meetingId).map((p) => p.id));
+  const revealed: Id[] = [];
+  for (const c of list(ctx.db, "cases", { meetingId, status: "open" })) {
+    if (!c.answerTargets.includes(removedId)) continue;
+    const answered = new Set(list(ctx.db, "answers", { caseId: c.id }).map((a) => a.participantId));
+    const waiting = c.answerTargets.filter((id) => active.has(id) && !answered.has(id));
+    if (waiting.length > 0) continue;
+    update(ctx.db, "cases", { id: c.id }, { status: "revealed", revealedAt: ctx.now(), missingAtReveal: [] });
+    emit(ctx, {
+      meetingId, actorId: null, type: "case.revealed", targetType: "case", targetId: c.id, revision: c.revision,
+      payload: { reason: "participant-removed" },
+    });
+    revealed.push(c.id);
+  }
+  return revealed;
+}
 
 export interface CreatedMeeting {
   meetingId: string;

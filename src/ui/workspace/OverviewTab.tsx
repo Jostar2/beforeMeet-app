@@ -10,16 +10,17 @@ import { AgendaSection } from "./overview/AgendaSection";
 import { MeetingInfo } from "./overview/MeetingInfo";
 import { ParticipantsSection } from "./overview/ParticipantsSection";
 import { SendLinks } from "./overview/SendLinks";
+import { OwnLinkSection } from "./OwnLink";
 import { useFocusTarget } from "./overview/hooks";
 import { timelineLines } from "./overview/timeline";
 import type { TabProps } from "./types";
 import styles from "./overview/Overview.module.css";
 
-export function OverviewTab({ view, send, navigate, focusId }: TabProps) {
+export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) {
   useFocusTarget(focusId);
   return (
     <div className={styles.overview}>
-      <SendLinks view={view} />
+      <SendLinks view={view} send={send} />
       <div className={styles.cols}>
         <div className={styles.col}>
           <TodoSection view={view} navigate={navigate} />
@@ -28,6 +29,7 @@ export function OverviewTab({ view, send, navigate, focusId }: TabProps) {
         </div>
         <div className={styles.col}>
           <MeetingInfo view={view} send={send} />
+          <OwnLinkSection view={view} token={token} send={send} />
           <Timeline view={view} />
         </div>
       </div>

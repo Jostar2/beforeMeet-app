@@ -3,7 +3,7 @@
 // 모든 /api/* 응답 본문에 표식이 없는지 본다. 제출 전·후, 공개 전·후, 판례 뒤.
 // 같은 검사에서 본인 화면에는 표식이 있는지도 본다(검사가 헛돌지 않게).
 import { expect, test, type Browser, type Page, type Response } from "@playwright/test";
-import { call, cmd, getView, waitRun } from "./helpers";
+import { call, cmd, getView, issuedPeople, waitRun } from "./helpers";
 
 const RUN = Date.now().toString(36);
 const mark = (kind: string, role: string) => `ZQ${kind}${role}${RUN}`; // ASCII만: JSON·HTML 이스케이프에 안 걸린다
@@ -108,8 +108,9 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
   const agendaId = orgView.agenda[0].id;
   const keys = ["PM", "DESIGN", "BACKEND", "INFRA"];
   const people: Person[] = [];
-  for (const [i, p] of orgView.participants.entries()) {
-    people.push(await newPerson(browser, { key: keys[i], name: p.name, role: p.roleLabel, id: p.id, token: p.link!.replace(/^\/p\//, "") }));
+  // 링크는 뷰에 없다. 회의 생성 응답의 토큰을 쓴다.
+  for (const [i, p] of issuedPeople(created, orgView).entries()) {
+    people.push(await newPerson(browser, { key: keys[i], name: p.name, role: p.roleLabel, id: p.id, token: p.token }));
   }
   const [pm] = people;
   const others = (me: Person) => people.filter((x) => x !== me);

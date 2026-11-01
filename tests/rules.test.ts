@@ -6,6 +6,8 @@ import { createMeeting } from "@/server/commands/meeting";
 import { dispatch } from "@/server/commands/dispatch";
 import { resolveActor } from "@/server/auth";
 import { get, list } from "@/server/repo";
+import { computeDraftBrief } from "@/server/brief-input";
+import { getMeetingView } from "@/server/view";
 import { DomainError } from "@/domain/errors";
 import type { Command } from "@/domain/commands";
 import type { Actor, Ctx } from "@/server/context";
@@ -72,6 +74,9 @@ test("결정에 연결한 갈린 지점의 브리프 항목(inform:<id>)에 열�
     citations: [{ type: "card", id: card, revision: 1 }],
     inform: { fromId: design.participantId, toIds: [back.participantId], what: "응답 한도" },
   });
+  // 일반 참석자는 게시본 항목에 이의를 건다.
+  const { inputHash } = computeDraftBrief(ctx.db, org.meetingId);
+  run(ctx, org, { type: "publish-brief", organizerNote: null, expectedInputHash: inputHash });
   const { concernId } = run(ctx, back, { type: "raise-concern", targetType: "brief-item", targetId: `inform:${divergenceId}`, text: "전달 내용이 틀림" });
   const { decisionId } = run(ctx, org, {
     type: "save-decision", agendaId, decisionId: null, expectedRevision: null, divergenceIds: [divergenceId],
@@ -82,4 +87,23 @@ test("결정에 연결한 갈린 지점의 브리프 항목(inform:<id>)에 열�
   run(ctx, back, { type: "resolve-concern", concernId });
   run(ctx, org, { type: "approve-decision", decisionId, expectedRevision: revision });
   assert.equal(get(ctx.db, "decisions", { id: decisionId })!.status, "approved");
+});
+
+test("#5 분류 결과가 accepted가 아니면 다른 참석자의 타임라인에 그 이벤트와 기각 사유가 나오지 않는다", () => {
+  const { ctx, org, design, back, agendaId } = setup();
+  const card = submitWithCard(ctx, design, agendaId);
+  submitWithCard(ctx, back, agendaId);
+  submitWithCard(ctx, org, agendaId);
+  const { divergenceId } = run(ctx, org, {
+    type: "create-divergence", agendaId, caseIds: [], category: "priority", route: "decide", summary: "일정 대 품질",
+    participantIds: [design.participantId], citations: [{ type: "card", id: card, revision: 1 }], inform: null,
+  });
+  const triage = (action: "decline" | "reopen", reason: string | null) =>
+    run(ctx, org, { type: "triage-divergence", divergenceId, action, category: null, route: null, summary: null, inform: null, reason, mergeInto: null });
+  triage("decline", "SECRET_기각사유_91af");
+  triage("reopen", null);
+  const types = (actor: Actor) => getMeetingView(ctx, actor).timeline.filter((e) => e.targetId === divergenceId).map((e) => e.type).sort();
+  assert.deepEqual(types(back), ["divergence.created", "divergence.unaccepted"]);
+  assert.ok(!JSON.stringify(getMeetingView(ctx, back)).includes("SECRET_기각사유_91af"));
+  assert.deepEqual(types(org), ["divergence.created", "divergence.declined", "divergence.reopened", "divergence.unaccepted"]);
 });

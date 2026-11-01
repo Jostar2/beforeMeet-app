@@ -1,11 +1,13 @@
 "use client";
 // /settings 화면. 담당: B3. 명세: docs/spec/screens.md "/settings", docs/spec/ai.md
 // 키 값은 서버가 내려주지 않는다(keyPresent만). 저장 가능 여부는 서버가 정하고, 거부 문장은 그대로 보인다.
+// 관리자가 아니면(BM_ADMIN=1 실행이 아님) 관리자 토큰을 넣고 다시 확인할 수 있다. 토큰은 api.ts가 x-admin-token으로 보낸다.
 import { PlugZap, Save, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { AiStage, Effort } from "@/domain/types";
 import type { SettingsView, StageSetting } from "@/domain/view-types";
-import { errorMessage, getSettings, putSettings, testGateway, type GatewayTestResult } from "../api";
+import { errorMessage, getSettings, isApiError, putSettings, testGateway, type GatewayTestResult } from "../api";
+import { AdminTokenForm, ForgetAdminToken } from "../admin/AdminToken";
 import { formatLatency, formatUsd } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Badge } from "../kit/Badge";
@@ -54,7 +56,16 @@ export function SettingsScreen() {
   );
 }
 
+const ADMIN_VIA_LABEL: Record<NonNullable<SettingsView["adminVia"]>, string> = {
+  local: "관리자(이 컴퓨터에서 관리자 모드로 실행)",
+  token: "관리자(관리자 토큰)",
+};
+
 function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: (s: SettingsView) => void }) {
+  const [askToken, setAskToken] = useState<string | null>(null);
+  const reload = async () => {
+    try { onSaved(await getSettings()); } catch { /* 화면은 그대로 */ }
+  };
   const [ping, setPing] = useState<GatewayTestResult | null>(null);
   const [pinging, setPinging] = useState(false);
   const [pingError, setPingError] = useState<string | null>(null);
@@ -67,6 +78,7 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
     } catch (e) {
       setPing(null);
       setPingError(errorMessage(e));
+      if (isApiError(e) && e.code === "forbidden") setAskToken(e.message);
     } finally {
       setPinging(false);
     }
@@ -74,10 +86,12 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
 
   return (
     <>
-      {!settings.admin ? (
-        <Alert tone="info" announce={false} title="읽기 전용">
-          이 컴퓨터에서 npm run start로 띄운 경우에만 바꿀 수 있습니다.
-        </Alert>
+      {!settings.admin || askToken ? (
+        <AdminTokenForm
+          title={settings.admin ? "관리자 토큰을 다시 확인하세요" : "읽기 전용: 바꾸려면 관리자 토큰"}
+          reason={askToken ?? "설정은 관리자만 바꿉니다. 이 서버는 관리자 모드(npm run start)로 떠 있지 않습니다."}
+          onAdmin={(s) => { setAskToken(null); onSaved(s); }}
+        />
       ) : null}
 
       <Section title="게이트웨이" description="모든 AI 호출은 이 주소로만 갑니다.">
@@ -87,7 +101,10 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
             <Property label="키">
               {settings.keyPresent ? <Badge tone="success">있음</Badge> : <Badge tone="danger">없음</Badge>}
             </Property>
-            <Property label="권한">{settings.admin ? "관리자(바꿀 수 있음)" : "읽기 전용"}</Property>
+            <Property label="권한">
+              {settings.adminVia ? ADMIN_VIA_LABEL[settings.adminVia] : settings.admin ? "관리자" : "읽기 전용"}
+              {settings.adminVia === "token" ? <> <ForgetAdminToken onForget={() => void reload()} /></> : null}
+            </Property>
             {settings.testMode ? <Property label="모드"><Badge tone="warn">테스트 모드: 고정 AI 응답</Badge></Property> : null}
           </PropertyList>
           {!settings.keyPresent ? (
@@ -118,12 +135,12 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
         </Card>
       </Section>
 
-      <StageForm settings={settings} models={ping?.ok ? ping.models : []} onSaved={onSaved} />
+      <StageForm settings={settings} models={ping?.ok ? ping.models : []} onSaved={onSaved} onForbidden={setAskToken} />
     </>
   );
 }
 
-function StageForm({ settings, models, onSaved }: { settings: SettingsView; models: string[]; onSaved: (s: SettingsView) => void }) {
+function StageForm({ settings, models, onSaved, onForbidden }: { settings: SettingsView; models: string[]; onSaved: (s: SettingsView) => void; onForbidden: (message: string) => void }) {
   const saved = useMemo(() => toDraft(settings.stages), [settings.stages]);
   const [draft, setDraft] = useState<Draft>(saved);
   const [saving, setSaving] = useState(false);
@@ -147,6 +164,7 @@ function StageForm({ settings, models, onSaved }: { settings: SettingsView; mode
       setMessage({ tone: "success", text: `${changed.length}개 단계를 저장했습니다. 다음 AI 실행부터 적용됩니다.` });
     } catch (e) {
       setMessage({ tone: "error", text: errorMessage(e) });
+      if (isApiError(e) && e.code === "forbidden") onForbidden(e.message);
     } finally {
       setSaving(false);
     }

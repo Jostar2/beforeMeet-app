@@ -57,7 +57,7 @@ function divergence(ctx: Ctx, id: string, status: Divergence["status"], extra: P
 function run(ctx: Ctx, id: string, startedAt: string, extra: Partial<AiRun> = {}) {
   insert(ctx.db, "aiRuns", {
     id, meetingId: MID, stage: "cases", targetId: AG1, model: "m", effort: "low", status: "succeeded", error: null, actorId: O, privateTo: null,
-    inputHash: "h", request: {}, staleInput: false, created: 0, dropped: 0, usage: null, startedAt, finishedAt: startedAt, ...extra,
+    inputHash: "h", request: {}, staleInput: false, created: 0, dropped: 0, skipped: 0, usage: null, startedAt, finishedAt: startedAt, ...extra,
   });
 }
 function decision(ctx: Ctx, id: string, status: Decision["status"], agendaId = AG1, ownerId = P) {
@@ -79,15 +79,18 @@ test("삭제된 참석자·다른 회의 행위자는 거부되고 me는 DB 값�
   assert.equal(v.testMode, true);
 });
 
-test("참석자: 삭제된 사람 제외, 링크는 여는 사람에게만 /p/<token>, 안건은 position 순", () => {
+test("참석자: 삭제된 사람 제외, 링크는 여는 사람에게도 뷰로 나가지 않는다, 안건은 position 순", () => {
   const ctx = setup();
+  submitted(ctx, O, P);
   const o = getMeetingView(ctx, act(O, true));
   assert.deepEqual(o.participants.map((p) => p.id), [O, P, Q]);
-  assert.equal(o.participants[1].link, `/p/${issueToken(ctx.secret, P, 2)}`);
   assert.ok(!("removedAt" in o.participants[0]));
   assert.deepEqual(o.agenda.map((a) => a.id), [AG1, AG2]);
-  const p = getMeetingView(ctx, act(P));
-  assert.ok(p.participants.every((x) => x.link === null));
+  for (const v of [o, getMeetingView(ctx, act(P)), getMeetingView(ctx, act(Q))]) {
+    assert.ok(v.participants.every((x) => !("link" in x)), "참석자에 link 필드가 없다");
+    const json = JSON.stringify(v);
+    for (const id of [O, P, Q]) assert.ok(!json.includes(issueToken(ctx.secret, id, 2)), `${v.me.participantId}의 뷰에 ${id}의 링크`);
+  }
 });
 
 test("카드: myCards는 철회 포함 전부, sharedCards는 제출 뒤 남의 shared만", () => {
@@ -103,7 +106,10 @@ test("카드: myCards는 철회 포함 전부, sharedCards는 제출 뒤 남의 
   assert.deepEqual(o.myCards.map((c) => c.id), ["card_o1"]);
   assert.deepEqual(o.sharedCards, []);
   assert.equal(o.sharedCardsHidden, true);
-  assert.equal(o.participants.find((x) => x.id === Q)?.sharedCardCount, 1, "개수는 제출 전에도 보인다");
+  assert.equal(o.participants.find((x) => x.id === Q)?.sharedCardCount, 0, "제출 전에는 남의 카드 개수도 0");
+  assert.equal(o.participants.find((x) => x.id === Q)?.submittedAt !== null, true, "제출 여부는 제출 전에도 보인다");
+  assert.equal(o.readiness.agendas[0].sharedCards, 0, "제출 전에는 안건별 카드 수도 0");
+  assert.equal(getMeetingView(ctx, act(Q)).participants.find((x) => x.id === P)?.sharedCardCount, 1, "제출하면 개수가 보인다");
 
   const p = getMeetingView(ctx, act(P));
   assert.deepEqual(p.myCards.map((c) => c.id), ["card_p1", "card_p2"]);
@@ -361,4 +367,99 @@ test("판례 연결: 연결된 판례의 코드·결정문·상태", () => {
   });
   insert(ctx.db, "precedentLinks", { meetingId: MID, precedentId: "prc_1", linkedBy: O, linkedAt: ctx.now() });
   assert.deepEqual(getMeetingView(ctx, act(P)).precedentLinks, [{ precedentId: "prc_1", code: "BM-0001", statement: "옛 결정", status: "superseded" }]);
+});
+
+test("제출 전 숫자: 안건별 카드·사례·수락 수와 참석자별 카드·답 수는 0, 제출 여부는 그대로", () => {
+  const ctx = setup();
+  card(ctx, "card_p1", P, "shared");
+  card(ctx, "card_q1", Q, "shared");
+  submitted(ctx, P, Q);
+  kase(ctx, "case_o", "open");
+  kase(ctx, "case_r", "revealed");
+  kase(ctx, "case_d", "draft");
+  ans(ctx, "ans_p", "case_r", P);
+  ans(ctx, "ans_q", "case_o", Q);
+  divergence(ctx, "div_a", "accepted");
+  divergence(ctx, "div_c", "candidate");
+
+  const o = getMeetingView(ctx, act(O, true)); // 여는 사람, 제출 전
+  assert.deepEqual(
+    o.readiness.agendas.map((a) => [a.sharedCards, a.casesDraft, a.casesOpen, a.casesRevealed, a.accepted, a.candidates]),
+    [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]],
+  );
+  assert.deepEqual(o.participants.map((p) => [p.id, p.sharedCardCount, p.answeredCaseCount, p.submittedAt !== null]), [[O, 0, 0, false], [P, 0, 0, true], [Q, 0, 0, true]]);
+  assert.equal(o.readiness.submitted, 2);
+
+  submitted(ctx, O);
+  const o2 = getMeetingView(ctx, act(O, true));
+  assert.deepEqual(o2.readiness.agendas[0], { ...o2.readiness.agendas[0], sharedCards: 2, casesDraft: 1, casesOpen: 1, casesRevealed: 1, accepted: 1, candidates: 1 });
+  assert.deepEqual(o2.participants.map((p) => [p.sharedCardCount, p.answeredCaseCount]), [[0, 0], [1, 1], [1, 1]]);
+});
+
+test("카드 번호: 볼 수 있는 카드 안에서 #1부터 매겨 숨은 카드 수가 번호 틈으로 드러나지 않는다", () => {
+  const ctx = setup();
+  card(ctx, "card_q0", Q, "draft"); // P에게 숨음
+  card(ctx, "card_o0", O, "draft"); // P에게 숨음
+  card(ctx, "card_q1", Q, "shared");
+  card(ctx, "card_p1", P, "shared");
+  card(ctx, "card_q2", Q, "shared");
+  submitted(ctx, P, Q);
+  const p = getMeetingView(ctx, act(P));
+  assert.deepEqual(["card_q1", "card_p1", "card_q2"].map((id) => p.refIndex[`card:${id}`]?.label), ["#1", "#2", "#3"]);
+  assert.equal(p.refIndex["card:card_q0"], undefined);
+  // Q는 자기 draft 카드를 본다. 번호는 Q가 보는 카드 안에서 매긴다(O의 draft는 빠진다).
+  const q = getMeetingView(ctx, act(Q));
+  assert.deepEqual(["card_q0", "card_q1", "card_p1", "card_q2"].map((id) => q.refIndex[`card:${id}`]?.label), ["#1", "#2", "#3", "#4"]);
+  // 제출 전 O는 자기 카드만 본다.
+  assert.equal(getMeetingView(ctx, act(O, true)).refIndex["card:card_o0"]?.label, "#1");
+});
+
+test("여는 사람 할 일: 사례 만들기(제출 2명+·shared 카드·사례 없음), 갈린 지점 찾기(공개 사례·분류 항목 없음)", () => {
+  const ctx = setup();
+  card(ctx, "card_p1", P, "shared");
+  card(ctx, "card_p2", P, "shared", { agendaId: AG2 });
+  submitted(ctx, O);
+  const kinds = (v: ReturnType<typeof getMeetingView>) => v.todos.filter((t) => t.kind === "generate-cases" || t.kind === "run-comparison").map((t) => [t.kind, t.targetId, t.tab, t.label]);
+  assert.deepEqual(kinds(getMeetingView(ctx, act(O, true))), [], "제출자 1명: 아직 아님");
+  submitted(ctx, P);
+  assert.deepEqual(kinds(getMeetingView(ctx, act(O, true))), [
+    ["generate-cases", AG1, "cases", "사례 만들기: 첫째?"],
+    ["generate-cases", AG2, "cases", "사례 만들기: 둘째?"],
+  ]);
+  assert.deepEqual(kinds(getMeetingView(ctx, act(P))), [], "여는 사람이 아니면 없다");
+
+  kase(ctx, "case_d", "draft");
+  assert.deepEqual(kinds(getMeetingView(ctx, act(O, true))).map((k) => [k[0], k[1]]), [["generate-cases", AG2]], "초안 사례가 있으면 만들기 할 일 없음");
+  update(ctx.db, "cases", { id: "case_d" }, { status: "open" });
+  assert.deepEqual(kinds(getMeetingView(ctx, act(O, true))).map((k) => [k[0], k[1]]), [["generate-cases", AG2]]);
+  update(ctx.db, "cases", { id: "case_d" }, { status: "revealed" });
+  assert.deepEqual(kinds(getMeetingView(ctx, act(O, true))), [
+    ["run-comparison", AG1, "cases", "갈린 지점 찾기: 첫째?"],
+    ["generate-cases", AG2, "cases", "사례 만들기: 둘째?"],
+  ]);
+  // 어떤 상태든 분류 항목이 있으면 비교한 것으로 본다.
+  divergence(ctx, "div_x", "declined", { declineReason: "아님" });
+  assert.deepEqual(kinds(getMeetingView(ctx, act(O, true))).map((k) => [k[0], k[1]]), [["generate-cases", AG2]]);
+});
+
+test("결정권자 할 일: 수락된 분류 항목이 있고 초안·승인 결정이 없으면 결정문 쓰기", () => {
+  const ctx = setup();
+  submitted(ctx, O, P, Q);
+  const writes = (who: string, org = false) => getMeetingView(ctx, act(who, org)).todos.filter((t) => t.kind === "write-decision").map((t) => [t.targetId, t.tab, t.label]);
+  divergence(ctx, "div_c", "candidate");
+  assert.deepEqual(writes(P), [], "후보만 있으면 아직 아님");
+  divergence(ctx, "div_a", "accepted");
+  assert.deepEqual(writes(P), [[AG1, "decisions", "결정문 쓰기: 첫째?"]]);
+  assert.deepEqual(writes(Q), [], "결정권자가 아니면 없다");
+  assert.deepEqual(writes(O, true), [], "여는 사람이어도 결정권자가 아니면 없다");
+  decision(ctx, "dec_r", "rejected");
+  assert.deepEqual(writes(P).length, 1, "반려된 결정만 있으면 다시 쓴다");
+  decision(ctx, "dec_d", "draft");
+  assert.deepEqual(writes(P), [], "초안이 있으면 없다");
+  update(ctx.db, "decisions", { id: "dec_d" }, { status: "approved", approvedRevision: 1, approvedAt: ctx.now() });
+  assert.deepEqual(writes(P), [], "승인됐으면 없다");
+  // 제출 전 결정권자에게는 나오지 않는다(분류 항목이 보이지 않는다).
+  update(ctx.db, "submissions", { participantId: P }, { submittedAt: null });
+  ctx.db.prepare("DELETE FROM decisions").run();
+  assert.deepEqual(writes(P), []);
 });

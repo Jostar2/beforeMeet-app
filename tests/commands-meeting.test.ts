@@ -4,6 +4,7 @@ import { makeTestCtx } from "./helpers";
 import { createMeeting } from "@/server/commands/meeting";
 import { dispatch, parseCommand } from "@/server/commands/dispatch";
 import { resolveActor } from "@/server/auth";
+import { getMeetingView } from "@/server/view";
 import { DomainError, type ErrorCode } from "@/domain/errors";
 import { get, insert, list } from "@/server/repo";
 import type { Actor, Ctx } from "@/server/context";
@@ -249,6 +250,104 @@ test("rotate-link: tokenVersion+1, 새 토큰을 돌려주고 이벤트를 남�
   assert.ok(eventTypes(ctx, created.meetingId).includes("participant.link-rotated"));
   assertDomainError(() => run(ctx, design, { type: "rotate-link", participantId: backend.participantId }), "forbidden");
   assertDomainError(() => run(ctx, organizer, { type: "rotate-link", participantId: "par_9999" }), "not_found");
+});
+
+test("rotate-link: 재발급 이벤트는 공유로 남아 당사자가 제출 전에도 타임라인에서 본다. 링크 값은 이벤트에 없다", () => {
+  const { ctx, created, organizer, backend } = setup();
+  const { token } = run(ctx, organizer, { type: "rotate-link", participantId: backend.participantId }) as { token: string };
+  const event = list(ctx.db, "events", { meetingId: created.meetingId, type: "participant.link-rotated" })[0];
+  assert.equal(event.privateTo, null);
+  assert.equal(event.targetId, backend.participantId);
+  assert.ok(!JSON.stringify(event).includes(token));
+  assert.ok(!JSON.stringify(event).includes(token.split(".")[1]));
+  const timeline = getMeetingView(ctx, resolveActor(ctx, token)).timeline;
+  assert.ok(timeline.some((e) => e.type === "participant.link-rotated" && e.targetId === backend.participantId));
+});
+
+test("rotate-own-link: 본인 링크만 tokenVersion+1, 결과 { token }, 옛 링크(여는 사람이 가진 사본)는 무효, 공유 이벤트에 링크 값 없음", () => {
+  const { ctx, created, design, backend } = setup();
+  const out = run(ctx, design, { type: "rotate-own-link" });
+  assert.deepEqual(Object.keys(out), ["token"]);
+  const token = out.token as string;
+  assert.equal(get(ctx.db, "participants", { id: design.participantId })?.tokenVersion, 2);
+  assert.equal(get(ctx.db, "participants", { id: backend.participantId })?.tokenVersion, 1, "남의 링크는 그대로");
+  assertDomainError(() => resolveActor(ctx, created.participants[1].token), "unauthorized");
+  assert.equal(resolveActor(ctx, token).participantId, design.participantId);
+  assert.equal(resolveActor(ctx, created.participants[2].token).participantId, backend.participantId);
+
+  const events = list(ctx.db, "events", { meetingId: created.meetingId, type: "participant.link-claimed" });
+  assert.equal(events.length, 1);
+  assert.deepEqual([events[0].actorId, events[0].targetId, events[0].privateTo], [design.participantId, design.participantId, null]);
+  assert.ok(!JSON.stringify(events[0]).includes(token.split(".")[1]), "이벤트에 링크 값이 없다");
+  // 여는 사람도 제출 전에 이 사실을 본다(뷰에는 링크 값이 없다).
+  const orgView = getMeetingView(ctx, resolveActor(ctx, created.participants[0].token));
+  assert.ok(orgView.timeline.some((e) => e.type === "participant.link-claimed" && e.targetId === design.participantId));
+  assert.ok(!JSON.stringify(orgView).includes(token));
+
+  // 여는 사람도 자기 링크를 새로 받을 수 있다. 제출 전에도 된다.
+  const orgOut = run(ctx, resolveActor(ctx, created.participants[0].token), { type: "rotate-own-link" });
+  assertDomainError(() => resolveActor(ctx, created.participants[0].token), "unauthorized");
+  assert.equal(resolveActor(ctx, orgOut.token as string).participantId, created.participants[0].participantId);
+});
+
+test("rotate-own-link: 삭제된 참석자는 forbidden", () => {
+  const { ctx, organizer, backend } = setup();
+  run(ctx, organizer, { type: "remove-participant", participantId: backend.participantId });
+  assertDomainError(() => run(ctx, backend, { type: "rotate-own-link" }), "forbidden");
+});
+
+function openCase(ctx: Ctx, meetingId: string, agendaId: string, id: string, answerTargets: string[]) {
+  const now = ctx.now();
+  insert(ctx.db, "cases", { id, meetingId, agendaId, scenario: `${id} 상황`, question: `${id}?`, rationale: "r", predicted: [], discriminating: true, origin: "manual", aiRunId: null, revision: 3, status: "open", outcome: null, answerTargets, revealedAt: null, missingAtReveal: [], createdAt: now });
+}
+function answerCase(ctx: Ctx, caseId: string, participantId: string) {
+  insert(ctx.db, "answers", { id: `ans_${caseId}_${participantId}`, caseId, participantId, stance: "answer", answer: "a", reason: "r", cardIds: [], revision: 1, submittedAt: ctx.now() });
+}
+
+test("remove-participant: 그 사람만 기다리던 open 사례는 같은 트랜잭션에서 공개된다. 다른 사람을 기다리거나 대상이 아니면 그대로", () => {
+  const { ctx, created, organizer, design, backend, agenda } = setup();
+  const mid = created.meetingId;
+  const [o, d, b] = [organizer.participantId, design.participantId, backend.participantId];
+  const { participantId: qa } = run(ctx, organizer, { type: "add-participant", name: "라온", roleLabel: "QA" }) as { participantId: string };
+  openCase(ctx, mid, agenda[0].id, "case_wait_b", [o, d, b]); // o, d 답함, b만 남음 → 공개
+  openCase(ctx, mid, agenda[0].id, "case_wait_qa", [o, b, qa]); // b 빠져도 qa가 남음 → 그대로
+  openCase(ctx, mid, agenda[0].id, "case_no_b", [o, d]); // b가 대상 아님 → 그대로(이미 둘 다 답했어도)
+  for (const [c, p] of [["case_wait_b", o], ["case_wait_b", d], ["case_wait_qa", o], ["case_no_b", o], ["case_no_b", d]] as const) answerCase(ctx, c, p);
+
+  const out = run(ctx, organizer, { type: "remove-participant", participantId: b });
+  assert.deepEqual(out.revealedCaseIds, ["case_wait_b"]);
+  const revealed = get(ctx.db, "cases", { id: "case_wait_b" });
+  assert.equal(revealed?.status, "revealed");
+  assert.ok(revealed?.revealedAt);
+  assert.deepEqual(revealed?.missingAtReveal, []);
+  assert.equal(get(ctx.db, "cases", { id: "case_wait_qa" })?.status, "open");
+  assert.equal(get(ctx.db, "cases", { id: "case_no_b" })?.status, "open");
+
+  const events = list(ctx.db, "events", { meetingId: mid, type: "case.revealed" });
+  assert.equal(events.length, 1);
+  assert.deepEqual([events[0].targetId, events[0].actorId, events[0].revision, events[0].privateTo, events[0].payload], ["case_wait_b", null, 3, null, { reason: "participant-removed" }]);
+  // 참석자 삭제 이벤트 뒤에 공개 이벤트가 온다.
+  const types = eventTypes(ctx, mid);
+  assert.ok(types.lastIndexOf("participant.removed") < types.lastIndexOf("case.revealed"));
+});
+
+test("remove-participant: 공개가 실패하면 참석자 삭제도 되돌린다(같은 트랜잭션)", () => {
+  const { ctx, created, organizer, design, backend, agenda } = setup();
+  openCase(ctx, created.meetingId, agenda[0].id, "case_x", [organizer.participantId, design.participantId, backend.participantId]);
+  answerCase(ctx, "case_x", organizer.participantId);
+  answerCase(ctx, "case_x", design.participantId);
+  const realNow = ctx.now;
+  let calls = 0;
+  // 삭제(removedAt) 다음 공개(revealedAt)에서 시계가 터지게 한다.
+  ctx.now = () => {
+    calls += 1;
+    if (calls === 3) throw new Error("시계 고장");
+    return realNow();
+  };
+  assert.throws(() => run(ctx, organizer, { type: "remove-participant", participantId: backend.participantId }), /시계 고장/);
+  ctx.now = realNow;
+  assert.equal(get(ctx.db, "participants", { id: backend.participantId })?.removedAt, null);
+  assert.equal(get(ctx.db, "cases", { id: "case_x" })?.status, "open");
 });
 
 test("거부된 명령은 아무 쓰기도 남기지 않는다(트랜잭션 되돌림)", () => {

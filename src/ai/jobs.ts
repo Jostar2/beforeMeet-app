@@ -8,7 +8,7 @@ import { transaction } from "@/server/db";
 import { get, insert, list, query, update } from "@/server/repo";
 import { getStageSetting } from "@/server/settings";
 import { AI_LIMITS } from "@/server/limits";
-import { createDefaultTransport, type AiTransport, type AiUsage } from "./transport";
+import { createDefaultTransport, redact, type AiTransport, type AiUsage } from "./transport";
 import { PROMPT_VERSION } from "./prompts";
 import { extractPrompt, artifactPromptLength } from "./prompts/extract";
 import { casesPrompt } from "./prompts/cases";
@@ -19,6 +19,15 @@ import { buildCasesInput, runCases, type CasesInput, type DraftCase } from "./st
 import { buildCompareInput, runCompare, type CompareInput, type DivergenceCandidate } from "./stages/compare";
 import { buildDecisionDraftInput, runDecisionDraft, type DecisionDraftInput, type DraftDecision } from "./stages/decision-draft";
 import { AiStageError, addUsage, normalizeText, type SharedSnapshot, type StageOptions } from "./stages/shared";
+
+/**
+ * 비용 한도(aiRuns 행 기준, 최근 1시간). 참석자당 한도·회의당 동시 실행 수는 src/server/limits.ts AI_LIMITS.
+ * 한 실행은 검증 실패 재시도까지 최대 2번 호출한다.
+ */
+export const AI_COST_LIMITS = {
+  runsPerMeetingPerHour: 120,
+  runsPerServerPerHour: 400,
+} as const;
 
 export type RunRequest =
   | { stage: "extract"; artifactIds: Id[] }
@@ -208,6 +217,14 @@ function checkRateLimit(ctx: Ctx, actor: Actor, now: string): void {
   if (recent >= AI_LIMITS.callsPerParticipantPerHour) {
     throw new DomainError("rate_limited", `AI 실행은 한 사람당 1시간에 ${AI_LIMITS.callsPerParticipantPerHour}회까지입니다. 잠시 뒤 다시 시도하세요.`);
   }
+  const meetingRecent = query(ctx.db, "aiRuns", `"meetingId" = ? AND "startedAt" > ?`, [actor.meetingId, since]).length;
+  if (meetingRecent >= AI_COST_LIMITS.runsPerMeetingPerHour) {
+    throw new DomainError("rate_limited", `AI 실행은 한 회의에서 1시간에 ${AI_COST_LIMITS.runsPerMeetingPerHour}회까지입니다. 잠시 뒤 다시 시도하세요.`);
+  }
+  const serverRecent = query(ctx.db, "aiRuns", `"startedAt" > ?`, [since]).length;
+  if (serverRecent >= AI_COST_LIMITS.runsPerServerPerHour) {
+    throw new DomainError("rate_limited", `이 서버의 AI 실행은 1시간에 ${AI_COST_LIMITS.runsPerServerPerHour}회까지입니다. 잠시 뒤 다시 시도하세요.`);
+  }
   const active = query(ctx.db, "aiRuns", `"meetingId" = ? AND "status" IN ('queued', 'running')`, [actor.meetingId]).length;
   if (active >= AI_LIMITS.concurrentPerMeeting) {
     throw new DomainError("rate_limited", `이 회의에서 동시에 돌릴 수 있는 AI 실행은 ${AI_LIMITS.concurrentPerMeeting}개입니다. 진행 중인 실행이 끝난 뒤 다시 시도하세요.`);
@@ -219,8 +236,17 @@ function checkRateLimit(ctx: Ctx, actor: Actor, now: string): void {
  * aiRuns 행(status "queued", inputHash)을 만든 뒤 runId를 돌려준다. 실패하면 DomainError를 던진다.
  * 처리기는 { result: { runId }, afterCommit: [() => ctx.ai.start(runId)] }를 돌려준다.
  */
+/** 같은 회의·단계·대상(extract는 행위자)의 queued/running 실행이 있으면 새로 만들지 않는다. */
+function checkDuplicate(ctx: Ctx, actor: Actor, request: RunRequest): void {
+  const same = request.stage === "extract"
+    ? query(ctx.db, "aiRuns", `"meetingId" = ? AND "stage" = ? AND "actorId" = ? AND "status" IN ('queued', 'running')`, [actor.meetingId, request.stage, actor.participantId])
+    : query(ctx.db, "aiRuns", `"meetingId" = ? AND "stage" = ? AND "targetId" IS ? AND "status" IN ('queued', 'running')`, [actor.meetingId, request.stage, request.agendaId]);
+  if (same.length > 0) throw invalid("같은 실행이 진행 중입니다. 끝난 뒤 다시 시도하세요.");
+}
+
 export function createRun(ctx: Ctx, actor: Actor, request: RunRequest): Id {
   authorize(ctx, actor, request);
+  checkDuplicate(ctx, actor, request);
   const now = ctx.now();
   checkRateLimit(ctx, actor, now);
   const si = buildInput(ctx.db, actor.meetingId, actor.participantId, request);
@@ -234,7 +260,7 @@ export function createRun(ctx: Ctx, actor: Actor, request: RunRequest): Id {
     targetId: request.stage === "extract" ? null : request.agendaId,
     model: setting.model, effort: setting.effort, status: "queued", error: null,
     actorId: actor.participantId, privateTo, inputHash: hashInput(si), request: { ...request }, staleInput: false,
-    created: 0, dropped: 0, usage: null, startedAt: now, finishedAt: null,
+    created: 0, dropped: 0, skipped: 0, usage: null, startedAt: now, finishedAt: null,
   });
   emit(ctx, {
     meetingId: actor.meetingId, actorId: actor.participantId, type: "ai.queued", targetType: "aiRun", targetId: runId,
@@ -245,23 +271,24 @@ export function createRun(ctx: Ctx, actor: Actor, request: RunRequest): Id {
 
 // ── 실행 ──────────────────────────────────────────────────
 
-export async function runStage(transport: AiTransport, setting: { model: string; effort: AiRun["effort"] }, si: StageInput, options: StageOptions = {}): Promise<{ result: StageOutput; dropped: number; usage: AiUsage | null; model: string }> {
+export async function runStage(transport: AiTransport, setting: { model: string; effort: AiRun["effort"] }, si: StageInput, options: StageOptions = {}): Promise<{ result: StageOutput; dropped: number; usage: AiUsage | null; model: string; calls: number }> {
+  const meta = (r: { dropped: number; usage: AiUsage | null; model: string; calls: number }) => ({ dropped: r.dropped, usage: r.usage, model: r.model, calls: r.calls });
   switch (si.stage) {
     case "extract": {
       const r = await runExtract(transport, setting, si.input, options);
-      return { result: { stage: "extract", output: r.output }, dropped: r.dropped, usage: r.usage, model: r.model };
+      return { result: { stage: "extract", output: r.output }, ...meta(r) };
     }
     case "cases": {
       const r = await runCases(transport, setting, si.input, options);
-      return { result: { stage: "cases", output: r.output }, dropped: r.dropped, usage: r.usage, model: r.model };
+      return { result: { stage: "cases", output: r.output }, ...meta(r) };
     }
     case "compare": {
       const r = await runCompare(transport, setting, si.input, options);
-      return { result: { stage: "compare", output: r.output }, dropped: r.dropped, usage: r.usage, model: r.model };
+      return { result: { stage: "compare", output: r.output }, ...meta(r) };
     }
     case "decision-draft": {
       const r = await runDecisionDraft(transport, setting, si.input, options);
-      return { result: { stage: "decision-draft", output: r.output }, dropped: r.dropped, usage: r.usage, model: r.model };
+      return { result: { stage: "decision-draft", output: r.output }, ...meta(r) };
     }
   }
 }
@@ -272,8 +299,26 @@ function loadRequest(db: Db, run: AiRun): RunRequest {
   return request;
 }
 
+/**
+ * 인용이 지금 DB에서도 그대로인지. 실행 중에 카드가 고쳐지거나 철회되고, 답이 바뀌면 false.
+ * 카드 수정 연쇄는 커밋된 분류 항목만 표시하므로, 실행 중에 바뀐 근거는 저장할 때 여기서 잡는다.
+ */
+function citationCurrent(db: Db, meetingId: Id, ref: { type: string; id: Id; revision: number }): boolean {
+  if (ref.type === "card") {
+    const card = get(db, "cards", { id: ref.id });
+    return Boolean(card && card.meetingId === meetingId && card.status === "shared" && card.revision === ref.revision);
+  }
+  if (ref.type === "answer") {
+    const answer = get(db, "answers", { id: ref.id });
+    const c = answer ? get(db, "cases", { id: answer.caseId }) : null;
+    return Boolean(answer && c && c.meetingId === meetingId && c.status === "revealed" && answer.revision === ref.revision);
+  }
+  const para = get(db, "paraphrases", { id: ref.id });
+  return Boolean(para && para.meetingId === meetingId && ref.revision === 1 && (para.status === "confirmed" || para.status === "rejected"));
+}
+
 /** 결과 행 저장. 저장한 수와 건너뛴 수(같은 문장 후보)를 돌려준다. */
-function saveRows(ctx: Ctx, run: AiRun, result: StageOutput): { created: number; skipped: number } {
+function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean): { created: number; skipped: number } {
   const at = ctx.now();
   switch (result.stage) {
     case "extract": {
@@ -307,10 +352,11 @@ function saveRows(ctx: Ctx, run: AiRun, result: StageOutput): { created: number;
       return { created: result.output.length, skipped: 0 };
     case "compare":
       for (const d of result.output) {
+        const evidenceChanged = d.citations.some((ref) => !citationCurrent(ctx.db, run.meetingId, ref));
         insert(ctx.db, "divergences", {
           id: ctx.newId("divergence"), meetingId: run.meetingId, agendaId: d.agendaId, caseIds: d.caseIds, category: d.category,
           summary: d.summary, participantIds: d.participantIds, citations: d.citations, route: d.route, inform: d.inform,
-          origin: "ai", aiRunId: run.id, status: "candidate", declineReason: null, mergedInto: null, evidenceChanged: false,
+          origin: "ai", aiRunId: run.id, status: "candidate", declineReason: null, mergedInto: null, evidenceChanged,
           createdAt: at, triagedBy: null, triagedAt: null,
         });
       }
@@ -320,15 +366,36 @@ function saveRows(ctx: Ctx, run: AiRun, result: StageOutput): { created: number;
       const agenda = get(ctx.db, "agenda", { id: d.agendaId });
       if (!agenda || agenda.ownerId !== run.actorId) throw invalid("실행 중 결정권자가 바뀌어 초안을 저장하지 않았습니다.");
       if (hasOpenDecision(ctx.db, d.agendaId)) throw invalid("이미 작성 중인 결정이 있습니다");
+      // 실행 중 입력이 바뀌었거나 연결한 갈린 지점의 근거가 바뀌었으면 승인 전에 다시 확인하게 한다.
+      const evidenceChanged = staleInput || d.divergenceIds.some((id) => get(ctx.db, "divergences", { id })?.evidenceChanged === true);
       insert(ctx.db, "decisions", {
         id: ctx.newId("decision"), meetingId: run.meetingId, agendaId: d.agendaId, divergenceIds: d.divergenceIds,
         ownerId: run.actorId, statement: d.statement, rationale: d.rationale, dissent: d.dissent,
         consequences: d.consequences, confirmation: d.confirmation, reviewAt: null, appliesWhen: null, supersedes: null,
-        origin: "ai-draft", aiRunId: run.id, revision: 1, status: "draft", evidenceChanged: false,
+        origin: "ai-draft", aiRunId: run.id, revision: 1, status: "draft", evidenceChanged,
         approvedRevision: null, approvedAt: null, precedentId: null, createdAt: at, updatedAt: at,
       });
       return { created: 1, skipped: 0 };
     }
+  }
+}
+
+/**
+ * aiRuns.error와 ai.failed 이벤트에 남길 문장. 공유 실행(privateTo null)은 모델 원응답·게이트웨이 본문이 섞일 수 있는
+ * 자세한 문장 대신 분류 문장만 쓴다. 본인 전용(extract)은 자세한 문장을 그대로 둔다.
+ */
+function failureMessage(run: AiRun, error: unknown): string {
+  if (!(error instanceof DomainError)) return "AI 실행 중 내부 오류가 났습니다.";
+  if (!(error instanceof AiStageError) || run.privateTo !== null) return error.message;
+  switch (error.kind) {
+    case "format": return `모델 응답 형식 오류: 두 번 모두 검증을 통과하지 못했습니다(${run.model}).`;
+    case "http": return `게이트웨이 HTTP ${error.status ?? "오류"}: 게이트웨이가 요청을 처리하지 못했습니다.`;
+    case "timeout": return "시간 초과: 모델 응답이 제한 시간 안에 끝나지 않았습니다.";
+    case "stream": return "스트림 끊김: 모델 응답이 두 번 모두 중간에 끊겼습니다.";
+    case "model": return "모델 호출 실패: 게이트웨이가 모델 실패를 알렸습니다.";
+    case "network": return "게이트웨이 연결 실패: 네트워크와 게이트웨이 주소를 확인하세요.";
+    case "cancel": return "모델 호출이 취소되었습니다.";
+    case "config": return error.message; // 키 없음·모르는 모델: 우리가 만든 문장이라 원응답이 없다
   }
 }
 
@@ -358,24 +425,29 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
         throw invalid(`실행 중 입력이 바뀌어 결과를 저장하지 못했습니다: ${why}`);
       }
       const staleInput = staleAtStart || hashInput(latest) !== run.inputHash;
-      const { created, skipped } = saveRows(ctx, run, out.result);
-      update(ctx.db, "aiRuns", { id: run.id }, { status: "succeeded", error: null, staleInput, created, dropped: out.dropped, usage, finishedAt: ctx.now() });
+      const { created, skipped } = saveRows(ctx, run, out.result, staleInput);
+      update(ctx.db, "aiRuns", { id: run.id }, { status: "succeeded", error: null, staleInput, created, dropped: out.dropped, skipped, usage, finishedAt: ctx.now() });
       emit(ctx, {
         meetingId: run.meetingId, actorId: null, type: "ai.succeeded", targetType: "aiRun", targetId: run.id,
-        payload: { stage: run.stage, created, dropped: out.dropped, skipped, staleInput, model: out.model, promptVersion: PROMPT_VERSION[run.stage as AiStage] },
+        payload: { stage: run.stage, created, dropped: out.dropped, skipped, staleInput, model: out.model, calls: out.calls, promptVersion: PROMPT_VERSION[run.stage as AiStage] },
         privateTo: run.privateTo,
       });
     });
   } catch (error) {
     if (error instanceof AiStageError) usage = addUsage(usage, error.usage);
-    const message = error instanceof DomainError ? error.message : "AI 실행 중 내부 오류가 났습니다.";
+    const message = failureMessage(run, error);
     if (!(error instanceof DomainError)) console.error(`[ai] ${run.id} 내부 오류: ${error instanceof Error ? error.name : typeof error}`);
+    else if (error instanceof AiStageError && run.privateTo === null) {
+      // 공유 실행 화면에는 분류 문장만 보인다. 자세한 문장은 서버 콘솔에만(키 가림).
+      console.error(`[ai] ${run.id} ${run.stage} 실패(${error.kind}): ${redact(error.message).slice(0, 500)}`);
+    }
+    const calls = error instanceof AiStageError ? error.calls : null;
     try {
       transaction(ctx.db, () => {
         update(ctx.db, "aiRuns", { id: run.id }, { status: "failed", error: message, usage, finishedAt: ctx.now() });
         emit(ctx, {
           meetingId: run.meetingId, actorId: null, type: "ai.failed", targetType: "aiRun", targetId: run.id,
-          payload: { stage: run.stage, error: message }, privateTo: run.privateTo,
+          payload: { stage: run.stage, error: message, calls }, privateTo: run.privateTo,
         });
       });
     } catch {

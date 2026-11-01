@@ -41,15 +41,18 @@ function emitCard(ctx: Ctx, actor: Actor, type: string, card: StanceCard, payloa
 
 /**
  * shared 카드가 바뀌거나 철회됐을 때의 연쇄. 같은 트랜잭션에서 부른다.
- * 바꿔 말하기 pending/confirmed → stale, 인용한 분류 항목(candidate/accepted/snoozed. 보류는 그대로 수락될 수 있다) → evidenceChanged,
+ * 바꿔 말하기 pending/confirmed → stale, 그 카드나 그 카드의 바꿔 말하기를 인용한 분류 항목
+ * (candidate/accepted/snoozed/declined. 보류·기각은 다시 수락될 수 있다) → evidenceChanged,
  * 그 분류 항목을 묶은 draft 결정 → evidenceChanged, approved 결정의 판례 → evidenceChanged(snapshot은 그대로).
  */
 function cascadeCardChange(ctx: Ctx, card: StanceCard) {
   const paraphrases = query(ctx.db, "paraphrases", "cardId = ? AND status IN ('pending', 'confirmed')", [card.id]);
+  // 상태를 바꾸기 전에 이 카드의 바꿔 말하기 id를 모두 모은다(거절된 것도 인용될 수 있다).
+  const paraphraseIds = new Set(list(ctx.db, "paraphrases", { cardId: card.id }).map((p) => p.id));
   for (const p of paraphrases) update(ctx.db, "paraphrases", { id: p.id }, { status: "stale" });
 
   const divergences = query(ctx.db, "divergences", "meetingId = ? AND status IN ('candidate', 'accepted', 'snoozed', 'declined')", [card.meetingId])
-    .filter((d) => d.citations.some((ref) => ref.type === "card" && ref.id === card.id));
+    .filter((d) => d.citations.some((ref) => (ref.type === "card" && ref.id === card.id) || (ref.type === "paraphrase" && paraphraseIds.has(ref.id))));
   const divergenceIds = new Set(divergences.map((d) => d.id));
   for (const d of divergences) {
     if (!d.evidenceChanged) update(ctx.db, "divergences", { id: d.id }, { evidenceChanged: true });

@@ -432,6 +432,33 @@ test("withdraw-card(shared): withdrawn이 되고 같은 연쇄가 일어난다(�
   const event = lastEvent(f.ctx, f.meetingId);
   assert.deepEqual([event.type, event.privateTo], ["card.withdrawn", null]);
 });
+test("#16 카드 수정 연쇄: 그 카드의 바꿔 말하기(거절된 것 포함)를 인용한 분류 항목과 그 draft 결정도 evidenceChanged", () => {
+  const f = cascadeFixture();
+  const { ctx, meetingId, design, front, agenda } = f;
+  // 거절된 바꿔 말하기(비교 단계 입력·인용 대상)
+  const rejected = run(ctx, front, { type: "paraphrase-card", cardId: f.x, cardRevision: 1, text: "애니메이션을 빼자는 뜻" }).paraphraseId as string;
+  run(ctx, design, { type: "respond-paraphrase", paraphraseId: rejected, verdict: "rejected", reason: "그 뜻이 아님" });
+  const now = ctx.now();
+  const divByPara = (id: string, paraphraseId: string) => insert(ctx.db, "divergences", {
+    id, meetingId, agendaId: agenda[0].id, caseIds: [], category: "term", summary: "말뜻", participantIds: [design.participantId, front.participantId],
+    citations: [{ type: "paraphrase", id: paraphraseId, revision: 1 }], route: "decide", inform: null, origin: "manual", aiRunId: null, status: "accepted",
+    declineReason: null, mergedInto: null, evidenceChanged: false, createdAt: now, triagedBy: null, triagedAt: null,
+  });
+  divByPara("div_para_rej", rejected);
+  divByPara("div_para_conf", f.paraConfirmed);
+  divByPara("div_para_other", f.paraOther);
+  insert(ctx.db, "decisions", {
+    id: "dec_para", meetingId, agendaId: agenda[0].id, divergenceIds: ["div_para_rej"], ownerId: f.organizer.participantId, statement: "결정", rationale: "이유",
+    dissent: null, consequences: null, confirmation: null, reviewAt: null, appliesWhen: null, supersedes: null, origin: "manual", aiRunId: null, revision: 1,
+    status: "draft", evidenceChanged: false, approvedRevision: null, approvedAt: null, precedentId: null, createdAt: now, updatedAt: now,
+  });
+  run(ctx, design, { type: "update-card", cardId: f.x, kind: "constraint", text: "애니메이션은 30fps 안에서", expectedRevision: 1 });
+  const changed = (id: string) => get(ctx.db, "divergences", { id })?.evidenceChanged;
+  assert.equal(changed("div_para_rej"), true, "거절된 바꿔 말하기 인용");
+  assert.equal(changed("div_para_conf"), true, "확인된 바꿔 말하기 인용(이번 연쇄에서 stale이 된 것)");
+  assert.equal(changed("div_para_other"), false, "다른 카드의 바꿔 말하기");
+  assert.equal(get(ctx.db, "decisions", { id: "dec_para" })?.evidenceChanged, true);
+});
 // ── submit-stance ───────────────────────────────────────
 
 test("submit-stance: draft 카드 전부 shared, submittedAt 기록, 공유 이벤트. deferred 후보는 괜찮다", () => {

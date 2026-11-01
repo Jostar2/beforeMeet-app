@@ -477,3 +477,101 @@ test("create-divergence 거부: 인용 없음, 옛 revision, draft 카드, 다�
   rejects(() => run(ctx, actor("par_b"), createDiv()), "forbidden");
   assert.equal(list(ctx.db, "divergences").length, 0);
 });
+
+// ── 검토 발견 회귀 ─────────────────────────────────────────
+
+/** agd_1의 draft 결정(결정권자 par_org)이 이 분류 항목들을 연결한다. */
+function draftDecision(ctx: Ctx, divergenceIds: string[]): string {
+  insert(ctx.db, "decisions", {
+    id: "dec_1", meetingId: "mtg_1", agendaId: "agd_1", divergenceIds, ownerId: "par_org", statement: "결정", rationale: "이유",
+    dissent: null, consequences: null, confirmation: null, reviewAt: null, appliesWhen: null, supersedes: null, origin: "manual", aiRunId: null,
+    revision: 1, status: "draft", evidenceChanged: false, approvedRevision: null, approvedAt: null, precedentId: null, createdAt: T0, updatedAt: T0,
+  });
+  return "dec_1";
+}
+
+test("#5 분류함 이벤트: 결과가 accepted가 아니면 여는 사람 전용, 기각 사유는 전용 이벤트에만, accepted에서 빠지면 공유 unaccepted", () => {
+  const ctx = setup();
+  const div = candidate(ctx);
+  run(ctx, ORG, triage(div, { action: "snooze" }));
+  run(ctx, ORG, triage(div, { action: "reopen" }));
+  run(ctx, ORG, triage(div, { action: "decline", reason: "비밀 사유" }));
+  for (const type of ["divergence.snoozed", "divergence.reopened", "divergence.declined"]) {
+    const [e] = events(ctx, type);
+    assert.equal(e.privateTo, "par_org", type);
+  }
+  assert.equal(events(ctx, "divergence.declined")[0].payload.reason, "비밀 사유");
+  assert.equal(events(ctx, "divergence.unaccepted").length, 0, "accepted였던 적이 없으면 남기지 않는다");
+
+  run(ctx, ORG, triage(div, { action: "reopen" }));
+  run(ctx, ORG, triage(div, { inform: INFORM }));
+  const accepted = events(ctx, "divergence.accepted")[0];
+  assert.equal(accepted.privateTo, null, "accepted는 참석자가 보는 항목이라 공유");
+  run(ctx, ORG, triage(div, { action: "decline", reason: "두 번째 비밀 사유" }));
+  const unaccepted = events(ctx, "divergence.unaccepted");
+  assert.equal(unaccepted.length, 1);
+  assert.equal(unaccepted[0].privateTo, null);
+  assert.ok(!JSON.stringify(unaccepted[0].payload).includes("비밀 사유"), "공유 이벤트에 사유 없음");
+  const shared = list(ctx.db, "events", { targetId: div }).filter((e) => e.privateTo === null);
+  assert.ok(shared.every((e) => !JSON.stringify(e.payload).includes("비밀 사유")), "공유 이벤트 어디에도 사유 없음");
+
+  // accepted → merged·reopen도 공유 unaccepted를 남긴다.
+  const a = candidate(ctx);
+  const b = candidate(ctx);
+  run(ctx, ORG, triage(a, { inform: INFORM }));
+  run(ctx, ORG, triage(a, { action: "merge", mergeInto: b }));
+  assert.equal(events(ctx, "divergence.merged").at(-1)!.privateTo, "par_org");
+  assert.equal(events(ctx, "divergence.unaccepted").length, 2);
+});
+
+test("#13 다른 안건의 항목에는 병합할 수 없다", () => {
+  const ctx = setup();
+  const a = candidate(ctx, { agendaId: "agd_1" });
+  const b = candidate(ctx, { agendaId: "agd_2" });
+  const goal = candidate(ctx, { agendaId: null });
+  rejects(() => run(ctx, ORG, triage(a, { action: "merge", mergeInto: b })), "invalid", /다른 안건/);
+  rejects(() => run(ctx, ORG, triage(a, { action: "merge", mergeInto: goal })), "invalid", /다른 안건/);
+  assert.equal(get(ctx.db, "divergences", { id: a })!.status, "candidate");
+});
+
+test("#12 merge: 원본 근거가 바뀌었으면 대상을 연결한 draft 결정도 evidenceChanged", () => {
+  const ctx = setup();
+  const target = candidate(ctx, { route: "decide" });
+  run(ctx, ORG, triage(target, {}));
+  const dec = draftDecision(ctx, [target]);
+  const clean = candidate(ctx);
+  run(ctx, ORG, triage(clean, { action: "merge", mergeInto: target }));
+  assert.equal(get(ctx.db, "decisions", { id: dec })!.evidenceChanged, false, "근거가 그대로인 원본은 표시하지 않는다");
+  const changed = candidate(ctx, { evidenceChanged: true });
+  run(ctx, ORG, triage(changed, { action: "merge", mergeInto: target }));
+  assert.equal(get(ctx.db, "divergences", { id: target })!.evidenceChanged, true);
+  assert.equal(get(ctx.db, "decisions", { id: dec })!.evidenceChanged, true);
+});
+
+test("#15 triage edit: 내용이 바뀌면 그 항목을 연결한 draft 결정 evidenceChanged", () => {
+  const ctx = setup();
+  const div = candidate(ctx, { route: "decide", category: "priority" });
+  run(ctx, ORG, triage(div, {}));
+  const dec = draftDecision(ctx, [div]);
+  run(ctx, ORG, triage(div, { action: "edit" })); // 아무것도 바꾸지 않음
+  assert.equal(get(ctx.db, "decisions", { id: dec })!.evidenceChanged, false);
+  run(ctx, ORG, triage(div, { action: "edit", summary: "고친 요지" }));
+  assert.equal(get(ctx.db, "decisions", { id: dec })!.evidenceChanged, true);
+});
+
+test("#18 mark-case aligned: 그 사례에 candidate·snoozed·accepted 분류 항목이 있으면 거부, declined·merged뿐이면 허용", () => {
+  const ctx = setup();
+  const caseId = revealedCase(ctx);
+  const div = candidate(ctx, { caseIds: [caseId] });
+  rejects(() => run(ctx, ORG, { type: "mark-case", caseId, outcome: "aligned" }), "invalid", /분류하지 않았거나 보류한/);
+  run(ctx, ORG, triage(div, { action: "snooze" }));
+  rejects(() => run(ctx, ORG, { type: "mark-case", caseId, outcome: "aligned" }), "invalid", /분류하지 않았거나 보류한/);
+  run(ctx, ORG, triage(div, { action: "reopen" }));
+  run(ctx, ORG, triage(div, { action: "decline", reason: "근거 부족" }));
+  run(ctx, ORG, { type: "mark-case", caseId, outcome: "aligned" });
+  assert.equal(get(ctx.db, "cases", { id: caseId })!.outcome, "aligned");
+  // 다른 사례의 후보는 막지 않는다.
+  const other = revealedCase(ctx);
+  candidate(ctx, { caseIds: [caseId] });
+  run(ctx, ORG, { type: "mark-case", caseId: other, outcome: "aligned" });
+});

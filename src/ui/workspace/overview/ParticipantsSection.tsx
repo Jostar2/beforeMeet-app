@@ -1,10 +1,11 @@
 "use client";
 // 개요의 참석자 표. 여는 사람: 링크 복사·재발급(rotate-link), 추가·수정·삭제.
+// 링크는 뷰에 없다. 발급 응답(회의 생성·추가·재발급)을 이 탭에 저장한 것만 복사할 수 있다(SendLinks와 같은 저장소).
 import { Check, Copy, Pencil, Plus, RefreshCw, UserMinus } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import type { ParticipantView } from "@/domain/view-types";
 import type { TabProps } from "../types";
-import { formatDateTime } from "../../format";
+import { formatDateTime, meetingPath } from "../../format";
 import { ROLE_SUGGESTIONS } from "../../labels";
 import { Alert, LiveRegion } from "../../kit/Alert";
 import { Badge } from "../../kit/Badge";
@@ -12,7 +13,10 @@ import { Button } from "../../kit/Button";
 import { Section } from "../../kit/Card";
 import { Dialog } from "../../kit/Dialog";
 import { TextField } from "../../kit/Field";
+import { saveIssuedLinks } from "../../store";
 import { absoluteUrl, useAction, useCopy } from "./hooks";
+import { RotateLinkDialog } from "./RotateLink";
+import { LINK_ONCE_NOTICE, useIssuedUrl } from "./SendLinks";
 import styles from "./Overview.module.css";
 
 /** 새로 받은 링크(추가·재발급 뒤). 이 화면에서만 들고 있다. */
@@ -25,8 +29,9 @@ export function ParticipantsSection({ view, send }: Pick<TabProps, "view" | "sen
   const [rotating, setRotating] = useState<ParticipantView | null>(null);
   const [removing, setRemoving] = useState<ParticipantView | null>(null);
   const [fresh, setFresh] = useState<FreshLink | null>(null);
-  const rotate = useAction();
   const remove = useAction();
+  const urlOf = useIssuedUrl(view);
+  const anyMissing = isOrganizer && view.participants.some((p) => p.id !== view.me.participantId && !urlOf(p));
   const submitted = view.participants.filter((p) => p.submittedAt).length;
 
   return (
@@ -51,19 +56,23 @@ export function ParticipantsSection({ view, send }: Pick<TabProps, "view" | "sen
         </Alert>
       ) : null}
 
+      {anyMissing ? <p className={styles.muted}>{LINK_ONCE_NOTICE}</p> : null}
       <ul className={styles.box}>
-        {view.participants.map((p) => (
-          <PersonRow
-            key={p.id}
-            p={p}
-            view={view}
-            send={send}
-            copied={copied === p.id}
-            onCopy={p.link ? () => void copy(p.id, absoluteUrl(p.link!)) : undefined}
-            onRotate={isOrganizer && p.id !== view.me.participantId ? () => { rotate.clear(); setRotating(p); } : undefined}
-            onRemove={isOrganizer && !p.isOrganizer ? () => { remove.clear(); setRemoving(p); } : undefined}
-          />
-        ))}
+        {view.participants.map((p) => {
+          const url = p.id === view.me.participantId ? null : urlOf(p);
+          return (
+            <PersonRow
+              key={p.id}
+              p={p}
+              view={view}
+              send={send}
+              copied={copied === p.id}
+              onCopy={url ? () => void copy(p.id, url) : undefined}
+              onRotate={isOrganizer && p.id !== view.me.participantId ? () => setRotating(p) : undefined}
+              onRemove={isOrganizer && !p.isOrganizer ? () => { remove.clear(); setRemoving(p); } : undefined}
+            />
+          );
+        })}
       </ul>
       <LiveRegion>
         {copied ? <span className="sr-only">링크를 복사했습니다.</span> : null}
@@ -79,36 +88,15 @@ export function ParticipantsSection({ view, send }: Pick<TabProps, "view" | "sen
             const result = await send<{ participantId?: string; token?: string }>({ type: "add-participant", ...v });
             setAdding(false);
             if (result?.token && result.participantId) {
-              setFresh({ participantId: result.participantId, name: v.name, url: absoluteUrl(`/p/${result.token}`), kind: "added" });
+              saveIssuedLinks(view.meeting.id, { [result.participantId]: result.token });
+              setFresh({ participantId: result.participantId, name: v.name, url: absoluteUrl(meetingPath(result.token)), kind: "added" });
             }
           }}
         />
       ) : null}
 
-      <Dialog
-        open={rotating !== null}
-        tone="danger"
-        title="링크 재발급"
-        description={<>{rotating?.name} 님의 지금 링크는 바로 열리지 않게 됩니다. 새 링크를 다시 보내야 합니다. 입장과 답은 그대로 남습니다.</>}
-        confirmLabel="재발급"
-        loading={rotate.pending}
-        onCancel={() => setRotating(null)}
-        onConfirm={async () => {
-          if (!rotating) return;
-          const target = rotating;
-          let token: string | undefined;
-          const ok = await rotate.run(async () => {
-            const result = await send<{ token?: string }>({ type: "rotate-link", participantId: target.id });
-            token = result?.token;
-          });
-          if (!ok) return;
-          setRotating(null);
-          const link = token ? `/p/${token}` : view.participants.find((x) => x.id === target.id)?.link;
-          if (link) setFresh({ participantId: target.id, name: target.name, url: absoluteUrl(link), kind: "rotated" });
-        }}
-      >
-        {rotate.error ? <Alert tone="error">{rotate.error}</Alert> : null}
-      </Dialog>
+      <RotateLinkDialog target={rotating} meetingId={view.meeting.id} send={send} onClose={() => setRotating(null)}
+        onRotated={(p, token) => setFresh({ participantId: p.id, name: p.name, url: absoluteUrl(meetingPath(token)), kind: "rotated" })} />
 
       <Dialog
         open={removing !== null}

@@ -68,7 +68,7 @@ export interface ParticipantView extends Participant {
   submittedAt: IsoTime | null;
   sharedCardCount: number;
   answeredCaseCount: number;
-  link: string | null; // 여는 사람에게만 값이 있다
+  // 링크는 뷰로 내려주지 않는다. 발급 응답(회의 생성, add-participant, rotate-link, rotate-own-link)에서 한 번만 받는다.
 }
 
 export interface CaseView extends Omit<Case, "predicted"> {
@@ -100,7 +100,8 @@ export interface Readiness {
 
 export type TodoKind =
   | "review-candidates" | "submit-stance" | "answer-case" | "respond-paraphrase" | "triage"
-  | "publish-brief" | "approve-decision" | "accept-action" | "reflect-action" | "resolve-concern" | "assign-owner";
+  | "publish-brief" | "approve-decision" | "accept-action" | "reflect-action" | "resolve-concern" | "assign-owner"
+  | "generate-cases" | "run-comparison" | "write-decision";
 
 export interface Todo {
   kind: TodoKind;
@@ -167,7 +168,9 @@ export interface StageSetting {
 export interface SettingsView {
   stages: StageSetting[];
   keyPresent: boolean;
-  admin: boolean;
+  admin: boolean; // 이 요청이 설정 쓰기·회의 만들기를 할 수 있는지
+  adminVia: "local" | "token" | null; // local: BM_ADMIN=1(루프백 바인딩 실행), token: x-admin-token 헤더
+  lan: boolean; // BM_LAN=1(같은 네트워크 공개 실행)
   testMode: boolean;
   gatewayBaseUrl: string;
 }

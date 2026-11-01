@@ -9,3 +9,12 @@
 .goalProp { flex: 1 1 100%; min-width: 0; }
 .goalText { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .noGoal { color: var(--coral-text); font-weight: 650; }
+
+/* 본인 링크 새로 받기 안내 */
+.ownLink { display: grid; gap: var(--space-2); border-left: 4px solid var(--ink); min-width: 0; }
+.ownLinkTitle { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-md); }
+.ownLinkActions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* 속성줄의 갱신 시각 + 새로 고침 */
+.refresh { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-2); }
+.refreshAgo { color: var(--muted); font-variant-numeric: tabular-nums; }

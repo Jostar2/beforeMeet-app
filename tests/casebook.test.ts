@@ -8,7 +8,7 @@ import { makeTestCtx } from "./helpers";
 import { get, insert } from "@/server/repo";
 import type { Db } from "@/server/db";
 import type { Ctx } from "@/server/context";
-import { escapeLike, getPrecedent, listPrecedents } from "@/server/casebook";
+import { casebookScope, escapeLike, getPrecedent, listPrecedents } from "@/server/casebook";
 import { issueToken } from "@/server/auth";
 import { DomainError } from "@/domain/errors";
 import type { DivergenceCategory, PrecedentSnapshot } from "@/domain/types";
@@ -126,6 +126,7 @@ test("route: 유효한 링크가 있어야 하고, ?format=md는 Markdown, 잘�
     const detailRoute = await import("@/app/api/casebook/[code]/route");
     const ctx = getRuntime();
     seed(ctx);
+    insert(ctx.db, "submissions", { participantId: "par_c", submittedAt: ctx.now() }); // 제출했으니 내 회의 판례가 보인다
     const auth = { authorization: `Bearer ${issueToken(ctx.secret, "par_c", 1)}` };
     const params = (code: string) => ({ params: Promise.resolve({ code }) });
 
@@ -152,6 +153,85 @@ test("route: 유효한 링크가 있어야 하고, ?format=md는 Markdown, 잘�
     assert.equal((await detailRoute.GET(new Request("http://127.0.0.1/api/casebook/BM-0002?format=pdf", { headers: auth }), params("BM-0002"))).status, 422);
     ctx.db.close();
   } finally {
+    if (prev === undefined) delete process.env.BM_DATA_DIR; else process.env.BM_DATA_DIR = prev;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** mtg_c(판례 3개) 말고 판례 하나가 있는 다른 회의 mtg_t와, 두 회의의 참석자. */
+function seedScope(ctx: Ctx) {
+  seed(ctx);
+  const db = ctx.db;
+  insert(db, "submissions", { participantId: "par_c", submittedAt: null });
+  insert(db, "participants", { id: "par_c2", meetingId: "mtg_c", name: "제출함", roleLabel: "디자인", isOrganizer: false, tokenVersion: 1, createdAt: ctx.now(), removedAt: null });
+  insert(db, "submissions", { participantId: "par_c2", submittedAt: ctx.now() });
+  insert(db, "meetings", { id: "mtg_t", title: "팀 회의", scheduledAt: null, goal: null, nonGoals: null, successCriteria: null, createdAt: ctx.now() });
+  insert(db, "participants", { id: "par_t", meetingId: "mtg_t", name: "팀원", roleLabel: "백엔드", isOrganizer: true, tokenVersion: 1, createdAt: ctx.now(), removedAt: null });
+  insert(db, "submissions", { participantId: "par_t", submittedAt: null });
+  insert(db, "decisions", {
+    id: "dec_t", meetingId: "mtg_t", agendaId: "agd_t", divergenceIds: [], ownerId: "par_t", statement: "s", rationale: "r", dissent: null, consequences: null,
+    confirmation: null, reviewAt: null, appliesWhen: null, supersedes: null, origin: "manual", aiRunId: null, revision: 1, status: "approved", evidenceChanged: false,
+    approvedRevision: 1, approvedAt: ctx.now(), precedentId: "prc_t", createdAt: ctx.now(), updatedAt: ctx.now(),
+  });
+  insert(db, "precedents", { id: "prc_t", seq: 4, code: "BM-0004", decisionId: "dec_t", meetingId: "mtg_t", status: "active", supersededBy: null, supersedes: "prc_2", evidenceChanged: false, createdAt: ctx.now(),
+    snapshot: snapshot({ statement: "팀 결정", scenario: "다른 회의 상황", categories: ["term"] }) });
+}
+
+test("열람 범위: 내 회의 판례는 내가 제출한 뒤에만, 다른 회의 판례는 팀 공용. 범위 밖 판례의 코드는 대체 관계로도 나오지 않는다", () => {
+  const ctx = makeTestCtx();
+  seedScope(ctx);
+  const actor = (participantId: string, meetingId: string) => ({ participantId, meetingId, isOrganizer: true });
+  const before = casebookScope(ctx.db, actor("par_c", "mtg_c")); // mtg_c, 제출 전
+  assert.deepEqual(before, { hiddenMeetingId: "mtg_c" });
+  assert.deepEqual(listPrecedents(ctx.db, { status: "all" }, before).map((p) => p.code), ["BM-0004"]);
+  for (const code of ["BM-0001", "BM-0002", "BM-0003"]) {
+    assert.throws(() => getPrecedent(ctx.db, code, before), (e: unknown) => e instanceof DomainError && e.code === "not_found", code);
+  }
+  const team = getPrecedent(ctx.db, "BM-0004", before);
+  assert.equal(team.supersedesCode, null, "숨은 판례(BM-0002)의 코드를 대체 관계로 드러내지 않는다");
+  assert.ok(!JSON.stringify(listPrecedents(ctx.db, { status: "all" }, before)).includes("BM-0002"));
+
+  // 같은 회의라도 제출한 사람은 본다.
+  const submitted = casebookScope(ctx.db, actor("par_c2", "mtg_c"));
+  assert.deepEqual(submitted, { hiddenMeetingId: null });
+  assert.deepEqual(listPrecedents(ctx.db, { status: "all" }, submitted).map((p) => p.code), ["BM-0004", "BM-0003", "BM-0002", "BM-0001"]);
+  assert.equal(getPrecedent(ctx.db, "BM-0004", submitted).supersedesCode, "BM-0002");
+
+  // 다른 회의 사람(제출 전)은 mtg_c 판례를 팀 공용으로 보고, 자기 회의 판례(BM-0004)는 못 본다.
+  const other = casebookScope(ctx.db, actor("par_t", "mtg_t"));
+  assert.deepEqual(listPrecedents(ctx.db, { status: "all" }, other).map((p) => p.code), ["BM-0003", "BM-0002", "BM-0001"]);
+  assert.equal(getPrecedent(ctx.db, "BM-0002", other).supersededByCode, null, "BM-0002를 대체한 판례가 숨은 BM-0004여도 코드는 없다");
+  assert.equal(getPrecedent(ctx.db, "BM-0002", other).supersedesCode, "BM-0001");
+});
+
+test("route 열람 범위: 제출 전 링크로는 내 회의 판례가 목록·상세(md 포함)에 나오지 않는다", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "bm-casebook-scope-"));
+  const prev = process.env.BM_DATA_DIR;
+  process.env.BM_DATA_DIR = dir;
+  const runtimeKey = Symbol.for("beforemeet.runtime");
+  const g = globalThis as Record<symbol, unknown>;
+  delete g[runtimeKey]; // 앞 테스트가 닫은 런타임을 버린다
+  try {
+    const { getRuntime } = await import("@/server/runtime");
+    const listRoute = await import("@/app/api/casebook/route");
+    const detailRoute = await import("@/app/api/casebook/[code]/route");
+    const ctx = getRuntime();
+    seedScope(ctx);
+    const auth = (pid: string) => ({ authorization: `Bearer ${issueToken(ctx.secret, pid, 1)}` });
+    const params = (code: string) => ({ params: Promise.resolve({ code }) });
+    const listCodes = async (pid: string) => ((await (await listRoute.GET(new Request("http://127.0.0.1/api/casebook?status=all", { headers: auth(pid) }))).json()) as { items: { code: string }[] }).items.map((i) => i.code);
+
+    assert.deepEqual(await listCodes("par_c"), ["BM-0004"]);
+    assert.equal((await detailRoute.GET(new Request("http://127.0.0.1/api/casebook/BM-0002", { headers: auth("par_c") }), params("BM-0002"))).status, 404);
+    const md = await detailRoute.GET(new Request("http://127.0.0.1/api/casebook/BM-0002?format=md", { headers: auth("par_c") }), params("BM-0002"));
+    assert.equal(md.status, 404);
+    assert.ok(!(await md.text()).includes("출시 기준"));
+    assert.deepEqual(await listCodes("par_c2"), ["BM-0004", "BM-0003", "BM-0002", "BM-0001"]);
+    assert.equal((await detailRoute.GET(new Request("http://127.0.0.1/api/casebook/BM-0002", { headers: auth("par_c2") }), params("BM-0002"))).status, 200);
+    assert.deepEqual(await listCodes("par_t"), ["BM-0003", "BM-0002", "BM-0001"]);
+    ctx.db.close();
+  } finally {
+    delete g[runtimeKey];
     if (prev === undefined) delete process.env.BM_DATA_DIR; else process.env.BM_DATA_DIR = prev;
     rmSync(dir, { recursive: true, force: true });
   }

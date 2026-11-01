@@ -11,6 +11,7 @@ import { evaluate, parseArgs, stampOf } from "../evals/lib/evaluate";
 import { DryTransport } from "../evals/lib/dry";
 import { renderMarkdown, cell } from "../evals/lib/report";
 import type { AiCallRequest, AiTransport } from "@/ai/transport";
+import { PROMPT_VERSION } from "@/ai/prompts";
 
 const SCENARIOS = loadScenarios(resolve("evals/scenarios"));
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -165,7 +166,7 @@ test("--dry: 실제 제품 경로를 끝까지 돌고 게이트웨이를 부르�
     const md = renderMarkdown(res);
     assert.match(md, /--dry/);
     assert.match(md, /심은 갈림 재현율/);
-    assert.match(md, /extract=extract-v1/);
+    assert.ok(md.includes(`extract=${PROMPT_VERSION.extract}`));
     // 판정기 입력에는 공유된 카드·답만 있고 작업물 원문은 없다(대조군: 원문에는 있는 줄)
     const backendCode = scenarios[0].roles.find((x) => x.role === "백엔드")!.artifacts[0].lines.join("\n");
     assert.ok(backendCode.includes("def purge_job"));

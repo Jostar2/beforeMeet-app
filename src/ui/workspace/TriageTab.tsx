@@ -11,7 +11,9 @@ import { CreateDivergence } from "./triage/CreateDivergence";
 import { Detail, type Mode } from "./triage/Detail";
 import { DoneList } from "./triage/DoneList";
 import { Queue, queueButtonId } from "./triage/Queue";
+import type { DivergencePrefill } from "./triage/prefill";
 import styles from "./triage/triage.module.css";
+import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
 
 const DONE = new Set<Divergence["status"]>(["accepted", "declined", "merged"]);
@@ -28,12 +30,7 @@ export function TriageTab(props: TabProps) {
   if (!view.me.isOrganizer) {
     return <EmptyState message="분류함은 회의를 여는 사람만 봅니다. 수락된 갈린 지점은 브리프에서 볼 수 있습니다." />;
   }
-  if (!view.me.submitted) {
-    return (
-      <EmptyState message="입장을 제출하면 분류함을 볼 수 있습니다."
-        action={<Button variant="primary" onClick={() => navigate("stance")}>내 입장 탭으로 가기</Button>} />
-    );
-  }
+  if (!view.me.submitted) return <SubmitLock navigate={navigate} />;
   return <Triage {...props} />;
 }
 
@@ -45,6 +42,7 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
   const [selectedId, setSelectedId] = useState<string | null>(() => (focusId && queue.some((d) => d.id === focusId) ? focusId : null));
   const [mode, setMode] = useState<Mode>(null);
   const [creating, setCreating] = useState(false);
+  const [prefill, setPrefill] = useState<DivergencePrefill | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [seenFocus, setSeenFocus] = useState(focusId);
   const snooze = useAction();
@@ -104,16 +102,17 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
     <div className={styles.tab} onKeyDown={onKeyDown}>
       <div className={styles.toolbar}>
         <p className={styles.lead}>AI 후보는 수락하기 전까지 브리프에 들어가지 않습니다. 이 영역 안에서 A 수락 · D 기각 · M 병합 · S 보류 · J/K 이동.</p>
-        <Button size="sm" icon={<Plus size={14} aria-hidden="true" />} aria-expanded={creating} onClick={() => { setNotice(null); setCreating((v) => !v); }}>직접 추가</Button>
+        <Button size="sm" icon={<Plus size={14} aria-hidden="true" />} aria-expanded={creating} onClick={() => { setNotice(null); setPrefill(null); setCreating((v) => !v); }}>직접 추가</Button>
       </div>
       {creating ? (
-        <CreateDivergence view={view} send={send} onCancel={() => setCreating(false)}
-          onDone={(message, id) => { setCreating(false); setNotice(message); if (id) requestAnimationFrame(() => document.getElementById(id)?.focus()); }} />
+        <CreateDivergence key={prefill?.key ?? "blank"} view={view} send={send} initial={prefill} onCancel={() => { setCreating(false); setPrefill(null); }}
+          onDone={(message, id) => { setCreating(false); setPrefill(null); setNotice(message); if (id) requestAnimationFrame(() => document.getElementById(id)?.focus()); }} />
       ) : null}
       <LiveRegion>{notice ? <Alert tone="success" announce={false} onDismiss={() => setNotice(null)}>{notice}</Alert> : null}</LiveRegion>
 
       <div className={styles.layout}>
-        <Queue view={view} items={queue} selectedId={selected?.id ?? null} onSelect={(id) => select(id)} />
+        <Queue view={view} items={queue} selectedId={selected?.id ?? null} onSelect={(id) => select(id)}
+          onPrefill={(draft) => { setNotice(null); setPrefill(draft); setCreating(true); }} />
         <div className={styles.queue}>
           {snooze.error ? <Alert tone="error" onDismiss={snooze.clearError}>{snooze.error}</Alert> : null}
           {selected ? (

@@ -22,6 +22,8 @@ import { OverviewTab } from "./OverviewTab";
 import { StanceTab } from "./StanceTab";
 import { TriageTab } from "./TriageTab";
 import { WorkspaceHeader } from "./WorkspaceHeader";
+import { resolveFocusId } from "./lock";
+import { OwnLinkNotice, OwnLinkRotated } from "./OwnLink";
 import type { TabProps } from "./types";
 import styles from "./Workspace.module.css";
 
@@ -39,7 +41,7 @@ const homeLink = [buttonStyles.button, buttonStyles.primary].join(" ");
 
 export function Workspace({ token }: { token: string }) {
   const state = useMeetingView(token);
-  const { view, error, send, reload } = state;
+  const { view, error, send, reload, loadedAt } = state;
 
   // 뷰가 오면 이 브라우저의 "내 회의"에 저장(처음 연 참석자 링크도 저장된다). 제목·역할이 바뀌면 메타를 고친다.
   const meetingId = view?.meeting.id;
@@ -64,13 +66,13 @@ export function Workspace({ token }: { token: string }) {
 
   return (
     <AppShell testMode={view.testMode}>
-      <LoadedWorkspace view={view} token={token} send={send} reload={reload} error={error} />
+      <LoadedWorkspace view={view} token={token} send={send} reload={reload} error={error} loadedAt={loadedAt} />
     </AppShell>
   );
 }
 
-function LoadedWorkspace({ view, token, send, reload, error }: {
-  view: MeetingView; token: string; send: TabProps["send"]; reload: () => Promise<void>; error: ApiError | null;
+function LoadedWorkspace({ view, token, send, reload, error, loadedAt }: {
+  view: MeetingView; token: string; send: TabProps["send"]; reload: () => Promise<void>; error: ApiError | null; loadedAt: number | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -88,8 +90,10 @@ function LoadedWorkspace({ view, token, send, reload, error }: {
     setTab(fromUrl);
   }
   const [focus, setFocus] = useState<{ id: string | null; seq: number }>({ id: null, seq: 0 });
+  const decisions = view.decisions;
 
-  const changeTab = useCallback((next: WorkspaceTab, targetId: string | null = null) => {
+  const changeTab = useCallback((next: WorkspaceTab, rawTarget: string | null = null) => {
+    const targetId = resolveFocusId({ decisions }, next, rawTarget);
     setTab(next);
     setSeenUrlTab(next);
     setFocus((f) => ({ id: targetId, seq: targetId ? f.seq + 1 : f.seq }));
@@ -98,7 +102,7 @@ function LoadedWorkspace({ view, token, send, reload, error }: {
     else params.set("tab", next);
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  }, [router, pathname, searchParams]);
+  }, [router, pathname, searchParams, decisions]);
 
   const navigate = useCallback<TabProps["navigate"]>((next, targetId) => changeTab(next, targetId ?? null), [changeTab]);
 
@@ -112,7 +116,9 @@ function LoadedWorkspace({ view, token, send, reload, error }: {
 
   return (
     <>
-      <WorkspaceHeader view={view} />
+      <WorkspaceHeader view={view} loadedAt={loadedAt} onReload={() => void reload()} />
+      <OwnLinkRotated view={view} token={token} />
+      <OwnLinkNotice view={view} token={token} send={send} />
       {error ? (
         <Alert tone="warn" title="최신 상태를 불러오지 못했습니다" action={<Button size="sm" icon={<RotateCw size={13} aria-hidden="true" />} onClick={() => void reload()}>다시 불러오기</Button>}>
           {error.message} 화면은 마지막으로 받은 상태입니다.

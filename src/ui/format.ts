@@ -212,3 +212,27 @@ export function latestRun<R extends { stage: string; targetId: string | null; st
   }
   return best;
 }
+
+/** 성공한 실행의 결과 한 줄: "만든 3개 · 근거 검증에서 버린 1개 · 이미 있는 것과 같아 건너뜀 2개". 건너뜀은 있을 때만. */
+export function runResultSummary(run: { created: number; dropped: number; skipped?: number }): string {
+  const parts = [`만든 ${run.created}개`, `근거 검증에서 버린 ${run.dropped}개`];
+  if ((run.skipped ?? 0) > 0) parts.push(`이미 있는 것과 같아 건너뜀 ${run.skipped}개`);
+  return parts.join(" · ");
+}
+
+/**
+ * 근거 줄 범위가 길이 제한으로 줄었을 때 안내: "원래 3~40줄 중 3~22줄만 보입니다".
+ * requestedEndLine이 없거나 실제 끝 줄보다 크지 않으면 null.
+ */
+export function truncatedEvidenceNote(ev: { startLine: number; endLine: number; requestedEndLine?: number }): string | null {
+  if (ev.requestedEndLine === undefined || ev.requestedEndLine <= ev.endLine) return null;
+  return `원래 ${ev.startLine}~${ev.requestedEndLine}줄 중 ${ev.startLine}~${ev.endLine}줄만 보입니다`;
+}
+
+/** 마지막 갱신 뒤 경과: "갱신 방금", "갱신 7초 전", "갱신 2분 전". */
+export function formatRefreshedAgo(loadedAt: number, now: number): string {
+  const s = Math.max(0, Math.floor((now - loadedAt) / 1000));
+  if (s < 1) return "갱신 방금";
+  if (s < 60) return `갱신 ${s}초 전`;
+  return `갱신 ${Math.floor(s / 60)}분 전`;
+}

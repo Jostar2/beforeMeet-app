@@ -1,9 +1,9 @@
-// GET /api/settings: 단계별 설정·키 존재·관리자·테스트 모드. PUT: 관리자 모드에서 단계별 모델·강도 저장.
+// GET /api/settings: 단계별 설정·키 존재·이 요청의 관리자 여부·LAN·테스트 모드. PUT: 관리자만 단계별 모델·강도 저장.
 import { z } from "zod";
 import type { SettingsView } from "@/domain/view-types";
-import { handle, ok, parseWith, readJson, requireAdmin } from "@/server/http";
+import { adminAccess, handle, ok, parseWith, readJson, requireAdmin, type AdminVia } from "@/server/http";
 import { getRuntime } from "@/server/runtime";
-import { gatewayBaseUrl, getStageSettings, isAdmin, isTestMode, keyPresent, setStageSettings } from "@/server/settings";
+import { gatewayBaseUrl, getStageSettings, isLan, isTestMode, keyPresent, setStageSettings } from "@/server/settings";
 import type { Db } from "@/server/db";
 
 export const runtime = "nodejs";
@@ -17,20 +17,26 @@ const PutSchema = z.strictObject({
   })).min(1).max(4),
 });
 
-function settingsView(db: Db): SettingsView {
-  return { stages: getStageSettings(db), keyPresent: keyPresent(), admin: isAdmin(), testMode: isTestMode(), gatewayBaseUrl: gatewayBaseUrl() };
+function settingsView(db: Db, adminVia: AdminVia | null): SettingsView {
+  return {
+    stages: getStageSettings(db), keyPresent: keyPresent(), admin: adminVia !== null, adminVia, lan: isLan(),
+    testMode: isTestMode(), gatewayBaseUrl: gatewayBaseUrl(),
+  };
 }
 
-export async function GET() {
-  return handle(() => ok({ settings: settingsView(getRuntime().db) }));
+export async function GET(request: Request) {
+  return handle(() => {
+    const db = getRuntime().db;
+    return ok({ settings: settingsView(db, adminAccess(request)) });
+  });
 }
 
 export async function PUT(request: Request) {
   return handle(async () => {
-    requireAdmin(request);
+    const via = requireAdmin(request);
     const body = parseWith(PutSchema, await readJson(request, 64 * 1024));
     const db = getRuntime().db;
     setStageSettings(db, body.stages);
-    return ok({ settings: settingsView(db) });
+    return ok({ settings: settingsView(db, via) });
   });
 }

@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeTestCtx } from "./helpers";
 import {
-  AiOutputError, FixtureTransport, LabGatewayTransport, createDefaultTransport, fillTemplate, listModels, pingGateway, readSse,
+  AiCallError, AiOutputError, FixtureTransport, LabGatewayTransport, createDefaultTransport, fillTemplate, listModels, pingGateway, readSse,
   type AiCallRequest,
 } from "@/ai/transport";
 import { SCHEMAS } from "@/ai/schemas";
-import { modelFamily } from "@/ai/models";
+import { MODEL_PRICES, estimateCostUsd, modelFamily } from "@/ai/models";
 import { DomainError } from "@/domain/errors";
 import { getStageSettings, readApiKey, setStageSettings } from "@/server/settings";
 
@@ -282,4 +282,58 @@ test("readApiKey: LAB_API_KEY가 있으면 그 값", () => {
   } finally {
     if (saved === undefined) delete process.env.LAB_API_KEY; else process.env.LAB_API_KEY = saved;
   }
+});
+
+// ── 검토 발견 회귀 ─────────────────────────────────────────
+
+test("#26 응답 헤더를 받은 뒤 본문 스트림이 끊기면 경과 초를 넣은 AiOutputError(stream, 재시도 대상)", async () => {
+  const head = new TextEncoder().encode(sse([{ type: "response.output_text.delta", delta: "{\"candidates\":" }]));
+  const { fetch } = fakeFetch(() => new Response(new ReadableStream<Uint8Array>({
+    start(c) {
+      c.enqueue(head);
+      c.error(new TypeError("terminated"));
+    },
+  }), { status: 200 }));
+  const t = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch });
+  await assert.rejects(t.callStructured(req("gpt-6-sol")), (e: unknown) => {
+    assert.ok(e instanceof AiOutputError, `AiOutputError가 아님: ${String(e)}`);
+    assert.equal(e.kind, "stream");
+    assert.match(e.message, /^모델 응답 스트림이 \d+초 뒤 끊겼습니다\.$/);
+    return true;
+  });
+  // 연결 자체가 안 되면 재시도하지 않는 전송 오류(network)
+  const down = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch: (async () => { throw new TypeError("fetch failed"); }) as typeof fetch });
+  await assert.rejects(down.callStructured(req("gpt-6-sol")), (e: unknown) => e instanceof AiCallError && e.kind === "network");
+});
+
+test("#6 전송 오류는 분류(kind)와 상태 코드를 들고 있다", async () => {
+  const { fetch } = fakeFetch(() => new Response("upstream body", { status: 503 }));
+  const t = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch });
+  await assert.rejects(t.callStructured(req("gpt-6-sol")), (e: unknown) => e instanceof AiCallError && e.kind === "http" && e.status === 503);
+});
+
+test("#20 비용 헤더가 없으면 토큰 × 단가로 costUsd를 채우고, 모르는 모델은 null", async () => {
+  assert.deepEqual(MODEL_PRICES["gpt-6-luna"], { input: 0.1, output: 0.5 });
+  assert.deepEqual(MODEL_PRICES["gpt-6-sol"], { input: 2, output: 10 });
+  assert.deepEqual(MODEL_PRICES["gpt-6-astra"], { input: 10, output: 50 });
+  assert.equal(estimateCostUsd("gpt-6-astra", { inputTokens: 1_000_000, outputTokens: 0 }), 10);
+  assert.equal(estimateCostUsd("claude-opus-5-5", { inputTokens: 10, outputTokens: 10 }), null);
+  assert.equal(estimateCostUsd("gpt-6-sol", { inputTokens: null, outputTokens: 10 }), null);
+  const body = (model: string) => sse([
+    { type: "response.output_text.delta", delta: JSON.stringify(OUT) },
+    { type: "response.completed", response: { model, usage: { input_tokens: 1000, output_tokens: 200 } } },
+  ]);
+  const noHeader = fakeFetch(() => new Response(sseBody(body("gpt-6-sol-2026")), { status: 200 }));
+  const t = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch: noHeader.fetch });
+  const res = await t.callStructured(req("gpt-6-sol"));
+  assert.ok(res.usage);
+  assert.ok(Math.abs((res.usage.costUsd ?? -1) - (1000 * 2 + 200 * 10) / 1_000_000) < 1e-12, String(res.usage.costUsd));
+  // 헤더 비용이 있으면 그 값
+  const withHeader = fakeFetch(() => new Response(sseBody(body("gpt-6-sol")), { status: 200, headers: { "x-litellm-response-cost": "0.5" } }));
+  const t2 = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch: withHeader.fetch });
+  assert.equal((await t2.callStructured(req("gpt-6-sol"))).usage?.costUsd, 0.5);
+  // 모르는 모델(단가표에 없음)은 null
+  const unknown = fakeFetch(() => new Response(sseBody(body("gpt-x")), { status: 200 }));
+  const t3 = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch: unknown.fetch });
+  assert.equal((await t3.callStructured(req("gpt-x"))).usage?.costUsd, null);
 });

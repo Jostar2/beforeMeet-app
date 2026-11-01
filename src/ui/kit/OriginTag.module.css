@@ -2,4 +2,5 @@
 .ai { border: 1px dashed var(--ai-line); background: var(--ai-wash); color: var(--ai-text); }
 .edited { border: 1px solid var(--human-line); background: var(--surface); color: var(--ai-text); }
 .human { border: 1px solid var(--human-line); background: var(--surface); color: var(--neutral-text); }
-.by { color: var(--muted); font-weight: 400; }
+.by { color: var(--muted); font-weight: 400; white-space: normal; }
+.tag:has(.by) { flex-wrap: wrap; max-width: 100%; height: auto; }

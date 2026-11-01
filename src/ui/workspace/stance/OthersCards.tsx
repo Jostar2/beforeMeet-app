@@ -12,6 +12,7 @@ import { Section } from "../../kit/Card";
 import { EmptyState } from "../../kit/EmptyState";
 import { TextArea } from "../../kit/Field";
 import { OriginTag } from "../../kit/OriginTag";
+import { cardConfirmedBy } from "../confirm";
 import { useAction } from "../overview/hooks";
 import styles from "./Stance.module.css";
 
@@ -91,7 +92,7 @@ function OtherCard({ card, label, view, send }: { card: StanceCard; label: strin
     <li className={[styles.card, card.origin === "ai-verbatim" ? styles.cardAi : ""].filter(Boolean).join(" ")}>
       <div className={styles.cardTags}>
         <Badge tone={card.kind === "goal" ? "coral" : "info"}>{CARD_KIND_LABEL[card.kind]}</Badge>
-        <OriginTag origin={card.origin} />
+        <OriginTag origin={card.origin} confirmedBy={cardConfirmedBy(view, card)} />
         {card.revision > 1 ? <span className={styles.rev}>판 {card.revision}</span> : null}
       </div>
       <p className={styles.previewMeta}>{label}</p>

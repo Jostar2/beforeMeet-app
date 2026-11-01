@@ -46,6 +46,8 @@ export const CommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("update-participant"), participantId: id, name: text(60), roleLabel: text(40) }),
   z.strictObject({ type: z.literal("remove-participant"), participantId: id }),
   z.strictObject({ type: z.literal("rotate-link"), participantId: id }),
+  // 본인이 자기 링크를 새로 받는다(여는 사람이 가진 사본을 무효로). 결과 { token }.
+  z.strictObject({ type: z.literal("rotate-own-link") }),
 
   // 내 작업물과 입장 (본인)
   z.strictObject({ type: z.literal("add-artifact"), name: text(200), kind: z.enum(["doc", "code", "config", "design-note", "ai-chat", "other"]), content: z.string().min(1) }),

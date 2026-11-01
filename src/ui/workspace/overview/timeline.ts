@@ -14,9 +14,19 @@ export interface TimelineLine {
   private: boolean;
 }
 
-/** 행위자 이름. 지운 참석자는 이 뷰에 없으므로 "빠진 참석자". actorId null은 AI 작업(시스템). */
-export function actorName(view: Pick<MeetingView, "participants" | "me">, actorId: string | null): string {
-  if (actorId === null) return "AI";
+/**
+ * 사람이 아닌 행위자(actorId null)의 이름. AI 작업(ai.*)은 "AI", 자동 공개는 이유와 함께, 그 밖은 "시스템".
+ * case.revealed의 payload.reason이 participant-removed면 답할 사람이 빠져서, 아니면 모두 답해서 공개된 것이다.
+ */
+export function systemActorName(e: Pick<DomainEvent, "type" | "payload">): string {
+  if (e.type.startsWith("ai.")) return "AI";
+  if (e.type === "case.revealed") return e.payload?.reason === "participant-removed" ? "자동 공개(답할 사람이 빠짐)" : "자동 공개(모두 답함)";
+  return "시스템";
+}
+
+/** 행위자 이름. 지운 참석자는 이 뷰에 없으므로 "빠진 참석자". actorId null은 systemActorName. */
+export function actorName(view: Pick<MeetingView, "participants" | "me">, actorId: string | null, event?: Pick<DomainEvent, "type" | "payload">): string {
+  if (actorId === null) return event ? systemActorName(event) : "시스템";
   if (actorId === view.me.participantId) return `${view.me.name}(나)`;
   const p = view.participants.find((x) => x.id === actorId);
   return p ? `${p.name} · ${p.roleLabel}` : "빠진 참석자";
@@ -42,6 +52,7 @@ export function describeEvent(e: DomainEvent, view: Pick<MeetingView, "participa
     case "participant.updated": return person ? `참석자 정보를 고쳤습니다: ${person.name}` : "참석자 정보를 고쳤습니다";
     case "participant.removed": return "참석자를 뺐습니다";
     case "participant.link-rotated": return person ? `참석자 링크를 재발급했습니다: ${person.name}` : "참석자 링크를 재발급했습니다";
+    case "participant.link-claimed": return "자기 링크를 새로 받았습니다(이전 링크는 열리지 않음)";
     case "artifact.added": return `작업물을 올렸습니다 ${quote(str(p.name))}`.trim();
     case "artifact.removed": return `작업물을 지웠습니다 ${quote(str(p.name))}`.trim();
     case "ai.queued": return `AI 작업을 요청했습니다: ${stageLabel}`;
@@ -95,7 +106,7 @@ export function describeEvent(e: DomainEvent, view: Pick<MeetingView, "participa
 export function timelineLines(view: MeetingView, max = 20): TimelineLine[] {
   return view.timeline.slice(0, max).map((e) => ({
     id: e.id,
-    actor: actorName(view, e.actorId),
+    actor: actorName(view, e.actorId, e),
     text: describeEvent(e, view),
     at: e.at,
     private: e.privateTo !== null,

@@ -1,4 +1,4 @@
-// AI 단계 설정, 키, 관리자·테스트 모드. 담당: A4. 명세: docs/spec/ai.md
+// AI 단계 설정, 키, 실행 모드(관리자 실행·LAN)·테스트 모드. 담당: A4. 명세: docs/spec/ai.md
 import { execFileSync } from "node:child_process";
 import type { Db } from "./db";
 import type { StageSetting } from "@/domain/view-types";
@@ -107,9 +107,15 @@ export function keyPresent(): boolean {
   return readApiKey() !== null;
 }
 
-/** BM_LAN이 없으면 관리자(설정 쓰기 허용). */
-export function isAdmin(): boolean {
-  return process.env.BM_LAN !== "1";
+/** 같은 네트워크에 공개한 실행(npm run start:lan). 관리자 판정에는 쓰지 않는다(src/server/http.ts adminAccess). */
+export function isLan(): boolean {
+  return process.env.BM_LAN === "1";
+}
+
+/** 이 컴퓨터에서 루프백 주소로 띄운 실행(npm run dev, npm run start가 BM_ADMIN=1을 넣는다). */
+export function isLocalAdminRun(): boolean {
+  // LAN 공개 실행에서는 BM_ADMIN을 함께 줘도 관리자 모드로 보지 않는다(네트워크 전체가 관리자가 되지 않게). 관리자 토큰을 쓴다.
+  return process.env.BM_ADMIN === "1" && !isLan();
 }
 
 /** 고정 AI 응답 테스트 모드: BM_TEST_MODE=1 이고 BM_AI_TRANSPORT=fixture. */

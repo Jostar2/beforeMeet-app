@@ -81,6 +81,7 @@ export interface Evidence {
   startLine: number; // 1부터, 포함
   endLine: number; // 포함
   quote: string; // 앱이 원문에서 자른 문자열
+  requestedEndLine?: number; // 모델이 고른 끝 줄이 길이 제한으로 줄었을 때 원래 값
 }
 
 export interface StanceCandidate {
@@ -296,6 +297,7 @@ export interface AiRun {
   staleInput: boolean;
   created: number; // 만든 행 수
   dropped: number; // 근거 검증에서 버린 수
+  skipped: number; // 이미 있는 것과 같아 만들지 않은 수
   usage: { inputTokens: number | null; outputTokens: number | null; costUsd: number | null } | null;
   startedAt: IsoTime;
   finishedAt: IsoTime | null;

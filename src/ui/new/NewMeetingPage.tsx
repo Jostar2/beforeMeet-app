@@ -1,11 +1,13 @@
 "use client";
-// "/new" 새 회의. 명세: docs/spec/screens.md "/new". 만들면 여는 사람 링크를 저장하고 개요로 간다(개요가 참석자 링크 복사 표를 보인다).
+// "/new" 새 회의. 명세: docs/spec/screens.md "/new". 관리자만 만든다(서버가 BM_ADMIN=1로 떠 있거나 관리자 토큰).
+// 만들면 여는 사람 링크를 저장하고, 응답의 참석자별 토큰을 이 탭에 둔 뒤 개요로 간다(개요가 그 링크로 복사 표를 보인다).
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { LIMITS, type CreateMeetingInput } from "@/domain/commands";
 import type { Reversibility } from "@/domain/types";
-import { createMeeting, errorMessage } from "../api";
+import { createMeeting, errorMessage, getSettings, isApiError } from "../api";
+import { AdminTokenForm } from "../admin/AdminToken";
 import { localInputToIso, meetingPath } from "../format";
 import { REVERSIBILITY_LABEL, ROLE_SUGGESTIONS } from "../labels";
 import { AppShell } from "../kit/AppShell";
@@ -14,7 +16,7 @@ import { Button } from "../kit/Button";
 import { Card } from "../kit/Card";
 import { Select, TextArea, TextField } from "../kit/Field";
 import { PageHeader } from "../kit/PageHeader";
-import { saveLink } from "../store";
+import { saveIssuedLinks, saveLink } from "../store";
 import styles from "./NewMeeting.module.css";
 
 interface PersonRow { key: string; name: string; roleLabel: string }
@@ -38,7 +40,38 @@ function focusLater(id: string) {
   requestAnimationFrame(() => document.getElementById(id)?.focus());
 }
 
+/** formKept: 만들기를 눌렀는데 거부되어 토큰을 묻는 중. 입력한 내용은 그대로 둔다. */
+type Access = { state: "checking" } | { state: "admin" } | { state: "need-token"; reason: string; formKept: boolean } | { state: "error"; message: string };
+
+const NOT_ADMIN = "회의는 관리자만 만들 수 있습니다. 이 서버는 관리자 모드(npm run start)로 떠 있지 않습니다. 관리자 토큰을 넣으면 만들 수 있습니다.";
+
 export function NewMeetingPage() {
+  const [access, setAccess] = useState<Access>({ state: "checking" });
+  useEffect(() => {
+    const ac = new AbortController();
+    getSettings(ac.signal).then(
+      (s) => setAccess(s.admin ? { state: "admin" } : { state: "need-token", reason: NOT_ADMIN, formKept: false }),
+      (e) => { if (!ac.signal.aborted) setAccess({ state: "error", message: errorMessage(e) }); },
+    );
+    return () => ac.abort();
+  }, []);
+
+  return (
+    <AppShell>
+      <PageHeader eyebrow="내 회의" title="새 회의" />
+      {access.state === "checking" ? <p className={styles.note} role="status">권한 확인 중…</p> : null}
+      {access.state === "error" ? <Alert tone="error" title="권한을 확인하지 못했습니다">{access.message}</Alert> : null}
+      {access.state === "need-token" ? (
+        <AdminTokenForm title="관리자 토큰이 필요합니다" reason={access.reason} autoFocus={access.formKept} onAdmin={() => setAccess({ state: "admin" })} />
+      ) : null}
+      {access.state === "admin" || (access.state === "need-token" && access.formKept) ? (
+        <NewMeetingForm onForbidden={(message) => setAccess({ state: "need-token", reason: `${message} 입력한 내용은 그대로 있습니다. 토큰을 확인한 뒤 회의 만들기를 다시 누르세요.`, formKept: true })} />
+      ) : null}
+    </AppShell>
+  );
+}
+
+function NewMeetingForm({ onForbidden }: { onForbidden: (message: string) => void }) {
   const router = useRouter();
   const seq = useRef(1);
   const newKey = (p: string) => `${p}${seq.current++}`;
@@ -174,8 +207,16 @@ export function NewMeetingPage() {
       const token = created.organizerToken ?? created.participants.find((p) => p.isOrganizer)?.token ?? null;
       if (!token) throw new Error("여는 사람 링크를 받지 못했습니다.");
       saveLink({ token, meetingId: created.meetingId, title: input.title, roleLabel: input.organizer.roleLabel });
+      // 링크는 이 응답에서 한 번만 온다. 개요의 링크 복사 표가 읽도록 이 탭에 둔다.
+      saveIssuedLinks(created.meetingId, Object.fromEntries(created.participants.map((p) => [p.participantId, p.token])));
       router.push(`${meetingPath(token)}?tab=overview`);
     } catch (e) {
+      if (isApiError(e) && e.code === "forbidden") {
+        // 양식은 그대로 두고 위에 관리자 토큰 입력을 연다.
+        setPending(false);
+        onForbidden(e.message);
+        return;
+      }
       setServerError(e instanceof Error && !("code" in e) ? e.message : errorMessage(e));
       setPending(false);
     }
@@ -184,9 +225,7 @@ export function NewMeetingPage() {
   const errorCount = Object.keys(errors).length;
 
   return (
-    <AppShell>
-      <PageHeader eyebrow="내 회의" title="새 회의" />
-      <form className={styles.form} onSubmit={onSubmit} noValidate aria-describedby="new-required-note">
+    <form className={styles.form} onSubmit={onSubmit} noValidate aria-describedby="new-required-note">
         <p id="new-required-note" className={styles.note}>
           <span aria-hidden="true">*</span> 표시는 꼭 적어야 합니다. 만들면 참석자마다 개인 링크가 생깁니다.
         </p>
@@ -273,8 +312,7 @@ export function NewMeetingPage() {
             <span className={styles.note}>만든 뒤 개요에서 참석자 링크를 복사해 보내세요.</span>
           </div>
         </div>
-      </form>
-    </AppShell>
+    </form>
   );
 }
 

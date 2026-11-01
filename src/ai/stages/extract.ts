@@ -3,7 +3,7 @@ import type { AgendaItem, Artifact, ArtifactKind, Evidence, Id, Meeting, StanceK
 import type { StageSetting } from "@/domain/view-types";
 import { splitLines } from "@/server/limits";
 import type { AiTransport } from "../transport";
-import { SCHEMAS } from "../schemas";
+import { OUTPUT_LIMITS, SCHEMAS, cleanText } from "../schemas";
 import { extractPrompt } from "../prompts/extract";
 import { callValidated, type MeetingPurpose, type SharedAgenda, type StageOptions, type StageResult } from "./shared";
 
@@ -72,12 +72,17 @@ export async function runExtract(
   input: ExtractInput,
   options: StageOptions = {},
 ): Promise<StageResult<ExtractedCandidate[]>> {
-  const { value, usage, model } = await callValidated(transport, setting, extractPrompt(input), SCHEMAS.extract, input, options);
+  const { value, usage, model, calls } = await callValidated(transport, setting, extractPrompt(input), SCHEMAS.extract, input, options);
   const agendaIds = new Set(input.agenda.map((a) => a.id));
   const artifacts = new Map(input.artifacts.map((a) => [a.id, a]));
-  let dropped = 0;
+  let dropped = Math.max(0, value.candidates.length - OUTPUT_LIMITS.candidates);
   const output: ExtractedCandidate[] = [];
-  for (const c of value.candidates) {
+  for (const c of value.candidates.slice(0, OUTPUT_LIMITS.candidates)) {
+    const text = cleanText(c.text, OUTPUT_LIMITS.textChars);
+    if (text === null) {
+      dropped++; // 빈 문장·너무 긴 문장
+      continue;
+    }
     let agendaId = c.agendaId;
     if (agendaId !== null && !agendaIds.has(agendaId)) {
       agendaId = null; // 없는 안건 id는 버리고 "안건 미지정"으로 남긴다
@@ -85,7 +90,8 @@ export async function runExtract(
     }
     const evidence: Evidence[] = [];
     const seen = new Set<string>();
-    for (const e of c.evidence) {
+    dropped += Math.max(0, c.evidence.length - OUTPUT_LIMITS.evidence);
+    for (const e of c.evidence.slice(0, OUTPUT_LIMITS.evidence)) {
       const art = artifacts.get(e.artifactId);
       if (!art || e.startLine < 1 || e.endLine < e.startLine || e.endLine > art.lines.length) {
         dropped++;
@@ -98,9 +104,12 @@ export async function runExtract(
         continue;
       }
       seen.add(key);
-      evidence.push({ artifactId: art.id, startLine: e.startLine, endLine, quote });
+      // 20줄·2000자 제한으로 끝 줄을 당겼으면 모델이 고른 원래 끝 줄을 남긴다.
+      evidence.push(endLine < e.endLine
+        ? { artifactId: art.id, startLine: e.startLine, endLine, quote, requestedEndLine: e.endLine }
+        : { artifactId: art.id, startLine: e.startLine, endLine, quote });
     }
-    output.push({ agendaId, kind: c.kind, text: c.text, evidence, needsConfirmation: c.needsConfirmation || evidence.length === 0 });
+    output.push({ agendaId, kind: c.kind, text, evidence, needsConfirmation: c.needsConfirmation || evidence.length === 0 });
   }
-  return { output, dropped, usage, model };
+  return { output, dropped, usage, model, calls };
 }

@@ -18,6 +18,8 @@ import { BRIEF_SECTION_LABEL, CATEGORY_LABEL } from "../labels";
 import { BriefItemView, isRelevant } from "./brief/BriefItemView";
 import { PrecedentLinker } from "./brief/PrecedentLinker";
 import { peopleOf, useFocusTarget, type People } from "./brief/shared";
+import { liveOpenConcerns } from "./lock";
+import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
 import styles from "./brief/brief.module.css";
 
@@ -35,13 +37,7 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   const [mineFirst, setMineFirst] = useState(false);
   useFocusTarget(focusId);
 
-  if (!view.me.submitted) {
-    return (
-      <Alert tone="info" announce={false} title="입장을 제출하면 브리프를 볼 수 있습니다" action={<Button size="sm" onClick={() => navigate("stance")}>내 입장으로</Button>}>
-        브리프는 다른 사람의 입장에서 나온 내용입니다. 먼저 내 입장을 제출해야 앵커링 없이 비교할 수 있습니다.
-      </Alert>
-    );
-  }
+  if (!view.me.submitted) return <SubmitLock navigate={navigate} />;
 
   const showing: "draft" | "published" | null = mode === "draft" && draft ? "draft" : published ? "published" : draft ? "draft" : null;
   const content: BriefContent | null = showing === "draft" ? draft : showing === "published" ? published!.content : null;
@@ -122,10 +118,10 @@ function Metrics({ content, view, showing }: { content: BriefContent; view: Meet
           <dd>{cats.length === 0 ? "없음" : cats.map((c) => `${CATEGORY_LABEL[c]} ${m.divergencesByCategory[c]}`).join(" · ")}</dd>
         </div>
         <div><dt>결정권자 없음</dt><dd className="num">{m.agendasWithoutOwner === 0 ? "없음" : `안건 ${m.agendasWithoutOwner}`}</dd></div>
-        <div><dt>열린 이의</dt><dd className="num">{m.openConcerns}</dd></div>
+        <div><dt>{showing === "published" ? "열린 이의(지금)" : "열린 이의"}</dt><dd className="num">{liveOpenConcerns(view.concerns)}</dd></div>
         {view.me.isOrganizer ? <div><dt>분류함 남은 후보</dt><dd className="num">{m.pendingCandidates}</dd></div> : null}
       </dl>
-      {showing === "published" ? <p className={styles.muted}>게시 시점의 값입니다.</p> : null}
+      {showing === "published" ? <p className={styles.muted}>열린 이의는 지금 값, 나머지는 게시 시점의 값입니다.</p> : null}
     </div>
   );
 }

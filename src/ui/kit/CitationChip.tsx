@@ -13,6 +13,8 @@ export interface CitationChipProps {
    * 원문 링크. 그 카드의 소유자에게만 넘긴다(작업물은 소유자만 본다). 다른 사람에게는 넘기지 않는다.
    */
   sourceLink?: ReactNode;
+  /** 펼친 문장 아래 출처 표시(OriginTag, 확정한 사람·시각). 공유 카드일 때 넘긴다. */
+  origin?: ReactNode;
   defaultOpen?: boolean;
 }
 
@@ -22,7 +24,7 @@ const KIND_LABEL: Record<RefView["kind"], string> = { ...CARD_KIND_LABEL, answer
  * 인용 칩: "역할 · 이름 · 라벨". 누르면 공유된 문장만 펼친다(disclosure).
  * 인용 뒤 카드가 바뀌었으면 "내용 바뀜", 철회됐으면 "[철회됨]"을 칩에 바로 보인다.
  */
-export function CitationChip({ citation, sourceLink, defaultOpen = false }: CitationChipProps) {
+export function CitationChip({ citation, sourceLink, origin, defaultOpen = false }: CitationChipProps) {
   const [open, setOpen] = useState(defaultOpen);
   const panelId = useId();
 
@@ -58,6 +60,7 @@ export function CitationChip({ citation, sourceLink, defaultOpen = false }: Cita
             인용한 때(판 {citation.ref.revision}) 뒤로 내용이 바뀌었습니다. 지금 문장은 판 {citation.currentRevision}입니다.
           </span>
         ) : null}
+        {origin ? <span className={styles.source}>{origin}</span> : null}
         {sourceLink ? <span className={styles.source}>{sourceLink}</span> : null}
       </span>
     </span>

@@ -10,6 +10,7 @@ import { AgendaBoard, TriageLink } from "./cases/AgendaBoard";
 import styles from "./cases/cases.module.css";
 import { useAction, useFocusTarget } from "./cases/hooks";
 import { visibleSharedCards } from "./cases/model";
+import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
 
 export function CasesTab({ view, token, send, navigate, focusId }: TabProps) {
@@ -18,10 +19,7 @@ export function CasesTab({ view, token, send, navigate, focusId }: TabProps) {
   if (!view.me.submitted) {
     return (
       <div className={styles.tab}>
-        <EmptyState
-          message="입장을 제출하면 사례를 볼 수 있습니다."
-          action={<Button variant="primary" onClick={() => navigate("stance")}>내 입장 탭으로 가기</Button>}
-        />
+        <SubmitLock navigate={navigate} />
       </div>
     );
   }

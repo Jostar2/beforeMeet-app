@@ -6,7 +6,13 @@ import { dirname } from "node:path";
 
 export type Db = DatabaseSync;
 
-const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+
+/** 버전 n → n+1 마이그레이션. 새 DB는 SCHEMA로 바로 최신 버전을 만든다. */
+const MIGRATIONS: Record<number, string> = {
+  // 1 → 2: AiRun.skipped(이미 있는 것과 같아 만들지 않은 수)
+  1: "ALTER TABLE aiRuns ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0;",
+};
 
 const SCHEMA = `
 CREATE TABLE meetings (id TEXT PRIMARY KEY, title TEXT NOT NULL, scheduledAt TEXT, goal TEXT, nonGoals TEXT, successCriteria TEXT, createdAt TEXT NOT NULL);
@@ -36,7 +42,7 @@ CREATE INDEX decisions_meeting ON decisions(meetingId);
 CREATE TABLE actions (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL, decisionId TEXT NOT NULL REFERENCES decisions(id), assigneeId TEXT NOT NULL, text TEXT NOT NULL, status TEXT NOT NULL, link TEXT, updatedAt TEXT NOT NULL);
 CREATE TABLE precedents (id TEXT PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, code TEXT NOT NULL UNIQUE, decisionId TEXT NOT NULL UNIQUE, meetingId TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL, supersededBy TEXT, supersedes TEXT, evidenceChanged INTEGER NOT NULL, createdAt TEXT NOT NULL);
 CREATE TABLE precedentLinks (meetingId TEXT NOT NULL, precedentId TEXT NOT NULL, linkedBy TEXT NOT NULL, linkedAt TEXT NOT NULL, PRIMARY KEY(meetingId, precedentId));
-CREATE TABLE aiRuns (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL, stage TEXT NOT NULL, targetId TEXT, model TEXT NOT NULL, effort TEXT NOT NULL, status TEXT NOT NULL, error TEXT, actorId TEXT NOT NULL, privateTo TEXT, inputHash TEXT NOT NULL, request TEXT NOT NULL, staleInput INTEGER NOT NULL, created INTEGER NOT NULL, dropped INTEGER NOT NULL, usage TEXT, startedAt TEXT NOT NULL, finishedAt TEXT);
+CREATE TABLE aiRuns (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL, stage TEXT NOT NULL, targetId TEXT, model TEXT NOT NULL, effort TEXT NOT NULL, status TEXT NOT NULL, error TEXT, actorId TEXT NOT NULL, privateTo TEXT, inputHash TEXT NOT NULL, request TEXT NOT NULL, staleInput INTEGER NOT NULL, created INTEGER NOT NULL, dropped INTEGER NOT NULL, skipped INTEGER NOT NULL DEFAULT 0, usage TEXT, startedAt TEXT NOT NULL, finishedAt TEXT);
 CREATE INDEX aiRuns_meeting ON aiRuns(meetingId);
 CREATE TABLE events (id TEXT PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, meetingId TEXT NOT NULL, actorId TEXT, type TEXT NOT NULL, targetType TEXT NOT NULL, targetId TEXT NOT NULL, revision INTEGER, payload TEXT NOT NULL, privateTo TEXT, at TEXT NOT NULL);
 CREATE INDEX events_meeting ON events(meetingId);
@@ -54,11 +60,20 @@ export function openDb(path: string): Db {
 
 function migrate(db: Db) {
   const row = db.prepare("PRAGMA user_version").get() as { user_version: number };
-  if (row.user_version === SCHEMA_VERSION) return;
-  if (row.user_version !== 0) throw new Error(`알 수 없는 DB 스키마 버전 ${row.user_version}`);
+  const from = row.user_version;
+  if (from === SCHEMA_VERSION) return;
+  if (from > SCHEMA_VERSION || (from !== 0 && !MIGRATIONS[from])) throw new Error(`알 수 없는 DB 스키마 버전 ${from}`);
   db.exec("BEGIN IMMEDIATE");
   try {
-    db.exec(SCHEMA);
+    if (from === 0) {
+      db.exec(SCHEMA);
+    } else {
+      for (let v = from; v < SCHEMA_VERSION; v++) {
+        const step = MIGRATIONS[v];
+        if (!step) throw new Error(`DB 스키마 ${v} → ${v + 1} 마이그레이션이 없습니다`);
+        db.exec(step);
+      }
+    }
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     db.exec("COMMIT");
   } catch (error) {

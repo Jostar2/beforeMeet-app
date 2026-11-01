@@ -1,6 +1,8 @@
 // 판례집 목록·상세. 판례 스냅샷은 승인 때 고정된 것을 그대로 읽는다(고치지 않는다).
 // 작업반영 수와 대체 관계는 스냅샷 밖의 현재 상태(actions, precedents)에서 읽는다.
+// 열람 범위(docs/spec/domain.md "판례집 열람 범위"): route는 casebookScope(행위자)로 범위를 정해 넘긴다.
 import type { Db } from "./db";
+import type { Actor } from "./context";
 import { get, list, query, type PrecedentRow } from "./repo";
 import { notFound } from "@/domain/errors";
 import type { DivergenceCategory, Precedent, PrecedentStatus } from "@/domain/types";
@@ -12,6 +14,20 @@ export interface PrecedentFilter {
   q?: string | null; // 사례(상황·질문)·결정문 부분 일치, 대소문자 무시
 }
 
+/**
+ * 판례집 열람 범위. hiddenMeetingId의 판례는 보이지 않는다.
+ * 행위자 회의의 판례는 그 회의의 사례·답·결정을 담고 있으므로, 행위자가 입장을 제출하기 전에는 숨긴다
+ * (제출 전 열람 금지를 판례집으로 우회하지 못하게). 다른 회의의 판례는 팀 공용 판례로 보인다.
+ */
+export interface CasebookScope {
+  hiddenMeetingId: string | null;
+}
+
+export function casebookScope(db: Db, actor: Actor): CasebookScope {
+  const submitted = Boolean(get(db, "submissions", { participantId: actor.participantId })?.submittedAt);
+  return { hiddenMeetingId: submitted ? null : actor.meetingId };
+}
+
 const CATEGORY_ORDER: DivergenceCategory[] = ["goal", "owner", "term", "constraint", "priority"];
 const SUMMARY_MAX = 120;
 
@@ -20,9 +36,13 @@ export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
-export function listPrecedents(db: Db, filter: PrecedentFilter = {}): PrecedentListItem[] {
+export function listPrecedents(db: Db, filter: PrecedentFilter = {}, scope: CasebookScope = { hiddenMeetingId: null }): PrecedentListItem[] {
   const where: string[] = [];
   const params: string[] = [];
+  if (scope.hiddenMeetingId) {
+    where.push("meetingId != ?");
+    params.push(scope.hiddenMeetingId);
+  }
   const status = filter.status ?? "active";
   if (status !== "all") {
     where.push("status = ?");
@@ -43,15 +63,15 @@ export function listPrecedents(db: Db, filter: PrecedentFilter = {}): PrecedentL
     params.push(pattern, pattern, pattern);
   }
   const rows = query(db, "precedents", where.length ? where.join(" AND ") : "1 = 1", params, "ORDER BY seq DESC");
-  const codes = codeLookup(db);
+  const codes = codeLookup(db, scope);
   return rows.map((row) => toListItem(db, row, codes));
 }
 
-/** code(BM-0001)로 찾는다. 대체된 판례도 돌려준다. */
-export function getPrecedent(db: Db, code: string): PrecedentDetail {
+/** code(BM-0001)로 찾는다. 대체된 판례도 돌려준다. 범위 밖이면 없는 것과 같게 not_found. */
+export function getPrecedent(db: Db, code: string, scope: CasebookScope = { hiddenMeetingId: null }): PrecedentDetail {
   const row = get(db, "precedents", { code });
-  if (!row) throw notFound(`판례 ${code}`);
-  const codes = codeLookup(db);
+  if (!row || row.meetingId === scope.hiddenMeetingId) throw notFound(`판례 ${code}`);
+  const codes = codeLookup(db, scope);
   const item = toListItem(db, row, codes);
   const actions = query(db, "actions", "decisionId = ?", [row.decisionId], "ORDER BY rowid");
   const names = new Map(query(db, "participants", "meetingId = ?", [row.meetingId]).map((p) => [p.id, p.name]));
@@ -63,10 +83,14 @@ export function getPrecedent(db: Db, code: string): PrecedentDetail {
   };
 }
 
-function codeLookup(db: Db): (precedentId: string) => string | null {
+/** 대체 관계 코드. 범위 밖 판례의 코드는 내보내지 않는다. */
+function codeLookup(db: Db, scope: CasebookScope): (precedentId: string) => string | null {
   const cache = new Map<string, string | null>();
   return (id) => {
-    if (!cache.has(id)) cache.set(id, get(db, "precedents", { id })?.code ?? null);
+    if (!cache.has(id)) {
+      const p = get(db, "precedents", { id });
+      cache.set(id, p && p.meetingId !== scope.hiddenMeetingId ? p.code : null);
+    }
     return cache.get(id) ?? null;
   };
 }

@@ -3,11 +3,11 @@ import type { Id, PredictedAnswer } from "@/domain/types";
 import { notFound } from "@/domain/errors";
 import type { StageSetting } from "@/domain/view-types";
 import type { AiTransport } from "../transport";
-import { SCHEMAS } from "../schemas";
+import { OUTPUT_LIMITS, SCHEMAS, cleanText } from "../schemas";
 import { casesPrompt } from "../prompts/cases";
 import {
   callValidated, type AssertShared, type MeetingPurpose, type SharedAgenda, type SharedCard, type SharedSnapshot,
-  type StageOptions, type StageResult,
+  type StageOptions, type StageResult, normalizeText,
 } from "./shared";
 
 export interface CasesInput {
@@ -49,34 +49,45 @@ export async function runCases(
   input: CasesInput,
   options: StageOptions = {},
 ): Promise<StageResult<DraftCase[]>> {
-  const { value, usage, model } = await callValidated(transport, setting, casesPrompt(input), SCHEMAS.cases, input, options);
+  const { value, usage, model, calls } = await callValidated(transport, setting, casesPrompt(input), SCHEMAS.cases, input, options);
   // 참석자마다 인용할 수 있는 카드는 그 사람의 카드뿐이다.
   const cardsOf = new Map(input.participants.map((p) => [p.id, new Set([...p.cards, ...p.goalCards].map((c) => c.id))]));
-  let dropped = 0;
+  let dropped = Math.max(0, value.cases.length - OUTPUT_LIMITS.cases);
   const output: DraftCase[] = [];
-  for (const c of value.cases) {
+  for (const c of value.cases.slice(0, OUTPUT_LIMITS.cases)) {
+    const scenario = cleanText(c.scenario, OUTPUT_LIMITS.longChars);
+    const question = cleanText(c.question, OUTPUT_LIMITS.questionChars);
+    const rationale = cleanText(c.rationale, OUTPUT_LIMITS.textChars);
+    if (scenario === null || question === null || rationale === null) {
+      dropped++; // 빈 문장·너무 긴 문장
+      continue;
+    }
     const predicted: PredictedAnswer[] = [];
-    for (const p of c.predicted) {
+    dropped += Math.max(0, c.predicted.length - OUTPUT_LIMITS.predicted);
+    for (const p of c.predicted.slice(0, OUTPUT_LIMITS.predicted)) {
       const own = cardsOf.get(p.participantId);
-      if (!own || predicted.some((x) => x.participantId === p.participantId)) {
-        dropped++; // 입력에 없는 참석자, 같은 참석자 중복
+      const answer = cleanText(p.answer, OUTPUT_LIMITS.longChars);
+      if (!own || answer === null || predicted.some((x) => x.participantId === p.participantId)) {
+        dropped++; // 입력에 없는 참석자, 빈 답, 같은 참석자 중복
         continue;
       }
-      const cardIds = [...new Set(p.cardIds)].filter((id) => own.has(id));
+      const unique = [...new Set(p.cardIds)];
+      const cardIds = unique.filter((id) => own.has(id)).slice(0, OUTPUT_LIMITS.cardIds);
       dropped += p.cardIds.length - cardIds.length;
       if (cardIds.length === 0) {
         dropped++; // 근거 카드가 하나도 없는 예상 답은 버린다
         continue;
       }
-      predicted.push({ participantId: p.participantId, answer: p.answer, cardIds });
+      predicted.push({ participantId: p.participantId, answer, cardIds });
     }
     if (predicted.length === 0) {
       dropped++; // 근거가 남지 않은 사례
       continue;
     }
-    // 모델이 센 답 묶음 수를 쓰되, 남은 예상 답 수보다 클 수는 없다.
-    const groups = Math.min(c.distinctGroups, predicted.length);
-    output.push({ agendaId: input.agenda.id, scenario: c.scenario, question: c.question, rationale: c.rationale, predicted, discriminating: groups >= 2 });
+    // 판별력: 남은 예상 답을 앱이 정규화해 센 서로 다른 답 수 ≥ 2, 그리고 모델이 센 묶음 수 ≥ 2.
+    const distinctAnswers = new Set(predicted.map((p) => normalizeText(p.answer))).size;
+    const discriminating = distinctAnswers >= 2 && c.distinctGroups >= 2;
+    output.push({ agendaId: input.agenda.id, scenario, question, rationale, predicted, discriminating });
   }
-  return { output, dropped, usage, model };
+  return { output, dropped, usage, model, calls };
 }

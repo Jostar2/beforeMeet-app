@@ -22,7 +22,7 @@ export interface BriefInput {
 }
 
 /** 조립 규칙을 바꾸면 올린다. 규칙이 바뀌면 같은 입력이라도 hash가 달라져야 게시 충돌을 잡는다. */
-const BRIEF_FORMAT = 1;
+const BRIEF_FORMAT = 2; // 2: 목적 블록 분류 항목 id 정렬, 이의를 hash에서 뺌
 
 export const BRIEF_SECTIONS: BriefSection[] = ["goal", "owner", "aligned", "inform", "decide", "pending", "precedents"];
 const CATEGORY_ORDER: DivergenceCategory[] = ["term", "constraint", "priority", "goal", "owner"];
@@ -76,7 +76,8 @@ export function compileBrief(input: BriefInput): BriefContent {
   // 분류 항목 하나는 한 섹션에만 들어간다. 우선순위: goal → owner → inform → decide.
   const isGoalDiv = (d: Divergence) =>
     d.category === "goal" || d.route === "clarify-goal" || (d.agendaId === null && d.route === "decide" && d.category !== "owner");
-  const goalDivs = accepted.filter(isGoalDiv);
+  // 입력 배열 순서와 무관하게 요지 줄 순서가 같도록 id로 정렬한다.
+  const goalDivs = accepted.filter(isGoalDiv).sort((a, b) => cmp(a.id, b.id));
   const ownerDivs = accepted.filter((d) => !isGoalDiv(d) && d.category === "owner");
   const informDivs = accepted.filter((d) => !isGoalDiv(d) && d.category !== "owner" && d.route === "inform");
   const decideDivs = accepted.filter((d) => !isGoalDiv(d) && d.category !== "owner" && d.route === "decide");
@@ -311,7 +312,11 @@ function canonical(value: unknown): string {
 
 const byId = <T extends { id: string }>(rows: T[]) => [...rows].sort((a, b) => cmp(a.id, b.id));
 
-/** 조립 결과에 영향을 주는 필드만 모아 정렬한 정규 JSON의 sha256. */
+/**
+ * 조립 결과에 영향을 주는 필드만 모아 정렬한 정규 JSON의 sha256.
+ * 이의(concerns)는 넣지 않는다. 이의는 뷰에서 key로 붙고, 이의만 바뀌어도 '게시 후 바뀜'이 되면 안 된다.
+ * 그래서 metrics.openConcerns는 hash와 무관한 참고 값이다.
+ */
 export function briefInputHash(input: BriefInput): string {
   const projection = {
     format: BRIEF_FORMAT,
@@ -329,7 +334,6 @@ export function briefInputHash(input: BriefInput): string {
       id: d.id, agendaId: d.agendaId, caseIds: d.caseIds, category: d.category, summary: d.summary,
       participantIds: d.participantIds, citations: d.citations, route: d.route, inform: d.inform, status: d.status,
     })),
-    concerns: byId(input.concerns).map((c) => ({ id: c.id, status: c.status })),
     precedents: byId(input.precedents).map((p) => ({ id: p.id, code: p.code, statement: p.statement, status: p.status })),
   };
   return createHash("sha256").update(canonical(projection)).digest("hex");

@@ -45,6 +45,22 @@ function hasAcceptedDivergence(ctx: Ctx, meetingId: Id, caseId: Id): boolean {
   return list(ctx.db, "divergences", { meetingId, status: "accepted" }).some((d) => d.caseIds.includes(caseId));
 }
 
+/** 열린 Divergence(candidate·snoozed·accepted)가 이 사례에 연결돼 있는지. 있으면 '이미 맞음'으로 표시할 수 없다. */
+function hasOpenDivergence(ctx: Ctx, meetingId: Id, caseId: Id): boolean {
+  return list(ctx.db, "divergences", { meetingId })
+    .some((d) => (d.status === "candidate" || d.status === "snoozed" || d.status === "accepted") && d.caseIds.includes(caseId));
+}
+
+/** 이 분류 항목들을 연결한 draft 결정에 근거 변경 표시. */
+function markLinkedDraftDecisions(ctx: Ctx, meetingId: Id, divergenceIds: Id[]): void {
+  const ids = new Set(divergenceIds);
+  for (const dec of list(ctx.db, "decisions", { meetingId, status: "draft" })) {
+    if (!dec.evidenceChanged && dec.divergenceIds.some((id) => ids.has(id))) update(ctx.db, "decisions", { id: dec.id }, { evidenceChanged: true });
+  }
+}
+
+const sameInform = (a: InformSpec | null, b: InformSpec | null) => JSON.stringify(a) === JSON.stringify(b);
+
 /** accepted 분류 항목이 연결되면 diverged. 빠지면 aligned 표시는 남기고, diverged였으면 비운다. */
 function recomputeOutcome(ctx: Ctx, meetingId: Id, caseIds: Id[]): void {
   for (const caseId of uniq(caseIds)) {
@@ -226,6 +242,7 @@ export const caseHandlers: HandlerMap = {
     if (cmd.outcome === "aligned") {
       if (c.status !== "revealed") throw invalid("공개된 사례만 '이미 맞음'으로 표시할 수 있습니다.");
       if (diverged) throw invalid("수락된 갈린 지점이 연결된 사례는 '이미 맞음'으로 표시할 수 없습니다.");
+      if (hasOpenDivergence(ctx, actor.meetingId, c.id)) throw invalid("분류하지 않았거나 보류한 갈린 지점 후보가 연결된 사례는 '이미 맞음'으로 표시할 수 없습니다. 먼저 분류하세요.");
       outcome = "aligned";
     } else {
       outcome = diverged ? "diverged" : null;
@@ -257,8 +274,17 @@ export const caseHandlers: HandlerMap = {
     const d = loadDivergence(ctx, actor, cmd.divergenceId);
     const triaged = { triagedBy: actor.participantId, triagedAt: ctx.now() };
     const wasAccepted = d.status === "accepted";
-    const ev = (payload: Record<string, unknown> = {}) =>
-      emit(ctx, { meetingId: actor.meetingId, actorId: actor.participantId, type: `divergence.${TRIAGE_EVENT[cmd.action]}`, targetType: "divergence", targetId: d.id, payload: { from: d.status, ...payload } });
+    // 결과가 accepted가 아니면 참석자는 그 항목을 볼 수 없으므로 이벤트도 여는 사람에게만 남긴다.
+    // accepted였다가 빠지면 공유 이벤트 divergence.unaccepted를 따로 남긴다(사유 없이).
+    const ev = (to: Divergence["status"], payload: Record<string, unknown> = {}) => {
+      emit(ctx, {
+        meetingId: actor.meetingId, actorId: actor.participantId, type: `divergence.${TRIAGE_EVENT[cmd.action]}`, targetType: "divergence", targetId: d.id,
+        payload: { from: d.status, to, ...payload }, privateTo: to === "accepted" ? null : actor.participantId,
+      });
+      if (wasAccepted && to !== "accepted") {
+        emit(ctx, { meetingId: actor.meetingId, actorId: actor.participantId, type: "divergence.unaccepted", targetType: "divergence", targetId: d.id, payload: { to } });
+      }
+    };
 
     switch (cmd.action) {
       case "accept": {
@@ -270,7 +296,7 @@ export const caseHandlers: HandlerMap = {
         const inform = route === "inform" ? validateInform(ctx, actor.meetingId, cmd.inform ?? d.inform) : null;
         update(ctx.db, "divergences", { id: d.id }, { status: "accepted", category, route, summary, inform, declineReason: null, ...triaged });
         recomputeOutcome(ctx, actor.meetingId, d.caseIds);
-        ev({ category, route });
+        ev("accepted", { category, route });
         return;
       }
       case "edit": {
@@ -281,7 +307,11 @@ export const caseHandlers: HandlerMap = {
         const summary = cmd.summary || d.summary;
         const inform = route === "inform" ? validateInform(ctx, actor.meetingId, cmd.inform ?? d.inform) : null;
         update(ctx.db, "divergences", { id: d.id }, { category, route, summary, inform, ...triaged });
-        ev({ category, route });
+        // 내용이 바뀌면 이 항목을 연결한 draft 결정은 다시 확인해야 한다.
+        if (category !== d.category || route !== d.route || summary !== d.summary || !sameInform(inform, d.inform)) {
+          markLinkedDraftDecisions(ctx, actor.meetingId, [d.id]);
+        }
+        ev("accepted", { category, route });
         return;
       }
       case "decline": {
@@ -289,7 +319,7 @@ export const caseHandlers: HandlerMap = {
         if (!cmd.reason) throw invalid("기각 사유를 적어야 합니다.");
         update(ctx.db, "divergences", { id: d.id }, { status: "declined", declineReason: cmd.reason, ...triaged });
         if (wasAccepted) recomputeOutcome(ctx, actor.meetingId, d.caseIds);
-        ev({ reason: cmd.reason });
+        ev("declined", { reason: cmd.reason }); // 사유는 여는 사람 전용 이벤트에만
         return;
       }
       case "merge": {
@@ -298,6 +328,7 @@ export const caseHandlers: HandlerMap = {
         if (cmd.mergeInto === d.id) throw invalid("자기 자신에게 병합할 수 없습니다.");
         const target = loadDivergence(ctx, actor, cmd.mergeInto);
         if (target.status !== "candidate" && target.status !== "accepted") throw invalid("후보나 수락된 항목에만 병합할 수 있습니다.");
+        if (target.agendaId !== d.agendaId) throw invalid("다른 안건의 항목에는 병합할 수 없습니다.");
         const citations: Ref[] = [...target.citations];
         for (const r of d.citations) {
           if (!citations.some((x) => x.type === r.type && x.id === r.id && x.revision === r.revision)) citations.push(r);
@@ -309,21 +340,23 @@ export const caseHandlers: HandlerMap = {
           evidenceChanged: target.evidenceChanged || d.evidenceChanged,
         });
         update(ctx.db, "divergences", { id: d.id }, { status: "merged", mergedInto: target.id, ...triaged });
+        // 대상의 인용이 늘었다. 원본 근거가 바뀌었으면 대상을 연결한 draft 결정도 다시 확인해야 한다.
+        if (d.evidenceChanged) markLinkedDraftDecisions(ctx, actor.meetingId, [target.id]);
         recomputeOutcome(ctx, actor.meetingId, [...d.caseIds, ...target.caseIds]);
-        ev({ mergedInto: target.id });
+        ev("merged", { mergedInto: target.id });
         return;
       }
       case "snooze": {
         if (d.status !== "candidate") throw invalid("후보만 보류할 수 있습니다.");
         update(ctx.db, "divergences", { id: d.id }, { status: "snoozed", ...triaged });
-        ev();
+        ev("snoozed");
         return;
       }
       case "reopen": {
         if (d.status !== "declined" && d.status !== "snoozed" && d.status !== "accepted") throw invalid("기각·보류·수락한 항목만 다시 후보로 돌릴 수 있습니다.");
         update(ctx.db, "divergences", { id: d.id }, { status: "candidate", declineReason: null, triagedBy: null, triagedAt: null });
         if (wasAccepted) recomputeOutcome(ctx, actor.meetingId, d.caseIds);
-        ev();
+        ev("candidate");
         return;
       }
     }

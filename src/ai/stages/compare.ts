@@ -3,7 +3,7 @@ import type { DivergenceCategory, DivergenceRoute, Id, InformSpec, Ref } from "@
 import { notFound } from "@/domain/errors";
 import type { StageSetting } from "@/domain/view-types";
 import type { AiTransport } from "../transport";
-import { SCHEMAS } from "../schemas";
+import { OUTPUT_LIMITS, SCHEMAS, cleanText } from "../schemas";
 import { comparePrompt } from "../prompts/compare";
 import {
   callValidated, type AssertShared, type MeetingPurpose, type SharedAgenda, type SharedCard, type SharedSnapshot,
@@ -83,39 +83,57 @@ export async function runCompare(
   input: CompareInput,
   options: StageOptions = {},
 ): Promise<StageResult<DivergenceCandidate[]>> {
-  const { value, usage, model } = await callValidated(transport, setting, comparePrompt(input), SCHEMAS.compare, input, options);
+  const { value, usage, model, calls } = await callValidated(transport, setting, comparePrompt(input), SCHEMAS.compare, input, options);
   // 인용할 수 있는 것: 입력에 있던 카드와 답. revision은 입력에 있던 현재 값으로 앱이 붙인다.
   const refs = new Map<Id, Ref>();
-  for (const p of input.participants) for (const c of p.cards) refs.set(c.id, { type: "card", id: c.id, revision: c.revision });
-  for (const c of input.cases) for (const a of c.answers) refs.set(a.id, { type: "answer", id: a.id, revision: a.revision });
+  const authorOf = new Map<Id, Id>(); // 카드·답 id → 쓴 사람
+  for (const p of input.participants) for (const c of p.cards) {
+    refs.set(c.id, { type: "card", id: c.id, revision: c.revision });
+    authorOf.set(c.id, p.id);
+  }
+  for (const c of input.cases) for (const a of c.answers) {
+    refs.set(a.id, { type: "answer", id: a.id, revision: a.revision });
+    authorOf.set(a.id, a.participantId);
+  }
   const people = new Set(input.participants.map((p) => p.id));
   const caseIds = new Set(input.cases.map((c) => c.id));
-  let dropped = 0;
+  let dropped = Math.max(0, value.divergences.length - OUTPUT_LIMITS.divergences);
   const output: DivergenceCandidate[] = [];
-  const keep = <T>(items: T[], ok: (x: T) => boolean): T[] => {
+  const keep = <T>(items: T[], ok: (x: T) => boolean, max: number): T[] => {
     const unique = [...new Set(items)];
-    const kept = unique.filter(ok);
+    const kept = unique.filter(ok).slice(0, max);
     dropped += items.length - kept.length;
     return kept;
   };
-  for (const d of value.divergences) {
-    const citations = keep(d.citationIds, (id) => refs.has(id)).map((id) => refs.get(id)!);
-    const participantIds = keep(d.participantIds, (id) => people.has(id));
-    const cases = keep(d.caseIds, (id) => caseIds.has(id));
-    if (citations.length === 0 || participantIds.length === 0) {
-      dropped++; // 근거 없는 AI 문장은 공유 산출물에 못 들어간다
+  for (const d of value.divergences.slice(0, OUTPUT_LIMITS.divergences)) {
+    const summary = cleanText(d.summary, OUTPUT_LIMITS.textChars);
+    const citations = keep(d.citationIds, (id) => refs.has(id), OUTPUT_LIMITS.ids).map((id) => refs.get(id)!);
+    // 관련 참석자는 이 항목이 인용한 카드·답을 쓴 사람이어야 한다(근거 없는 사람을 갈림에 넣지 않는다).
+    const evidenced = new Set(citations.map((r) => authorOf.get(r.id)!));
+    const participantIds = keep(d.participantIds, (id) => people.has(id) && evidenced.has(id), OUTPUT_LIMITS.ids);
+    const cases = keep(d.caseIds, (id) => caseIds.has(id), OUTPUT_LIMITS.caseIds);
+    if (summary === null || citations.length === 0 || participantIds.length === 0) {
+      dropped++; // 빈 요지, 근거 없는 AI 문장은 공유 산출물에 못 들어간다
       continue;
     }
+    let route = d.route;
     let inform: InformSpec | null = null;
-    if (d.inform) {
-      const toIds = [...new Set(d.inform.toIds)].filter((id) => people.has(id) && id !== d.inform!.fromId);
-      if (people.has(d.inform.fromId) && toIds.length > 0) inform = { fromId: d.inform.fromId, toIds, what: d.inform.what };
-      else dropped++;
+    if (route === "inform") {
+      // 알리는 사람도 이 항목에 자기 근거가 있어야 한다. 유효하지 않으면 결정 경로로 바꾼다.
+      const what = d.inform ? cleanText(d.inform.what, OUTPUT_LIMITS.textChars) : null;
+      const fromId = d.inform?.fromId ?? null;
+      const toIds = d.inform ? [...new Set(d.inform.toIds)].filter((id) => people.has(id) && id !== fromId).slice(0, OUTPUT_LIMITS.ids) : [];
+      if (fromId !== null && people.has(fromId) && evidenced.has(fromId) && toIds.length > 0 && what !== null) {
+        inform = { fromId, toIds, what };
+      } else {
+        route = "decide";
+        dropped++;
+      }
     }
     output.push({
-      agendaId: input.agenda?.id ?? null, caseIds: cases, category: d.category, summary: d.summary,
-      participantIds, citations, route: d.route, inform,
+      agendaId: input.agenda?.id ?? null, caseIds: cases, category: d.category, summary,
+      participantIds, citations, route, inform,
     });
   }
-  return { output, dropped, usage, model };
+  return { output, dropped, usage, model, calls };
 }

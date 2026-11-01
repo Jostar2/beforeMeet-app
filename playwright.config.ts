@@ -21,7 +21,8 @@ export default defineConfig({
   use: { baseURL: BASE_URL, trace: "retain-on-failure", screenshot: "only-on-failure", locale: "ko-KR", timezoneId: "Asia/Seoul" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: `rm -rf .e2e-data && BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture BM_DATA_DIR=.e2e-data npx next start -H 127.0.0.1 --port ${PORT}`,
+    // BM_ADMIN=1: 회의 만들기·설정 쓰기는 관리자만 된다(npm run start와 같은 이 컴퓨터 전용 관리자 실행).
+    command: `rm -rf .e2e-data && BM_ADMIN=1 BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture BM_DATA_DIR=.e2e-data npx next start -H 127.0.0.1 --port ${PORT}`,
     url: `${BASE_URL}/api/settings`,
     reuseExistingServer: false,
     timeout: 60_000,

@@ -12,6 +12,7 @@ import { useAction } from "../cases/hooks";
 import { answerRef, cardRef, personLabel, personOf, visibleSharedCards } from "../cases/model";
 import type { TabProps } from "../types";
 import { CATEGORY_OPTIONS, InformFields, informDraftOf, informPayload, informValid, ROUTE_OPTIONS, type InformDraft } from "./forms";
+import type { DivergencePrefill } from "./prefill";
 import styles from "./triage.module.css";
 
 interface Pickable { key: string; ref: Ref; authorId: string; caseId: string | null; kind: string; text: string }
@@ -31,13 +32,17 @@ function pickables(view: MeetingView, agendaId: string | null): { cards: Pickabl
   return { cards, answers };
 }
 
-export function CreateDivergence({ view, send, onDone, onCancel }: { view: MeetingView; send: TabProps["send"]; onDone: (message: string, id: string | null) => void; onCancel: () => void }) {
-  const [agendaId, setAgendaId] = useState<string>(view.agenda[0]?.id ?? "");
-  const [category, setCategory] = useState<DivergenceCategory | "">("");
+export function CreateDivergence({ view, send, onDone, onCancel, initial }: {
+  view: MeetingView; send: TabProps["send"]; onDone: (message: string, id: string | null) => void; onCancel: () => void;
+  /** 바꿔 말하기 거절 신호에서 연 초안(분류 term, 안건, 카드 인용, 관련 참석자, 요지) */
+  initial?: DivergencePrefill | null;
+}) {
+  const [agendaId, setAgendaId] = useState<string>(initial ? initial.agendaId ?? "" : view.agenda[0]?.id ?? "");
+  const [category, setCategory] = useState<DivergenceCategory | "">(initial?.category ?? "");
   const [route, setRoute] = useState<DivergenceRoute | "">("");
-  const [summary, setSummary] = useState("");
-  const [picked, setPicked] = useState<string[]>([]);
-  const [people, setPeople] = useState<string[]>([]);
+  const [summary, setSummary] = useState(initial?.summary ?? "");
+  const [picked, setPicked] = useState<string[]>(initial?.picked ?? []);
+  const [people, setPeople] = useState<string[]>(initial?.participantIds ?? []);
   const [inform, setInform] = useState<InformDraft>(informDraftOf(null));
   const [tried, setTried] = useState(false);
   const action = useAction();
@@ -93,7 +98,8 @@ export function CreateDivergence({ view, send, onDone, onCancel }: { view: Meeti
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-labelledby={`${id}-title`}>
-      <p id={`${id}-title`} className={styles.formTitle}>분류 항목 직접 추가</p>
+      <p id={`${id}-title`} className={styles.formTitle}>{initial ? "같은 말, 다른 뜻으로 직접 추가" : "분류 항목 직접 추가"}</p>
+      {initial ? <p className={styles.muted}>바꿔 말하기 거절 신호로 채운 초안입니다. 요지와 경로를 확인한 뒤 추가하세요.</p> : null}
       <div className={styles.row2}>
         <Select ref={first} id={`${id}-agenda`} label="안건" value={agendaId} placeholder="회의 목적(안건 없음)"
           options={view.agenda.map((a, i) => ({ value: a.id, label: `안건 ${i + 1}. ${a.question}` }))}

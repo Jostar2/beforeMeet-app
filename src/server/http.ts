@@ -1,10 +1,12 @@
 // route handler 공용: 응답 형식, 오류 변환, 본문 읽기, 행위자 해석, 관리자 요청 확인.
 // 요청 본문·토큰·헤더는 로그에 남기지 않는다.
+import { timingSafeEqual } from "node:crypto";
 import type { z } from "zod";
 import { DomainError, HTTP_STATUS, forbidden, invalid, type ErrorCode } from "@/domain/errors";
 import type { Actor, Ctx } from "./context";
 import { bearerToken, resolveActor } from "./auth";
-import { isAdmin } from "./settings";
+import { isLocalAdminRun } from "./settings";
+import { getAdminToken } from "./runtime";
 
 const BASE_HEADERS: Record<string, string> = {
   "Cache-Control": "no-store",
@@ -122,15 +124,39 @@ export function assertSameOrigin(request: Request): void {
   if (originHost !== request.headers.get("host")) throw forbidden("다른 사이트에서 보낸 요청은 받지 않습니다.");
 }
 
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+export type AdminVia = "local" | "token";
 
-/** 설정 쓰기: 관리자 모드(BM_LAN 없음) + 이 컴퓨터 주소로 들어온 같은 출처 요청만. */
-export function requireAdmin(request: Request): void {
-  if (!isAdmin()) throw forbidden("설정은 이 컴퓨터에서 연 서버(관리자 모드)에서만 바꿀 수 있습니다.");
-  const host = request.headers.get("host") ?? "";
-  const hostname = host.startsWith("[") ? host.slice(0, host.indexOf("]") + 1) : host.split(":")[0];
-  if (!LOOPBACK_HOSTS.has(hostname.toLowerCase())) throw forbidden("설정은 이 컴퓨터 주소(127.0.0.1)로 연 화면에서만 바꿀 수 있습니다.");
+const ADMIN_TOKEN_HEADER = "x-admin-token";
+const MAX_ADMIN_TOKEN_LENGTH = 256;
+
+/** 헤더 값과 관리자 토큰을 같은 길이일 때만 상수 시간으로 비교한다. */
+export function adminTokenMatches(given: string | null, expected: string): boolean {
+  if (!given || given.length > MAX_ADMIN_TOKEN_LENGTH) return false;
+  const a = Buffer.from(given, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * 이 요청이 관리자인지. Host 헤더는 보지 않는다(요청자가 마음대로 바꿀 수 있다).
+ * - local: 서버를 BM_ADMIN=1로 띄움(npm run dev·start, 127.0.0.1에만 열림).
+ * - token: x-admin-token 헤더가 데이터 폴더 admin-token 파일 값과 같음.
+ */
+export function adminAccess(request: Request): AdminVia | null {
+  if (isLocalAdminRun()) return "local";
+  const given = request.headers.get(ADMIN_TOKEN_HEADER);
+  if (!given) return null;
+  return adminTokenMatches(given.trim(), getAdminToken()) ? "token" : null;
+}
+
+/** 설정 쓰기·연결 시험·회의 만들기: 관리자이고 같은 출처 요청만. */
+export function requireAdmin(request: Request): AdminVia {
   assertSameOrigin(request);
+  const via = adminAccess(request);
+  if (!via) {
+    throw forbidden("관리자만 할 수 있습니다. 서버를 띄운 컴퓨터에서 npm run start로 열거나, 데이터 폴더의 admin-token 값을 관리자 토큰으로 넣으세요.");
+  }
+  return via;
 }
 
 /** 프로세스 메모리 기준, 최근 windowMs 안에 성공한 요청 수 제한(슬라이딩 창). 재시작하면 비워진다. */

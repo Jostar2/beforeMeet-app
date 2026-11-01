@@ -150,19 +150,73 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expectTestModeBanner(pm.page);
   });
 
-  await test.step("개요의 참석자 링크를 화면에서 읽어 각자 연다", async () => {
+  const urls = new Map<Person, string>();
+  await test.step("발급 직후 표(이 탭에 저장한 생성 응답 토큰)에서 링크를 읽어 각자 연다", async () => {
     const send = pm.page.getByRole("region", { name: "참석자에게 링크를 보내세요" });
     await expect(send.getByRole("button", { name: "3개 모두 복사" })).toBeVisible();
+    // LAN 실행이 아니고 127.0.0.1로 열었으니 팀원이 열 수 없다는 경고가 보인다.
+    await expect(send.getByText("이 서버는 이 컴퓨터에서만 열립니다.", { exact: false })).toBeVisible();
     for (const p of [design, backend, infra]) {
       const url = await send.getByLabel(`${p.name} · ${p.role}`).inputValue();
       expect(url).toMatch(/^http:\/\/127\.0\.0\.1:3020\/p\/[^/]+$/);
+      urls.set(p, url);
       await p.page.goto(url);
       await expect(p.page.getByRole("heading", { level: 1, name: "[합성] 결제 실패 처리 사전 조율" })).toBeVisible();
       await expect(p.page.getByText(`${p.name} · ${p.role}`, { exact: true })).toBeVisible();
       await expectTestModeBanner(p.page);
     }
+    // 링크는 뷰로 내려오지 않는다: 같은 회의를 다른 탭(sessionStorage 없음)에서 열면 재발급 안내만 보인다.
+    const other = await pm.page.context().newPage();
+    await other.goto(pm.page.url());
+    const otherSend = other.getByRole("region", { name: "참석자에게 링크를 보내세요" });
+    await expect(otherSend.getByText("링크는 발급할 때 한 번만 보입니다. 잃어버린 링크는 재발급하세요.")).toBeVisible();
+    await expect(otherSend.getByRole("button", { name: `${design.name} 링크 재발급` })).toBeVisible();
+    await expect(otherSend.getByRole("textbox")).toHaveCount(0);
+    await other.close();
     // 개요: 결정권자 없는 안건 표시
     await expect(pm.page.locator("#overview-agenda").getByText("결정권자 없음").first()).toBeVisible();
+  });
+
+  await test.step("디자인은 '내 링크 새로 받기'로 링크를 바꾼다. 옛 링크는 열리지 않는다", async () => {
+    const page = design.page;
+    const notice = page.getByRole("region", { name: "내 링크 안내" });
+    await expect(notice.getByText("이 링크는 회의를 연 사람도 받은 링크입니다.", { exact: false })).toBeVisible();
+    const before = page.url();
+    await notice.getByRole("button", { name: "내 링크 새로 받기" }).click();
+    await page.waitForURL((u) => u.toString() !== before && /\/p\/[^/?]+/.test(u.pathname));
+    await expect(page.getByText("내 링크를 새로 받았습니다")).toBeVisible();
+    await expect(page.getByRole("button", { name: "새 링크 복사" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "[합성] 결제 실패 처리 사전 조율" })).toBeVisible();
+    // 새 링크로 다시 열어도 안내 카드는 다시 나오지 않는다(닫힘을 참석자별로 기억).
+    await page.getByRole("button", { name: "알림 닫기" }).click();
+    await refresh(page);
+    await expect(page.getByRole("region", { name: "내 링크 안내" })).toHaveCount(0);
+    await expect(page.getByText("내 링크를 새로 받았습니다")).toHaveCount(0);
+
+    // 옛 링크(여는 사람이 가진 사본)는 더 이상 열리지 않는다.
+    const ctx = await design.page.context().browser()!.newContext();
+    const old = await ctx.newPage();
+    await old.goto(urls.get(design)!);
+    await expect(old.getByRole("heading", { level: 1, name: "이 링크로는 열 수 없습니다" })).toBeVisible();
+    await ctx.close();
+
+    // 여는 사람 화면: 디자인 링크는 본인이 새로 받았다고 보이고 복사 칸이 사라진다(자동 갱신 또는 다시 불러오기).
+    await refresh(pm.page);
+    const send = pm.page.getByRole("region", { name: "참석자에게 링크를 보내세요" });
+    await expect(send.getByText("본인이 링크를 새로 받아 내가 가진 링크는 열리지 않습니다.")).toBeVisible();
+    await expect(send.getByLabel(`${design.name} · ${design.role}`)).toHaveCount(0);
+    await expect(send.getByLabel(`${backend.name} · ${backend.role}`)).toBeVisible();
+
+    // 나머지는 안내를 닫고 그 링크로 계속한다.
+    for (const p of [backend, infra]) {
+      const card = p.page.getByRole("region", { name: "내 링크 안내" });
+      await card.getByRole("button", { name: "닫기", exact: true }).click();
+      await expect(card).toHaveCount(0);
+      // 개요의 "내 링크"에는 같은 동작이 남아 있다.
+      await expect(p.page.getByRole("region", { name: "내 링크", exact: true }).getByRole("button", { name: "내 링크 새로 받기" })).toBeVisible();
+    }
+    await refresh(infra.page);
+    await expect(infra.page.getByRole("region", { name: "내 링크 안내" })).toHaveCount(0);
   });
 
   await test.step("각자 내 입장을 준비한다", async () => {
@@ -177,17 +231,22 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(others.getByText(`${pm.role}가 보기에`, { exact: false })).toHaveCount(0);
     // 사례 탭도 잠겨 있다.
     await openTab(design.page, "사례");
-    await expect(design.page.getByText("입장을 제출하면 사례를 볼 수 있습니다.")).toBeVisible();
+    await expect(design.page.getByText("남의 입장을 먼저 보면 내 답이 그쪽으로 끌려갈 수 있어, 내 입장을 제출한 뒤에 보입니다.")).toBeVisible();
+    await expect(design.page.getByRole("button", { name: "내 입장 탭으로 가기" })).toBeVisible();
 
     for (const p of [design, backend, infra]) await submitStance(p);
     // 제출한 뒤에는 다른 사람 카드가 보인다.
     await expect(infra.page.locator("#stance-others").getByText(`${pm.role}가 보기에 결제 실패 때의 동작을 하나로 맞추는 회의다.`, { exact: false })).toBeVisible();
   });
 
-  await test.step("여는 사람이 사례 탭에서 AI 사례를 만들고 연다", async () => {
+  await test.step("여는 사람이 개요의 할 일 '사례 만들기'로 사례 탭에 가서 AI 사례를 만들고 연다", async () => {
     await refresh(pm.page);
-    await openTab(pm.page, "사례");
+    await openTab(pm.page, "개요");
+    const todo = pm.page.locator("#overview-todos").getByRole("button", { name: new RegExp(`^사례 만들기: ${AGENDA_OWNED.replace(/[?]/g, "\\?")}`) });
+    await todo.click();
+    await expect(pm.page.locator("#ws-tab-cases")).toHaveAttribute("aria-selected", "true");
     const board = agendaBoard(pm.page, AGENDA_OWNED);
+    await expect(board).toBeFocused();
     await board.getByRole("button", { name: "AI로 사례 만들기" }).click();
     await expect(board.getByText("사례 만들기 완료")).toBeVisible({ timeout: 20_000 });
     await expect(board.getByText("사례 2개")).toBeVisible();

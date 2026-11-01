@@ -267,6 +267,29 @@ test("metrics", () => {
   });
 });
 
+test("#34 이의만 바뀌면 inputHash가 바뀌지 않는다(게시 후 바뀜이 되지 않음). metrics.openConcerns는 그대로 센다", () => {
+  const concern = (id: string, targetId: string) => ({ id, meetingId: "mtg_1", targetType: "brief-item" as const, targetId, raiserId: "par_b", text: "t", status: "open" as const, resolvedBy: null, reason: null, createdAt: T, resolvedAt: null });
+  const input = baseInput({ divergences: [div("div_i", {})] });
+  const none = compileBrief(input);
+  const one = compileBrief({ ...input, concerns: [concern("con_1", "inform:div_i")] });
+  const two = compileBrief({ ...input, concerns: [concern("con_1", "inform:div_i"), concern("con_2", "goal")] });
+  assert.equal(one.inputHash, none.inputHash);
+  assert.equal(two.inputHash, none.inputHash);
+  assert.deepEqual([none.metrics.openConcerns, one.metrics.openConcerns, two.metrics.openConcerns], [0, 1, 2]);
+  assert.deepEqual(one.sections, none.sections, "이의는 섹션 내용에 들어가지 않는다(뷰에서 key로 붙는다)");
+});
+
+test("#19 목적 블록: 목적 분류 항목은 id 순으로 요지를 잇는다(입력 순서와 무관)", () => {
+  const goalDivs = [
+    div("div_g2", { agendaId: null, category: "goal", route: "clarify-goal", summary: "둘째 요지", citations: [{ type: "card", id: "card_b0", revision: 1 }] }),
+    div("div_g1", { agendaId: null, category: "goal", route: "clarify-goal", summary: "첫째 요지", citations: [{ type: "card", id: "card_a0", revision: 1 }] }),
+  ];
+  const a = compileBrief(baseInput({ divergences: goalDivs }));
+  const b = compileBrief(baseInput({ divergences: [...goalDivs].reverse() }));
+  assert.equal(a.sections.goal[0].body, "첫째 요지\n둘째 요지");
+  assert.deepEqual(a, b);
+});
+
 // ── 판례 Markdown ─────────────────────────────────────────
 
 function detail(over: Partial<PrecedentDetail> = {}): PrecedentDetail {

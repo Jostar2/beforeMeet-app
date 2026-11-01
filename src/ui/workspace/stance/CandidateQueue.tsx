@@ -4,7 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { StanceCandidate, StanceKind } from "@/domain/types";
 import type { TabProps } from "../types";
-import { formatLineRange } from "../../format";
+import { formatLineRange, truncatedEvidenceNote } from "../../format";
 import { CANDIDATE_STATUS_LABEL, CARD_KIND_LABEL } from "../../labels";
 import { Alert } from "../../kit/Alert";
 import { Badge } from "../../kit/Badge";
@@ -198,9 +198,11 @@ function CandidateItem({ c, view, mode, busy, error, onInclude, onEdit, onExclud
             <ul>
               {c.evidence.map((ev, i) => {
                 const name = artifactName(ev.artifactId);
+                const cut = truncatedEvidenceNote(ev);
                 return (
                   <li key={`${ev.artifactId}:${ev.startLine}:${i}`}>
                     <span className={styles.evWhere}>{name ? formatLineRange(name, ev.startLine, ev.endLine) : `지운 작업물:${ev.startLine}${ev.endLine !== ev.startLine ? `–${ev.endLine}` : ""}`}</span>
+                    {cut ? <span className={styles.evCut}>{cut}</span> : null}
                     <pre className={styles.evQuote}>{ev.quote}</pre>
                   </li>
                 );

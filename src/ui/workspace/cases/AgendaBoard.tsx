@@ -9,6 +9,7 @@ import { Badge } from "../../kit/Badge";
 import { Button } from "../../kit/Button";
 import { EmptyState } from "../../kit/EmptyState";
 import { OriginTag } from "../../kit/OriginTag";
+import { cardConfirmedBy } from "../confirm";
 import { RunStatus } from "../../kit/RunStatus";
 import { latestRun, meetingPath } from "../../format";
 import { CARD_KIND_LABEL, REVERSIBILITY_LABEL } from "../../labels";
@@ -86,7 +87,7 @@ function RuleRow({ view, agendaId }: { view: MeetingView; agendaId: string }) {
                       <span className={styles.cardMeta}>
                         <Badge tone="neutral">{CARD_KIND_LABEL[card.kind]}</Badge>
                         {label ? <span>{label}</span> : null}
-                        <OriginTag origin={card.origin} />
+                        <OriginTag origin={card.origin} confirmedBy={card.participantId === view.me.participantId ? null : cardConfirmedBy(view, card)} />
                       </span>
                       <p>{card.text}</p>
                     </li>

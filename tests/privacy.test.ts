@@ -57,7 +57,7 @@ function seed(ctx: Ctx) {
     insert(db, "artifacts", { id: `art_${l}`, participantId: pid(w), kind: "doc", name: `${artName}.md`, content: `첫 줄\n${art}\n${quote}\n`, sha256: "0".repeat(64), lineCount: 3, createdAt: ctx.now() });
     insert(db, "aiRuns", {
       id: `run_${l}`, meetingId: MID, stage: "extract", targetId: null, model: "gpt-6-sol", effort: "low", status: "failed", error: run,
-      actorId: pid(w), privateTo: pid(w), inputHash: `hash-${l}`, request: {}, staleInput: false, created: 2, dropped: 0, usage: null, startedAt: ctx.now(), finishedAt: ctx.now(),
+      actorId: pid(w), privateTo: pid(w), inputHash: `hash-${l}`, request: {}, staleInput: false, created: 2, dropped: 0, skipped: 0, usage: null, startedAt: ctx.now(), finishedAt: ctx.now(),
     });
     insert(db, "candidates", { id: `cand_${l}1`, participantId: pid(w), agendaId: AGD, kind: "constraint", text: cand, evidence: [{ artifactId: `art_${l}`, startLine: 3, endLine: 3, quote }], needsConfirmation: false, status: "pending", aiRunId: `run_${l}`, createdAt: ctx.now() });
     insert(db, "candidates", { id: `cand_${l}2`, participantId: pid(w), agendaId: AGD, kind: "priority", text: candEx, evidence: [{ artifactId: `art_${l}`, startLine: 2, endLine: 2, quote: art }], needsConfirmation: false, status: "excluded", aiRunId: `run_${l}`, createdAt: ctx.now() });
@@ -112,6 +112,9 @@ function checkAll(ctx: Ctx, s: State, stage: string) {
     const { must, mustNot } = expectations(viewer, s);
     for (const marker of mustNot) assert.ok(!json.includes(marker), `[${stage}] ${viewer}의 뷰에 ${marker}가 나왔다`);
     for (const marker of must) assert.ok(json.includes(marker), `[${stage}] ${viewer}의 뷰에 ${marker}가 없다(검사 대조군)`);
+    // 링크는 누구의 뷰에도 없다(발급 응답에서만). 토큰 문자열로 확인한다.
+    for (const w of PEOPLE) assert.ok(!json.includes(issueToken(ctx.secret, pid(w), 1)), `[${stage}] ${viewer}의 뷰에 ${w}의 링크`);
+    assert.ok(view.participants.every((p) => !("link" in p)), `[${stage}] ${viewer}: 참석자 link 필드`);
     // 구조로도 확인: 남의 작업물·후보·비공개 실행·이벤트가 배열에 없다.
     const me = pid(viewer);
     assert.ok(view.artifacts.every((a) => a.participantId === me), `[${stage}] ${viewer}: 남의 작업물`);
@@ -131,7 +134,6 @@ function checkAll(ctx: Ctx, s: State, stage: string) {
       assert.ok(view.cases.every((c) => c.status !== "draft" && c.predicted === null), `[${stage}] ${viewer}: 초안 사례·예측 답`);
       assert.ok(view.divergences.every((d) => d.status === "accepted"), `[${stage}] ${viewer}: 수락 전 갈린 지점`);
       assert.equal(view.brief.draft, null);
-      assert.ok(view.participants.every((p) => p.link === null), `[${stage}] ${viewer}: 남의 링크`);
     }
     if (!s.revealed) assert.ok(view.cases.every((c) => c.answers === null), `[${stage}] ${viewer}: 공개 전 답 목록`);
     if (!s.submitted.has(viewer)) {

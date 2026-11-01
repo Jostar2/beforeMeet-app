@@ -61,6 +61,7 @@
 .evidence summary { cursor: pointer; color: var(--neutral-text); font-weight: 600; width: fit-content; border-radius: var(--radius-sm); }
 .evidence ul { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
 .evWhere { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--info-text); }
+.evCut { display: block; font-size: var(--text-xs); color: var(--warn-text); }
 .evQuote { margin: 2px 0 0; padding: 6px 8px; border-left: 3px solid var(--line-strong); background: var(--surface-sunken); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-xs); line-height: 1.5; }
 .inlineForm { display: grid; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); min-width: 0; }
 .handled { font-size: var(--text-sm); border-top: 1px solid var(--line); padding-top: var(--space-3); }

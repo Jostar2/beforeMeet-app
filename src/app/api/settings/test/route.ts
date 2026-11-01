@@ -1,4 +1,4 @@
-// POST /api/settings/test: 관리자 모드에서 게이트웨이 연결 시험과 모델 목록. 키 값은 응답에 넣지 않는다.
+// POST /api/settings/test: 관리자만. 게이트웨이 연결 시험과 모델 목록. 키 값은 응답에 넣지 않는다.
 import { pingGateway } from "@/ai/transport";
 import { handle, ok, requireAdmin } from "@/server/http";
 

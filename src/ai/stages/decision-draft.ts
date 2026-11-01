@@ -63,7 +63,7 @@ export async function runDecisionDraft(
   input: DecisionDraftInput,
   options: StageOptions = {},
 ): Promise<StageResult<DraftDecision>> {
-  const { value, usage, model } = await callValidated(transport, setting, decisionDraftPrompt(input), SCHEMAS["decision-draft"], input, options);
+  const { value, usage, model, calls } = await callValidated(transport, setting, decisionDraftPrompt(input), SCHEMAS["decision-draft"], input, options);
   // 모델은 id를 고르지 않는다. 초안이 다루는 갈린 지점은 입력 전체다.
   return {
     output: {
@@ -78,5 +78,6 @@ export async function runDecisionDraft(
     dropped: 0,
     usage,
     model,
+    calls,
   };
 }

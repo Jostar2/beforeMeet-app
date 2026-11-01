@@ -4,17 +4,17 @@
 import { useEffect, useState } from "react";
 import type { PrecedentListItem } from "@/domain/view-types";
 import { errorMessage, getCasebook } from "../api";
-import { Alert } from "../kit/Alert";
-import { Button } from "../kit/Button";
 import { EmptyState } from "../kit/EmptyState";
 import { peopleOf, useFocusTarget } from "./brief/shared";
 import { AgendaDecision } from "./decisions/AgendaDecision";
 import { currentDecision, precedentCodeOf } from "./decisions/model";
+import { resolveFocusId } from "./lock";
+import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
 import styles from "./decisions/decisions.module.css";
 
 export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps) {
-  useFocusTarget(focusId);
+  useFocusTarget(resolveFocusId(view, "decisions", focusId));
   const meId = view.me.participantId;
   const agenda = [...view.agenda].sort((a, b) => a.position - b.position);
 
@@ -37,13 +37,7 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
     return () => ac.abort();
   }, [needsList, token, approvedKey]);
 
-  if (!view.me.submitted) {
-    return (
-      <Alert tone="info" announce={false} title="입장을 제출하면 결정을 볼 수 있습니다" action={<Button size="sm" onClick={() => navigate("stance")}>내 입장으로</Button>}>
-        결정과 후속 작업은 다른 사람의 입장에서 나온 내용이라 제출한 뒤에 보입니다.
-      </Alert>
-    );
-  }
+  if (!view.me.submitted) return <SubmitLock navigate={navigate} />;
   if (agenda.length === 0) return <EmptyState message="안건이 없습니다. 여는 사람이 개요에서 안건을 추가하면 안건별 결정 카드가 생깁니다." />;
 
   const people = peopleOf(view);

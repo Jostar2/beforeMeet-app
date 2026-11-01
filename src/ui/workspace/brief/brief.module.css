@@ -4,6 +4,7 @@
 .code { font-family: var(--font-mono); font-weight: 650; color: var(--ink); text-underline-offset: 3px; }
 .count { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 .badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.origins { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; min-width: 0; }
 
 /* 머리 */
 .header { display: grid; gap: var(--space-3); }

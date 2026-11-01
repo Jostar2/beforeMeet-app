@@ -41,7 +41,7 @@ function DoneItem({ view, d, send, onDone }: { view: MeetingView; d: Divergence;
   const reopen = useAction();
   const target = d.mergedInto ? view.divergences.find((x) => x.id === d.mergedInto) : null;
   const inform = d.status === "accepted" ? informSentence(view, d) : null;
-  const by = d.triagedBy ? { name: personOf(view, d.triagedBy).name, at: d.triagedAt ? formatDateTime(d.triagedAt, view.meeting.createdAt) : "" } : undefined;
+  const by = d.triagedBy ? { role: "여는 사람", name: personOf(view, d.triagedBy).name, at: d.triagedAt ? formatDateTime(d.triagedAt, view.meeting.createdAt) : "" } : undefined;
 
   async function undo() {
     const ok = await reopen.run(() => send({ type: "triage-divergence", divergenceId: d.id, action: "reopen", category: null, route: null, summary: null, inform: null, reason: null, mergeInto: null }));

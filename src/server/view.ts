@@ -3,7 +3,6 @@
 import type { Actor, Ctx } from "./context";
 import { get, query, type BriefRow, type CaseRow, type EventRow, type ParticipantRow } from "./repo";
 import { computeDraftBrief } from "./brief-input";
-import { issueToken } from "./auth";
 import { forbidden, notFound } from "@/domain/errors";
 import { refKey } from "@/domain/ids";
 import type {
@@ -106,12 +105,12 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
   const draftDiffersFromPublished = isOrganizer && draft !== null && draft.inputHash !== (published?.content.inputHash ?? null);
 
   // ---- 참석자 ----
+  // 링크는 뷰로 내려주지 않는다(발급 응답에서 한 번만). 제출 전에는 남의 입장에서 나온 개수도 0으로 보낸다.
   const participants: ParticipantView[] = activeParticipants.map((p) => ({
     ...toParticipant(p),
     submittedAt: submittedAt.get(p.id) ?? null,
-    sharedCardCount: allCards.filter((c) => c.participantId === p.id && c.status === "shared").length,
-    answeredCaseCount: allAnswers.filter((a) => a.participantId === p.id && visibleCaseIds.has(a.caseId)).length,
-    link: isOrganizer ? `/p/${issueToken(ctx.secret, p.id, p.tokenVersion)}` : null,
+    sharedCardCount: gate ? allCards.filter((c) => c.participantId === p.id && c.status === "shared").length : 0,
+    answeredCaseCount: gate ? allAnswers.filter((a) => a.participantId === p.id && visibleCaseIds.has(a.caseId)).length : 0,
   }));
   // ---- 판례 연결 ----
   const precedentLinks = (gate ? query(db, "precedentLinks", "meetingId = ?", [mid], "ORDER BY linkedAt, rowid") : []).flatMap((link) => {
@@ -150,9 +149,11 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
       if (card) refs.push({ type: "card", id: card.id, revision: card.revision });
     }
   }
+  // 카드 번호는 이 행위자가 볼 수 있는 카드 안에서 매긴다(숨은 카드 수가 번호 틈으로 드러나지 않게).
+  const visibleCardNumber = new Map(allCards.filter(canSeeCard).map((c, i) => [c.id, i + 1]));
   const refIndex = buildRefIndex(refs, {
     cardById,
-    cardNumber: new Map(allCards.map((c, i) => [c.id, i + 1])),
+    cardNumber: visibleCardNumber,
     canSeeCard,
     answerById: new Map(visibleAnswers.map((a) => [a.id, a])),
     paraphraseById: new Map(paraphrases.map((p) => [p.id, p])),
@@ -162,7 +163,8 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
   // ---- 준비도·할 일 ----
   const hasActiveOwner = (a: AgendaItem) => a.ownerId !== null && activeIds.has(a.ownerId);
   const readiness: Readiness = {
-    phase: computePhase({
+    // 제출 전에는 뒤 단계(공개·분류·게시·결정)를 세지 않는다: 남의 진행 정도가 드러나지 않게.
+    phase: !gate ? (submittedIds.length > 0 ? "collecting" : "setup") : computePhase({
       submitted: submittedIds.length,
       participants: activeParticipants.length,
       revealedCases: allCases.filter((c) => c.status === "revealed").length,
@@ -177,15 +179,15 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
     agendas: agenda.map((a) => {
       const agendaCases = allCases.filter((c) => c.agendaId === a.id);
       const agendaDecisions = decisions.filter((d) => d.agendaId === a.id);
+      // 제출 전에는 남의 입장에서 나온 개수를 0으로 보낸다(제출 전 열람 금지). 초안 사례·후보 개수는 여는 사람에게만.
       return {
         agendaId: a.id,
-        sharedCards: allCards.filter((c) => c.agendaId === a.id && c.status === "shared").length,
-        // 초안 사례는 여는 사람만 본다. 개수도 여는 사람에게만.
-        casesDraft: isOrganizer ? agendaCases.filter((c) => c.status === "draft").length : 0,
-        casesOpen: agendaCases.filter((c) => c.status === "open").length,
-        casesRevealed: agendaCases.filter((c) => c.status === "revealed").length,
-        accepted: allDivergences.filter((d) => d.agendaId === a.id && d.status === "accepted").length,
-        candidates: isOrganizer ? allDivergences.filter((d) => d.agendaId === a.id && d.status === "candidate").length : 0,
+        sharedCards: gate ? allCards.filter((c) => c.agendaId === a.id && c.status === "shared").length : 0,
+        casesDraft: gate && isOrganizer ? agendaCases.filter((c) => c.status === "draft").length : 0,
+        casesOpen: gate ? agendaCases.filter((c) => c.status === "open").length : 0,
+        casesRevealed: gate ? agendaCases.filter((c) => c.status === "revealed").length : 0,
+        accepted: gate ? allDivergences.filter((d) => d.agendaId === a.id && d.status === "accepted").length : 0,
+        candidates: gate && isOrganizer ? allDivergences.filter((d) => d.agendaId === a.id && d.status === "candidate").length : 0,
         hasOwner: hasActiveOwner(a),
         decision: agendaDecisions.some((d) => d.status === "approved") ? "approved" : agendaDecisions.some((d) => d.status === "draft") ? "draft" : "none",
       };
@@ -194,6 +196,7 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
 
   const todos = computeTodos({
     meId, isOrganizer, iSubmitted, agenda, candidates, myCards, allParaphrases, visibleCases, targetsOf, answersByCase,
+    submittedCount: submittedIds.length, sharedCards: gate ? allCards.filter((c) => c.status === "shared") : [],
     allDivergences: gate ? allDivergences : [], published, draft, draftDiffersFromPublished,
     decisions: gate ? decisions : [], actions: gate ? actions : [], concerns, hasActiveOwner,
   });
@@ -323,6 +326,8 @@ interface TodoInput {
   visibleCases: CaseRow[];
   targetsOf(c: CaseRow): Id[];
   answersByCase: Map<Id, CaseAnswer[]>;
+  submittedCount: number; // 제출한 활성 참석자 수
+  sharedCards: StanceCard[]; // 회의의 shared 카드(제출 전이면 빈 배열)
   allDivergences: Divergence[];
   published: BriefVersionView | null;
   draft: BriefContent | null;
@@ -359,6 +364,26 @@ function computeTodos(t: TodoInput): Todo[] {
     if (t.draft && (t.published ? t.draftDiffersFromPublished : hasAccepted)) {
       todos.push({ kind: "publish-brief", label: t.published ? "게시 뒤 바뀐 브리프를 다시 게시" : "사전 브리프 게시", tab: "brief", targetId: null });
     }
+    // 여는 사람이 돌려야 다음 단계로 가는 AI 작업. 제출 전에는 visibleCases·sharedCards·allDivergences가 비어 있어 나오지 않는다.
+    for (const a of t.agenda) {
+      const agendaCases = t.visibleCases.filter((c) => c.agendaId === a.id);
+      const hasShared = t.sharedCards.some((c) => c.agendaId === a.id);
+      if (t.submittedCount >= 2 && hasShared && agendaCases.length === 0) {
+        todos.push({ kind: "generate-cases", label: `사례 만들기: ${a.question}`, tab: "cases", targetId: a.id });
+      }
+      const hasRevealed = agendaCases.some((c) => c.status === "revealed");
+      if (hasRevealed && !t.allDivergences.some((d) => d.agendaId === a.id)) {
+        todos.push({ kind: "run-comparison", label: `갈린 지점 찾기: ${a.question}`, tab: "cases", targetId: a.id });
+      }
+    }
+  }
+
+  // 결정권자: 수락된 갈린 지점이 있는데 결정문(초안·승인)이 없는 안건.
+  for (const a of t.agenda) {
+    if (a.ownerId !== t.meId || !t.hasActiveOwner(a)) continue;
+    if (!t.allDivergences.some((d) => d.agendaId === a.id && d.status === "accepted")) continue;
+    if (t.decisions.some((d) => d.agendaId === a.id && (d.status === "draft" || d.status === "approved"))) continue;
+    todos.push({ kind: "write-decision", label: `결정문 쓰기: ${a.question}`, tab: "decisions", targetId: a.id });
   }
 
   for (const d of t.decisions) {

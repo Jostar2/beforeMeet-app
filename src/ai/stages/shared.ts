@@ -3,7 +3,7 @@ import type { z } from "zod";
 import { DomainError } from "@/domain/errors";
 import type { Effort, Id } from "@/domain/types";
 import type { StageSetting } from "@/domain/view-types";
-import { AiOutputError, type AiTransport, type AiUsage } from "../transport";
+import { AiCallError, AiOutputError, type AiFailureKind, type AiTransport, type AiUsage } from "../transport";
 import type { StageSchema } from "../schemas";
 
 /** 호출 제한 시간 9분(docs/spec/ai.md). */
@@ -14,6 +14,7 @@ export interface StageResult<T> {
   dropped: number; // 근거 검증에서 버린 수
   usage: AiUsage | null; // 두 번 불렀으면 합계
   model: string;
+  calls: number; // 게이트웨이 호출 수(재시도 포함)
 }
 
 export interface StageOptions {
@@ -21,12 +22,39 @@ export interface StageOptions {
   timeoutMs?: number;
 }
 
-/** 최종 실패. 실패한 호출의 사용량도 AiRun에 남기려고 들고 다닌다. */
+/**
+ * 최종 실패. 실패한 호출의 사용량도 AiRun에 남기려고 들고 다닌다.
+ * message는 자세한 문장(원응답 조각이 들어갈 수 있다). 공유 실행에는 kind·status로 만든 분류 문장만 보인다(jobs.ts).
+ */
 export class AiStageError extends DomainError {
-  constructor(message: string, public readonly usage: AiUsage | null) {
+  constructor(
+    message: string,
+    public readonly usage: AiUsage | null,
+    public readonly kind: AiFailureKind = "format",
+    public readonly status: number | null = null,
+    public readonly calls: number = 0, // 실제로 게이트웨이를 부른 횟수(재시도 포함)
+  ) {
     super("ai_failed", message);
     this.name = "AiStageError";
   }
+}
+
+/** 사람이 읽는 문장에서 한글 글자 / 글자(문자 범주 L)의 하한. 낮으면 검증 실패로 재시도한다. */
+export const MIN_HANGUL_RATIO = 0.3;
+
+/** 한글 글자 / 글자. 글자가 하나도 없으면 null(숫자·기호만 있는 출력은 검사하지 않는다). */
+export function hangulRatio(texts: (string | null)[]): number | null {
+  let letters = 0;
+  let hangul = 0;
+  for (const t of texts) {
+    if (!t) continue;
+    for (const ch of t) {
+      if (!/\p{L}/u.test(ch)) continue;
+      letters++;
+      if (/\p{Script=Hangul}/u.test(ch)) hangul++;
+    }
+  }
+  return letters === 0 ? null : hangul / letters;
 }
 
 export function addUsage(a: AiUsage | null, b: AiUsage | null): AiUsage | null {
@@ -51,13 +79,16 @@ export async function callValidated<T>(
   schema: StageSchema<T>,
   input: unknown,
   options: StageOptions = {},
-): Promise<{ value: T; usage: AiUsage | null; model: string }> {
+): Promise<{ value: T; usage: AiUsage | null; model: string; calls: number }> {
   let usage: AiUsage | null = null;
   let lastIssues: string[] = [];
+  let lastKind: "format" | "stream" = "format";
+  let calls = 0;
   for (let attempt = 1; attempt <= 2; attempt++) {
     const user = attempt === 1 ? prompt.user : `${prompt.user}\n\n${retryNote(lastIssues)}`;
     let output: unknown;
     let model = setting.model;
+    calls++;
     try {
       const res = await transport.callStructured({
         model: setting.model, effort: setting.effort as Effort, system: prompt.system, user,
@@ -71,19 +102,28 @@ export async function callValidated<T>(
       if (error instanceof AiOutputError) {
         usage = addUsage(usage, error.usage);
         lastIssues = [error.message];
+        lastKind = error.kind;
         continue;
       }
-      if (error instanceof DomainError) throw new AiStageError(error.message, usage);
+      if (error instanceof AiCallError) throw new AiStageError(error.message, usage, error.kind, error.status, calls);
+      if (error instanceof DomainError) throw new AiStageError(error.message, usage, "config", null, calls);
       throw error;
     }
+    lastKind = "format";
     const parsed = schema.zod.safeParse(output);
-    if (parsed.success) return { value: parsed.data, usage, model };
-    lastIssues = zodIssues(parsed.error);
+    if (!parsed.success) {
+      lastIssues = zodIssues(parsed.error);
+      continue;
+    }
+    const ratio = schema.texts ? hangulRatio(schema.texts(parsed.data)) : null;
+    if (ratio !== null && ratio < MIN_HANGUL_RATIO) {
+      lastIssues = [`사람이 읽는 문장이 한국어가 아닙니다(한글 글자 비율 ${Math.round(ratio * 100)}%, 기준 ${MIN_HANGUL_RATIO * 100}% 이상). 모든 문장을 한국어로 쓰세요. 고유 명사·코드 식별자만 원문 그대로 둡니다.`];
+      continue;
+    }
+    return { value: parsed.data, usage, model, calls };
   }
-  throw new AiStageError(
-    `AI 응답이 두 번 모두 형식 검증을 통과하지 못했습니다(${setting.model}). 첫 오류: ${lastIssues[0] ?? "알 수 없음"}`,
-    usage,
-  );
+  const what = lastKind === "stream" ? "응답 스트림이 두 번 모두 끊겼습니다" : "AI 응답이 두 번 모두 형식 검증을 통과하지 못했습니다";
+  throw new AiStageError(`${what}(${setting.model}). 첫 오류: ${lastIssues[0] ?? "알 수 없음"}`, usage, lastKind, null, calls);
 }
 
 function retryNote(issues: string[]): string {

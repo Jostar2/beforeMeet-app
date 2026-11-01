@@ -47,3 +47,21 @@ export const FAMILY_INFO: Record<ModelFamily, { endpoint: string; structured: st
     note: "스트리밍이 실제로 되지 않고 low로도 추론량이 거의 줄지 않습니다. 기본값으로 쓰지 않습니다.",
   },
 };
+
+/**
+ * 1M 토큰당 USD(입력/출력). 측정: 2026-11-01 이 저장소에서 /v1/chat/completions 응답 헤더
+ * x-litellm-response-cost를 입력 3,642·38토큰 두 번으로 풀어 얻은 값(evals/lib/calls.ts PRICES와 같다).
+ * /v1/responses 스트림은 비용 헤더를 주지 않아 이 값으로 추정한다. 캐시 입력 할인은 반영하지 않는다(과대 추정 쪽).
+ */
+export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
+  "gpt-6-luna": { input: 0.1, output: 0.5 },
+  "gpt-6-sol": { input: 2, output: 10 },
+  "gpt-6-astra": { input: 10, output: 50 },
+};
+
+/** 토큰 × 단가. 모르는 모델이거나 토큰 수가 없으면 null. */
+export function estimateCostUsd(model: string, usage: { inputTokens: number | null; outputTokens: number | null } | null): number | null {
+  const p = MODEL_PRICES[model.trim().toLowerCase()];
+  if (!p || !usage || usage.inputTokens === null || usage.outputTokens === null) return null;
+  return (usage.inputTokens * p.input + usage.outputTokens * p.output) / 1_000_000;
+}

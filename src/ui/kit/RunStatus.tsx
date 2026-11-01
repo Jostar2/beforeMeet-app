@@ -2,7 +2,7 @@
 import { CircleCheck, CircleX, Clock, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import type { AiRun } from "@/domain/types";
-import { elapsedBetween, formatElapsed } from "../format";
+import { elapsedBetween, formatElapsed, runResultSummary } from "../format";
 import { EFFORT_LABEL, STAGE_LABEL } from "../labels";
 import { Button } from "./Button";
 import styles from "./RunStatus.module.css";
@@ -32,7 +32,7 @@ export interface RunStatusProps {
   retrying?: boolean;
 }
 
-/** AI 실행 상태(screens.md): 대기·실행 중(모델명, 경과 초), 실패(오류 문장 그대로, 다시 시도), 성공(만든 수, 버린 근거 수). */
+/** AI 실행 상태(screens.md): 대기·실행 중(모델명, 경과 초), 실패(오류 문장 그대로, 다시 시도), 성공(만든 수, 버린 근거 수, 건너뛴 수). */
 export function RunStatus({ run, onRetry, retrying }: RunStatusProps) {
   const active = !!run && (run.status === "queued" || run.status === "running");
   const now = useNow(active);
@@ -76,7 +76,7 @@ export function RunStatus({ run, onRetry, retrying }: RunStatusProps) {
     <div className={styles.run} role="status">
       <div className={styles.row}>
         <span className={styles.state}><CircleCheck size={15} aria-hidden="true" />{stage} 완료</span>
-        <span>만든 {run.created}개 · 근거 검증에서 버린 {run.dropped}개</span>
+        <span>{runResultSummary(run)}</span>
         <span className={styles.meta}>{model}{took ? ` · ${took} 걸림` : ""}</span>
       </div>
       {run.staleInput ? (

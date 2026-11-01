@@ -1,8 +1,9 @@
 // 테스트 모드 서버에 합성 회의를 만들고 원하는 단계까지 진행한다(화면 확인·e2e 준비용).
-// 사용: BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture 로 띄운 서버에 대해
+// 사용: BM_ADMIN=1 BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture 로 띄운 서버에 대해(회의 만들기는 관리자만)
 //   npx tsx scripts/seed-demo.ts http://127.0.0.1:3010 <stage>
 // stage: created | submitted | cases-open | revealed | triaged | published | approved (기본 approved)
-// 출력: 참석자별 링크(JSON). 실제 사람·회사 자료를 넣지 않는다.
+// 출력: 참석자별 링크(JSON). 링크는 뷰에 없으므로 회의 생성 응답의 participants[].token으로 만든다.
+// BM_ADMIN_TOKEN이 있으면 x-admin-token으로 보낸다(LAN 실행 서버). 실제 사람·회사 자료를 넣지 않는다.
 
 type Json = Record<string, unknown>;
 const STAGES = ["created", "submitted", "cases-open", "revealed", "triaged", "published", "approved"] as const;
@@ -16,7 +17,11 @@ const reached = (s: Stage) => STAGES.indexOf(target) >= STAGES.indexOf(s);
 async function call(path: string, init: { method?: string; token?: string; body?: unknown } = {}): Promise<Json> {
   const res = await fetch(base + path, {
     method: init.method ?? (init.body ? "POST" : "GET"),
-    headers: { "content-type": "application/json", ...(init.token ? { authorization: `Bearer ${init.token}` } : {}) },
+    headers: {
+      "content-type": "application/json",
+      ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
+      ...(process.env.BM_ADMIN_TOKEN && !init.token ? { "x-admin-token": process.env.BM_ADMIN_TOKEN } : {}),
+    },
     body: init.body ? JSON.stringify(init.body) : undefined,
   });
   const json = (await res.json()) as Json;
@@ -26,7 +31,7 @@ async function call(path: string, init: { method?: string; token?: string; body?
 
 type View = {
   me: { participantId: string; isOrganizer: boolean };
-  participants: { id: string; name: string; roleLabel: string; link: string | null }[];
+  participants: { id: string; name: string; roleLabel: string }[];
   agenda: { id: string; ownerId: string | null }[];
   artifacts: { id: string }[];
   candidates: { id: string; status: string; agendaId: string | null }[];
@@ -76,7 +81,13 @@ async function main() {
   });
   const orgToken = created.organizerToken as string;
   const orgView = await view(orgToken);
-  const tokens = orgView.participants.map((p) => ({ ...p, token: p.link!.replace(/^\/p\//, "") }));
+  // 링크는 생성 응답에서만 온다. 뷰의 참석자 순서(여는 사람 먼저)대로 맞춘다.
+  const issued = created.participants as { participantId: string; token: string }[];
+  const tokens = orgView.participants.map((p) => {
+    const token = issued.find((x) => x.participantId === p.id)?.token;
+    if (!token) throw new Error(`생성 응답에 ${p.name}의 링크 토큰이 없습니다.`);
+    return { ...p, token, link: `/p/${token}` };
+  });
   const out = () => console.log(JSON.stringify({ stage: target, participants: tokens.map(({ name, roleLabel, link }) => ({ name, roleLabel, link })) }, null, 2));
   if (!reached("submitted")) return out();
 
