@@ -47,11 +47,13 @@ const view = async (token: string) => (await call("/api/view", { token })).view 
 const cmd = async (token: string, body: Json) => (await call("/api/command", { token, body })) as { result: Json; view: View };
 
 async function waitRun(token: string, runId: string): Promise<void> {
-  for (let i = 0; i < 100; i++) {
+  // 고정 응답은 바로 끝나지만 실제 게이트웨이는 단계에 따라 수십 초~몇 분 걸린다(최대 10분).
+  const deadline = Date.now() + 10 * 60_000;
+  while (Date.now() < deadline) {
     const run = (await view(token)).runs.find((r) => r.id === runId);
     if (run?.status === "succeeded") return;
     if (run?.status === "failed") throw new Error(`AI 실행 실패: ${run.error}`);
-    await new Promise((r) => setTimeout(r, 150));
+    await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error("AI 실행이 끝나지 않음");
 }
