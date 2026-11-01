@@ -6,13 +6,25 @@ import { dirname } from "node:path";
 
 export type Db = DatabaseSync;
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** 버전 n → n+1 마이그레이션. 새 DB는 SCHEMA로 바로 최신 버전을 만든다. */
-const MIGRATIONS: Record<number, string> = {
-  // 1 → 2: AiRun.skipped(이미 있는 것과 같아 만들지 않은 수)
-  1: "ALTER TABLE aiRuns ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0;",
+/**
+ * v → v+1 단계. 열 추가는 있는지 먼저 보고 더한다(버전 1 안에서 열이 늘었던 개발 DB도 맞추기 위해).
+ * 1 → 2: aiRuns.skipped. 2 → 3: aiRuns.request(버전 1 개발 중 추가됐지만 버전을 올리지 않아 빠진 DB가 있다).
+ */
+const MIGRATIONS: Record<number, (db: Db) => void> = {
+  1: (db) => addColumnIfMissing(db, "aiRuns", "skipped", "INTEGER NOT NULL DEFAULT 0"),
+  2: (db) => {
+    addColumnIfMissing(db, "aiRuns", "request", "TEXT NOT NULL DEFAULT '{}'");
+    addColumnIfMissing(db, "aiRuns", "skipped", "INTEGER NOT NULL DEFAULT 0");
+  },
 };
+
+function addColumnIfMissing(db: Db, table: "aiRuns", column: "request" | "skipped", definition: string): void {
+  const columns = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+  if (!columns.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
 
 const SCHEMA = `
 CREATE TABLE meetings (id TEXT PRIMARY KEY, title TEXT NOT NULL, scheduledAt TEXT, goal TEXT, nonGoals TEXT, successCriteria TEXT, createdAt TEXT NOT NULL);
@@ -71,7 +83,7 @@ function migrate(db: Db) {
       for (let v = from; v < SCHEMA_VERSION; v++) {
         const step = MIGRATIONS[v];
         if (!step) throw new Error(`DB 스키마 ${v} → ${v + 1} 마이그레이션이 없습니다`);
-        db.exec(step);
+        step(db);
       }
     }
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);

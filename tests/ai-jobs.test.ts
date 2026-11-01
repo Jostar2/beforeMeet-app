@@ -417,10 +417,10 @@ test("#6 공유 실행 실패: aiRuns.error·이벤트에 게이트웨이 본문
   assert.ok((r.error ?? "").includes(LEAK));
 });
 
-test("#28 DB 스키마 1 → 2: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 2", () => {
-  assert.equal(SCHEMA_VERSION, 2);
+test("#28 DB 스키마 1 → 3: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 최신", () => {
+  assert.equal(SCHEMA_VERSION, 3);
   const fresh = openDb(":memory:");
-  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 2);
+  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 3);
   const freshCols = (fresh.prepare("PRAGMA table_info(aiRuns)").all() as { name: string }[]).map((c) => c.name);
   assert.ok(freshCols.includes("skipped"));
 
@@ -431,7 +431,7 @@ test("#28 DB 스키마 1 → 2: aiRuns.skipped 열을 기본값 0으로 더하�
     PRAGMA user_version = 1;`);
   v1.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 2);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 3);
   const row = get(db, "aiRuns", { id: "run_v1" })!;
   assert.equal(row.skipped, 0);
   assert.equal(row.created, 2);
@@ -440,6 +440,21 @@ test("#28 DB 스키마 1 → 2: aiRuns.skipped 열을 기본값 0으로 더하�
   const again = openDb(path);
   assert.equal(get(again, "aiRuns", { id: "run_v1" })!.skipped, 0);
   again.close();
+});
+
+test("DB 스키마 2인데 aiRuns.request가 없는 개발 DB(버전 1 중간에 만든 것)도 열면 고쳐지고 AI 실행 행을 쓸 수 있다", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "bm-mig-")), "v2-norequest.sqlite");
+  const old = new DatabaseSync(path);
+  old.exec(`CREATE TABLE aiRuns (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL, stage TEXT NOT NULL, targetId TEXT, model TEXT NOT NULL, effort TEXT NOT NULL, status TEXT NOT NULL, error TEXT, actorId TEXT NOT NULL, privateTo TEXT, inputHash TEXT NOT NULL, staleInput INTEGER NOT NULL, created INTEGER NOT NULL, dropped INTEGER NOT NULL, usage TEXT, startedAt TEXT NOT NULL, finishedAt TEXT, skipped INTEGER NOT NULL DEFAULT 0);
+    INSERT INTO aiRuns VALUES ('run_old', 'mtg_1', 'cases', 'agd_1', 'm', 'low', 'succeeded', NULL, 'par_1', NULL, 'h', 0, 1, 0, NULL, '2026-11-01T00:00:00.000Z', NULL, 0);
+    PRAGMA user_version = 2;`);
+  old.close();
+  const db = openDb(path);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 3);
+  assert.deepEqual(get(db, "aiRuns", { id: "run_old" })!.request, {});
+  insert(db, "aiRuns", { ...get(db, "aiRuns", { id: "run_old" })!, id: "run_new", request: { stage: "extract", artifactIds: ["art_1"] } });
+  assert.deepEqual(get(db, "aiRuns", { id: "run_new" })!.request, { stage: "extract", artifactIds: ["art_1"] });
+  db.close();
 });
 
 test("실패는 aiRuns에 오류 문장과 사용량으로 남고 throw하지 않는다", async () => {
