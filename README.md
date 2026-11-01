@@ -1,73 +1,44 @@
 # beforeMeet
 
-흩어진 작업 자료를 원문 근거와 함께 검토하고, 대화 전에 함께 볼 맥락을 만드는 작업 공간.
+회의 전에 역할마다 다른 입장을 공동 목적에 맞춰 미리 가려 주는 서비스. 무엇이 이미 맞고, 무엇이 정보 공유로 풀리고, 무엇을 누가 회의에서 정해야 하는지를 회의 전에 보여 준다.
 
-**실행 주소: [beforemeet-app.vercel.app](https://beforemeet-app.vercel.app)** · [GitHub 저장소](https://github.com/Jostar2/beforeMeet-app)
+이 브랜치(`redesign/pre-meeting`)는 재설계 v0다. 이전 제품(개인 자료 검토 작업 공간)은 `main@faa2b5d`에 있다.
 
-새 실제 개발 저장소: **Jostar2/beforeMeet-app**. 기존 `Jostar2/BeforeMeet`과 기존 Vercel 서비스는 보존합니다.
+## 흐름
+1. 여는 사람이 회의·목적·안건(결정권자)·참석자를 등록하고 참석자별 링크를 보낸다.
+2. 참석자는 자기 작업물을 올리고, AI가 뽑은 입장 후보를 본인만 보며 확인해 제출한다. 제출 전에는 남의 입장을 볼 수 없다.
+3. 여는 사람이 AI로 "답이 갈릴 구체 사례"를 만들어 연다. 참석자는 봉인된 답을 내고, 모두 내면 공개된다.
+4. AI가 갈린 지점 후보를 내면 여는 사람이 분류함에서 수락·기각한다(같은 말 다른 뜻 / 서로 모르는 제약 / 우선순위 충돌 / 목적 이해 차이 / 결정권자 없음).
+5. 사전 브리프가 조립되어 게시된다. 참석자는 항목에 이의를 걸 수 있다.
+6. 결정권자가 결정문을 쓰고 승인하면 판례(BM-0001…)가 된다. 판례는 고치지 않고 대체한다.
 
-## 현재 개발 단위
-
-**자료 2–4개를 한 결정 질문에 연결하고 공통점·이견·미결정 사항을 원문과 비교하는 화면**을 제공합니다. 직접 작성과 비교팩 답변 가져오기, 별도 확인·확정·Markdown 내보내기를 구현했습니다. [PR #5](https://github.com/Jostar2/beforeMeet-app/pull/5)는 `02a28d5`로 `main`에 병합됐고 production 배포가 성공했습니다. [사용법](docs/COMPARISON.md)과 [실제 모델 결과·사람의 수정 기록](docs/experiments/comparison-qa/README.md)을 확인하세요. 배포·공개 화면 검증의 정확한 범위는 [STATUS](docs/STATUS.md)에 기록합니다.
-
-실제 UTF-8 MD/TXT·폴더 가져오기, 읽힌 범위와 원문 버전 확인, 줄 인용, 맥락 검토, 사람의 확인과 Markdown 내보내기가 동작합니다. 원문·검토 기록은 **이 브라우저의 IndexedDB**에 저장합니다. 다른 기기로 동기화되지 않으며 사이트 데이터 삭제 시 지워집니다.
-
-다음 작은 개발 단위는 **정상 작업 전체의 JSON 백업·복원**입니다. 아직 구현하지 않았으며, 현재 Markdown 다운로드와 손상 기록의 복구 JSON은 전체 작업을 다시 여는 기능이 아닙니다. 이후 의미 품질 평가와 변경된 비교를 다시 작성하는 동선을 다듬을 계획입니다. [후속 개발 순서](docs/ROADMAP.md)를 참조하세요.
-
-M2에서는 **이 Mac에 설치된 Qwen 모델로 실제 AI 초안**을 생성합니다. 선택한 구간과 저장된 질문을 먼저 확인하고 실행하면, 초안을 미리 본 뒤 명시적으로 검토에 담을 수 있습니다. 새 초안은 항상 확인 전 상태입니다. AI가 고른 줄 번호에 따라 앱이 원문 인용을 붙이며, 해석의 정확성은 사람이 확인합니다.
-
-공개 앱에서는 **검토팩 복사 → 사용하는 AI에 직접 붙여넣기 → JSON 답변 가져오기 → 근거 검토 → 사람 확인**이 동작합니다. API 키·서버 AI 호출 없이 자료 범위와 요청 ID를 확인하며, 가져온 답변의 외부 실행 출처는 확인되지 않았음을 표시합니다. [검토팩 사용법과 보관 범위](docs/REVIEW_PACK.md)를 확인하세요.
-
-공개 Vercel 앱은 로컬 모델에 연결하지 않습니다. GitHub 자료 연결, 다른 문서 형식, 계정·팀 공유와 브라우저 자체 추론은 아직 구현하지 않았습니다.
-
-앞서 로컬 AI를 구현한 커밋 `e10af97`은 [GitHub CI](https://github.com/Jostar2/beforeMeet-app/actions/runs/34305329400)를 통과하고 공개 배포됐습니다. 로컬 실측은 17.29초에 초안 3개, 조립 인용 3/3 일치였으며 의미 정확성 전반의 보증은 아닙니다. [로컬 직접 생성 기록](docs/experiments/local-app-qa/README.md)과 [새 검토팩 교환의 실제 시험·실패·한계](docs/experiments/review-pack-qa/README.md)를 구분해 확인하세요.
-
-검토팩 구현 `fdd102a`의 [GitHub CI](https://github.com/Jostar2/beforeMeet-app/actions/runs/34308367480)가 통과했고 공개 앱에서 답변 검증·미확인 저장·복원을 확인했습니다. 단위 68개와 E2E 22개를 검사했습니다. [상태와 배포 근거](docs/STATUS.md).
+AI는 합의를 만들지 않는다. AI 결과는 모두 제안이고, 확정은 사람의 이벤트다. 작업물 원문과 입장 후보는 본인만 본다.
 
 ## 실행
-
-Node.js 22 또는 24, npm을 사용합니다. API 키나 Supabase 로그인이 필요하지 않습니다.
+Node 24 이상(로컬 26에서 개발, CI는 24).
 
 ```sh
 npm ci
-npm run dev
-```
-
-일반 앱: http://localhost:3010. 검토팩 교환을 사용할 수 있으며 직접 로컬 모델 실행은 기본적으로 꺼져 있습니다.
-
-이미 설치된 Ollama와 정확한 `qwen3.5:9b` 로컬 모델을 사용하려면:
-
-```sh
-npm run dev:local
-```
-
-로컬 AI 앱: http://127.0.0.1:3010. 이 컴퓨터에서만 접속하도록 실행합니다. 외부 AI API·키·자동 모델 다운로드·클라우드 전환이 없습니다. 모델 조건·입력 제한·재시도·보관 범위는 [로컬 AI 안내](docs/LOCAL_AI.md)를 확인하세요.
-
-```sh
-npm run check
 npm run build
-npx playwright install chromium
-CI=1 npm run test:e2e
+npm run start        # http://127.0.0.1:3010, 이 컴퓨터에서만. 회의 만들기·설정 가능(관리자)
+npm run start:lan    # 같은 네트워크의 팀원이 링크로 들어올 때. 관리자 기능은 데이터 폴더 admin-token 값이 필요
 ```
 
-E2E는 포트 3010에 일반 production 서버를 실행합니다. AI 화면 테스트에는 명시적 테스트 응답을 사용하며 실제 모델 시험과 구분합니다. production 빌드로 실제 로컬 모델을 사용하려면 `npm run start:local`을 실행합니다.
+- AI는 모두의 AI 실험실 게이트웨이로만 호출한다. 키는 `LAB_API_KEY` 또는 macOS 키체인 `aitestbed-team-key`.
+- 데이터는 `.data/`(SQLite, 링크 서명 키, 관리자 토큰). git에 넣지 않는다.
+- 단계별 모델·추론 강도는 `/settings`에서 바꾼다.
+
+## 검증
+```sh
+npm run check     # lint, typecheck, 단위·통합 테스트
+npm run verify    # check + build + e2e(테스트 모드 고정 AI 응답, 포트 3020)
+npm run eval      # 합성 시나리오 3개를 실제 게이트웨이로 평가(비용 약 $3, 수동)
+```
+
+테스트 모드(`BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture`)에서는 `e2e/fixtures/ai`의 고정 응답을 쓰고 모든 화면 위에 띠가 보인다. 합성 회의는 `npm run seed:demo -- http://127.0.0.1:<port> <stage>`로 만든다.
 
 ## 문서
-
-- [Claude 독립 검토 결과와 추가 확인](docs/reviews/README.md)
-- [Claude 독립 검토 시작점](docs/REVIEW_GUIDE.md)
-- [여러 자료 비교 사용법·근거·저장](docs/COMPARISON.md)
-- [공개 앱 검토팩 교환·출처·보관](docs/REVIEW_PACK.md)
-- [로컬 AI 실행·제한·검증](docs/LOCAL_AI.md)
-- [현재 인프라와 비용 제약](docs/INFRASTRUCTURE.md)
-- [추가 비용 없는 AI 대안](docs/decisions/2026-09-09-no-cost-ai.md)
-- [실제 로컬 AI 실행 결과와 재현 방법](docs/experiments/2026-09-09-local-ai.md)
-- [제품 정의와 완료 기준](docs/PRODUCT.md)
-- [모듈 구조와 불변 조건](docs/ARCHITECTURE.md)
-- [단계별 로드맵](docs/ROADMAP.md)
-- [현재 진행 상태](docs/STATUS.md)
-- [기존 프로젝트와 분리한 이유](docs/decisions/0001-separate-repository.md)
-- [첫 개발 단위의 저장 선택](docs/decisions/0002-local-first-milestone.md)
-- [승인 브랜드](docs/BRAND.md)
-
-애플리케이션 및 브랜드 자산의 권리는 프로젝트 소유자에게 있습니다. 포함한 SUIT 폰트의 별도 라이선스는 public/fonts/SUIT-LICENSE.txt를 확인하세요.
+- 명세: `docs/spec/` — product(제품·원칙), domain(데이터·상태·권한), architecture(구조·API·토큰), ai(게이트웨이·단계·평가), screens(화면), harness(검증 기준)
+- 개발 규칙: `AGENTS.md`
+- 결정 기록: `docs/decisions/2026-11-01-redesign-pre-meeting.md`
+- 평가: `evals/README.md`
