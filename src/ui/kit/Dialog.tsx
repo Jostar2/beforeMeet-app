@@ -1,0 +1,88 @@
+"use client";
+import type { KeyboardEvent, ReactNode } from "react";
+import { useEffect, useId, useRef } from "react";
+import { Button } from "./Button";
+import styles from "./Dialog.module.css";
+
+export interface DialogProps {
+  open: boolean;
+  title: string;
+  /** 무슨 일이 일어나는지 한두 문장 */
+  description?: ReactNode;
+  /** 사유 입력 등 추가 내용 */
+  children?: ReactNode;
+  confirmLabel: string;
+  cancelLabel?: string;
+  /** danger: 되돌리기 어려운 동작(강제 공개, 기각, 삭제). 확인 버튼이 빨간 테두리가 되고 처음 포커스는 취소에 간다. */
+  tone?: "default" | "danger";
+  confirmDisabled?: boolean;
+  loading?: boolean;
+  onConfirm: () => void;
+  /** Esc, 바깥 누름, 취소 버튼. 진행 중(loading)에는 부르지 않는다. */
+  onCancel: () => void;
+}
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * 확인 대화상자. 네이티브 <dialog>.showModal()을 써서 바깥을 inert로 만들고, Tab은 안에서 돈다.
+ * 닫히면 연 요소로 포커스를 돌려준다.
+ */
+export function Dialog({ open, title, description, children, confirmLabel, cancelLabel = "취소", tone = "default", confirmDisabled, loading, onConfirm, onCancel }: DialogProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const titleId = useId();
+  const descId = useId();
+
+  useEffect(() => {
+    const dlg = ref.current;
+    if (!dlg) return;
+    if (open && !dlg.open) {
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      dlg.showModal();
+    } else if (!open && dlg.open) {
+      dlg.close();
+      opener.current?.focus();
+      opener.current = null;
+    }
+  }, [open]);
+
+  // 열린 채로 사라지면(화면 이동) 포커스만 돌려준다.
+  useEffect(() => () => { opener.current?.focus(); }, []);
+
+  function onKeyDown(e: KeyboardEvent<HTMLDialogElement>) {
+    if (e.key !== "Tab" || !ref.current) return;
+    const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null);
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      className={[styles.dialog, tone === "danger" ? styles.danger : ""].filter(Boolean).join(" ")}
+      aria-labelledby={titleId}
+      aria-describedby={description ? descId : undefined}
+      onCancel={(e) => { e.preventDefault(); if (!loading) onCancel(); }}
+      onKeyDown={onKeyDown}
+      onClick={(e) => { if (e.target === e.currentTarget && !loading) onCancel(); }}
+    >
+      {open ? (
+        <>
+          <div className={styles.body}>
+            <h2 id={titleId}>{title}</h2>
+            {description ? <div id={descId} className={styles.desc}>{description}</div> : null}
+            {children}
+          </div>
+          <div className={styles.footer}>
+            <Button variant="ghost" onClick={onCancel} disabled={loading} autoFocus={tone === "danger"}>{cancelLabel}</Button>
+            <Button variant={tone === "danger" ? "danger" : "primary"} onClick={onConfirm} disabled={confirmDisabled} loading={loading}>{confirmLabel}</Button>
+          </div>
+        </>
+      ) : null}
+    </dialog>
+  );
+}

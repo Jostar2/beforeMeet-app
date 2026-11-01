@@ -1,0 +1,12 @@
+import type { ReactNode } from "react";
+import styles from "./EmptyState.module.css";
+
+/** 빈 상태: 다음에 할 일 한 문장 + 선택적 동작. 구현되지 않은 기능 버튼은 넣지 않는다. */
+export function EmptyState({ message, action }: { message: string; action?: ReactNode }) {
+  return (
+    <div className={styles.empty}>
+      <p>{message}</p>
+      {action}
+    </div>
+  );
+}

@@ -1,0 +1,2 @@
+.empty { display: grid; justify-items: start; gap: var(--space-3); padding: var(--space-5) var(--space-4); border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); font-size: var(--text-sm); }
+.empty p { color: var(--neutral-text); }

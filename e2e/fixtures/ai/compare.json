@@ -1,0 +1,22 @@
+{
+  "divergences": [
+    {
+      "category": "constraint",
+      "summary": "[고정 응답] 한 참석자만 아는 제약 때문에 같은 사례에 다른 답이 나왔습니다.",
+      "participantIds": ["$cases[0].answers[0].participantId", "$cases[0].answers[1].participantId"],
+      "citationIds": ["$cases[0].answers[0].id", "$cases[0].answers[1].id"],
+      "caseIds": ["$cases[0].id"],
+      "route": "inform",
+      "inform": { "fromId": "$cases[0].answers[1].participantId", "toIds": ["$cases[0].answers[0].participantId"], "what": "[고정 응답] 이 제약의 내용과 한도를 공유합니다." }
+    },
+    {
+      "category": "priority",
+      "summary": "[고정 응답] 정보를 다 알아도 무엇을 앞에 둘지가 갈립니다.",
+      "participantIds": ["$participants[0].id", "$participants[1].id"],
+      "citationIds": ["$participants[0].cards[0].id", "$participants[1].cards[0].id"],
+      "caseIds": ["$cases[0].id"],
+      "route": "decide",
+      "inform": null
+    }
+  ]
+}

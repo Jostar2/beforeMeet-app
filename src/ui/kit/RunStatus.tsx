@@ -1,0 +1,87 @@
+"use client";
+import { CircleCheck, CircleX, Clock, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import type { AiRun } from "@/domain/types";
+import { elapsedBetween, formatElapsed } from "../format";
+import { EFFORT_LABEL, STAGE_LABEL } from "../labels";
+import { Button } from "./Button";
+import styles from "./RunStatus.module.css";
+
+// 1초마다 바뀌는 공용 시계. 구독자가 없으면 멈춘다. 서버 렌더에서는 null(경과 초를 그리지 않음).
+let clockNow = 0;
+let clockTimer: ReturnType<typeof setInterval> | null = null;
+const clockListeners = new Set<() => void>();
+function subscribeClock(fn: () => void) {
+  clockListeners.add(fn);
+  if (!clockTimer) {
+    clockNow = Date.now();
+    clockTimer = setInterval(() => { clockNow = Date.now(); for (const l of clockListeners) l(); }, 1000);
+  }
+  return () => {
+    clockListeners.delete(fn);
+    if (clockListeners.size === 0 && clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+  };
+}
+const useNow = (enabled: boolean) => useSyncExternalStore(enabled ? subscribeClock : noopSubscribe, () => (enabled ? clockNow || Date.now() : 0), () => null);
+const noopSubscribe = () => () => {};
+
+export interface RunStatusProps {
+  run: AiRun | null | undefined;
+  /** 실패했을 때 "다시 시도". 넘기지 않으면 버튼이 없다. */
+  onRetry?: () => void;
+  retrying?: boolean;
+}
+
+/** AI 실행 상태(screens.md): 대기·실행 중(모델명, 경과 초), 실패(오류 문장 그대로, 다시 시도), 성공(만든 수, 버린 근거 수). */
+export function RunStatus({ run, onRetry, retrying }: RunStatusProps) {
+  const active = !!run && (run.status === "queued" || run.status === "running");
+  const now = useNow(active);
+  if (!run) return null;
+
+  const stage = STAGE_LABEL[run.stage];
+  const model = `${run.model} · 추론 ${EFFORT_LABEL[run.effort]}`;
+
+  if (run.status === "failed") {
+    return (
+      <div className={[styles.run, styles.failed].join(" ")} role="alert">
+        <div className={styles.row}>
+          <span className={styles.state}><CircleX size={15} aria-hidden="true" />{stage} 실패</span>
+          <span className={styles.meta}>{model}</span>
+          <span className={styles.spacer} />
+          {onRetry ? <Button size="sm" icon={<RotateCw size={13} aria-hidden="true" />} onClick={onRetry} loading={retrying}>다시 시도</Button> : null}
+        </div>
+        <p className={styles.error}>{run.error ?? "오류 문장이 없습니다."}</p>
+      </div>
+    );
+  }
+
+  if (active) {
+    const elapsed = now === null ? null : formatElapsed(elapsedBetween(run.startedAt, null, now));
+    return (
+      <div className={styles.run}>
+        <div className={styles.row}>
+          <span className={styles.state} role="status">
+            {run.status === "queued" ? <Clock size={15} aria-hidden="true" /> : <LoaderCircle size={15} className={styles.spinner} aria-hidden="true" />}
+            {stage} {run.status === "queued" ? "대기 중" : "실행 중"}
+          </span>
+          <span className={styles.meta}>{model}</span>
+          {elapsed ? <span className={styles.meta} aria-hidden="true">{elapsed} 지남</span> : null}
+        </div>
+      </div>
+    );
+  }
+
+  const took = run.finishedAt ? formatElapsed(elapsedBetween(run.startedAt, run.finishedAt, 0)) : null;
+  return (
+    <div className={styles.run} role="status">
+      <div className={styles.row}>
+        <span className={styles.state}><CircleCheck size={15} aria-hidden="true" />{stage} 완료</span>
+        <span>만든 {run.created}개 · 근거 검증에서 버린 {run.dropped}개</span>
+        <span className={styles.meta}>{model}{took ? ` · ${took} 걸림` : ""}</span>
+      </div>
+      {run.staleInput ? (
+        <p className={styles.warn}><TriangleAlert size={14} aria-hidden="true" />실행 중 입력이 바뀌었습니다. 결과가 지금 내용과 다를 수 있으니 다시 실행해 보세요.</p>
+      ) : null}
+    </div>
+  );
+}

@@ -1,10 +1,174 @@
-// 담당 에이전트가 채운다. 명세: docs/spec/domain.md
-import type { HandlerMap } from "../context";
+// 회의·안건·참석자 명령과 회의 생성. 담당: A1. 명세: docs/spec/domain.md, docs/spec/architecture.md
+import { CreateMeetingSchema, LIMITS, type CreateMeetingInput } from "@/domain/commands";
+import { invalid, notFound } from "@/domain/errors";
+import type { AgendaItem, Id } from "@/domain/types";
+import { transaction } from "../db";
+import { get, insert, list, query, remove, update, type ParticipantRow } from "../repo";
+import { emit, type Ctx, type HandlerMap } from "../context";
+import { issueToken } from "../auth";
 
-export const meetingHandlers: HandlerMap = {};
+/** 빈 문자열은 값 없음으로 저장한다. */
+const orNull = (value: string | null): string | null => (value === null || value === "" ? null : value);
 
-import type { Ctx } from "../context";
-import type { CreateMeetingInput } from "@/domain/commands";
+/** 이 회의의 삭제되지 않은 참석자. 없으면 notFound. */
+function requireActiveParticipant(ctx: Ctx, meetingId: Id, participantId: Id): ParticipantRow {
+  const participant = get(ctx.db, "participants", { id: participantId });
+  if (!participant || participant.meetingId !== meetingId || participant.removedAt !== null) throw notFound("참석자");
+  return participant;
+}
+
+function requireAgenda(ctx: Ctx, meetingId: Id, agendaId: Id): AgendaItem {
+  const agenda = get(ctx.db, "agenda", { id: agendaId });
+  if (!agenda || agenda.meetingId !== meetingId) throw notFound("안건");
+  return agenda;
+}
+
+/** 결정권자는 이 회의의 삭제되지 않은 참석자여야 한다. */
+function checkOwner(ctx: Ctx, meetingId: Id, ownerId: Id | null): void {
+  if (ownerId === null) return;
+  const owner = get(ctx.db, "participants", { id: ownerId });
+  if (!owner || owner.meetingId !== meetingId || owner.removedAt !== null) {
+    throw invalid("결정권자는 이 회의의 참석자 중에서 골라야 합니다.");
+  }
+}
+
+function activeParticipants(ctx: Ctx, meetingId: Id): ParticipantRow[] {
+  return list(ctx.db, "participants", { meetingId, removedAt: null });
+}
+
+export const meetingHandlers: HandlerMap = {
+  "update-meeting": (ctx, actor, cmd) => {
+    const meeting = get(ctx.db, "meetings", { id: actor.meetingId });
+    if (!meeting) throw notFound("회의");
+    update(ctx.db, "meetings", { id: meeting.id }, {
+      title: cmd.title,
+      scheduledAt: cmd.scheduledAt,
+      goal: orNull(cmd.goal),
+      nonGoals: orNull(cmd.nonGoals),
+      successCriteria: orNull(cmd.successCriteria),
+    });
+    emit(ctx, { meetingId: meeting.id, actorId: actor.participantId, type: "meeting.updated", targetType: "meeting", targetId: meeting.id });
+    return { result: { meetingId: meeting.id } };
+  },
+
+  "add-agenda": (ctx, actor, cmd) => {
+    const existing = list(ctx.db, "agenda", { meetingId: actor.meetingId });
+    if (existing.length >= LIMITS.agenda) throw invalid(`안건은 ${LIMITS.agenda}개까지 만들 수 있습니다.`);
+    checkOwner(ctx, actor.meetingId, cmd.ownerId);
+    const position = existing.reduce((max, a) => Math.max(max, a.position), -1) + 1;
+    const agenda: AgendaItem = {
+      id: ctx.newId("agenda"),
+      meetingId: actor.meetingId,
+      position,
+      question: cmd.question,
+      context: orNull(cmd.context),
+      ownerId: cmd.ownerId,
+      reversibility: cmd.reversibility,
+    };
+    insert(ctx.db, "agenda", agenda);
+    emit(ctx, { meetingId: actor.meetingId, actorId: actor.participantId, type: "agenda.added", targetType: "agenda", targetId: agenda.id });
+    return { result: { agendaId: agenda.id } };
+  },
+
+  "update-agenda": (ctx, actor, cmd) => {
+    const agenda = requireAgenda(ctx, actor.meetingId, cmd.agendaId);
+    checkOwner(ctx, actor.meetingId, cmd.ownerId);
+    update(ctx.db, "agenda", { id: agenda.id }, {
+      question: cmd.question,
+      context: orNull(cmd.context),
+      ownerId: cmd.ownerId,
+      reversibility: cmd.reversibility,
+    });
+    emit(ctx, {
+      meetingId: actor.meetingId, actorId: actor.participantId, type: "agenda.updated", targetType: "agenda", targetId: agenda.id,
+      payload: agenda.ownerId !== cmd.ownerId ? { ownerChanged: true, ownerId: cmd.ownerId } : {},
+    });
+    return { result: { agendaId: agenda.id } };
+  },
+
+  "remove-agenda": (ctx, actor, cmd) => {
+    const agenda = requireAgenda(ctx, actor.meetingId, cmd.agendaId);
+    const linked =
+      query(ctx.db, "cards", "agendaId = ? LIMIT 1", [agenda.id]).length > 0 ||
+      query(ctx.db, "cases", "agendaId = ? LIMIT 1", [agenda.id]).length > 0 ||
+      query(ctx.db, "decisions", "agendaId = ? LIMIT 1", [agenda.id]).length > 0 ||
+      query(ctx.db, "divergences", "agendaId = ? LIMIT 1", [agenda.id]).length > 0;
+    if (linked) throw invalid("이미 입장이나 사례가 연결된 안건은 지울 수 없습니다.");
+    remove(ctx.db, "agenda", { id: agenda.id });
+    emit(ctx, {
+      meetingId: actor.meetingId, actorId: actor.participantId, type: "agenda.removed", targetType: "agenda", targetId: agenda.id,
+      payload: { question: agenda.question },
+    });
+    return { result: { agendaId: agenda.id } };
+  },
+  "reorder-agenda": (ctx, actor, cmd) => {
+    const current = list(ctx.db, "agenda", { meetingId: actor.meetingId });
+    const currentIds = new Set(current.map((a) => a.id));
+    const given = new Set(cmd.agendaIds);
+    const exact =
+      given.size === cmd.agendaIds.length &&
+      given.size === currentIds.size &&
+      cmd.agendaIds.every((agendaId) => currentIds.has(agendaId));
+    if (!exact) throw invalid("이 회의의 안건을 빠짐없이 한 번씩 보내야 순서를 바꿀 수 있습니다.");
+    cmd.agendaIds.forEach((agendaId, index) => {
+      update(ctx.db, "agenda", { id: agendaId }, { position: index });
+    });
+    emit(ctx, {
+      meetingId: actor.meetingId, actorId: actor.participantId, type: "agenda.reordered", targetType: "meeting", targetId: actor.meetingId,
+      payload: { agendaIds: cmd.agendaIds },
+    });
+    return { result: { agendaIds: cmd.agendaIds } };
+  },
+
+  "add-participant": (ctx, actor, cmd) => {
+    if (activeParticipants(ctx, actor.meetingId).length >= LIMITS.participants) {
+      throw invalid(`참석자는 ${LIMITS.participants}명까지 넣을 수 있습니다.`);
+    }
+    const participant: ParticipantRow = {
+      id: ctx.newId("participant"),
+      meetingId: actor.meetingId,
+      name: cmd.name,
+      roleLabel: cmd.roleLabel,
+      isOrganizer: false,
+      tokenVersion: 1,
+      createdAt: ctx.now(),
+      removedAt: null,
+    };
+    insert(ctx.db, "participants", participant);
+    insert(ctx.db, "submissions", { participantId: participant.id, submittedAt: null });
+    emit(ctx, { meetingId: actor.meetingId, actorId: actor.participantId, type: "participant.added", targetType: "participant", targetId: participant.id });
+    // 여는 사람만 부를 수 있는 명령이므로 새 링크를 바로 돌려준다.
+    return { result: { participantId: participant.id, token: issueToken(ctx.secret, participant.id, participant.tokenVersion) } };
+  },
+
+  "update-participant": (ctx, actor, cmd) => {
+    const participant = requireActiveParticipant(ctx, actor.meetingId, cmd.participantId);
+    update(ctx.db, "participants", { id: participant.id }, { name: cmd.name, roleLabel: cmd.roleLabel });
+    emit(ctx, { meetingId: actor.meetingId, actorId: actor.participantId, type: "participant.updated", targetType: "participant", targetId: participant.id });
+    return { result: { participantId: participant.id } };
+  },
+
+  "remove-participant": (ctx, actor, cmd) => {
+    const participant = requireActiveParticipant(ctx, actor.meetingId, cmd.participantId);
+    if (participant.id === actor.participantId) throw invalid("자기 자신은 참석자에서 뺄 수 없습니다.");
+    if (participant.isOrganizer) throw invalid("회의를 연 사람은 참석자에서 뺄 수 없습니다.");
+    const owned = list(ctx.db, "agenda", { meetingId: actor.meetingId, ownerId: participant.id });
+    if (owned.length > 0) {
+      throw invalid(`이 참석자가 결정권자인 안건이 ${owned.length}개 있습니다. 먼저 그 안건의 결정권자를 바꾸세요.`);
+    }
+    update(ctx.db, "participants", { id: participant.id }, { removedAt: ctx.now() });
+    emit(ctx, { meetingId: actor.meetingId, actorId: actor.participantId, type: "participant.removed", targetType: "participant", targetId: participant.id });
+    return { result: { participantId: participant.id } };
+  },
+
+  "rotate-link": (ctx, actor, cmd) => {
+    const participant = requireActiveParticipant(ctx, actor.meetingId, cmd.participantId);
+    const tokenVersion = participant.tokenVersion + 1;
+    update(ctx.db, "participants", { id: participant.id }, { tokenVersion });
+    emit(ctx, { meetingId: actor.meetingId, actorId: actor.participantId, type: "participant.link-rotated", targetType: "participant", targetId: participant.id });
+    return { result: { participantId: participant.id, token: issueToken(ctx.secret, participant.id, tokenVersion) } };
+  },
+};
 
 export interface CreatedMeeting {
   meetingId: string;
@@ -13,6 +177,76 @@ export interface CreatedMeeting {
 
 /** 명령이 아닌 진입점(행위자 없음). 회의·참석자·안건·제출 행·이벤트를 한 트랜잭션에 만든다. */
 export function createMeeting(ctx: Ctx, input: CreateMeetingInput): CreatedMeeting {
-  void ctx; void input;
-  throw new Error("createMeeting: 아직 구현되지 않음");
+  // 신뢰 경계: route가 검증하지 않았어도 여기서 다시 막는다.
+  const parsed = CreateMeetingSchema.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw invalid(`요청 형식이 맞지 않습니다: ${issue ? `${issue.path.join(".") || "(본문)"} ${issue.message}` : "알 수 없는 오류"}`);
+  }
+  const data = parsed.data;
+  const people = [{ ...data.organizer, isOrganizer: true }, ...data.participants.map((p) => ({ ...p, isOrganizer: false }))];
+  for (const item of data.agenda) {
+    if (item.ownerIndex !== null && item.ownerIndex >= people.length) {
+      throw invalid("결정권자는 이 회의의 참석자 중에서 골라야 합니다.");
+    }
+  }
+
+  return transaction(ctx.db, () => {
+    const createdAt = ctx.now();
+    const meetingId = ctx.newId("meeting");
+    insert(ctx.db, "meetings", {
+      id: meetingId,
+      title: data.title,
+      scheduledAt: data.scheduledAt,
+      goal: orNull(data.goal),
+      nonGoals: orNull(data.nonGoals),
+      successCriteria: orNull(data.successCriteria),
+      createdAt,
+    });
+
+    const rows: ParticipantRow[] = people.map((person) => ({
+      id: ctx.newId("participant"),
+      meetingId,
+      name: person.name,
+      roleLabel: person.roleLabel,
+      isOrganizer: person.isOrganizer,
+      tokenVersion: 1,
+      createdAt,
+      removedAt: null,
+    }));
+    for (const row of rows) {
+      insert(ctx.db, "participants", row);
+      insert(ctx.db, "submissions", { participantId: row.id, submittedAt: null });
+    }
+
+    data.agenda.forEach((item, position) => {
+      insert(ctx.db, "agenda", {
+        id: ctx.newId("agenda"),
+        meetingId,
+        position,
+        question: item.question,
+        context: orNull(item.context),
+        ownerId: item.ownerIndex === null ? null : rows[item.ownerIndex].id,
+        reversibility: item.reversibility,
+      });
+    });
+
+    const organizer = rows[0];
+    emit(ctx, {
+      meetingId, actorId: organizer.id, type: "meeting.created", targetType: "meeting", targetId: meetingId,
+      payload: { participants: rows.length, agenda: data.agenda.length },
+    });
+
+    return {
+      meetingId,
+      participants: rows.map((row) => ({
+        participantId: row.id,
+        name: row.name,
+        roleLabel: row.roleLabel,
+        isOrganizer: row.isOrganizer,
+        token: issueToken(ctx.secret, row.id, row.tokenVersion),
+      })),
+    };
+  });
 }
+

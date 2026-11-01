@@ -1,0 +1,25 @@
+{
+  "candidates": [
+    {
+      "agendaId": "$agenda[0].id",
+      "kind": "requirement",
+      "text": "[고정 응답] 첫 안건에서 이 역할이 꼭 지켜야 한다고 보는 요구입니다.",
+      "evidence": [{ "artifactId": "$artifacts[0].id", "startLine": 1, "endLine": 1 }],
+      "needsConfirmation": false
+    },
+    {
+      "agendaId": "$agenda[0].id",
+      "kind": "constraint",
+      "text": "[고정 응답] 첫 안건에 걸린 이 역할의 제약입니다.",
+      "evidence": [{ "artifactId": "$artifacts[0].id", "startLine": 1, "endLine": 1 }],
+      "needsConfirmation": true
+    },
+    {
+      "agendaId": null,
+      "kind": "question",
+      "text": "[고정 응답] 회의에서 확인하고 싶은 질문입니다.",
+      "evidence": [],
+      "needsConfirmation": true
+    }
+  ]
+}

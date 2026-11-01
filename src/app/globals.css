@@ -1,35 +1,95 @@
+/*
+ * 전역 토큰과 기본 요소 스타일. 컴포넌트 모양은 src/ui/kit/*.module.css에 둔다.
+ * 대비(WCAG AA, 글자 4.5:1 이상)는 각 색 옆 주석의 배경 기준으로 잰 값이다.
+ */
 :root {
+  /* 브랜드 (docs/BRAND.md) */
   --paper: #f7f6f1;
   --surface: #fffefa;
-  --ink: #2d3239;
-  --muted: #62666c;
-  --line: #dcdcd5;
-  --brand-coral: #e75746;
-  --coral-text: #b94336;
+  --surface-sunken: #f1f0ea;
+  --ink: #2d3239; /* paper 11.9 */
+  --muted: #62666c; /* paper 5.3, surface 5.7, sunken 5.1 */
+  --line: #dcdcd5; /* 장식용 구분선 */
+  --line-strong: #8a8c86; /* 입력칸·체크박스 테두리, surface 3.4 (비글자 3:1) */
+  --brand-coral: #e75746; /* 로고와 굵은 강조 막대에만. 글자에 쓰지 않는다 */
+  --coral-text: #b94336; /* paper 4.9, surface 5.3 */
   --coral-wash: #f8e8e1;
-  --success: #3d6553;
+  --success: #3d6553; /* paper 6.1 */
+
+  /* 상태 색: 글자(-text)는 짝인 바탕(-wash)과 surface 모두에서 4.5:1 이상 */
+  --success-text: #3d6553; /* wash 5.6 */
+  --success-wash: #e6efe9;
+  --warn-text: #7a5200; /* wash 6.2 */
+  --warn-wash: #fbf1d9;
+  --warn-line: #c99a3c;
+  --info-text: #2f5a8a; /* wash 6.1 */
+  --info-wash: #e8eff7;
+  --danger-text: #a3362b; /* wash 5.5, coral-wash 5.7 */
+  --danger-wash: #f9e4df;
+  --neutral-text: #4b4f55; /* wash 7.1 */
+  --neutral-wash: #efeee8;
+
+  /* AI 출처 표시: 점선 테두리 + "AI 제안" 글자. 색만으로 구분하지 않는다 */
+  --ai-text: #574a7f; /* wash 7.0 */
+  --ai-wash: #f4f2f8;
+  --ai-line: #8a7fb0; /* surface 3.6 */
+  --human-line: #8a8c86;
+
+  /* 모양 */
+  --radius: 6px;
+  --radius-sm: 4px;
+  --focus: 3px solid var(--coral-text);
+  --shadow-dialog: 0 12px 40px rgb(45 50 57 / 18%);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --control-h: 36px;
+  --sidebar-w: 220px;
+  --aside-w: 320px;
+
   --font-sans: var(--font-suit), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   color-scheme: light;
 }
+
 * { box-sizing: border-box; }
 html { min-width: 320px; background: var(--paper); scroll-behavior: smooth; }
-body { margin: 0; color: var(--ink); background: var(--paper); font-family: var(--font-sans); font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+body { margin: 0; color: var(--ink); background: var(--paper); font-family: var(--font-sans); font-size: var(--text-md); line-height: 1.6; -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; }
-button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button { cursor: pointer; color: inherit; }
 button:disabled, input:disabled, textarea:disabled, select:disabled { cursor: not-allowed; }
 a { color: inherit; }
-button, input, select, textarea { touch-action: manipulation; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--coral-text); outline-offset: 4px; }
-input, select, textarea { min-width: 0; color: var(--ink); border: 1px solid #a9aaa5; border-radius: 6px; background: var(--surface); padding: 11px 13px; }
-textarea { resize: vertical; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: var(--focus); outline-offset: 2px; }
+input, select, textarea { min-width: 0; max-width: 100%; color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); padding: 7px 10px; }
+input:not([type="checkbox"]):not([type="radio"]), select { min-height: var(--control-h); }
+input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--danger-text); }
+textarea { resize: vertical; line-height: 1.55; }
 input::placeholder, textarea::placeholder { color: #73757a; }
-input[type="checkbox"] { accent-color: var(--ink); width: 18px; height: 18px; padding: 0; flex-shrink: 0; }
+input[type="checkbox"] { accent-color: var(--ink); width: 18px; height: 18px; padding: 0; margin: 0; flex-shrink: 0; }
 input[type="number"] { font-variant-numeric: tabular-nums; }
 fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
 h1, h2, h3, h4, p { margin: 0; }
-p, label { word-break: keep-all; overflow-wrap: anywhere; }
-h1, h2, h3, h4 { line-height: 1.35; font-weight: 650; letter-spacing: -.045em; word-break: keep-all; overflow-wrap: anywhere; }
+p, label, li, td, th { word-break: keep-all; overflow-wrap: anywhere; }
+h1, h2, h3, h4 { line-height: 1.35; font-weight: 650; letter-spacing: -.02em; word-break: keep-all; overflow-wrap: anywhere; }
+h1 { font-size: var(--text-xl); }
+h2 { font-size: var(--text-lg); }
+h3 { font-size: var(--text-md); }
+code, kbd, pre { font-family: var(--font-mono); font-size: .92em; }
 svg { display: block; flex-shrink: 0; }
 ::selection { background: #f2c9bd; color: #252a31; }
+
+/* 화면에서 숨기고 보조기기에는 읽히게 */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* 숫자 열 맞춤 */
+.num { font-variant-numeric: tabular-nums; }
+
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

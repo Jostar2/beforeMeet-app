@@ -1,0 +1,5 @@
+.tag { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: 600; line-height: 18px; white-space: nowrap; }
+.ai { border: 1px dashed var(--ai-line); background: var(--ai-wash); color: var(--ai-text); }
+.edited { border: 1px solid var(--human-line); background: var(--surface); color: var(--ai-text); }
+.human { border: 1px solid var(--human-line); background: var(--surface); color: var(--neutral-text); }
+.by { color: var(--muted); font-weight: 400; }

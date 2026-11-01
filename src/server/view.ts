@@ -1,0 +1,417 @@
+// 행위자 기준 뷰. 원문(작업물), 입장 후보, 근거 인용, 남의 비공개 실행·이벤트는 여기서 걸러진다.
+// UI에서 숨기는 것으로 대신하지 않는다. 규칙: docs/spec/domain.md "엔티티", "상태 전이와 권한", "불변 조건".
+import type { Actor, Ctx } from "./context";
+import { get, query, type BriefRow, type CaseRow, type EventRow, type ParticipantRow } from "./repo";
+import { computeDraftBrief } from "./brief-input";
+import { issueToken } from "./auth";
+import { forbidden, notFound } from "@/domain/errors";
+import { refKey } from "@/domain/ids";
+import type {
+  ActionItem, AgendaItem, AiRun, CaseAnswer, Concern, Decision, Divergence, DomainEvent, Id, Paraphrase, Ref, StanceCard,
+} from "@/domain/types";
+import type {
+  BriefContent, BriefVersionView, CaseView, MeetingView, ParticipantView, Phase, Readiness, RefView, Todo,
+} from "@/domain/view-types";
+
+const RECENT_RUNS = 20;
+const TIMELINE_MAX = 100;
+
+export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
+  const db = ctx.db;
+  const meRow = get(db, "participants", { id: actor.participantId });
+  if (!meRow || meRow.removedAt || meRow.meetingId !== actor.meetingId) throw forbidden("이 링크는 더 이상 유효하지 않습니다.");
+  const meeting = get(db, "meetings", { id: actor.meetingId });
+  if (!meeting) throw notFound("회의");
+
+  const meId = meRow.id;
+  const isOrganizer = meRow.isOrganizer; // 토큰 해석 뒤 바뀌었을 수 있으니 DB 값을 쓴다
+  const mid = meeting.id;
+
+  // ---- 원자료 (이 블록 밖으로 걸러지지 않은 값이 나가지 않게 한다) ----
+  const allParticipants = query(db, "participants", "meetingId = ?", [mid], "ORDER BY rowid");
+  const activeParticipants = allParticipants.filter((p) => !p.removedAt);
+  const participantById = new Map(allParticipants.map((p) => [p.id, p]));
+  const activeIds = new Set(activeParticipants.map((p) => p.id));
+  const submittedAt = new Map(
+    query(db, "submissions", "participantId IN (SELECT id FROM participants WHERE meetingId = ?)", [mid]).map((s) => [s.participantId, s.submittedAt]),
+  );
+  const isSubmitted = (pid: Id) => Boolean(submittedAt.get(pid));
+  const iSubmitted = isSubmitted(meId);
+
+  const agenda = query(db, "agenda", "meetingId = ?", [mid], "ORDER BY position, rowid");
+  const allCards = query(db, "cards", "meetingId = ?", [mid], "ORDER BY rowid");
+  const allCases = query(db, "cases", "meetingId = ?", [mid], "ORDER BY rowid");
+  const allAnswers = query(db, "answers", "caseId IN (SELECT id FROM cases WHERE meetingId = ?)", [mid], "ORDER BY rowid");
+  const allParaphrases = query(db, "paraphrases", "meetingId = ?", [mid], "ORDER BY rowid");
+  const allDivergences = query(db, "divergences", "meetingId = ?", [mid], "ORDER BY rowid");
+  const allConcerns = query(db, "concerns", "meetingId = ?", [mid], "ORDER BY rowid");
+  const decisions = query(db, "decisions", "meetingId = ?", [mid], "ORDER BY rowid");
+  const actions = query(db, "actions", "meetingId = ?", [mid], "ORDER BY rowid");
+  const latestBrief = query(db, "briefs", "meetingId = ?", [mid], "ORDER BY version DESC LIMIT 1")[0] ?? null;
+
+  // ---- 본인만 ----
+  const artifacts = query(db, "artifacts", "participantId = ?", [meId], "ORDER BY rowid");
+  const candidates = query(db, "candidates", "participantId = ?", [meId], "ORDER BY rowid");
+  const myCards = allCards.filter((c) => c.participantId === meId);
+
+  // ---- 남의 카드: 내가 제출한 뒤에만, shared만 ----
+  const sharedCards = iSubmitted ? allCards.filter((c) => c.participantId !== meId && c.status === "shared") : [];
+  /** 인용 해석용: 내 카드 전부, 내가 제출했으면 남의 draft 아닌 카드(철회 포함, 문장은 [철회됨]). */
+  const canSeeCard = (card: StanceCard) => card.participantId === meId || (iSubmitted && card.status !== "draft");
+
+  // ---- 바꿔 말하기 ----
+  const paraphrases: Paraphrase[] = allParaphrases
+    .filter((p) => iSubmitted || p.authorId === meId)
+    .map(toParaphrase);
+
+  // ---- 사례와 답 ----
+  const visibleCases = allCases.filter((c) => isOrganizer || c.status !== "draft");
+  const answersByCase = groupBy(allAnswers, (a) => a.caseId);
+  const participantOrder = new Map(allParticipants.map((p, i) => [p.id, i]));
+  const submittedIds = activeParticipants.filter((p) => isSubmitted(p.id)).map((p) => p.id);
+  const targetsOf = (c: CaseRow) => (c.answerTargets.length > 0 ? c.answerTargets : submittedIds);
+  const cases: CaseView[] = visibleCases.map((c) => {
+    const answers = answersByCase.get(c.id) ?? [];
+    return toCaseView(c, {
+      predicted: isOrganizer ? c.predicted : null,
+      answerTargets: targetsOf(c),
+      answeredIds: answers.map((a) => a.participantId),
+      myAnswer: answers.find((a) => a.participantId === meId) ?? null,
+      answers: c.status === "revealed"
+        ? [...answers].sort((a, b) => (participantOrder.get(a.participantId) ?? 0) - (participantOrder.get(b.participantId) ?? 0))
+        : null,
+    });
+  });
+  /** 이 뷰에 내용이 나가는 답: 내 답, 공개된 사례의 답. */
+  const visibleCaseIds = new Set(visibleCases.map((c) => c.id));
+  const revealedCaseIds = new Set(visibleCases.filter((c) => c.status === "revealed").map((c) => c.id));
+  const visibleAnswers = allAnswers.filter((a) => visibleCaseIds.has(a.caseId) && (a.participantId === meId || revealedCaseIds.has(a.caseId)));
+
+  // ---- 갈린 지점·이의 ----
+  const divergences: Divergence[] = allDivergences.filter((d) => isOrganizer || d.status === "accepted");
+  const visibleDivergenceIds = new Set(divergences.map((d) => d.id));
+  const hiddenDivergenceIds = new Set(allDivergences.filter((d) => !visibleDivergenceIds.has(d.id)).map((d) => d.id));
+  // 보이지 않는 갈린 지점에 걸린 이의는 건 사람에게만 보인다.
+  const concerns: Concern[] = allConcerns.filter((c) => !(c.targetType === "divergence" && hiddenDivergenceIds.has(c.targetId)) || c.raiserId === meId);
+
+  // ---- 브리프 ----
+  const published = latestBrief ? toBriefVersion(latestBrief) : null;
+  // 실패를 삼키지 않는다: 초안 계산 오류는 그대로 올라간다.
+  const draft = isOrganizer ? computeDraftBrief(db, mid) : null;
+  const draftDiffersFromPublished = isOrganizer && draft !== null && draft.inputHash !== (published?.content.inputHash ?? null);
+
+  // ---- 참석자 ----
+  const participants: ParticipantView[] = activeParticipants.map((p) => ({
+    ...toParticipant(p),
+    submittedAt: submittedAt.get(p.id) ?? null,
+    sharedCardCount: allCards.filter((c) => c.participantId === p.id && c.status === "shared").length,
+    answeredCaseCount: allAnswers.filter((a) => a.participantId === p.id && visibleCaseIds.has(a.caseId)).length,
+    link: isOrganizer ? `/p/${issueToken(ctx.secret, p.id, p.tokenVersion)}` : null,
+  }));
+  // ---- 판례 연결 ----
+  const precedentLinks = query(db, "precedentLinks", "meetingId = ?", [mid], "ORDER BY linkedAt, rowid").flatMap((link) => {
+    const p = get(db, "precedents", { id: link.precedentId });
+    return p ? [{ precedentId: p.id, code: p.code, statement: p.snapshot.decision.statement, status: p.status }] : [];
+  });
+
+  // ---- AI 실행·타임라인: privateTo가 없거나 나인 것만 ----
+  const recentRuns = query(db, "aiRuns", "meetingId = ? AND (privateTo IS NULL OR privateTo = ?)", [mid, meId], `ORDER BY startedAt DESC, rowid DESC LIMIT ${RECENT_RUNS}`);
+  const activeRuns = query(db, "aiRuns", "meetingId = ? AND (privateTo IS NULL OR privateTo = ?) AND status IN ('queued', 'running')", [mid, meId], "ORDER BY startedAt DESC, rowid DESC");
+  const runIds = new Set(recentRuns.map((r) => r.id));
+  const runs: AiRun[] = [...recentRuns, ...activeRuns.filter((r) => !runIds.has(r.id))]
+    .sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0));
+  const timeline: DomainEvent[] = query(db, "events", "meetingId = ? AND (privateTo IS NULL OR privateTo = ?)", [mid, meId], `ORDER BY seq DESC LIMIT ${TIMELINE_MAX}`).map(toEvent);
+
+  // ---- 인용 해석 ----
+  const refs: Ref[] = [];
+  for (const d of divergences) refs.push(...d.citations);
+  for (const content of [published?.content, draft]) {
+    if (!content) continue;
+    for (const items of Object.values(content.sections ?? {})) for (const item of items ?? []) refs.push(...item.refs);
+  }
+  const cardById = new Map(allCards.map((c) => [c.id, c]));
+  for (const a of visibleAnswers) {
+    for (const cardId of a.cardIds) {
+      const card = cardById.get(cardId);
+      if (card) refs.push({ type: "card", id: card.id, revision: card.revision });
+    }
+  }
+  const refIndex = buildRefIndex(refs, {
+    cardById,
+    cardNumber: new Map(allCards.map((c, i) => [c.id, i + 1])),
+    canSeeCard,
+    answerById: new Map(visibleAnswers.map((a) => [a.id, a])),
+    paraphraseById: new Map(paraphrases.map((p) => [p.id, p])),
+    participantById,
+  });
+
+  // ---- 준비도·할 일 ----
+  const hasActiveOwner = (a: AgendaItem) => a.ownerId !== null && activeIds.has(a.ownerId);
+  const readiness: Readiness = {
+    phase: computePhase({
+      submitted: submittedIds.length,
+      participants: activeParticipants.length,
+      revealedCases: allCases.filter((c) => c.status === "revealed").length,
+      candidateDivergences: allDivergences.filter((d) => d.status === "candidate").length,
+      published: latestBrief !== null,
+      decisions: decisions.length,
+      allOwnedApproved: agenda.some(hasActiveOwner)
+        && agenda.filter(hasActiveOwner).every((a) => decisions.some((d) => d.agendaId === a.id && d.status === "approved")),
+    }),
+    submitted: submittedIds.length,
+    participants: activeParticipants.length,
+    agendas: agenda.map((a) => {
+      const agendaCases = allCases.filter((c) => c.agendaId === a.id);
+      const agendaDecisions = decisions.filter((d) => d.agendaId === a.id);
+      return {
+        agendaId: a.id,
+        sharedCards: allCards.filter((c) => c.agendaId === a.id && c.status === "shared").length,
+        // 초안 사례는 여는 사람만 본다. 개수도 여는 사람에게만.
+        casesDraft: isOrganizer ? agendaCases.filter((c) => c.status === "draft").length : 0,
+        casesOpen: agendaCases.filter((c) => c.status === "open").length,
+        casesRevealed: agendaCases.filter((c) => c.status === "revealed").length,
+        accepted: allDivergences.filter((d) => d.agendaId === a.id && d.status === "accepted").length,
+        candidates: isOrganizer ? allDivergences.filter((d) => d.agendaId === a.id && d.status === "candidate").length : 0,
+        hasOwner: hasActiveOwner(a),
+        decision: agendaDecisions.some((d) => d.status === "approved") ? "approved" : agendaDecisions.some((d) => d.status === "draft") ? "draft" : "none",
+      };
+    }),
+  };
+
+  const todos = computeTodos({
+    meId, isOrganizer, iSubmitted, agenda, candidates, myCards, allParaphrases, visibleCases, targetsOf, answersByCase,
+    allDivergences, published, draft, draftDiffersFromPublished, decisions, actions, concerns, hasActiveOwner,
+  });
+
+  return {
+    me: { participantId: meId, name: meRow.name, roleLabel: meRow.roleLabel, isOrganizer, submitted: iSubmitted },
+    meeting,
+    participants,
+    agenda,
+    artifacts,
+    candidates,
+    myCards,
+    sharedCards,
+    sharedCardsHidden: !iSubmitted,
+    paraphrases,
+    cases,
+    divergences,
+    concerns,
+    decisions,
+    actions: actions.map(toAction),
+    brief: { published, draft, draftDiffersFromPublished },
+    precedentLinks,
+    runs,
+    refIndex,
+    timeline,
+    readiness,
+    todos,
+    testMode: ctx.testMode,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 단계(표시용). 나중 규칙이 앞 규칙을 이긴다.
+
+export interface PhaseInput {
+  submitted: number;
+  participants: number;
+  revealedCases: number;
+  candidateDivergences: number;
+  published: boolean;
+  decisions: number;
+  allOwnedApproved: boolean; // 결정권자 있는 안건이 1개 이상이고 모두 approved 결정이 있음
+}
+
+export function computePhase(s: PhaseInput): Phase {
+  let phase: Phase = "setup";
+  if (s.submitted > 0) phase = "collecting";
+  // 전원 제출 뒤 비교 단계. 강제 공개로 미제출자가 남아도 공개된 사례가 있으면 비교 단계로 본다.
+  if ((s.participants > 0 && s.submitted === s.participants) || s.revealedCases > 0) phase = "comparing";
+  if (s.candidateDivergences > 0) phase = "triage";
+  if (s.published) phase = "briefed";
+  if (s.decisions > 0) phase = "deciding";
+  if (s.allOwnedApproved) phase = "done";
+  return phase;
+}
+
+// ---------------------------------------------------------------------------
+// 인용 해석. 원문 근거(작업물·후보)는 넣지 않는다. 볼 수 없는 대상은 키를 만들지 않는다.
+
+interface RefSources {
+  cardById: Map<Id, StanceCard>;
+  cardNumber: Map<Id, number>;
+  canSeeCard(card: StanceCard): boolean;
+  answerById: Map<Id, CaseAnswer>; // 이 뷰에 내용이 나가는 답만
+  paraphraseById: Map<Id, Paraphrase>; // 이 뷰에 나가는 바꿔 말하기만
+  participantById: Map<Id, ParticipantRow>;
+}
+
+/** 바꿔 말하기는 고쳐지지 않으므로 revision이 늘 1이다. */
+const PARAPHRASE_REVISION = 1;
+
+function buildRefIndex(refs: Ref[], src: RefSources): Record<string, RefView> {
+  const index: Record<string, RefView> = {};
+  for (const ref of refs) {
+    const key = refKey(ref);
+    const view = resolveRef(ref, src);
+    if (!view) continue;
+    // 같은 대상을 여러 revision으로 인용했으면 오래된 쪽(stale)을 남겨 "바뀜"이 가려지지 않게 한다.
+    if (!index[key] || (view.stale && !index[key].stale)) index[key] = view;
+  }
+  return index;
+}
+
+function resolveRef(ref: Ref, src: RefSources): RefView | null {
+  const author = (id: Id) => {
+    const p = src.participantById.get(id);
+    return { authorId: id, authorName: p?.name ?? "알 수 없음", roleLabel: p?.roleLabel ?? "" };
+  };
+  if (ref.type === "card") {
+    const card = src.cardById.get(ref.id);
+    if (!card || !src.canSeeCard(card)) return null;
+    const withdrawn = card.status === "withdrawn";
+    return {
+      ref, currentRevision: card.revision, stale: ref.revision !== card.revision, withdrawn, ...author(card.participantId),
+      label: `#${src.cardNumber.get(card.id) ?? "?"}`, text: withdrawn ? "[철회됨]" : card.text, kind: card.kind,
+    };
+  }
+  if (ref.type === "answer") {
+    const answer = src.answerById.get(ref.id);
+    if (!answer) return null;
+    return {
+      ref, currentRevision: answer.revision, stale: ref.revision !== answer.revision, withdrawn: false, ...author(answer.participantId),
+      label: "답", text: answer.stance === "not-mine" ? "내 소관 아님" : answer.answer, kind: "answer",
+    };
+  }
+  const paraphrase = src.paraphraseById.get(ref.id);
+  if (!paraphrase) return null;
+  return {
+    ref, currentRevision: PARAPHRASE_REVISION, stale: ref.revision !== PARAPHRASE_REVISION, withdrawn: false, ...author(paraphrase.authorId),
+    label: "바꿔 말하기", text: paraphrase.text, kind: "paraphrase",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 할 일: 이 행위자가 지금 할 수 있는 것만.
+
+interface TodoInput {
+  meId: Id;
+  isOrganizer: boolean;
+  iSubmitted: boolean;
+  agenda: AgendaItem[];
+  candidates: { status: string }[];
+  myCards: StanceCard[];
+  allParaphrases: Paraphrase[];
+  visibleCases: CaseRow[];
+  targetsOf(c: CaseRow): Id[];
+  answersByCase: Map<Id, CaseAnswer[]>;
+  allDivergences: Divergence[];
+  published: BriefVersionView | null;
+  draft: BriefContent | null;
+  draftDiffersFromPublished: boolean;
+  decisions: Decision[];
+  actions: ActionItem[];
+  concerns: Concern[];
+  hasActiveOwner(a: AgendaItem): boolean;
+}
+
+function computeTodos(t: TodoInput): Todo[] {
+  const todos: Todo[] = [];
+  const pendingCandidates = t.candidates.filter((c) => c.status === "pending").length;
+  if (pendingCandidates > 0) todos.push({ kind: "review-candidates", label: `확인할 입장 후보 ${pendingCandidates}개`, tab: "stance", targetId: null });
+  if (!t.iSubmitted) todos.push({ kind: "submit-stance", label: "내 입장을 제출하세요", tab: "stance", targetId: null });
+
+  for (const c of t.visibleCases) {
+    if (c.status !== "open" || !t.targetsOf(c).includes(t.meId)) continue;
+    if ((t.answersByCase.get(c.id) ?? []).some((a) => a.participantId === t.meId)) continue;
+    todos.push({ kind: "answer-case", label: `사례에 답하기: ${c.question}`, tab: "cases", targetId: c.id });
+  }
+
+  const myCardIds = new Set(t.myCards.map((c) => c.id));
+  for (const p of t.allParaphrases) {
+    if (p.status === "pending" && myCardIds.has(p.cardId)) {
+      todos.push({ kind: "respond-paraphrase", label: "내 카드를 바꿔 말한 문장 확인", tab: "stance", targetId: p.id });
+    }
+  }
+
+  if (t.isOrganizer) {
+    const candidates = t.allDivergences.filter((d) => d.status === "candidate").length;
+    if (candidates > 0) todos.push({ kind: "triage", label: `분류할 갈린 지점 후보 ${candidates}개`, tab: "triage", targetId: null });
+    const hasAccepted = t.allDivergences.some((d) => d.status === "accepted");
+    if (t.draft && (t.published ? t.draftDiffersFromPublished : hasAccepted)) {
+      todos.push({ kind: "publish-brief", label: t.published ? "게시 뒤 바뀐 브리프를 다시 게시" : "사전 브리프 게시", tab: "brief", targetId: null });
+    }
+  }
+
+  for (const d of t.decisions) {
+    if (d.ownerId === t.meId && d.status === "draft") {
+      todos.push({ kind: "approve-decision", label: "승인을 기다리는 결정", tab: "decisions", targetId: d.id });
+    }
+  }
+  for (const a of t.actions) {
+    if (a.assigneeId !== t.meId) continue;
+    if (a.status === "proposed") todos.push({ kind: "accept-action", label: `후속 작업 수락: ${a.text}`, tab: "decisions", targetId: a.id });
+    if (a.status === "accepted") todos.push({ kind: "reflect-action", label: `후속 작업 반영 링크 남기기: ${a.text}`, tab: "decisions", targetId: a.id });
+  }
+
+  // 이의: 내가 건 열린 이의(해결할 수 있음), 내가 기각할 수 있는 열린 이의.
+  const decisionOwner = new Map(t.decisions.map((d) => [d.id, d.ownerId]));
+  for (const c of t.concerns) {
+    if (c.status !== "open") continue;
+    const canDismiss = c.targetType === "decision" ? decisionOwner.get(c.targetId) === t.meId : t.isOrganizer;
+    if (c.raiserId !== t.meId && !canDismiss) continue;
+    const tab = c.targetType === "decision" ? "decisions" : c.targetType === "divergence" ? (t.isOrganizer ? "triage" : "brief") : "brief";
+    todos.push({ kind: "resolve-concern", label: c.raiserId === t.meId ? "내가 건 이의" : "처리할 이의", tab, targetId: c.id });
+  }
+
+  if (t.isOrganizer) {
+    for (const a of t.agenda) {
+      if (!t.hasActiveOwner(a)) todos.push({ kind: "assign-owner", label: `결정권자 지정: ${a.question}`, tab: "overview", targetId: a.id });
+    }
+  }
+  return todos;
+}
+
+// ---------------------------------------------------------------------------
+// 행 → 뷰 타입. 저장용 열(seq, removedAt, meetingId 등)은 내보내지 않는다.
+
+function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    const bucket = out.get(k);
+    if (bucket) bucket.push(item);
+    else out.set(k, [item]);
+  }
+  return out;
+}
+
+function toParticipant(p: ParticipantRow) {
+  return { id: p.id, meetingId: p.meetingId, name: p.name, roleLabel: p.roleLabel, isOrganizer: p.isOrganizer, tokenVersion: p.tokenVersion, createdAt: p.createdAt };
+}
+
+function toParaphrase(p: Paraphrase): Paraphrase {
+  return { id: p.id, cardId: p.cardId, cardRevision: p.cardRevision, authorId: p.authorId, text: p.text, status: p.status, reason: p.reason, createdAt: p.createdAt, respondedAt: p.respondedAt };
+}
+
+function toCaseView(c: CaseRow, extra: Pick<CaseView, "predicted" | "answerTargets" | "answeredIds" | "myAnswer" | "answers">): CaseView {
+  return {
+    id: c.id, meetingId: c.meetingId, agendaId: c.agendaId, scenario: c.scenario, question: c.question, rationale: c.rationale,
+    discriminating: c.discriminating, origin: c.origin, aiRunId: c.aiRunId, revision: c.revision, status: c.status, outcome: c.outcome,
+    revealedAt: c.revealedAt, missingAtReveal: c.missingAtReveal, createdAt: c.createdAt,
+    ...extra,
+  };
+}
+
+function toBriefVersion(b: BriefRow): BriefVersionView {
+  return { id: b.id, version: b.version, content: b.content, organizerNote: b.organizerNote, publishedBy: b.publishedBy, publishedAt: b.publishedAt };
+}
+
+function toEvent(e: EventRow): DomainEvent {
+  return { id: e.id, meetingId: e.meetingId, actorId: e.actorId, type: e.type, targetType: e.targetType, targetId: e.targetId, revision: e.revision, payload: e.payload, privateTo: e.privateTo, at: e.at };
+}
+
+function toAction(a: ActionItem): ActionItem {
+  return { id: a.id, decisionId: a.decisionId, assigneeId: a.assigneeId, text: a.text, status: a.status, link: a.link, updatedAt: a.updatedAt };
+}

@@ -1,0 +1,336 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { makeTestCtx } from "./helpers";
+import { createAiRunner, createRun, buildInput, promptFor, type RunRequest } from "@/ai/jobs";
+import type { AiCallRequest, AiCallResult, AiTransport } from "@/ai/transport";
+import type { Actor, Ctx } from "@/server/context";
+import { transaction } from "@/server/db";
+import { get, insert, list, update } from "@/server/repo";
+import { setStageSettings } from "@/server/settings";
+import { DomainError } from "@/domain/errors";
+
+// 작업물·후보·근거·draft 카드·공개 전 답에 심는 표식. 공유 단계 입력에 나오면 누출이다.
+const SECRET = {
+  artifact: "SECRET_ARTIFACT_원문_7f3a",
+  artifactName: "SECRET_NAME_9b1c.md",
+  candidate: "SECRET_CANDIDATE_후보_4d2e",
+  quote: "SECRET_QUOTE_인용_8a6f",
+  draftCard: "SECRET_DRAFTCARD_초안_1c9d",
+  sealedAnswer: "SECRET_SEALED_봉인답_5e7b",
+};
+
+class Scripted implements AiTransport {
+  calls: AiCallRequest[] = [];
+  constructor(private readonly reply: (req: AiCallRequest) => unknown | Promise<unknown>) {}
+  async callStructured(req: AiCallRequest): Promise<AiCallResult> {
+    this.calls.push(req);
+    const out = await this.reply(req);
+    if (out instanceof Error) throw out;
+    return { output: out, usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.01 }, model: req.model };
+  }
+}
+
+const ORG: Actor = { participantId: "par_org", meetingId: "mtg_1", isOrganizer: true };
+const BE: Actor = { participantId: "par_be", meetingId: "mtg_1", isOrganizer: false };
+const PO: Actor = { participantId: "par_po", meetingId: "mtg_1", isOrganizer: false };
+
+function seed(ctx: Ctx) {
+  const at = "2026-11-01T00:00:00.000Z";
+  const db = ctx.db;
+  insert(db, "meetings", { id: "mtg_1", title: "결제 실패", scheduledAt: null, goal: "결제 실패 화면 합의", nonGoals: null, successCriteria: null, createdAt: at });
+  const people: [string, string, boolean][] = [["par_org", "디자인", true], ["par_be", "백엔드", false], ["par_po", "PO", false]];
+  people.forEach(([id, role, org], i) => {
+    insert(db, "participants", { id, meetingId: "mtg_1", name: `사람${i}`, roleLabel: role, isOrganizer: org, tokenVersion: 1, createdAt: `2026-11-01T00:00:0${i}.000Z`, removedAt: null });
+    insert(db, "submissions", { participantId: id, submittedAt: id === "par_po" ? null : at });
+  });
+  insert(db, "agenda", { id: "agd_1", meetingId: "mtg_1", position: 0, question: "끊기면 어떻게?", context: null, ownerId: "par_po", reversibility: "two-way" });
+  insert(db, "agenda", { id: "agd_2", meetingId: "mtg_1", position: 1, question: "누가 정하나?", context: null, ownerId: null, reversibility: "unknown" });
+  for (const [id, pid] of [["art_be", "par_be"], ["art_org", "par_org"]] as const) {
+    const content = `첫 줄 ${pid}\n${SECRET.artifact}\n셋째 줄`;
+    insert(db, "artifacts", { id, participantId: pid, kind: "doc", name: SECRET.artifactName, content, sha256: "x", lineCount: 3, createdAt: at });
+  }
+  insert(db, "candidates", { id: "cand_1", participantId: "par_be", agendaId: "agd_1", kind: "constraint", text: SECRET.candidate, evidence: [{ artifactId: "art_be", startLine: 2, endLine: 2, quote: SECRET.quote }], needsConfirmation: false, status: "included", aiRunId: "run_old", createdAt: at });
+  const card = (id: string, pid: string, agendaId: string | null, kind: string, text: string, status: "shared" | "draft", revision = 1) =>
+    insert(db, "cards", { id, participantId: pid, meetingId: "mtg_1", agendaId, kind: kind as never, text, origin: "manual", candidateId: id === "card_be1" ? "cand_1" : null, revision, status, createdAt: at, updatedAt: at });
+  card("card_org1", "par_org", "agd_1", "requirement", "즉시 실패 화면", "shared");
+  card("card_be1", "par_be", "agd_1", "constraint", "이중 결제 금지", "shared", 3);
+  card("card_orgg", "par_org", null, "goal", "사용자가 헤매지 않게", "shared");
+  card("card_beg", "par_be", null, "goal", "돈이 두 번 빠지지 않게", "shared");
+  card("card_po1", "par_po", "agd_1", "priority", SECRET.draftCard, "draft");
+  insert(db, "cases", { id: "case_rev", meetingId: "mtg_1", agendaId: "agd_1", scenario: "끊김 직후", question: "재시도 버튼?", rationale: "r", predicted: [], discriminating: true, origin: "ai", aiRunId: null, revision: 1, status: "revealed", outcome: null, answerTargets: ["par_org", "par_be"], revealedAt: at, missingAtReveal: [], createdAt: at });
+  insert(db, "cases", { id: "case_open", meetingId: "mtg_1", agendaId: "agd_1", scenario: "열린 사례", question: "q", rationale: "r", predicted: [], discriminating: true, origin: "ai", aiRunId: null, revision: 1, status: "open", outcome: null, answerTargets: ["par_org", "par_be"], revealedAt: null, missingAtReveal: [], createdAt: at });
+  insert(db, "answers", { id: "ans_org", caseId: "case_rev", participantId: "par_org", stance: "answer", answer: "예", reason: "빨리 알려야", cardIds: ["card_org1", "card_be1"], revision: 1, submittedAt: at });
+  insert(db, "answers", { id: "ans_be", caseId: "case_rev", participantId: "par_be", stance: "answer", answer: "아니오", reason: "이중 결제", cardIds: ["card_be1"], revision: 2, submittedAt: at });
+  insert(db, "answers", { id: "ans_sealed", caseId: "case_open", participantId: "par_be", stance: "answer", answer: SECRET.sealedAnswer, reason: SECRET.sealedAnswer, cardIds: [], revision: 1, submittedAt: at });
+  insert(db, "paraphrases", { id: "para_1", meetingId: "mtg_1", cardId: "card_be1", cardRevision: 3, authorId: "par_org", text: "결제는 한 번만", status: "rejected", reason: "그 뜻이 아님", createdAt: at, respondedAt: at });
+  insert(db, "divergences", { id: "div_1", meetingId: "mtg_1", agendaId: "agd_1", caseIds: ["case_rev"], category: "priority", summary: "속도 대 안전", participantIds: ["par_org", "par_be"], citations: [{ type: "card", id: "card_be1", revision: 3 }, { type: "answer", id: "ans_org", revision: 1 }], route: "decide", inform: null, origin: "manual", aiRunId: null, status: "accepted", declineReason: null, mergedInto: null, evidenceChanged: false, createdAt: at, triagedBy: "par_org", triagedAt: at });
+}
+
+function setup(reply: (req: AiCallRequest) => unknown | Promise<unknown>) {
+  const transport = new Scripted(reply);
+  let ctxRef: Ctx | null = null;
+  const ai = createAiRunner({ getCtx: () => ctxRef!, transport });
+  const ctx = makeTestCtx({ ai });
+  ctxRef = ctx;
+  seed(ctx);
+  return { ctx, transport };
+}
+
+const run = (ctx: Ctx, actor: Actor, req: RunRequest) => transaction(ctx.db, () => createRun(ctx, actor, req));
+const code = (c: string) => (e: unknown) => e instanceof DomainError && e.code === c;
+
+const EXTRACT_OUT = { candidates: [
+  { agendaId: "agd_1", kind: "constraint", text: "결제는 상태 확인 뒤에만", needsConfirmation: false, evidence: [{ artifactId: "art_be", startLine: 1, endLine: 1 }, { artifactId: "art_org", startLine: 1, endLine: 1 }] },
+  { agendaId: null, kind: "question", text: "  결제는 상태 확인   뒤에만 ", needsConfirmation: false, evidence: [] }, // 같은 문장(정규화)
+] };
+
+test("extract 흐름: queued → succeeded, 후보 pending·privateTo 본인, 남의 작업물 근거는 버림", async () => {
+  const { ctx, transport } = setup(() => EXTRACT_OUT);
+  const runId = run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] });
+  const queued = get(ctx.db, "aiRuns", { id: runId })!;
+  assert.equal(queued.status, "queued");
+  assert.equal(queued.privateTo, "par_be");
+  assert.equal(queued.model, "gpt-6-sol");
+  assert.equal(queued.effort, "low");
+  assert.match(queued.inputHash, /^[0-9a-f]{64}$/);
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  const done = get(ctx.db, "aiRuns", { id: runId })!;
+  assert.equal(done.status, "succeeded", done.error ?? "");
+  assert.equal(done.created, 1);
+  assert.equal(done.dropped, 1, "남의 작업물(art_org) 근거");
+  assert.deepEqual(done.usage, { inputTokens: 100, outputTokens: 20, costUsd: 0.01 });
+  assert.ok(done.finishedAt);
+  assert.equal(done.staleInput, false);
+  const cands = list(ctx.db, "candidates", { aiRunId: runId });
+  assert.equal(cands.length, 1);
+  assert.equal(cands[0].status, "pending");
+  assert.equal(cands[0].participantId, "par_be");
+  assert.deepEqual(cands[0].evidence, [{ artifactId: "art_be", startLine: 1, endLine: 1, quote: "첫 줄 par_be" }]);
+  // 입력에는 본인 작업물만
+  const sent = JSON.stringify(transport.calls[0]);
+  assert.ok(sent.includes("첫 줄 par_be"));
+  assert.ok(!sent.includes("첫 줄 par_org"), "남의 작업물이 입력에 들어감");
+  const events = list(ctx.db, "events", { targetId: runId });
+  assert.deepEqual(events.map((e) => e.type), ["ai.queued", "ai.succeeded"]);
+  assert.ok(events.every((e) => e.privateTo === "par_be"));
+  assert.equal(events[1].payload.skipped, 1);
+
+  // 다시 돌리면 같은 문장은 만들지 않는다(제외한 후보도 마찬가지).
+  update(ctx.db, "candidates", { id: cands[0].id }, { status: "excluded" });
+  const again = run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] });
+  ctx.ai.start(again);
+  await ctx.ai.drain();
+  assert.equal(get(ctx.db, "aiRuns", { id: again })!.created, 0);
+});
+
+test("extract: 남의 작업물·중복·없는 id는 거부", () => {
+  const { ctx } = setup(() => EXTRACT_OUT);
+  assert.throws(() => run(ctx, BE, { stage: "extract", artifactIds: ["art_org"] }), code("not_found"));
+  assert.throws(() => run(ctx, BE, { stage: "extract", artifactIds: ["art_nope"] }), code("not_found"));
+  assert.throws(() => run(ctx, BE, { stage: "extract", artifactIds: ["art_be", "art_be"] }), code("invalid"));
+  assert.throws(() => run(ctx, BE, { stage: "extract", artifactIds: [] }), code("invalid"));
+  assert.equal(list(ctx.db, "aiRuns").length, 0);
+});
+
+test("extract: 120,000자를 넘으면 invalid, 뺄 작업물 이름을 알려 준다", () => {
+  const { ctx } = setup(() => EXTRACT_OUT);
+  const at = "2026-11-01T00:00:00.000Z";
+  insert(ctx.db, "artifacts", { id: "art_big", participantId: "par_be", kind: "code", name: "big.ts", content: "x".repeat(130_000), sha256: "x", lineCount: 1, createdAt: at });
+  assert.throws(() => run(ctx, BE, { stage: "extract", artifactIds: ["art_be", "art_big"] }), (e: unknown) => {
+    assert.ok(e instanceof DomainError && e.code === "invalid");
+    assert.match(e.message, /120,000자/);
+    assert.match(e.message, /big\.ts/);
+    assert.doesNotMatch(e.message, /SECRET_NAME/, "필요 없는 작업물까지 빼라고 하지 않는다");
+    return true;
+  });
+});
+
+test("권한 경계: cases·compare·decision-draft 입력과 프롬프트에 작업물·후보·근거·draft 카드·봉인 답이 없다", () => {
+  const { ctx } = setup(() => null);
+  const requests: RunRequest[] = [
+    { stage: "cases", agendaId: "agd_1" },
+    { stage: "compare", agendaId: "agd_1" },
+    { stage: "compare", agendaId: null },
+    { stage: "decision-draft", agendaId: "agd_1" },
+  ];
+  for (const r of requests) {
+    const si = buildInput(ctx.db, "mtg_1", "par_be", r);
+    const text = JSON.stringify(si) + JSON.stringify(promptFor(si));
+    for (const [what, marker] of Object.entries(SECRET)) assert.ok(!text.includes(marker), `${r.stage}(${"agendaId" in r ? r.agendaId : ""}) 입력에 ${what}`);
+    assert.ok(!text.includes("cand_1"), `${r.stage} 입력에 후보 id`);
+    assert.ok(!text.includes("art_"), `${r.stage} 입력에 작업물 id`);
+  }
+  // 반대로 extract에는 본인 작업물이 들어간다(표식 검사가 실제로 동작하는지 확인).
+  const ex = JSON.stringify(buildInput(ctx.db, "mtg_1", "par_be", { stage: "extract", artifactIds: ["art_be"] }));
+  assert.ok(ex.includes(SECRET.artifact));
+});
+
+test("cases 흐름: 사례 draft(answerTargets [], missingAtReveal [], outcome null, origin ai), 입력은 그 안건 shared 카드", async () => {
+  const { ctx, transport } = setup(() => ({ cases: [
+    { scenario: "s1", question: "q1", rationale: "r1", distinctGroups: 2, predicted: [{ participantId: "par_org", answer: "예", cardIds: ["card_org1"] }, { participantId: "par_be", answer: "아니오", cardIds: ["card_be1"] }] },
+    { scenario: "s2", question: "q2", rationale: "r2", distinctGroups: 1, predicted: [{ participantId: "par_po", answer: "?", cardIds: ["card_po1"] }, { participantId: "par_be", answer: "아니오", cardIds: ["card_be1"] }] },
+  ] }));
+  const runId = run(ctx, ORG, { stage: "cases", agendaId: "agd_1" });
+  assert.equal(get(ctx.db, "aiRuns", { id: runId })!.privateTo, null);
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  const r = get(ctx.db, "aiRuns", { id: runId })!;
+  assert.equal(r.status, "succeeded", r.error ?? "");
+  assert.equal(r.model, "gpt-6-astra");
+  const cases = list(ctx.db, "cases", { aiRunId: runId });
+  assert.equal(cases.length, 2);
+  for (const c of cases) {
+    assert.equal(c.status, "draft");
+    assert.equal(c.origin, "ai");
+    assert.deepEqual(c.answerTargets, []);
+    assert.deepEqual(c.missingAtReveal, []);
+    assert.equal(c.outcome, null);
+    assert.equal(c.revision, 1);
+  }
+  assert.equal(cases[0].discriminating, true);
+  assert.equal(cases[1].discriminating, false);
+  assert.equal(r.dropped, 1, "draft 카드(par_po)는 입력에 없으므로 그 예상 답을 버림");
+  const input = transport.calls[0].input as { participants: { id: string }[] };
+  assert.deepEqual(input.participants.map((p) => p.id), ["par_org", "par_be"]);
+  const ev = list(ctx.db, "events", { targetId: runId, type: "ai.succeeded" })[0];
+  assert.equal(ev.privateTo, null);
+  assert.equal(ev.payload.promptVersion, "cases-v1");
+});
+
+test("compare 흐름: Divergence candidate, evidenceChanged false, Ref는 현재 revision", async () => {
+  const { ctx, transport } = setup(() => ({ divergences: [
+    { category: "term", summary: "재시도의 뜻이 다름", participantIds: ["par_org", "par_be"], citationIds: ["card_be1", "ans_be", "ans_sealed"], caseIds: ["case_rev", "case_open"], route: "inform", inform: { fromId: "par_be", toIds: ["par_org"], what: "이중 결제 위험" } },
+  ] }));
+  const runId = run(ctx, ORG, { stage: "compare", agendaId: "agd_1" });
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  const r = get(ctx.db, "aiRuns", { id: runId })!;
+  assert.equal(r.status, "succeeded", r.error ?? "");
+  assert.equal(r.effort, "high");
+  const divs = list(ctx.db, "divergences", { aiRunId: runId });
+  assert.equal(divs.length, 1);
+  assert.equal(divs[0].status, "candidate");
+  assert.equal(divs[0].origin, "ai");
+  assert.equal(divs[0].evidenceChanged, false);
+  assert.deepEqual(divs[0].citations, [{ type: "card", id: "card_be1", revision: 3 }, { type: "answer", id: "ans_be", revision: 2 }]);
+  assert.deepEqual(divs[0].caseIds, ["case_rev"]);
+  assert.equal(r.dropped, 2, "봉인된 답, 열린 사례");
+  const input = transport.calls[0].input as { cases: { id: string }[]; rejectedParaphrases: { id: string }[] };
+  assert.deepEqual(input.cases.map((c) => c.id), ["case_rev"]);
+  assert.deepEqual(input.rejectedParaphrases.map((p) => p.id), ["para_1"]);
+});
+
+test("compare(목적): 목적 카드 2명 미만이면 invalid, 아니면 agendaId null 후보", async () => {
+  const { ctx } = setup(() => ({ divergences: [{ category: "goal", summary: "목적 이해 차이", participantIds: ["par_org", "par_be"], citationIds: ["card_orgg", "card_beg"], caseIds: [], route: "clarify-goal", inform: null }] }));
+  const runId = run(ctx, ORG, { stage: "compare", agendaId: null });
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  const div = list(ctx.db, "divergences", { aiRunId: runId })[0];
+  assert.equal(div.agendaId, null);
+  assert.equal(div.category, "goal");
+  update(ctx.db, "cards", { id: "card_beg" }, { status: "withdrawn" });
+  assert.throws(() => run(ctx, ORG, { stage: "compare", agendaId: null }), code("invalid"));
+});
+
+test("decision-draft 흐름: 결정권자만, draft origin ai-draft, 이미 결정이 있으면 실패", async () => {
+  const { ctx } = setup(() => ({ statement: "상태 확인 화면을 둔다", rationale: "이중 결제 방지", dissent: "디자인은 즉시 실패를 원함", consequences: null, confirmation: null }));
+  assert.throws(() => run(ctx, ORG, { stage: "decision-draft", agendaId: "agd_1" }), code("forbidden"));
+  assert.throws(() => run(ctx, ORG, { stage: "decision-draft", agendaId: "agd_2" }), code("invalid"), "결정권자 없음");
+  const runId = run(ctx, PO, { stage: "decision-draft", agendaId: "agd_1" });
+  // 실행 중에 결정권자가 직접 초안을 만들었다.
+  const second = run(ctx, PO, { stage: "decision-draft", agendaId: "agd_1" });
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  const r = get(ctx.db, "aiRuns", { id: runId })!;
+  assert.equal(r.status, "succeeded", r.error ?? "");
+  assert.equal(r.model, "gpt-6-luna");
+  const decs = list(ctx.db, "decisions", { agendaId: "agd_1" });
+  assert.equal(decs.length, 1);
+  assert.equal(decs[0].status, "draft");
+  assert.equal(decs[0].origin, "ai-draft");
+  assert.equal(decs[0].ownerId, "par_po");
+  assert.deepEqual(decs[0].divergenceIds, ["div_1"]);
+  assert.equal(decs[0].aiRunId, runId);
+  ctx.ai.start(second);
+  await ctx.ai.drain();
+  const r2 = get(ctx.db, "aiRuns", { id: second })!;
+  assert.equal(r2.status, "failed");
+  assert.equal(r2.error, "이미 작성 중인 결정이 있습니다");
+  assert.equal(list(ctx.db, "decisions", { agendaId: "agd_1" }).length, 1);
+  assert.throws(() => run(ctx, PO, { stage: "decision-draft", agendaId: "agd_1" }), code("invalid"), "결정이 있으면 실행 자체를 막는다");
+});
+
+test("실패는 aiRuns에 오류 문장과 사용량으로 남고 throw하지 않는다", async () => {
+  const { ctx } = setup(() => ({ nope: true }));
+  const runId = run(ctx, ORG, { stage: "cases", agendaId: "agd_1" });
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  const r = get(ctx.db, "aiRuns", { id: runId })!;
+  assert.equal(r.status, "failed");
+  assert.match(r.error ?? "", /형식 검증을 통과하지 못했습니다/);
+  assert.deepEqual(r.usage, { inputTokens: 200, outputTokens: 40, costUsd: 0.02 });
+  assert.ok(r.finishedAt);
+  assert.equal(list(ctx.db, "cases", { aiRunId: runId }).length, 0);
+  assert.equal(list(ctx.db, "events", { targetId: runId, type: "ai.failed" }).length, 1);
+});
+
+test("실행 중 입력이 바뀌면 결과는 저장하고 staleInput=true", async () => {
+  let ctxRef: Ctx | null = null;
+  const { ctx } = setup(() => {
+    update(ctxRef!.db, "cards", { id: "card_be1" }, { text: "바뀐 문장", revision: 4 });
+    return { divergences: [{ category: "constraint", summary: "s", participantIds: ["par_be"], citationIds: ["card_be1"], caseIds: [], route: "inform", inform: null }] };
+  });
+  ctxRef = ctx;
+  const runId = run(ctx, ORG, { stage: "compare", agendaId: "agd_1" });
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  const r = get(ctx.db, "aiRuns", { id: runId })!;
+  assert.equal(r.status, "succeeded", r.error ?? "");
+  assert.equal(r.staleInput, true);
+  assert.equal(list(ctx.db, "divergences", { aiRunId: runId }).length, 1);
+});
+
+test("호출 한도: 참석자당 최근 1시간 30회, 회의당 queued/running 4개 → rate_limited", () => {
+  const { ctx } = setup(() => null);
+  const base = { meetingId: "mtg_1", stage: "extract" as const, targetId: null, model: "m", effort: "low" as const, error: null, privateTo: null, inputHash: "h", staleInput: false, created: 0, dropped: 0, usage: null, finishedAt: null };
+  for (let i = 0; i < 30; i++) insert(ctx.db, "aiRuns", { ...base, id: `run_h${i}`, actorId: "par_be", status: "succeeded", startedAt: "2026-11-01T00:00:00.500Z" });
+  insert(ctx.db, "aiRuns", { ...base, id: "run_old", actorId: "par_org", status: "succeeded", startedAt: "2026-10-31T22:00:00.000Z" });
+  assert.throws(() => run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] }), code("rate_limited"));
+  // 1시간이 지난 기록은 세지 않는다.
+  for (let i = 0; i < 29; i++) insert(ctx.db, "aiRuns", { ...base, id: `run_o${i}`, actorId: "par_org", status: "succeeded", startedAt: "2026-10-31T22:00:00.000Z" });
+  const ok = run(ctx, ORG, { stage: "extract", artifactIds: ["art_org"] });
+  assert.ok(ok);
+  // 회의당 동시 4개(방금 만든 queued 1개 + 3개)
+  for (let i = 0; i < 3; i++) insert(ctx.db, "aiRuns", { ...base, id: `run_q${i}`, actorId: "par_po", status: i ? "queued" : "running", startedAt: "2026-10-31T20:00:00.000Z" });
+  assert.throws(() => run(ctx, ORG, { stage: "cases", agendaId: "agd_1" }), (e: unknown) => code("rate_limited")(e) && /동시에/.test((e as Error).message));
+});
+
+test("권한: 사례·비교는 여는 사람만, 없는 안건은 not_found, 조건 미달은 invalid", () => {
+  const { ctx } = setup(() => null);
+  assert.throws(() => run(ctx, BE, { stage: "cases", agendaId: "agd_1" }), code("forbidden"));
+  assert.throws(() => run(ctx, BE, { stage: "compare", agendaId: "agd_1" }), code("forbidden"));
+  assert.throws(() => run(ctx, ORG, { stage: "cases", agendaId: "agd_zz" }), code("not_found"));
+  assert.throws(() => run(ctx, ORG, { stage: "cases", agendaId: "agd_2" }), code("invalid"), "shared 카드 없음");
+  assert.throws(() => run(ctx, ORG, { stage: "compare", agendaId: "agd_2" }), code("invalid"), "공개 사례 없음");
+});
+
+test("설정을 바꾸면 새 실행은 그 모델·강도를 쓰고, 실행 중에는 만들 때 값을 쓴다", async () => {
+  const { ctx, transport } = setup(() => EXTRACT_OUT);
+  setStageSettings(ctx.db, [{ stage: "extract", model: "claude-sonnet-5-5", effort: "medium" }]);
+  const runId = run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] });
+  setStageSettings(ctx.db, [{ stage: "extract", model: "gpt-6-luna", effort: "high" }]);
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  assert.equal(transport.calls[0].model, "claude-sonnet-5-5");
+  assert.equal(transport.calls[0].effort, "medium");
+});
+
+test("start를 두 번 불러도 한 번만 실행한다", async () => {
+  const { ctx, transport } = setup(() => EXTRACT_OUT);
+  const runId = run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] });
+  ctx.ai.start(runId);
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  assert.equal(transport.calls.length, 1);
+});

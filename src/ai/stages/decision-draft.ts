@@ -1,0 +1,82 @@
+// 결정문 초안. 입력은 안건, accepted 갈린 지점, 그 인용 카드·답뿐(권한 경계). 결과는 Decision draft(origin ai-draft).
+import type { Id } from "@/domain/types";
+import { notFound } from "@/domain/errors";
+import type { StageSetting } from "@/domain/view-types";
+import type { AiTransport } from "../transport";
+import { SCHEMAS } from "../schemas";
+import { decisionDraftPrompt } from "../prompts/decision-draft";
+import {
+  callValidated, type AssertShared, type SharedAgenda, type SharedSnapshot, type StageOptions, type StageResult,
+} from "./shared";
+
+export interface DecisionDraftInput {
+  agenda: SharedAgenda & { ownerId: Id | null };
+  divergences: { id: Id; category: string; route: string; summary: string; participantIds: Id[]; citationIds: Id[]; inform: { fromId: Id; toIds: Id[]; what: string } | null }[];
+  /** 인용된 카드·답을 쓴 참석자. */
+  participants: { id: Id; name: string; roleLabel: string }[];
+  cards: { id: Id; participantId: Id; kind: string; text: string; revision: number }[];
+  answers: { id: Id; participantId: Id; stance: "answer" | "not-mine"; answer: string; reason: string; revision: number }[];
+}
+const decisionDraftInputIsShared: AssertShared<DecisionDraftInput> = true;
+void decisionDraftInputIsShared;
+
+export interface DraftDecision {
+  agendaId: Id;
+  divergenceIds: Id[];
+  statement: string;
+  rationale: string;
+  dissent: string | null;
+  consequences: string | null;
+  confirmation: string | null;
+}
+
+export function buildDecisionDraftInput(snapshot: SharedSnapshot, agendaId: Id): DecisionDraftInput {
+  const agenda = snapshot.agenda.find((a) => a.id === agendaId);
+  if (!agenda) throw notFound("안건");
+  const divs = snapshot.divergences.filter((d) => d.agendaId === agendaId);
+  const cited = new Set(divs.flatMap((d) => d.citations.map((r) => `${r.type}:${r.id}`)));
+  const cards = snapshot.cards
+    .filter((c) => cited.has(`card:${c.id}`))
+    .map((c) => ({ id: c.id, participantId: c.participantId, kind: c.kind, text: c.text, revision: c.revision }));
+  const answers = snapshot.answers
+    .filter((a) => cited.has(`answer:${a.id}`))
+    .map((a) => ({ id: a.id, participantId: a.participantId, stance: a.stance, answer: a.answer, reason: a.reason, revision: a.revision }));
+  const authors = new Set([...cards.map((c) => c.participantId), ...answers.map((a) => a.participantId)]);
+  return {
+    agenda: { id: agenda.id, question: agenda.question, context: agenda.context, ownerId: agenda.ownerId },
+    divergences: divs.map((d) => ({
+      id: d.id, category: d.category, route: d.route, summary: d.summary, participantIds: d.participantIds,
+      // 입력에 실린 카드·답만 가리키게 한다(철회된 카드 등은 빠진다).
+      citationIds: d.citations.filter((r) => cards.some((c) => c.id === r.id) || answers.some((a) => a.id === r.id)).map((r) => r.id),
+      inform: d.inform,
+    })),
+    participants: snapshot.participants.filter((p) => authors.has(p.id)).map((p) => ({ id: p.id, name: p.name, roleLabel: p.roleLabel })),
+    cards, answers,
+  };
+}
+
+const nullIfBlank = (v: string | null) => (v && v.trim() ? v : null);
+
+export async function runDecisionDraft(
+  transport: AiTransport,
+  setting: Pick<StageSetting, "model" | "effort">,
+  input: DecisionDraftInput,
+  options: StageOptions = {},
+): Promise<StageResult<DraftDecision>> {
+  const { value, usage, model } = await callValidated(transport, setting, decisionDraftPrompt(input), SCHEMAS["decision-draft"], input, options);
+  // 모델은 id를 고르지 않는다. 초안이 다루는 갈린 지점은 입력 전체다.
+  return {
+    output: {
+      agendaId: input.agenda.id,
+      divergenceIds: input.divergences.map((d) => d.id),
+      statement: value.statement,
+      rationale: value.rationale,
+      dissent: nullIfBlank(value.dissent),
+      consequences: nullIfBlank(value.consequences),
+      confirmation: nullIfBlank(value.confirmation),
+    },
+    dropped: 0,
+    usage,
+    model,
+  };
+}

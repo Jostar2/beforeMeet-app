@@ -10,11 +10,12 @@ const suit = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "beforeMeet — 흩어진 작업을, 함께 볼 맥락으로",
-  description: "작업 자료의 원문을 읽고, 근거에 연결된 맥락을 검토하는 beforeMeet 작업 공간입니다.",
+  title: "beforeMeet — 회의 전에 입장을 맞추는 곳",
+  description: "역할마다 다른 입장을 회의 전에 모아, 이미 맞는 것, 정보 공유로 풀리는 것, 회의에서 누가 정해야 하는 것을 미리 가려 줍니다.",
   icons: { icon: "/brand/favicon.svg" },
 };
 
+// 셸(사이드바·테스트 모드 띠)은 각 페이지가 src/ui/kit/AppShell로 감싼다. 오른쪽 패널 내용이 페이지마다 달라서다.
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="ko" className={suit.variable}><body>{children}</body></html>;
 }

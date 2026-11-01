@@ -1,0 +1,15 @@
+.list {
+  display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: thin;
+  border-bottom: 1px solid var(--line); margin-bottom: -1px;
+}
+.tab {
+  display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; min-height: 36px; padding: 6px 12px;
+  border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--neutral-text);
+  font-size: var(--text-sm); font-weight: 550; white-space: nowrap;
+}
+.tab:hover { color: var(--ink); background: var(--neutral-wash); border-radius: var(--radius) var(--radius) 0 0; }
+.tab[aria-selected="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+.tab:focus-visible { outline-offset: -3px; }
+.count { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--neutral-wash); color: var(--neutral-text); font-size: 11px; line-height: 18px; text-align: center; }
+.panel { min-width: 0; padding-top: var(--space-4); }
+.panel:focus-visible { outline-offset: 4px; }

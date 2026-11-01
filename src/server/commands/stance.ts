@@ -1,4 +1,312 @@
-// 담당 에이전트가 채운다. 명세: docs/spec/domain.md
-import type { HandlerMap } from "../context";
+// 작업물·입장 후보·입장 카드·제출·바꿔 말하기 명령. 담당: A1. 명세: docs/spec/domain.md
+import { conflict, forbidden, invalid, notFound } from "@/domain/errors";
+import type { Artifact, CardKind, Id, StanceCard } from "@/domain/types";
+import { get, insert, list, query, remove, update } from "../repo";
+import { emit, type Actor, type Ctx, type HandlerMap } from "../context";
+import { checkArtifact } from "../limits";
+import { createRun } from "@/ai/jobs";
 
-export const stanceHandlers: HandlerMap = {};
+function requireAgenda(ctx: Ctx, meetingId: Id, agendaId: Id): void {
+  const agenda = get(ctx.db, "agenda", { id: agendaId });
+  if (!agenda || agenda.meetingId !== meetingId) throw invalid("이 회의의 안건이 아닙니다.");
+}
+
+/** 목적 이해 카드(kind goal)만 안건 없이 둔다. */
+function checkKindAgenda(kind: CardKind, agendaId: Id | null): void {
+  if (kind === "goal" && agendaId !== null) throw invalid("목적 이해 카드는 안건에 붙일 수 없습니다.");
+  if (kind !== "goal" && agendaId === null) throw invalid("목적 이해 카드가 아니면 안건을 골라야 합니다.");
+}
+
+function isSubmitted(ctx: Ctx, participantId: Id): boolean {
+  return Boolean(get(ctx.db, "submissions", { participantId })?.submittedAt);
+}
+
+/** 본인 카드. 남의 카드면 forbidden, 고칠 수 없는 상태면 invalid. */
+function requireOwnEditableCard(ctx: Ctx, actor: Actor, cardId: Id): StanceCard {
+  const card = get(ctx.db, "cards", { id: cardId });
+  if (!card || card.meetingId !== actor.meetingId) throw notFound("입장 카드");
+  if (card.participantId !== actor.participantId) throw forbidden("자기 입장 카드만 고칠 수 있습니다.");
+  if (card.status === "withdrawn") throw invalid("철회한 입장 카드는 고칠 수 없습니다.");
+  return card;
+}
+
+function emitCard(ctx: Ctx, actor: Actor, type: string, card: StanceCard, payload: Record<string, unknown> = {}): void {
+  emit(ctx, {
+    meetingId: actor.meetingId, actorId: actor.participantId, type, targetType: "card", targetId: card.id,
+    revision: card.revision, payload,
+    // draft 카드는 본인만 본다.
+    privateTo: card.status === "draft" ? actor.participantId : null,
+  });
+}
+
+/**
+ * shared 카드가 바뀌거나 철회됐을 때의 연쇄. 같은 트랜잭션에서 부른다.
+ * 바꿔 말하기 pending/confirmed → stale, 인용한 분류 항목(candidate/accepted) → evidenceChanged,
+ * 그 분류 항목을 묶은 draft 결정 → evidenceChanged, approved 결정의 판례 → evidenceChanged(snapshot은 그대로).
+ */
+function cascadeCardChange(ctx: Ctx, card: StanceCard) {
+  const paraphrases = query(ctx.db, "paraphrases", "cardId = ? AND status IN ('pending', 'confirmed')", [card.id]);
+  for (const p of paraphrases) update(ctx.db, "paraphrases", { id: p.id }, { status: "stale" });
+
+  const divergences = query(ctx.db, "divergences", "meetingId = ? AND status IN ('candidate', 'accepted')", [card.meetingId])
+    .filter((d) => d.citations.some((ref) => ref.type === "card" && ref.id === card.id));
+  const divergenceIds = new Set(divergences.map((d) => d.id));
+  for (const d of divergences) {
+    if (!d.evidenceChanged) update(ctx.db, "divergences", { id: d.id }, { evidenceChanged: true });
+  }
+
+  let decisions = 0;
+  let precedents = 0;
+  if (divergenceIds.size > 0) {
+    const linked = query(ctx.db, "decisions", "meetingId = ? AND status IN ('draft', 'approved')", [card.meetingId])
+      .filter((d) => d.divergenceIds.some((id) => divergenceIds.has(id)));
+    for (const decision of linked) {
+      if (decision.status === "draft") {
+        decisions++;
+        if (!decision.evidenceChanged) update(ctx.db, "decisions", { id: decision.id }, { evidenceChanged: true });
+        continue;
+      }
+      // 승인된 결정은 고치지 않는다. 판례에 "근거 변경됨" 표시만 남긴다.
+      const precedent = get(ctx.db, "precedents", { decisionId: decision.id });
+      if (precedent) {
+        precedents++;
+        if (!precedent.evidenceChanged) update(ctx.db, "precedents", { id: precedent.id }, { evidenceChanged: true });
+      }
+    }
+  }
+  return { staleParaphrases: paraphrases.length, divergences: divergences.length, decisions, precedents };
+}
+
+export const stanceHandlers: HandlerMap = {
+  "add-artifact": (ctx, actor, cmd) => {
+    const mine = list(ctx.db, "artifacts", { participantId: actor.participantId });
+    const totalBytes = mine.reduce((sum, a) => sum + Buffer.byteLength(a.content, "utf8"), 0);
+    const checked = checkArtifact({ name: cmd.name, content: cmd.content }, { count: mine.length, totalBytes });
+    if (mine.some((a) => a.name === cmd.name && a.sha256 === checked.sha256)) throw invalid("이미 올린 작업물입니다.");
+    const artifact: Artifact = {
+      id: ctx.newId("artifact"),
+      participantId: actor.participantId,
+      kind: cmd.kind,
+      name: cmd.name,
+      content: cmd.content,
+      sha256: checked.sha256,
+      lineCount: checked.lineCount,
+      createdAt: ctx.now(),
+    };
+    insert(ctx.db, "artifacts", artifact);
+    emit(ctx, {
+      meetingId: actor.meetingId, actorId: actor.participantId, type: "artifact.added", targetType: "artifact", targetId: artifact.id,
+      payload: { name: artifact.name, kind: artifact.kind, lineCount: artifact.lineCount }, privateTo: actor.participantId,
+    });
+    return { result: { artifactId: artifact.id } };
+  },
+
+  "remove-artifact": (ctx, actor, cmd) => {
+    const artifact = get(ctx.db, "artifacts", { id: cmd.artifactId });
+    // 남의 작업물은 있는지조차 알리지 않는다.
+    if (!artifact || artifact.participantId !== actor.participantId) throw notFound("작업물");
+    // 후보의 evidence에는 quote 사본이 남으므로 후보는 그대로 둔다.
+    remove(ctx.db, "artifacts", { id: artifact.id });
+    emit(ctx, {
+      meetingId: actor.meetingId, actorId: actor.participantId, type: "artifact.removed", targetType: "artifact", targetId: artifact.id,
+      payload: { name: artifact.name }, privateTo: actor.participantId,
+    });
+    return { result: { artifactId: artifact.id } };
+  },
+
+  "run-extraction": (ctx, actor, cmd) => {
+    const artifactIds = [...new Set(cmd.artifactIds)];
+    for (const artifactId of artifactIds) {
+      const artifact = get(ctx.db, "artifacts", { id: artifactId });
+      if (!artifact || artifact.participantId !== actor.participantId) throw notFound("작업물");
+    }
+    const runId = createRun(ctx, actor, { stage: "extract", artifactIds });
+    emit(ctx, {
+      meetingId: actor.meetingId, actorId: actor.participantId, type: "extraction.requested", targetType: "run", targetId: runId,
+      payload: { artifactIds }, privateTo: actor.participantId,
+    });
+    return { result: { runId }, afterCommit: [() => ctx.ai.start(runId)] };
+  },
+  "resolve-candidate": (ctx, actor, cmd) => {
+    const candidate = get(ctx.db, "candidates", { id: cmd.candidateId });
+    if (!candidate || candidate.participantId !== actor.participantId) throw notFound("입장 후보");
+    if (candidate.status !== "pending" && candidate.status !== "deferred") throw invalid("이미 처리한 입장 후보입니다.");
+
+    if (cmd.action !== "include") {
+      const status = cmd.action === "exclude" ? "excluded" : "deferred";
+      update(ctx.db, "candidates", { id: candidate.id }, { status });
+      emit(ctx, {
+        meetingId: actor.meetingId, actorId: actor.participantId, type: `candidate.${status}`, targetType: "candidate", targetId: candidate.id,
+        privateTo: actor.participantId,
+      });
+      return { result: { candidateId: candidate.id, status } };
+    }
+
+    const kind = cmd.kind ?? candidate.kind;
+    // 타입상 후보 종류에는 goal이 없지만 저장된 값이 어긋났을 때를 막는다.
+    if ((kind as CardKind) === "goal") throw invalid("목적 이해 카드는 후보에서 만들 수 없습니다. 직접 작성하세요.");
+    const agendaId = cmd.agendaId ?? candidate.agendaId;
+    if (agendaId === null) throw invalid("이 후보를 붙일 안건을 골라야 합니다.");
+    requireAgenda(ctx, actor.meetingId, agendaId);
+
+    if (cmd.text === "") throw invalid("고친 문장이 비어 있습니다.");
+    // 후보 문장과 똑같이 보내면 고친 것으로 보지 않는다.
+    const edited = cmd.text !== null && cmd.text !== candidate.text;
+    const now = ctx.now();
+    const card: StanceCard = {
+      id: ctx.newId("card"),
+      participantId: actor.participantId,
+      meetingId: actor.meetingId,
+      agendaId,
+      kind,
+      text: edited ? (cmd.text as string) : candidate.text,
+      origin: edited ? "ai-edited" : "ai-verbatim",
+      candidateId: candidate.id,
+      revision: 1,
+      status: isSubmitted(ctx, actor.participantId) ? "shared" : "draft",
+      createdAt: now,
+      updatedAt: now,
+    };
+    insert(ctx.db, "cards", card);
+    update(ctx.db, "candidates", { id: candidate.id }, { status: "included" });
+    emit(ctx, {
+      meetingId: actor.meetingId, actorId: actor.participantId, type: "candidate.included", targetType: "candidate", targetId: candidate.id,
+      payload: { cardId: card.id }, privateTo: actor.participantId,
+    });
+    if (card.status === "shared") emitCard(ctx, actor, "card.shared", card);
+    return { result: { candidateId: candidate.id, status: "included", cardId: card.id } };
+  },
+
+  "create-card": (ctx, actor, cmd) => {
+    checkKindAgenda(cmd.kind, cmd.agendaId);
+    if (cmd.agendaId !== null) requireAgenda(ctx, actor.meetingId, cmd.agendaId);
+    const now = ctx.now();
+    const card: StanceCard = {
+      id: ctx.newId("card"),
+      participantId: actor.participantId,
+      meetingId: actor.meetingId,
+      agendaId: cmd.agendaId,
+      kind: cmd.kind,
+      text: cmd.text,
+      origin: "manual",
+      candidateId: null,
+      revision: 1,
+      status: isSubmitted(ctx, actor.participantId) ? "shared" : "draft",
+      createdAt: now,
+      updatedAt: now,
+    };
+    insert(ctx.db, "cards", card);
+    emitCard(ctx, actor, card.status === "shared" ? "card.shared" : "card.created", card);
+    return { result: { cardId: card.id } };
+  },
+
+  "update-card": (ctx, actor, cmd) => {
+    const card = requireOwnEditableCard(ctx, actor, cmd.cardId);
+    if (card.revision !== cmd.expectedRevision) throw conflict();
+    checkKindAgenda(cmd.kind, card.agendaId);
+    if (card.text === cmd.text && card.kind === cmd.kind) return { result: { cardId: card.id, revision: card.revision } };
+
+    const next: StanceCard = {
+      ...card,
+      text: cmd.text,
+      kind: cmd.kind,
+      revision: card.revision + 1,
+      // AI 문장을 고치면 출처 표시를 "AI 제안 → 본인 수정"으로 바꾼다.
+      origin: card.origin === "ai-verbatim" && card.text !== cmd.text ? "ai-edited" : card.origin,
+      updatedAt: ctx.now(),
+    };
+    update(ctx.db, "cards", { id: card.id }, { text: next.text, kind: next.kind, revision: next.revision, origin: next.origin, updatedAt: next.updatedAt });
+    const effects = card.status === "shared" ? cascadeCardChange(ctx, next) : null;
+    emitCard(ctx, actor, "card.updated", next, effects ? { effects } : {});
+    return { result: { cardId: card.id, revision: next.revision } };
+  },
+
+  "withdraw-card": (ctx, actor, cmd) => {
+    const card = requireOwnEditableCard(ctx, actor, cmd.cardId);
+    const wasShared = card.status === "shared";
+    const next: StanceCard = { ...card, status: "withdrawn", updatedAt: ctx.now() };
+    update(ctx.db, "cards", { id: card.id }, { status: next.status, updatedAt: next.updatedAt });
+    const effects = wasShared ? cascadeCardChange(ctx, next) : null;
+    emit(ctx, {
+      meetingId: actor.meetingId, actorId: actor.participantId, type: "card.withdrawn", targetType: "card", targetId: card.id,
+      revision: card.revision, payload: effects ? { effects } : {},
+      privateTo: wasShared ? null : actor.participantId,
+    });
+    return { result: { cardId: card.id } };
+  },
+
+  "submit-stance": (ctx, actor) => {
+    const submission = get(ctx.db, "submissions", { participantId: actor.participantId });
+    if (submission?.submittedAt) throw invalid("이미 입장을 제출했습니다.");
+    const pending = list(ctx.db, "candidates", { participantId: actor.participantId, status: "pending" });
+    if (pending.length > 0) throw invalid(`확인하지 않은 입장 후보가 ${pending.length}개 남아 있습니다. 포함·제외·보류 중 하나를 고르세요.`);
+    const cards = query(ctx.db, "cards", "participantId = ? AND status IN ('draft', 'shared')", [actor.participantId]);
+    if (!cards.some((c) => c.kind === "goal")) throw invalid("이 회의의 목적을 내 말로 적은 목적 이해 카드가 1개 이상 있어야 제출할 수 있습니다.");
+
+    const now = ctx.now();
+    const drafts = cards.filter((c) => c.status === "draft");
+    for (const c of drafts) update(ctx.db, "cards", { id: c.id }, { status: "shared", updatedAt: now });
+    if (submission) update(ctx.db, "submissions", { participantId: actor.participantId }, { submittedAt: now });
+    else insert(ctx.db, "submissions", { participantId: actor.participantId, submittedAt: now });
+    emit(ctx, {
+      meetingId: actor.meetingId, actorId: actor.participantId, type: "stance.submitted", targetType: "participant", targetId: actor.participantId,
+      payload: { sharedCards: cards.length },
+    });
+    return { result: { submittedAt: now, sharedCards: cards.length } };
+  },
+
+  "paraphrase-card": (ctx, actor, cmd) => {
+    if (!isSubmitted(ctx, actor.participantId)) throw forbidden("입장을 제출한 뒤에 다른 사람의 카드를 바꿔 말할 수 있습니다.");
+    const card = get(ctx.db, "cards", { id: cmd.cardId });
+    // 남의 draft 카드는 있는지조차 알리지 않는다.
+    if (!card || card.meetingId !== actor.meetingId || (card.status === "draft" && card.participantId !== actor.participantId)) {
+      throw notFound("입장 카드");
+    }
+    if (card.participantId === actor.participantId) throw invalid("자기 카드는 바꿔 말할 수 없습니다.");
+    if (card.status !== "shared") throw invalid("철회된 카드는 바꿔 말할 수 없습니다.");
+    if (card.revision !== cmd.cardRevision) throw conflict("카드가 그사이 고쳐졌습니다. 새로 불러와 바뀐 문장을 보고 다시 쓰세요.");
+
+    const previous = list(ctx.db, "paraphrases", { cardId: card.id, authorId: actor.participantId, status: "pending" });
+    for (const p of previous) update(ctx.db, "paraphrases", { id: p.id }, { status: "stale" });
+    const paraphraseId = ctx.newId("paraphrase");
+    insert(ctx.db, "paraphrases", {
+      id: paraphraseId,
+      meetingId: actor.meetingId,
+      cardId: card.id,
+      cardRevision: card.revision,
+      authorId: actor.participantId,
+      text: cmd.text,
+      status: "pending",
+      reason: null,
+      createdAt: ctx.now(),
+      respondedAt: null,
+    });
+    emit(ctx, {
+      meetingId: actor.meetingId, actorId: actor.participantId, type: "paraphrase.created", targetType: "paraphrase", targetId: paraphraseId,
+      revision: card.revision, payload: { cardId: card.id, replaced: previous.map((p) => p.id) },
+    });
+    return { result: { paraphraseId } };
+  },
+
+  "respond-paraphrase": (ctx, actor, cmd) => {
+    const paraphrase = get(ctx.db, "paraphrases", { id: cmd.paraphraseId });
+    if (!paraphrase || paraphrase.meetingId !== actor.meetingId) throw notFound("바꿔 말하기");
+    const card = get(ctx.db, "cards", { id: paraphrase.cardId });
+    if (!card) throw notFound("입장 카드");
+    if (card.participantId !== actor.participantId) throw forbidden("카드 주인만 바꿔 말하기에 답할 수 있습니다.");
+    if (paraphrase.status !== "pending") throw invalid("이미 답했거나 더 이상 유효하지 않은 바꿔 말하기입니다.");
+    if (card.revision !== paraphrase.cardRevision || card.status !== "shared") {
+      // 오류를 던지면 트랜잭션이 되돌려지므로 stale 기록은 남지 않는다. 정상 흐름에서는 카드 수정·철회가 이미 stale로 바꿔 둔다.
+      throw invalid("카드가 바뀐 뒤에 쓴 바꿔 말하기가 아니라서 답할 수 없습니다. 상대가 바뀐 카드를 보고 다시 써야 합니다.");
+    }
+    const reason = cmd.reason === null || cmd.reason === "" ? null : cmd.reason;
+    if (cmd.verdict === "rejected" && reason === null) throw invalid("거절하려면 사유를 적어야 합니다.");
+    const respondedAt = ctx.now();
+    update(ctx.db, "paraphrases", { id: paraphrase.id }, { status: cmd.verdict, reason, respondedAt });
+    emit(ctx, {
+      meetingId: actor.meetingId, actorId: actor.participantId, type: `paraphrase.${cmd.verdict}`, targetType: "paraphrase", targetId: paraphrase.id,
+      revision: paraphrase.cardRevision, payload: { cardId: card.id },
+    });
+    return { result: { paraphraseId: paraphrase.id, status: cmd.verdict } };
+  },
+};
