@@ -1,21 +1,30 @@
 "use client";
 // 담당: B2. 명세: docs/spec/screens.md "사례" (Example Mapping 보드, FigJam 봉인 투표, Polis 참여 화면)
-import { Target } from "lucide-react";
-import { Alert } from "../kit/Alert";
+// 화면 규칙(ui-rules 1·6절): 탭 맨 위에 "지금 상태 한 줄 + 다음 행동 1개"(진한 주 버튼은 이것 하나), 아래에 안건별 섹션.
+// 다른 안건의 할 일은 그 안건 안에 상자 없는 한 줄과 보조 버튼으로. 참고 자료(입장 카드, 회의 목적 비교)는 접는다.
+import { Sparkles, Search, Target } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import type { CaseView, MeetingView } from "@/domain/view-types";
+import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
+import { Collapsible } from "../kit/Collapsible";
 import { EmptyState } from "../kit/EmptyState";
+import { NextAction } from "../kit/NextAction";
 import { RunStatus } from "../kit/RunStatus";
 import { latestRun } from "../format";
-import { AgendaBoard, TriageLink } from "./cases/AgendaBoard";
+import { answerFieldId } from "./cases/AnswerPanel";
+import { AgendaBoard, isBusy, TriageLink } from "./cases/AgendaBoard";
+import { CaseDialogs, type CaseDialog } from "./cases/CaseCard";
 import styles from "./cases/cases.module.css";
 import { useAction, useFocusTarget } from "./cases/hooks";
-import { visibleSharedCards } from "./cases/model";
+import { agendaStepOf, clip, needsMyAnswer, tabStep, visibleSharedCards, type AgendaStep } from "./cases/model";
+import { useAgendaRuns, type AgendaRuns } from "./cases/runs";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
 
-export function CasesTab({ view, token, send, navigate, focusId }: TabProps) {
+export function CasesTab(props: TabProps) {
+  const { view, navigate, focusId } = props;
   useFocusTarget(focusId, view.me.submitted);
-
   if (!view.me.submitted) {
     return (
       <div className={styles.tab}>
@@ -23,47 +32,122 @@ export function CasesTab({ view, token, send, navigate, focusId }: TabProps) {
       </div>
     );
   }
+  if (view.agenda.length === 0) return <EmptyState message="안건이 없습니다. 개요 탭에서 안건을 추가하세요." />;
+  return <Cases {...props} />;
+}
 
-  const open = view.cases.filter((c) => c.status === "open");
-  const toAnswer = open.filter((c) => c.answerTargets.includes(view.me.participantId) && !c.myAnswer).length;
+function Cases({ view, token, send, navigate, focusId }: TabProps) {
+  const org = view.me.isOrganizer;
+  const me = view.me.participantId;
+  const runs = useAgendaRuns(send);
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const [dialog, setDialog] = useState<{ kind: CaseDialog; c: CaseView } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const steps = view.agenda.map((a) => ({ agendaId: a.id, step: agendaStepOf(view, a.id) }));
+  const top = tabStep(steps, focusId);
+  const stepOf = (agendaId: string) => steps.find((s) => s.agendaId === agendaId)!.step;
+
+  // 행 펼침: 사람이 누르기 전에는 상태를 따른다(할 일에서 온 사례, 내가 답할 사례, 여는 사람이 아직 비교 전인 공개 사례).
+  const autoOpen = (c: CaseView) => c.id === focusId || (c.status === "open" && c.answerTargets.includes(me))
+    || (org && c.status === "revealed" && stepOf(c.agendaId).kind === "compare");
+  const isOpen = (c: CaseView) => toggled[c.id] ?? autoOpen(c);
+  const setOpen = (id: string, v: boolean) => setToggled((t) => ({ ...t, [id]: v }));
+  const openDialog = (kind: CaseDialog, c: CaseView) => { setNotice(null); setDialog({ kind, c }); };
+
+  const next = topAction({ view, top, runs, token, navigate,
+    onAnswer: () => {
+      const c = view.agenda.flatMap((a) => view.cases.filter((x) => x.agendaId === a.id)).find((x) => needsMyAnswer(x, me));
+      if (!c) return;
+      setOpen(c.id, true);
+      requestAnimationFrame(() => { const el = document.getElementById(answerFieldId(c.id)); el?.scrollIntoView({ block: "center" }); el?.focus({ preventScroll: true }); });
+    },
+    onOpenDraft: (caseId) => { const c = view.cases.find((x) => x.id === caseId); if (c) openDialog("open", c); },
+    onRun: () => setNotice(null) });
 
   return (
     <div className={styles.tab}>
-      <div className={styles.lead}>
-        <p>
-          {toAnswer > 0 ? `답할 사례가 ${toAnswer}개 있습니다. ` : ""}
-          사례마다 내 답을 봉인해 냅니다. 답할 사람이 모두 내면 한꺼번에 공개됩니다.
-        </p>
+      <div className={styles.top}>
+        {next.tone === "done" && !next.action ? (
+          // 할 일이 없으면 상자 없이 상태 한 줄(빈 상태는 한 문장, ui-rules 1절)
+          <p className={styles.quiet}><span className={styles.quietStatus}>{next.status}</span>{next.detail ? <span className={styles.muted}> · {next.detail}</span> : null}</p>
+        ) : <NextAction status={next.status} detail={next.detail} action={next.action} tone={next.tone} />}
+        <LiveRegion>{notice ? <Alert tone="success" announce={false} onDismiss={() => setNotice(null)}>{notice}</Alert> : null}</LiveRegion>
       </div>
-      {view.me.isOrganizer ? <GoalComparison view={view} token={token} send={send} navigate={navigate} /> : null}
-      {view.agenda.length === 0 ? <EmptyState message="안건이 없습니다. 개요 탭에서 안건을 추가하세요." /> : null}
       {view.agenda.map((a, i) => (
-        <AgendaBoard key={a.id} view={view} token={token} send={send} navigate={navigate} agenda={a} index={i} />
+        <AgendaBoard key={a.id} view={view} token={token} send={send} navigate={navigate} agenda={a} index={i} step={stepOf(a.id)}
+          isTop={top.agendaId === a.id} runs={runs} isOpen={isOpen} setOpen={setOpen} onDialog={openDialog} onNotice={setNotice} />
       ))}
+      {org ? <GoalComparison view={view} token={token} send={send} navigate={navigate} /> : null}
+      {org ? (
+        <CaseDialogs view={view} send={send} target={dialog} onClose={() => setDialog(null)}
+          onDone={(message, caseId) => {
+            setNotice(message);
+            if (caseId) { setOpen(caseId, true); requestAnimationFrame(() => document.getElementById(caseId)?.focus()); }
+          }} />
+      ) : null}
     </div>
   );
 }
 
-/** 회의 단위 "목적 이해 비교"(run-comparison agendaId null). 여는 사람만. */
+function topAction({ view, top, runs, token, navigate, onAnswer, onOpenDraft, onRun }: {
+  view: MeetingView; top: { agendaId: string | null; step: AgendaStep }; runs: AgendaRuns;
+  token: string; navigate: TabProps["navigate"];
+  onAnswer: () => void; onOpenDraft: (caseId: string) => void; onRun: () => void;
+}): { status: string; detail?: string; action?: ReactNode; tone: "default" | "human" | "done" } {
+  const { step, agendaId } = top;
+  const i = agendaId ? view.agenda.findIndex((a) => a.id === agendaId) : -1;
+  const agenda = i >= 0 ? view.agenda[i] : null;
+  const where = agenda && view.agenda.length > 1 ? `안건 ${i + 1} · ` : "";
+  const question = agenda ? clip(agenda.question, 60) : undefined;
+  const busy = (stage: "cases" | "compare") => !!agendaId && (runs.pending(stage, agendaId) || isBusy(latestRun(view.runs, stage, agendaId)));
+  const start = (stage: "cases" | "compare") => { if (agendaId) { onRun(); runs.start(stage, agendaId); } };
+  switch (step.kind) {
+    case "answer":
+      return { status: `답할 사례 ${step.count}개`, detail: "답은 봉인됩니다. 답할 사람이 모두 내면 한꺼번에 공개됩니다.", tone: "human",
+        action: <Button variant="primary" size="sm" onClick={onAnswer}>답하기</Button> };
+    case "generate":
+      return { status: `${where}사례 없음 · 다음: AI로 사례 만들기`, detail: `${question} · 이 안건의 공유된 입장 카드만 씁니다.`, tone: "default",
+        action: <Button variant="primary" size="sm" icon={<Sparkles size={14} aria-hidden="true" />} onClick={() => start("cases")} loading={busy("cases")} loadingLabel="사례 만드는 중">AI로 사례 만들기</Button> };
+    case "open":
+      return { status: `${where}초안 ${step.drafts}개 · 다음: 열어서 답 받기`, detail: `${question} · 열기 전에는 참석자에게 보이지 않고, 연 뒤에는 고칠 수 없습니다.`, tone: "default",
+        action: <Button variant="primary" size="sm" onClick={() => onOpenDraft(step.firstDraftId)}>열기</Button> };
+    case "compare":
+      return { status: `${where}공개된 사례 ${step.revealed}개 · 다음: AI로 갈린 지점 찾기`, detail: `${question} · 공개된 답과 입장 카드를 비교해 분류함에 후보를 넣습니다.`, tone: "default",
+        action: <Button variant="primary" size="sm" icon={<Search size={14} aria-hidden="true" />} onClick={() => start("compare")} loading={busy("compare")} loadingLabel="찾는 중">AI로 갈린 지점 찾기</Button> };
+    case "triage":
+      return { status: `${where}갈린 지점 후보 ${step.candidates}개 · 다음: 분류`, detail: question, tone: "default", action: <TriageLink token={token} navigate={navigate} /> };
+    case "wait":
+      return { status: `봉인된 사례 ${step.open}개 · 답을 기다리는 중`, detail: "답할 사람이 모두 내면 자동으로 공개됩니다.", tone: "done" };
+    case "done":
+      return { status: "지금 할 일 없음", detail: "사례를 펼치면 역할별 답을 나란히 봅니다.", tone: "done" };
+    case "empty":
+      return { status: "열린 사례 없음", detail: view.me.isOrganizer ? "안건 ⋯ 메뉴에서 사례를 만들거나 직접 추가하세요." : "여는 사람이 사례를 열면 안건 아래에 보입니다.", tone: "done" };
+  }
+}
+
+/** 회의 단위 "목적 이해 비교"(run-comparison agendaId null). 여는 사람만. 사례와 다른 작업이라 맨 아래 따로 접어 둔다. */
 function GoalComparison({ view, token, send, navigate }: Pick<TabProps, "view" | "token" | "send" | "navigate">) {
   const action = useAction();
+  const [watch, setWatch] = useState(false);
   const run = latestRun(view.runs, "compare", null);
-  const busy = !!run && (run.status === "queued" || run.status === "running");
+  const busy = isBusy(run);
   const goalOwners = new Set(visibleSharedCards(view, null).filter((c) => c.kind === "goal").map((c) => c.participantId)).size;
-  const start = () => action.run(() => send({ type: "run-comparison", agendaId: null }));
+  const start = () => { setWatch(true); void action.run(() => send({ type: "run-comparison", agendaId: null })); };
+  const showRun = !!run && (busy || run.status === "failed" || (watch && run.status === "succeeded"));
   return (
-    <section className={styles.tools} aria-labelledby="cases-goal-title">
-      <div className={styles.toolsHead}>
-        <h2 id="cases-goal-title" className={styles.toolsTitle}>회의 목적 이해 비교</h2>
-      </div>
-      <div className={styles.toolRow}>
-        <Button size="sm" icon={<Target size={14} aria-hidden="true" />} onClick={start} loading={action.pending || busy} loadingLabel="비교하는 중"
-          aria-describedby="cases-goal-note">AI로 목적 이해 비교</Button>
-        <span id="cases-goal-note" className={styles.toolNote}>참석자들이 쓴 목적 이해 카드끼리 비교합니다. 지금 {goalOwners}명이 공유했습니다.</span>
-      </div>
-      {action.error ? <Alert tone="error" onDismiss={action.clearError}>{action.error}</Alert> : null}
-      <RunStatus run={run} onRetry={start} retrying={action.pending} />
-      {run?.status === "succeeded" ? <TriageLink token={token} navigate={navigate} /> : null}
+    <section className={styles.agenda} aria-labelledby="cases-meeting-title">
+      <h2 id="cases-meeting-title" className={styles.agendaQuestion}>회의 전체</h2>
+      <Collapsible title="회의 목적 이해 비교" summary={`목적 이해 카드 ${goalOwners}명${run?.status === "succeeded" ? " · 비교함" : ""}`} defaultOpen={busy || run?.status === "failed"}>
+        <p id="cases-goal-note" className={styles.muted}>참석자들이 쓴 목적 이해 카드끼리 비교합니다. 차이가 있으면 분류함에 후보로 들어갑니다.</p>
+        <div className={styles.actions}>
+          <Button size="sm" icon={<Target size={14} aria-hidden="true" />} onClick={start} loading={action.pending || busy} loadingLabel="비교하는 중"
+            aria-describedby="cases-goal-note">AI로 목적 이해 비교</Button>
+          {run?.status === "succeeded" ? <TriageLink token={token} navigate={navigate} /> : null}
+        </div>
+        {action.error ? <Alert tone="error" onDismiss={action.clearError}>{action.error}</Alert> : null}
+        {showRun ? <RunStatus run={run} onRetry={start} retrying={action.pending} /> : null}
+      </Collapsible>
     </section>
   );
 }

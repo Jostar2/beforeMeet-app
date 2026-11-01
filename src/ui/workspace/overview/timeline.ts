@@ -103,10 +103,19 @@ export function describeEvent(e: DomainEvent, view: Pick<MeetingView, "participa
 }
 
 /** 최신 n개. 서버가 최신순으로 준다. */
+/**
+ * 줄 목록. AI 작업은 요청(ai.queued)과 끝(ai.succeeded·ai.failed)이 따로 오는데, 끝난 실행은 끝 줄 하나로 묶는다:
+ * 요청 줄을 빼고 끝 줄의 행위자를 요청한 사람으로 쓴다("가람(나) · AI 작업을 마쳤습니다: 사례 만들기"). 끝나지 않은 실행은 요청 줄을 그대로.
+ * 이 뷰에 보이는 이벤트끼리만 묶으므로 볼 수 없는 것이 드러나지 않는다.
+ */
 export function timelineLines(view: MeetingView, max = 20): TimelineLine[] {
-  return view.timeline.slice(0, max).map((e) => ({
+  const events = view.timeline.slice(0, max);
+  const isEnd = (e: DomainEvent) => e.type === "ai.succeeded" || e.type === "ai.failed";
+  const ended = new Set(events.filter(isEnd).map((e) => e.targetId));
+  const requester = new Map(events.filter((e) => e.type === "ai.queued" && ended.has(e.targetId)).map((e) => [e.targetId, e.actorId]));
+  return events.filter((e) => !(e.type === "ai.queued" && ended.has(e.targetId))).map((e) => ({
     id: e.id,
-    actor: actorName(view, e.actorId, e),
+    actor: isEnd(e) && requester.get(e.targetId) ? actorName(view, requester.get(e.targetId)!) : actorName(view, e.actorId, e),
     text: describeEvent(e, view),
     at: e.at,
     private: e.privateTo !== null,

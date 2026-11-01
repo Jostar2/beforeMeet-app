@@ -1,7 +1,7 @@
 "use client";
-// 1칸: 내 작업물 · 나만 보임. 붙여넣기·파일 올리기(add-artifact), 목록·삭제(remove-artifact), 입장 후보 뽑기(run-extraction).
-import { FileUp, ClipboardPaste, Sparkles, Trash2, X } from "lucide-react";
-import { useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+// 1단계 작업물: 붙여넣기(add-artifact), 파일 고르기, 목록·지우기(remove-artifact, ⋯), 입장 후보 뽑기(run-extraction).
+import { FileUp, Sparkles, X } from "lucide-react";
+import { useCallback, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import type { Artifact, ArtifactKind } from "@/domain/types";
 import type { TabProps } from "../types";
 import { latestRun } from "../../format";
@@ -9,10 +9,9 @@ import { ARTIFACT_KIND_LABEL } from "../../labels";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
 import { Dialog } from "../../kit/Dialog";
-import { EmptyState } from "../../kit/EmptyState";
 import { Select, TextArea, TextField } from "../../kit/Field";
-import { PrivateZone } from "../../kit/PrivateZone";
-import { RunStatus } from "../../kit/RunStatus";
+import { List, ListRow } from "../../kit/List";
+import { Overflow } from "../../kit/Overflow";
 import { useAction } from "../overview/hooks";
 import { ACCEPT_ATTR, MAX_FILE_BYTES, byteLength, formatBytes, guessKind, isTextFileName, lineLabel } from "./stance";
 import styles from "./Stance.module.css";
@@ -21,70 +20,62 @@ const KIND_OPTIONS = (Object.keys(ARTIFACT_KIND_LABEL) as ArtifactKind[]).map((k
 
 interface PendingFile { key: string; name: string; kind: ArtifactKind; content: string; bytes: number }
 
-export function ArtifactPanel({ view, send }: Pick<TabProps, "view" | "send">) {
-  const [mode, setMode] = useState<"paste" | "file">("paste");
+/** 작업물 고르기와 후보 뽑기 상태. 다시 시도 버튼이 어느 단계에 있든 같은 선택으로 뽑게 위에서 한 번 만든다. */
+export function useExtraction(view: TabProps["view"], send: TabProps["send"]) {
   const [deselected, setDeselected] = useState<ReadonlySet<string>>(new Set());
-  const [removing, setRemoving] = useState<Artifact | null>(null);
-  const extract = useAction();
-  const remove = useAction();
-
-  const artifacts = view.artifacts;
-  const selected = artifacts.filter((a) => !deselected.has(a.id));
+  const action = useAction();
+  const selected = view.artifacts.filter((a) => !deselected.has(a.id));
   const run = latestRun(view.runs, "extract");
   const running = !!run && (run.status === "queued" || run.status === "running");
-
-  const toggle = (id: string, on: boolean) => setDeselected((s) => {
+  const toggle = useCallback((id: string, on: boolean) => setDeselected((s) => {
     const next = new Set(s);
     if (on) next.delete(id); else next.add(id);
     return next;
-  });
+  }), []);
+  const ids = selected.map((a) => a.id);
+  const start = () => action.run(() => send({ type: "run-extraction", artifactIds: ids }));
+  return { deselected, selected, run, running, toggle, start, action };
+}
+export type Extraction = ReturnType<typeof useExtraction>;
 
-  const runExtraction = () => extract.run(() => send({ type: "run-extraction", artifactIds: selected.map((a) => a.id) }));
+export function ArtifactPanel({ view, send, ex, runStatus }: Pick<TabProps, "view" | "send"> & { ex: Extraction; /** 이 단계가 지금 단계일 때 AI 실행 상태 */ runStatus?: ReactNode }) {
+  const [removing, setRemoving] = useState<Artifact | null>(null);
+  const remove = useAction();
+  const picker = useFilePicker(send);
+  const artifacts = view.artifacts;
 
   return (
-    <PrivateZone title="내 작업물" level={2} id="stance-artifacts">
-      <p className={styles.help}>문서, 코드, 설정, 디자인 메모, AI 대화 내보내기를 올리면 AI가 안건별 입장 후보를 원문 줄과 함께 뽑습니다. 원문은 나만 봅니다.</p>
+    <div className={styles.stepBody}>
+      {artifacts.length > 0 ? (
+        <>
+          <List label="올린 작업물">
+            {artifacts.map((a) => {
+              const cbId = `art-sel-${a.id}`;
+              return (
+                <ListRow
+                  key={a.id}
+                  leading={<input type="checkbox" id={cbId} checked={!ex.deselected.has(a.id)} onChange={(e) => ex.toggle(a.id, e.target.checked)} />}
+                  title={<label htmlFor={cbId} className={styles.rowLabel}>{a.name}</label>}
+                  meta={[ARTIFACT_KIND_LABEL[a.kind], lineLabel(a.lineCount)]}
+                  actions={<Overflow label={`${a.name} 동작`} items={[{ label: "지우기", tone: "danger", onSelect: () => { remove.clear(); setRemoving(a); } }]} />}
+                />
+              );
+            })}
+          </List>
+          <div className={styles.actionsRow}>
+            <Button variant="primary" icon={<Sparkles size={14} aria-hidden="true" />} onClick={() => void ex.start()}
+              disabled={ex.selected.length === 0 || ex.running} loading={ex.action.pending} loadingLabel="요청 중…">
+              입장 후보 뽑기 ({ex.selected.length}개)
+            </Button>
+            {ex.selected.length === 0 ? <span className={styles.help}>작업물을 하나 이상 고르세요.</span> : null}
+          </div>
+          {ex.action.error ? <Alert tone="error" onDismiss={ex.action.clear}>{ex.action.error}</Alert> : null}
+          {runStatus}
+        </>
+      ) : null}
 
-      <div className={styles.segment} role="group" aria-label="올리는 방법">
-        <button type="button" aria-pressed={mode === "paste"} onClick={() => setMode("paste")}><ClipboardPaste size={14} aria-hidden="true" />붙여넣기</button>
-        <button type="button" aria-pressed={mode === "file"} onClick={() => setMode("file")}><FileUp size={14} aria-hidden="true" />파일 올리기</button>
-      </div>
-      {mode === "paste" ? <PasteForm send={send} /> : <FileForm send={send} />}
-      <p className={styles.secretNote}>파일 이름으로 비밀 파일(.env, *.pem, id_rsa 등)을 막지만, 내용 속 비밀까지 찾지는 못합니다. 올리기 전에 키·비밀번호를 지우세요.</p>
-
-      <div className={styles.subHead}>
-        <h3>올린 작업물 <span className={styles.count}>{artifacts.length}</span></h3>
-      </div>
-      {artifacts.length === 0 ? (
-        <EmptyState message="아직 올린 작업물이 없습니다. 위에서 붙여 넣거나 파일을 고르세요." />
-      ) : (
-        <ul className={styles.artifactList}>
-          {artifacts.map((a) => {
-            const cbId = `art-sel-${a.id}`;
-            return (
-              <li key={a.id}>
-                <input type="checkbox" id={cbId} checked={!deselected.has(a.id)} onChange={(e) => toggle(a.id, e.target.checked)} />
-                <label htmlFor={cbId} className={styles.artifactName}>
-                  <span className={styles.artifactTitle}>{a.name}</span>
-                  <span className={styles.artifactMeta}>{ARTIFACT_KIND_LABEL[a.kind]} · {lineLabel(a.lineCount)}</span>
-                </label>
-                <Button variant="ghost" size="sm" className={styles.iconBtn} aria-label={`${a.name} 지우기`} icon={<Trash2 size={14} aria-hidden="true" />}
-                  onClick={() => { remove.clear(); setRemoving(a); }} />
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      <div className={styles.extract}>
-        <Button variant="primary" icon={<Sparkles size={14} aria-hidden="true" />} onClick={() => void runExtraction()}
-          disabled={selected.length === 0 || running} loading={extract.pending} loadingLabel="요청 중…">
-          입장 후보 뽑기{artifacts.length > 0 ? ` (${selected.length}개)` : ""}
-        </Button>
-        {artifacts.length > 0 && selected.length === 0 ? <span className={styles.help}>작업물을 하나 이상 고르세요.</span> : null}
-      </div>
-      {extract.error ? <Alert tone="error" onDismiss={extract.clear}>{extract.error}</Alert> : null}
-      <RunStatus run={run} onRetry={selected.length > 0 ? () => void runExtraction() : undefined} retrying={extract.pending} />
+      <PasteForm send={send} compact={artifacts.length > 0} primary={artifacts.length === 0} extra={picker.trigger} />
+      {picker.list}
 
       <Dialog
         open={removing !== null}
@@ -102,11 +93,11 @@ export function ArtifactPanel({ view, send }: Pick<TabProps, "view" | "send">) {
       >
         {remove.error ? <Alert tone="error">{remove.error}</Alert> : null}
       </Dialog>
-    </PrivateZone>
+    </div>
   );
 }
 
-function PasteForm({ send }: Pick<TabProps, "send">) {
+function PasteForm({ send, compact, primary, extra }: Pick<TabProps, "send"> & { compact: boolean; primary: boolean; /** 올리기 옆의 다른 입력 방식(파일 고르기) */ extra?: ReactNode }) {
   const id = useId();
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ArtifactKind>("doc");
@@ -124,7 +115,7 @@ function PasteForm({ send }: Pick<TabProps, "send">) {
     };
     setErrors(next);
     if (next.name || next.content) {
-      document.getElementById(next.name ? `${id}-name` : `${id}-content`)?.focus();
+      document.getElementById(next.content ? `${id}-content` : `${id}-name`)?.focus();
       return;
     }
     const ok = await action.run(() => send({ type: "add-artifact", name: name.trim(), kind, content }));
@@ -137,16 +128,21 @@ function PasteForm({ send }: Pick<TabProps, "send">) {
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-label="붙여넣기로 올리기">
+      {/* 붙여 넣을 내용이 먼저, 이름·종류는 그 아래 보조 칸 */}
+      <TextArea id={`${id}-content`} label="내용" required rows={compact ? 3 : 5} value={content} spellCheck={false} className={styles.mono}
+        onChange={(e) => { setContent(e.target.value); setErrors((x) => ({ ...x, content: undefined })); }} error={errors.content} />
       <div className={styles.form2}>
         <TextField id={`${id}-name`} label="이름" required maxLength={200} value={name} autoComplete="off"
           onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })); }} error={errors.name} />
         <Select label="종류" value={kind} options={KIND_OPTIONS} onChange={(e) => setKind(e.target.value as ArtifactKind)} />
       </div>
-      <TextArea id={`${id}-content`} label="내용" required rows={5} value={content} spellCheck={false} className={styles.mono}
-        onChange={(e) => { setContent(e.target.value); setErrors((x) => ({ ...x, content: undefined })); }} error={errors.content} />
       {action.error ? <Alert tone="error">{action.error}</Alert> : null}
       {done ? <Alert tone="success" onDismiss={() => setDone(null)}>{done}</Alert> : null}
-      <div><Button type="submit" loading={action.pending}>올리기</Button></div>
+      <div className={styles.actionsRow}>
+        <Button type="submit" variant={primary ? "primary" : "secondary"} loading={action.pending}>올리기</Button>
+        {extra}
+      </div>
+      <p className={styles.help}>텍스트 파일 1MB까지. .env·*.pem 같은 비밀 파일은 막지만 내용 속 키·비밀번호는 못 찾으니 지우고 올리세요.</p>
     </form>
   );
 }
@@ -160,7 +156,8 @@ function readText(file: File): Promise<string> {
   });
 }
 
-function FileForm({ send }: Pick<TabProps, "send">) {
+/** 파일 고르기: 버튼(붙여넣기 폼의 올리기 옆)과 고른 파일 목록(폼 아래)을 따로 돌려준다. */
+function useFilePicker(send: TabProps["send"]) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [rejected, setRejected] = useState<string[]>([]);
@@ -205,13 +202,16 @@ function FileForm({ send }: Pick<TabProps, "send">) {
     setResults({ ok: files.filter((f) => ok.includes(f.key)).map((f) => f.name), failed });
   }
 
-  return (
+  const trigger = (
+    <>
+      <input ref={inputRef} id="artifact-file" type="file" multiple accept={ACCEPT_ATTR} className="sr-only" tabIndex={-1} aria-label="올릴 파일 고르기" onChange={(e) => void onPick(e)} />
+      <Button variant="ghost" icon={<FileUp size={14} aria-hidden="true" />} onClick={() => inputRef.current?.click()}
+        title="텍스트 파일(.md .txt .json .yaml .ts .py .sql 등), 파일당 1MB까지">파일 고르기</Button>
+    </>
+  );
+  const empty = rejected.length === 0 && files.length === 0 && !results;
+  const list = empty ? null : (
     <div className={styles.form}>
-      <div className={styles.fileRow}>
-        <input ref={inputRef} id="artifact-file" type="file" multiple accept={ACCEPT_ATTR} className="sr-only" onChange={(e) => void onPick(e)} />
-        <Button icon={<FileUp size={14} aria-hidden="true" />} onClick={() => inputRef.current?.click()} aria-describedby="artifact-file-hint">파일 고르기</Button>
-        <span id="artifact-file-hint" className={styles.help}>텍스트 파일(.md .txt .json .yaml .ts .py .sql .css .html 등), 파일당 1MB까지</span>
-      </div>
       {rejected.length > 0 ? (
         <Alert tone="warn" title="올리지 않은 파일" onDismiss={() => setRejected([])}>
           <ul className={styles.plainList}>{rejected.map((r) => <li key={r}>{r}</li>)}</ul>
@@ -219,22 +219,25 @@ function FileForm({ send }: Pick<TabProps, "send">) {
       ) : null}
       {files.length > 0 ? (
         <>
-          <ul className={styles.pendingFiles} aria-label="올릴 파일">
+          <List label="올릴 파일">
             {files.map((f) => (
-              <li key={f.key}>
-                <span className={styles.artifactName}>
-                  <span className={styles.artifactTitle}>{f.name}</span>
-                  <span className={styles.artifactMeta}>{formatBytes(f.bytes)}</span>
-                </span>
-                <label className="sr-only" htmlFor={`kind-${f.key}`}>{f.name} 종류</label>
-                <select id={`kind-${f.key}`} value={f.kind} onChange={(e) => setFiles((prev) => prev.map((p) => (p.key === f.key ? { ...p, kind: e.target.value as ArtifactKind } : p)))}>
-                  {KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-                <Button variant="ghost" size="sm" className={styles.iconBtn} aria-label={`${f.name} 빼기`} icon={<X size={14} aria-hidden="true" />}
-                  onClick={() => setFiles((prev) => prev.filter((p) => p.key !== f.key))} />
-              </li>
+              <ListRow
+                key={f.key}
+                title={f.name}
+                meta={[formatBytes(f.bytes)]}
+                actions={
+                  <>
+                    <label className="sr-only" htmlFor={`kind-${f.key}`}>{f.name} 종류</label>
+                    <select id={`kind-${f.key}`} className={styles.inlineSelect} value={f.kind} onChange={(e) => setFiles((prev) => prev.map((p) => (p.key === f.key ? { ...p, kind: e.target.value as ArtifactKind } : p)))}>
+                      {KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                    <Button variant="ghost" size="sm" aria-label={`${f.name} 빼기`} icon={<X size={14} aria-hidden="true" />}
+                      onClick={() => setFiles((prev) => prev.filter((p) => p.key !== f.key))} />
+                  </>
+                }
+              />
             ))}
-          </ul>
+          </List>
           <div><Button onClick={() => void upload()} loading={action.pending} loadingLabel="올리는 중…">{files.length}개 올리기</Button></div>
         </>
       ) : null}
@@ -246,4 +249,5 @@ function FileForm({ send }: Pick<TabProps, "send">) {
       ) : null}
     </div>
   );
+  return { trigger, list };
 }

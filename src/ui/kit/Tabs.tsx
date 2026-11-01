@@ -1,6 +1,8 @@
 "use client";
+// 쓰임새: 화면 안 탭(작업공간 개요·내 입장·…). 탭 옆 숫자는 Counter(0이면 안 그림).
 import type { KeyboardEvent, ReactNode } from "react";
 import { useRef } from "react";
+import { Counter } from "./Counter";
 import styles from "./Tabs.module.css";
 
 export interface TabItem<V extends string = string> {
@@ -66,12 +68,7 @@ export function Tabs<V extends string>({ items, value, onChange, label, idPrefix
               onKeyDown={(e) => move(e, i)}
             >
               {item.label}
-              {item.count ? (
-                <span className={styles.count}>
-                  <span aria-hidden="true">{item.count}</span>
-                  <span className="sr-only">{item.countLabel ?? `${item.count}개`}</span>
-                </span>
-              ) : null}
+              <Counter count={item.count} label={item.countLabel} />
             </button>
           );
         })}

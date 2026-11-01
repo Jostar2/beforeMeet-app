@@ -1,9 +1,10 @@
+// 쓰임새: Card = 독립 객체 하나(안건, 사례, 결정)의 상자(테두리 1, 그림자 없음, 중첩 금지). Section = 제목(h2/h3)이 붙은 상자 없는 영역.
 import type { HTMLAttributes, ReactNode } from "react";
 import { useId } from "react";
 import styles from "./Card.module.css";
 
 export interface CardProps extends HTMLAttributes<HTMLElement> {
-  /** ai: AI가 만든 것(점선). alert: 고정 강조 블록(coral 테두리). */
+  /** alert: 사람의 행동이 필요한 고정 블록(왼쪽 coral 막대). ai: 옛 값(실선과 같다. 출처는 "AI 제안" 글자로). */
   tone?: "default" | "ai" | "alert";
   padding?: "md" | "sm" | "none";
   as?: "div" | "article" | "li" | "section";

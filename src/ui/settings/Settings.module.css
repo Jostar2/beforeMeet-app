@@ -1,27 +1,44 @@
-.muted { color: var(--muted); font-size: var(--text-sm); }
-.note { margin-top: var(--space-3); color: var(--neutral-text); font-size: var(--text-sm); }
-.code { padding: 0 4px; border-radius: var(--radius-sm); background: var(--surface-sunken); font-size: var(--text-xs); overflow-wrap: anywhere; }
-.testRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-4); }
-.testRow + div:not(:empty) { margin-top: var(--space-3); }
+/* 설정: 본문 한 열(최대 720). 카드 없이 칸 목록(PropertyPanel)과 행 구분선(ui-rules 8절) */
+.body { display: grid; gap: var(--space-6); width: 100%; max-width: var(--doc-w); min-width: 0; }
+.lead { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.code { padding: 0 4px; border-radius: 3px; background: var(--sunken); overflow-wrap: anywhere; }
+.panel { border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.testRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.warn { display: flex; align-items: flex-start; gap: 6px; color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.warn svg { margin-top: 2px; }
 
-.stages { margin: 0; padding: 0; list-style: none; }
+/* 단계 표: 머리 줄 한 번 + 단계마다 한 줄(구분선) */
+.stages { display: grid; min-width: 0; border-top: 1px solid var(--line); }
+.stageHeader { display: none; }
 .stage {
-  display: grid; gap: var(--space-3); padding: var(--space-4);
+  display: grid; gap: var(--space-2) var(--space-3); min-width: 0; padding: var(--space-3) 0; border-bottom: 1px solid var(--line-subtle);
+  /* 좁은 화면: 모델(긴 이름)은 한 줄 전체, 추론 강도는 그 아래 */
   grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "head" "model" "effort" "info";
 }
-.stage + .stage { border-top: 1px solid var(--line); }
-.stageHead { display: grid; gap: 2px; min-width: 0; }
-.stageFields { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); min-width: 0; }
-.stageInfo { display: grid; gap: 4px; min-width: 0; font-size: var(--text-sm); }
-.warn { display: flex; align-items: flex-start; gap: 6px; color: var(--warn-text); font-weight: 600; }
-.warn svg { margin-top: 3px; }
+.stageHead { grid-area: head; display: grid; gap: 2px; min-width: 0; }
+.control { display: grid; gap: 4px; min-width: 0; }
+.control:nth-of-type(1) { grid-area: model; }
+.control:nth-of-type(2) { grid-area: effort; }
+.controlName { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
+.control > input, .control > select { width: 100%; }
+.stageInfo { grid-area: info; display: grid; gap: 4px; min-width: 0; }
+.callInfo { display: grid; gap: 4px; min-width: 0; }
 
 @media (min-width: 640px) {
-  .stageFields { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .stageHeader {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 8rem; gap: var(--space-3); padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong);
+  }
+  .stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 8rem; grid-template-areas: "head model effort" "head info info"; align-items: start; }
+  .controlName { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
-@media (min-width: 1024px) {
-  .stage { grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); column-gap: var(--space-5); }
-  .stageHead { grid-row: span 2; }
+
+/* 좁은 화면의 게이트웨이 칸: 짧은 값이라 칸 이름과 값을 한 줄에 둔다 */
+@media (max-width: 639px) {
+  .panel > div { grid-template-columns: 4.5rem minmax(0, 1fr); align-items: baseline; column-gap: var(--space-3); padding: var(--space-2) 0; }
+  .panel > div:first-child { padding-top: 0; }
 }
 
 .saveRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }

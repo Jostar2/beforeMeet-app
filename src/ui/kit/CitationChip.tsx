@@ -1,4 +1,5 @@
 "use client";
+// 쓰임새: 근거 인용 "역할 · 이름 · #번호". 상자 없는 작은 링크 글자이고, 누르면 공유된 문장만 펼친다.
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { useId, useState } from "react";

@@ -1,4 +1,5 @@
 "use client";
+// 쓰임새: 모든 화면의 셸. 왼쪽 사이드바(바탕 --bg) + 본문(흰 면) + 오른쪽 속성 열(320px, 있으면).
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, Inbox, Settings } from "lucide-react";

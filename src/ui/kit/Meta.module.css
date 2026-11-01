@@ -1,0 +1,4 @@
+.meta { min-width: 0; margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); overflow-wrap: anywhere; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sep { white-space: pre; }
+.item { font-variant-numeric: tabular-nums; }

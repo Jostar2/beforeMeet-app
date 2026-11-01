@@ -59,5 +59,11 @@
 - 390px: 여러 열은 세로 목록으로, 참고 자료는 접는다. 첫 화면에 탭과 다음 행동이 함께 보인다.
 
 ## 9. 검사
-- `npm run ui:audit`: 테스트 모드 서버에 합성 회의(단계별)를 만들고 주요 화면을 1280·390px에서 잰다. 위 기준(글자 크기·굵기 종류, Label 수, 첫 화면 버튼 수, 상자 중첩, 페이지 높이)을 넘으면 실패.
-- `npm run ui:vision`(수동, 비용 있음): 같은 화면 스크린샷을 실험실 게이트웨이 비전 모델에 보내 Linear·GitHub 대비 정돈도(1~10)와 원인을 받는다. 목표: 모든 화면 7 이상.
+- `npm run ui:audit`(`scripts/ui-audit.mjs`): `.next-audit`로 빌드하고 임시 데이터 폴더의 테스트 모드 서버(고정 AI 응답)를 띄운 뒤, `scripts/seed-demo.ts`로 created·submitted·approved 단계 회의를 만든다. 화면 32개(여는 사람·참석자의 작업공간 탭, 홈, 판례집, 판례, 설정, 새 회의, 빈 홈·빈 판례집)를 1280×860·390×844에서 열어 `getComputedStyle`로 잰다. 실패 기준:
+  - 글자 크기: 12·14·16·20px 밖의 값이 보이거나 4종 초과(두 폭 모두)
+  - 굵기: 400·600 밖의 값이 보이거나 2종 초과(두 폭 모두, svg 안 글자 제외)
+  - 상자 중첩 깊이 2 이상(두 폭 모두). 상자 = 보이는 테두리 3변 이상, 그림자, 또는 부모와 다른 배경 + 모서리 4px 이상
+  - 1280px: 첫 화면 Label 8 초과, 전체 Label 20 초과, 첫 화면 버튼 6 초과, 같은 이름 버튼 3개 이상. 버튼에서 탭과 글자 모양 트리거(List 행 제목, Collapsible 줄, 인용)는 뺀다. Counter는 Label로 세지 않는다
+  - 페이지 높이: 내 입장·사례·브리프 탭이 1280px에서 1.5화면, 390px에서 3화면 초과
+  - 결과는 `ui-audit/results/<시각>/`(`results.json`, `summary.md`, 위쪽만 자른 전체 페이지 jpeg)에 두고, 하나라도 실패하면 exit 1. `--screens <접두>`, `--no-build`, `--port`, `--out`, `--rea`(REA 접근성 요약) 옵션이 있다.
+- `npm run ui:vision`(`scripts/ui-vision.mjs`, 수동, 비용 있음): ui-audit 결과 폴더(기본 최신)의 스크린샷을 3장씩 실험실 게이트웨이(`/v1/responses`, 기본 gpt-6-astra)에 기준 이미지(GitHub PR 대화 화면) 1장과 함께 보내 Linear·GitHub 대비 정돈도(1~10)와 원인 5개, 고칠 방법을 받는다. `scripts/ui-baseline.json`(지난 감사 점수)과 나란히 `vision.json`·`vision.md`에 적는다. 목표: 모든 화면 7 이상.

@@ -1,18 +1,21 @@
 "use client";
-// 여는 사람: 아직 제출하지 않은 참석자에게 보낼 링크 복사 표.
+// 여는 사람: 아직 제출하지 않은 참석자에게 보낼 링크. 개요 맨 위 보조 알림 한 개(내 링크 안내와 같은 모양, 상자 없음).
+// 한 줄 요약 + "모두 복사"만 늘 보이고, 참석자별 줄(복사 칸·재발급)은 접어 둔다. 이 탭에 발급 링크가 있으면(방금 만든 직후) 펼쳐서 연다.
+// 재발급은 참석자 목록 행의 ⋯ 메뉴에도 있다.
 // 서버는 링크를 뷰로 내려주지 않는다. 회의 생성·추가·재발급 응답의 토큰을 이 탭의 sessionStorage에 두고 거기서 읽는다.
 // 저장된 것이 없거나(다른 탭·브라우저) 본인이 새로 받아 옛것이 됐으면 재발급 버튼을 보인다.
-import { Check, Copy, RefreshCw } from "lucide-react";
+import { Check, Copy, Send, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import type { MeetingView, ParticipantView } from "@/domain/view-types";
 import type { TabProps } from "../types";
 import { meetingPath } from "../../format";
-import { Alert, LiveRegion } from "../../kit/Alert";
+import { LiveRegion } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
-import { Card } from "../../kit/Card";
+import { Collapsible } from "../../kit/Collapsible";
 import { issuedLinkStale, needsLanNotice, useHostname, useIssuedLinks, useServerSettings } from "../../store";
 import { absoluteUrl, useCopy } from "./hooks";
 import { RotateLinkDialog } from "./RotateLink";
+import notice from "../Workspace.module.css";
 import styles from "./Overview.module.css";
 
 export const LAN_NOTICE = "이 서버는 이 컴퓨터에서만 열립니다. 팀원에게 보내려면 npm run start:lan으로 다시 실행하고, 그 주소로 연 뒤 링크를 복사하세요.";
@@ -28,12 +31,17 @@ export function useIssuedUrl(view: MeetingView): (p: Pick<ParticipantView, "id">
   };
 }
 
-/** LAN 실행이 아닌데 이 컴퓨터 전용 주소로 열었으면 경고. */
+/** LAN 실행이 아닌데 이 컴퓨터 전용 주소로 열었으면 경고 한 줄(상자 없이 주의색 글자). */
 export function LanNotice() {
   const settings = useServerSettings();
   const hostname = useHostname();
   if (!needsLanNotice(settings?.lan ?? null, hostname)) return null;
-  return <Alert tone="warn" announce={false} title="팀원이 이 링크를 열 수 없습니다">{LAN_NOTICE}</Alert>;
+  return (
+    <p className={[notice.noticeWarn, styles.lan].join(" ")}>
+      <TriangleAlert size={14} aria-hidden="true" />
+      <span><span className={styles.strong}>팀원이 이 링크를 열 수 없습니다.</span> {LAN_NOTICE}</span>
+    </p>
+  );
 }
 
 export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["send"] }) {
@@ -49,56 +57,58 @@ export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["s
   const all = ready.map(({ p, url }) => `${p.name}(${p.roleLabel}): ${url}`).join("\n");
   const failedName = targets.find((p) => p.id === failed)?.name;
 
+  const summary = [
+    ready.length > 0 ? `복사할 링크 ${ready.length}` : null,
+    missing.length > 0 ? `재발급 필요 ${missing.length}` : null,
+  ].filter(Boolean).join(" · ");
+
   return (
-    <Card as="section" aria-labelledby="send-links-title" className={styles.send}>
-      <div className={styles.sendHead}>
-        <h2 id="send-links-title" className={styles.sendTitle}>참석자에게 링크를 보내세요</h2>
-        {ready.length > 0 ? (
-          <Button size="sm" icon={copied === "all" ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />} onClick={() => void copy("all", all)}>
+    <section aria-labelledby="send-links-title" className={[notice.notice, styles.send].join(" ")}>
+      <Send size={16} className={notice.noticeIcon} aria-hidden="true" />
+      <div className={notice.noticeText}>
+        <div className={notice.noticeLine}>
+          <h2 id="send-links-title" className={notice.noticeTitle}>참석자에게 링크를 보내세요</h2>
+          <p className={notice.noticeBody}>아직 입장을 내지 않은 {targets.length}명. 링크마다 그 참석자로 행동하니 본인에게만 따로 보내세요.</p>
+        </div>
+        <LanNotice />
+      </div>
+      {ready.length > 0 ? (
+        <div className={notice.noticeActions}>
+          <Button size="sm" icon={copied === "all" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />} onClick={() => void copy("all", all)}>
             {copied === "all" ? "모두 복사함" : `${ready.length}개 모두 복사`}
           </Button>
-        ) : null}
-      </div>
-      <LanNotice />
-      <p className={styles.muted}>
-        링크마다 그 참석자로 행동합니다. 본인에게만 따로 보내세요. 아직 입장을 내지 않은 {targets.length}명입니다.
-      </p>
-      {ready.length > 0 ? (
+        </div>
+      ) : null}
+      <Collapsible title="참석자별 링크" summary={summary} defaultOpen={ready.length > 0} className={styles.linkFold}>
+        {missing.length > 0 ? <p className={notice.noticeBody}>{LINK_ONCE_NOTICE}</p> : null}
         <ul className={styles.linkRows}>
           {ready.map(({ p, url }) => {
             const inputId = `send-link-${p.id}`;
             return (
               <li key={p.id} className={styles.linkRow}>
-                <label htmlFor={inputId} className={styles.linkWho}><strong>{p.name}</strong> · {p.roleLabel}</label>
+                <label htmlFor={inputId} className={styles.linkWho}>{p.name} · {p.roleLabel}</label>
                 <input id={inputId} className={styles.linkInput} readOnly value={url!} onFocus={(e) => e.currentTarget.select()} />
-                <Button size="sm" onClick={() => void copy(p.id, url!)} aria-label={`${p.name} 링크 복사`}
-                  icon={copied === p.id ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}>
+                <Button size="sm" variant="ghost" onClick={() => void copy(p.id, url!)} aria-label={`${p.name} 링크 복사`}
+                  icon={copied === p.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}>
                   {copied === p.id ? "복사함" : "복사"}
                 </Button>
               </li>
             );
           })}
+          {missing.map(({ p, stale }) => (
+            <li key={p.id} className={styles.linkRow}>
+              <span className={styles.linkWho}>{p.name} · {p.roleLabel}</span>
+              <span className={styles.linkState}>{stale ? "본인이 링크를 새로 받아 내가 가진 링크는 열리지 않습니다." : "이 탭에 저장된 링크가 없습니다."}</span>
+              <Button size="sm" variant="ghost" onClick={() => setRotating(p)} aria-label={`${p.name} 링크 재발급`}>재발급</Button>
+            </li>
+          ))}
         </ul>
-      ) : null}
-      {missing.length > 0 ? (
-        <>
-          <p className={styles.muted}>{LINK_ONCE_NOTICE}</p>
-          <ul className={styles.linkRows}>
-            {missing.map(({ p, stale }) => (
-              <li key={p.id} className={styles.linkRow}>
-                <span className={styles.linkWho}><strong>{p.name}</strong> · {p.roleLabel}</span>
-                <span className={styles.muted}>{stale ? "본인이 링크를 새로 받아 내가 가진 링크는 열리지 않습니다." : "이 탭에 저장된 링크가 없습니다."}</span>
-                <Button size="sm" variant="ghost" icon={<RefreshCw size={13} aria-hidden="true" />} onClick={() => setRotating(p)} aria-label={`${p.name} 링크 재발급`}>재발급</Button>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
+      </Collapsible>
       <LiveRegion>
         {copied ? <span className="sr-only">링크를 복사했습니다.</span> : null}
-        {failed ? <Alert tone="warn" announce={false}>{failed === "all" ? "링크를" : `${failedName ?? "참석자"} 링크를`} 복사하지 못했습니다. 칸을 눌러 직접 복사하세요.</Alert> : null}
+        {failed ? <p className={notice.noticeError}>{failed === "all" ? "링크를" : `${failedName ?? "참석자"} 링크를`} 복사하지 못했습니다. 칸을 눌러 직접 복사하세요.</p> : null}
       </LiveRegion>
       <RotateLinkDialog target={rotating} meetingId={view.meeting.id} send={send} onClose={() => setRotating(null)} />
-    </Card>
+    </section>
   );
 }

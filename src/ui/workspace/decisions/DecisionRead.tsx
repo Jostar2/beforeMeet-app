@@ -1,78 +1,81 @@
 "use client";
-// 결정 읽기 보기(모두). 담당: B3.
+// 결정 읽기(모두). 담당: B3. 문서처럼 읽는다: 결정문(14/600, 안건 질문 16/600 아래) → 이유 → 메타 한 줄(승인한 사람 · 시각 · 판 · 출처).
+// 반대 의견·손해 보는 역할 같은 나머지 기록과 연결한 갈린 지점은 "결정 기록" 한 줄로 접는다. 적지 않은 칸은 그리지 않는다.
 import Link from "next/link";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import type { Decision, Divergence } from "@/domain/types";
 import { casebookPath, formatDate, formatDateTime } from "../../format";
-import { Badge } from "../../kit/Badge";
-import { Card } from "../../kit/Card";
+import { Collapsible } from "../../kit/Collapsible";
+import { Meta } from "../../kit/Meta";
 import { DecisionOriginTag } from "../../kit/OriginTag";
-import { CATEGORY_LABEL, DECISION_STATUS_LABEL } from "../../labels";
+import { DECISION_STATUS_LABEL } from "../../labels";
 import type { People } from "../brief/shared";
 import styles from "./decisions.module.css";
 
-export function DecisionRead({ decision, divergences, people, code, supersedesCode, headingRef }: {
+export function DecisionRead({ decision, divergences, people, supersedesCode, headingRef, evidence }: {
   decision: Decision;
   divergences: Divergence[];
   people: People;
-  code: string | null;
   supersedesCode: string | null;
   headingRef?: Ref<HTMLHeadingElement>;
+  /** 연결한 갈린 지점 목록(AgendaDecision의 DivergenceList) */
+  evidence?: ReactNode;
 }) {
   const d = decision;
-  const linked = d.divergenceIds.map((id) => divergences.find((x) => x.id === id)).filter((x): x is Divergence => !!x);
+  const linked = d.divergenceIds.filter((id) => divergences.some((x) => x.id === id)).length;
   const approved = d.status === "approved";
-  const rows: [string, string | null][] = [
-    ["이유", d.rationale],
+  const rows = ([
     ["반대 의견", d.dissent],
     ["손해 보는 역할", d.consequences],
     ["확인 방법", d.confirmation],
     ["재검토일", d.reviewAt ? formatDate(d.reviewAt) : null],
     ["적용 조건", d.appliesWhen],
-  ];
+  ] as [string, string | null][]).filter(([, v]) => !!v && v.trim());
+  const hasSupersedes = !!(supersedesCode || d.supersedes);
+  const summary = [...rows.map(([k]) => k), hasSupersedes ? "대체할 판례" : null, linked > 0 ? `갈린 지점 ${linked}` : null].filter(Boolean).join(" · ");
 
   return (
-    <Card tone={d.origin === "ai-draft" && !approved ? "ai" : "default"} className={styles.read}>
-      <div className={styles.editorHead}>
-        <h4 ref={headingRef} tabIndex={-1} className={styles.editorTitle}>결정문</h4>
-        <span className={styles.inline}>
-          <DecisionOriginTag origin={d.origin} />
-          {!approved ? <Badge tone={d.status === "draft" ? "info" : "warn"}>{DECISION_STATUS_LABEL[d.status]}</Badge> : null}
-          {!approved ? <Badge outline>{`판 ${d.revision}`}</Badge> : null}
-        </span>
-      </div>
-      {approved ? (
-        <p className={styles.approvedLine}>
-          판 {d.approvedRevision ?? d.revision} 승인 · {people.label(d.ownerId)}{d.approvedAt ? ` · ${formatDateTime(d.approvedAt)}` : ""} ·{" "}{code ? <>판례 <Link href={casebookPath(code)} className={styles.code}>{code}</Link></> : <Link href={casebookPath()}>판례집에서 보기</Link>}
-        </p>
-      ) : d.status === "draft" ? (
-        <p className={styles.muted}>결정권자가 아직 승인하지 않았습니다. 바뀔 수 있습니다.</p>
+    <div className={styles.read}>
+      <h4 ref={headingRef} tabIndex={-1} className={styles.statement}>
+        {d.statement || <span className={styles.muted}>결정문이 비어 있습니다.</span>}
+      </h4>
+      {d.rationale.trim() ? <p className={styles.body}>{d.rationale}</p> : null}
+      <Meta
+        items={[
+          approved ? `${people.short(d.ownerId)} 승인` : `결정권자 ${people.short(d.ownerId)}`,
+          approved && d.approvedAt ? formatDateTime(d.approvedAt) : null,
+          `판 ${approved ? d.approvedRevision ?? d.revision : d.revision}`,
+          !approved ? DECISION_STATUS_LABEL[d.status] : null,
+          <DecisionOriginTag key="origin" origin={d.origin} />,
+          !approved && d.status === "draft" ? "결정권자가 아직 승인하지 않았습니다" : null,
+        ]}
+      />
+      {summary ? (
+        <Collapsible title="결정 기록" summary={summary}>
+          {rows.length > 0 || hasSupersedes ? (
+            <dl className={styles.readList}>
+              {rows.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+              {hasSupersedes ? (
+                <div>
+                  <dt>대체할 판례</dt>
+                  <dd>{supersedesCode ? <Link href={casebookPath(supersedesCode)} className={styles.code}>{supersedesCode}</Link> : "판례 1건"}</dd>
+                </div>
+              ) : null}
+            </dl>
+          ) : null}
+          {linked > 0 ? (
+            <div className={styles.recordPart}>
+              <p className={styles.partName}>연결한 갈린 지점</p>
+              {evidence}
+            </div>
+          ) : null}
+        </Collapsible>
       ) : null}
-      <p className={styles.statement}>{d.statement || <span className={styles.muted}>결정문이 비어 있습니다.</span>}</p>
-      <dl className={styles.readList}>
-        {rows.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value && value.trim() ? value : <span className={styles.muted}>없음</span>}</dd>
-          </div>
-        ))}
-        {supersedesCode || d.supersedes ? (
-          <div>
-            <dt>대체할 판례</dt>
-            <dd>{supersedesCode ? <Link href={casebookPath(supersedesCode)} className={styles.code}>{supersedesCode}</Link> : "판례 1건"}</dd>
-          </div>
-        ) : null}
-        <div>
-          <dt>연결한 갈린 지점</dt>
-          <dd>
-            {linked.length === 0 ? <span className={styles.muted}>없음</span> : (
-              <ul className={styles.plainList}>
-                {linked.map((x) => <li key={x.id}><Badge tone={x.category === "goal" || x.category === "owner" ? "coral" : "neutral"}>{CATEGORY_LABEL[x.category]}</Badge> {x.summary}</li>)}
-              </ul>
-            )}
-          </dd>
-        </div>
-      </dl>
-    </Card>
+    </div>
   );
 }

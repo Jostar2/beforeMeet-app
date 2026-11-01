@@ -1,30 +1,85 @@
 "use client";
-// 개요의 안건 목록과 여는 사람 편집(add/update/remove/reorder-agenda).
-import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
+// 개요의 안건 목록(List: 행 = 질문, 메타 = 결정권자·되돌림, 오른쪽 상태 1개)과 여는 사람 편집(add/update/remove/reorder-agenda).
+// 행을 고르면(질문 누르기) 배경·진행 수가 펼쳐지고, 여는 사람에게는 그 행의 ⋯ 메뉴(고치기·위로·아래로·지우기)가 보인다(ui-rules 6절).
+// 안건 추가는 머리 ⋯ 메뉴("회의 동작")에서 연다.
 import { useId, useState, type FormEvent } from "react";
 import type { AgendaItem, DivergenceCategory, Reversibility } from "@/domain/types";
+import type { MeetingView } from "@/domain/view-types";
 import type { TabProps } from "../types";
 import { CATEGORY_LABEL, REVERSIBILITY_LABEL } from "../../labels";
 import { Alert } from "../../kit/Alert";
-import { Badge } from "../../kit/Badge";
 import { Button } from "../../kit/Button";
 import { Section } from "../../kit/Card";
 import { Dialog } from "../../kit/Dialog";
-import { EmptyState } from "../../kit/EmptyState";
 import { Select, TextArea, TextField } from "../../kit/Field";
-import { ApprovalStatus } from "../../kit/StatusLozenge";
+import { Label } from "../../kit/Label";
+import { List, ListEmpty, ListRow } from "../../kit/List";
+import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { useAction } from "./hooks";
+import { INTENT_ADD_AGENDA } from "./intents";
 import styles from "./Overview.module.css";
 
 const REV_OPTIONS = (["one-way", "two-way", "unknown"] as const).map((v) => ({ value: v, label: REVERSIBILITY_LABEL[v] }));
 const CATEGORY_ORDER: DivergenceCategory[] = ["term", "constraint", "priority", "goal", "owner"];
 
-export function AgendaSection({ view, send }: Pick<TabProps, "view" | "send">) {
+/** 고른 안건의 상세: 배경과 진행 수(0은 빼고). 분류 내용은 제출한 사람에게만 내려오므로 없으면 readiness의 개수만. */
+function AgendaDetail({ view, agenda }: { view: MeetingView; agenda: AgendaItem }) {
+  const r = view.readiness.agendas.find((x) => x.agendaId === agenda.id);
+  const accepted = view.divergences.filter((d) => d.agendaId === agenda.id && d.status === "accepted");
+  const byCategory = CATEGORY_ORDER.map((c) => [c, accepted.filter((d) => d.category === c).length] as const).filter(([, n]) => n > 0);
   const isOrganizer = view.me.isOrganizer;
-  const [adding, setAdding] = useState(false);
+  const counts = [
+    r && r.sharedCards > 0 ? `공유된 입장 ${r.sharedCards}` : null,
+    r && isOrganizer && r.casesDraft > 0 ? `사례 초안 ${r.casesDraft}` : null,
+    r && r.casesOpen > 0 ? `사례 열림 ${r.casesOpen}` : null,
+    r && r.casesRevealed > 0 ? `사례 공개 ${r.casesRevealed}` : null,
+    byCategory.length > 0 ? `갈린 지점 ${byCategory.map(([c, n]) => `${CATEGORY_LABEL[c]} ${n}`).join(", ")}` : r && r.accepted > 0 ? `갈린 지점 ${r.accepted}` : null,
+    r && isOrganizer && r.candidates > 0 ? `분류 전 후보 ${r.candidates}` : null,
+  ].filter(Boolean);
+  if (!agenda.context && counts.length === 0) return <span className={styles.rowDetail}>아직 진행된 것이 없습니다.</span>;
+  return (
+    <span className={styles.rowDetail}>
+      {agenda.context ? <span className={styles.prewrap}>{agenda.context}</span> : null}
+      {counts.length > 0 ? <span className={styles.rowCounts}>{counts.join(" · ")}</span> : null}
+    </span>
+  );
+}
+
+/** 안건 행 오른쪽 상태 1개: 이 안건이 어느 단계까지 왔는지(같은 자리, 같은 종류의 값). 수는 행을 골랐을 때 상세에 둔다. */
+function agendaStage(view: MeetingView, agenda: AgendaItem): { text: string; done: boolean } {
+  const r = view.readiness.agendas.find((x) => x.agendaId === agenda.id);
+  if (!r) return { text: "입장 전", done: false };
+  if (r.decision === "approved") return { text: "결정 승인됨", done: true };
+  if (r.decision === "draft") return { text: "결정 초안", done: false };
+  if (r.accepted > 0) return { text: "결정 전", done: false };
+  if (r.casesRevealed > 0) return { text: "사례 공개됨", done: false };
+  if (r.casesOpen > 0) return { text: "사례 답 받는 중", done: false };
+  if (r.sharedCards > 0) return { text: "사례 전", done: false };
+  return { text: "입장 전", done: false };
+}
+
+function AgendaStage({ view, agenda }: { view: MeetingView; agenda: AgendaItem }) {
+  const st = agendaStage(view, agenda);
+  return st.done ? <Label tone="success">{st.text}</Label> : <span>{st.text}</span>;
+}
+
+const focusRowAction = (agendaId: string) => requestAnimationFrame(() => {
+  document.getElementById(agendaId)?.querySelector<HTMLButtonElement>("button[aria-haspopup='menu']")?.focus();
+});
+
+export function AgendaSection({ view, send, adding, onAddingChange }: Pick<TabProps, "view" | "send"> & {
+  /** 추가 양식 열림(머리 ⋯ 메뉴 "안건 추가"로 연다) */
+  adding: boolean;
+  onAddingChange: (open: boolean) => void;
+}) {
+  const isOrganizer = view.me.isOrganizer;
+  const [editing, setEditing] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [removing, setRemoving] = useState<AgendaItem | null>(null);
   const reorder = useAction();
   const remove = useAction();
+  const editingItem = view.agenda.find((a) => a.id === editing) ?? null;
+  const editingIndex = editingItem ? view.agenda.indexOf(editingItem) : -1;
 
   async function moveAgenda(index: number, delta: number) {
     const ids = view.agenda.map((a) => a.id);
@@ -32,46 +87,64 @@ export function AgendaSection({ view, send }: Pick<TabProps, "view" | "send">) {
     [ids[index], ids[to]] = [ids[to], ids[index]];
     const id = view.agenda[index].id;
     const ok = await reorder.run(() => send({ type: "reorder-agenda", agendaIds: ids }));
-    if (!ok) return;
-    // 옮긴 행의 같은 버튼(끝에 닿았으면 반대 버튼)에 포커스를 둔다.
-    const edge = to === 0 || to === ids.length - 1;
-    const which = edge ? (delta < 0 ? "down" : "up") : delta < 0 ? "up" : "down";
-    requestAnimationFrame(() => document.getElementById(`agenda-${which}-${id}`)?.focus());
+    if (ok) focusRowAction(id);
   }
 
   return (
-    <Section
-      id="overview-agenda"
-      title={<>안건 <span className={styles.count}>{view.agenda.length}</span></>}
-      actions={isOrganizer && !adding ? <Button size="sm" icon={<Plus size={13} aria-hidden="true" />} onClick={() => setAdding(true)}>안건 추가</Button> : null}
-    >
+    <Section id="overview-agenda" title="안건">
       {reorder.error ? <Alert tone="error" onDismiss={reorder.clear}>{reorder.error}</Alert> : null}
-      {view.agenda.length === 0 ? (
-        <EmptyState message={isOrganizer ? "안건이 없습니다. 답할 질문으로 안건을 추가하세요." : "아직 안건이 없습니다. 여는 사람이 추가하면 여기에 보입니다."} />
-      ) : (
-        <ol className={styles.box}>
-          {view.agenda.map((a, i) => (
-            <AgendaRow
+      <List labelledBy="overview-agenda-title">
+        {view.agenda.length === 0 ? (
+          <ListEmpty>{isOrganizer ? "안건이 없습니다. 회의 동작(⋯)의 안건 추가로 답할 질문을 적으세요." : "아직 안건이 없습니다. 여는 사람이 추가하면 여기에 보입니다."}</ListEmpty>
+        ) : view.agenda.map((a, i) => {
+          const owner = a.ownerId ? view.participants.find((p) => p.id === a.ownerId) : undefined;
+          const label = `안건 ${i + 1}`;
+          const items: OverflowItem[] = [
+            { label: "고치기", onSelect: () => { onAddingChange(false); setEditing(a.id); setPicked(a.id); } },
+            { label: "위로", onSelect: () => void moveAgenda(i, -1), disabled: i === 0 || reorder.pending },
+            { label: "아래로", onSelect: () => void moveAgenda(i, 1), disabled: i === view.agenda.length - 1 || reorder.pending },
+            { label: "지우기", tone: "danger", onSelect: () => { remove.clear(); setRemoving(a); } },
+          ];
+          return (
+            <ListRow
               key={a.id}
-              agenda={a}
-              index={i}
-              view={view}
-              send={send}
-              onUp={isOrganizer && i > 0 ? () => void moveAgenda(i, -1) : undefined}
-              onDown={isOrganizer && i < view.agenda.length - 1 ? () => void moveAgenda(i, 1) : undefined}
-              onRemove={isOrganizer ? () => { remove.clear(); setRemoving(a); } : undefined}
-              busy={reorder.pending}
-            />
-          ))}
-        </ol>
-      )}
-      {adding ? (
+              id={a.id}
+              title={<><span className="sr-only">{label}: </span>{a.question}</>}
+              meta={[
+                owner ? `결정권자 ${owner.name} · ${owner.roleLabel}` : <Label key="no-owner" tone="human">결정권자 없음</Label>,
+                a.reversibility === "unknown" ? "되돌림 모름" : REVERSIBILITY_LABEL[a.reversibility],
+              ]}
+              status={<AgendaStage view={view} agenda={a} />}
+              onSelect={() => setPicked((x) => (x === a.id ? null : a.id))}
+              selected={picked === a.id}
+              className={styles.pickRow}
+              actions={isOrganizer ? <Overflow label={`${label} 동작`} items={items} /> : undefined}
+            >
+              {picked === a.id ? <AgendaDetail view={view} agenda={a} /> : null}
+            </ListRow>
+          );
+        })}
+      </List>
+
+      {editingItem ? (
         <AgendaForm
+          key={editingItem.id}
+          view={view}
+          title={`안건 ${editingIndex + 1} 고치기`}
+          submitLabel="저장"
+          initial={editingItem}
+          onCancel={() => { setEditing(null); focusRowAction(editingItem.id); }}
+          onSubmit={async (v) => { await send({ type: "update-agenda", agendaId: editingItem.id, ...v }); setEditing(null); focusRowAction(editingItem.id); }}
+        />
+      ) : null}
+      {adding && isOrganizer ? (
+        <AgendaForm
+          id={INTENT_ADD_AGENDA}
           view={view}
           title="새 안건"
           submitLabel="안건 추가"
-          onCancel={() => setAdding(false)}
-          onSubmit={async (v) => { await send({ type: "add-agenda", ...v }); setAdding(false); }}
+          onCancel={() => onAddingChange(false)}
+          onSubmit={async (v) => { await send({ type: "add-agenda", ...v }); onAddingChange(false); }}
         />
       ) : null}
 
@@ -95,81 +168,10 @@ export function AgendaSection({ view, send }: Pick<TabProps, "view" | "send">) {
   );
 }
 
-function AgendaRow({ agenda, index, view, send, onUp, onDown, onRemove, busy }: {
-  agenda: AgendaItem; index: number; view: TabProps["view"]; send: TabProps["send"];
-  onUp?: () => void; onDown?: () => void; onRemove?: () => void; busy: boolean;
-}) {
-  const [editing, setEditing] = useState(false);
-  const r = view.readiness.agendas.find((x) => x.agendaId === agenda.id);
-  const owner = agenda.ownerId ? view.participants.find((p) => p.id === agenda.ownerId) : undefined;
-  const isOrganizer = view.me.isOrganizer;
-  const label = `안건 ${index + 1}`;
-
-  // 갈린 지점: 수락된 것을 분류별로. 분류 내용은 제출한 사람에게만 내려오므로, 없으면 readiness의 개수만.
-  const accepted = view.divergences.filter((d) => d.agendaId === agenda.id && d.status === "accepted");
-  const byCategory = CATEGORY_ORDER.map((c) => [c, accepted.filter((d) => d.category === c).length] as const).filter(([, n]) => n > 0);
-  const acceptedTotal = r?.accepted ?? accepted.length;
-  const decision = r?.decision ?? "none";
-
-  return (
-    <li id={agenda.id} tabIndex={-1} aria-label={`${label}: ${agenda.question}`}>
-      <div className={styles.agendaHead}>
-        <span className={styles.agendaNo} aria-hidden="true">{index + 1}</span>
-        <div className={styles.agendaBody}>
-          <p className={styles.agendaQ}>{agenda.question}</p>
-          {agenda.context ? <p className={styles.agendaCtx}>{agenda.context}</p> : null}
-          <dl className={styles.facts}>
-            <div>
-              <dt>결정권자</dt>
-              <dd>{owner ? `${owner.name} · ${owner.roleLabel}` : <Badge tone="coral">결정권자 없음</Badge>}</dd>
-            </div>
-            <div><dt>되돌림</dt><dd>{REVERSIBILITY_LABEL[agenda.reversibility]}</dd></div>
-            <div><dt>공유된 입장</dt><dd className="num">{r?.sharedCards ?? 0}개</dd></div>
-            <div>
-              <dt>사례</dt>
-              <dd className="num">
-                {isOrganizer ? `초안 ${r?.casesDraft ?? 0} · ` : ""}열림 {r?.casesOpen ?? 0} · 공개 {r?.casesRevealed ?? 0}
-              </dd>
-            </div>
-            <div>
-              <dt>갈린 지점</dt>
-              <dd>
-                {byCategory.length > 0
-                  ? byCategory.map(([c, n]) => `${CATEGORY_LABEL[c]} ${n}`).join(" · ")
-                  : `${acceptedTotal}개`}
-                {isOrganizer && (r?.candidates ?? 0) > 0 ? ` · 분류 전 후보 ${r?.candidates}` : ""}
-              </dd>
-            </div>
-            <div><dt>결정</dt><dd><ApprovalStatus status={decision} /></dd></div>
-          </dl>
-        </div>
-      </div>
-      {isOrganizer && !editing ? (
-        <div className={styles.rowFoot}>
-          <Button id={`agenda-up-${agenda.id}`} variant="ghost" size="sm" className={styles.iconBtn} onClick={onUp} disabled={!onUp || busy} aria-label={`${label} 위로`} icon={<ArrowUp size={14} aria-hidden="true" />} />
-          <Button id={`agenda-down-${agenda.id}`} variant="ghost" size="sm" className={styles.iconBtn} onClick={onDown} disabled={!onDown || busy} aria-label={`${label} 아래로`} icon={<ArrowDown size={14} aria-hidden="true" />} />
-          <Button variant="ghost" size="sm" icon={<Pencil size={13} aria-hidden="true" />} onClick={() => setEditing(true)} aria-label={`${label} 고치기`}>고치기</Button>
-          <Button variant="ghost" size="sm" icon={<Trash2 size={13} aria-hidden="true" />} onClick={onRemove} aria-label={`${label} 지우기`}>지우기</Button>
-        </div>
-      ) : null}
-      {editing ? (
-        <AgendaForm
-          view={view}
-          title={`${label} 고치기`}
-          submitLabel="저장"
-          initial={agenda}
-          onCancel={() => setEditing(false)}
-          onSubmit={async (v) => { await send({ type: "update-agenda", agendaId: agenda.id, ...v }); setEditing(false); }}
-        />
-      ) : null}
-    </li>
-  );
-}
-
 interface AgendaValues { question: string; context: string | null; ownerId: string | null; reversibility: Reversibility }
 
-function AgendaForm({ view, title, submitLabel, initial, onCancel, onSubmit }: {
-  view: TabProps["view"]; title: string; submitLabel: string; initial?: AgendaItem;
+function AgendaForm({ id: formId, view, title, submitLabel, initial, onCancel, onSubmit }: {
+  id?: string; view: TabProps["view"]; title: string; submitLabel: string; initial?: AgendaItem;
   onCancel: () => void; onSubmit: (v: AgendaValues) => Promise<void>;
 }) {
   const id = useId();
@@ -192,7 +194,8 @@ function AgendaForm({ view, title, submitLabel, initial, onCancel, onSubmit }: {
   }
 
   return (
-    <form className={styles.form} onSubmit={submit} noValidate aria-label={title} onKeyDown={(e) => { if (e.key === "Escape" && !action.pending) onCancel(); }}>
+    <form id={formId} className={styles.form} onSubmit={submit} noValidate aria-labelledby={`${id}-title`} onKeyDown={(e) => { if (e.key === "Escape" && !action.pending) onCancel(); }}>
+      <h3 id={`${id}-title`}>{title}</h3>
       <TextField id={`${id}-q`} label="질문" required maxLength={500} value={question} autoFocus
         onChange={(e) => { setQuestion(e.target.value); setQError(null); }} error={qError} />
       <TextArea label="배경" optional rows={2} maxLength={2000} value={context} onChange={(e) => setContext(e.target.value)} />

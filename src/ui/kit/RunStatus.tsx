@@ -1,4 +1,5 @@
 "use client";
+// 쓰임새: AI 실행 상태 한 줄(실행 중·완료는 상자 없이, 실패만 옅은 빨간 상자와 다시 시도).
 import { CircleCheck, CircleX, Clock, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import type { AiRun } from "@/domain/types";
@@ -75,7 +76,7 @@ export function RunStatus({ run, onRetry, retrying }: RunStatusProps) {
   return (
     <div className={styles.run} role="status">
       <div className={styles.row}>
-        <span className={styles.state}><CircleCheck size={15} aria-hidden="true" />{stage} 완료</span>
+        <span className={styles.state}><CircleCheck size={15} className={styles.done} aria-hidden="true" />{stage} 완료</span>
         <span>{runResultSummary(run)}</span>
         <span className={styles.meta}>{model}{took ? ` · ${took} 걸림` : ""}</span>
       </div>

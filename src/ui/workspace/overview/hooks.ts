@@ -27,8 +27,12 @@ export function useAction() {
   return { pending, error, run, clear, setError };
 }
 
-/** navigate(tab, targetId)로 들어온 항목을 보이게 하고 포커스한다. 요소는 id=targetId, tabIndex=-1 이상. */
-export function useFocusTarget(focusId: string | null) {
+/**
+ * navigate(tab, targetId)로 들어온 항목을 보이게 하고 포커스한다. 요소는 id=targetId.
+ * 포커스를 받을 수 없는 요소(목록 행 li 등)면 tabIndex=-1을 붙인다.
+ * skipFocus: 스크롤만 한다(양식처럼 안의 첫 칸이 autoFocus로 포커스를 가져가는 경우).
+ */
+export function useFocusTarget(focusId: string | null, skipFocus = false) {
   const done = useRef<string | null>(null);
   useEffect(() => {
     if (!focusId || done.current === focusId) return;
@@ -36,6 +40,8 @@ export function useFocusTarget(focusId: string | null) {
     if (!el) return;
     done.current = focusId;
     el.scrollIntoView({ block: "center" });
+    if (skipFocus) return;
+    if (el.tabIndex < 0 && !el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
     el.focus({ preventScroll: true });
   });
 }

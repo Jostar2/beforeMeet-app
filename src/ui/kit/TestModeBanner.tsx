@@ -1,3 +1,4 @@
+// 쓰임새: 고정 AI 응답 테스트 모드 띠. 모든 화면 맨 위에 고정(AppShell이 그린다).
 import { FlaskConical } from "lucide-react";
 import styles from "./TestModeBanner.module.css";
 

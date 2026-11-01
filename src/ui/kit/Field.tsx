@@ -1,4 +1,5 @@
 "use client";
+// 쓰임새: 라벨이 붙은 입력칸(TextField, TextArea, Select, Checkbox). 라벨 14/600, 도움말·오류 12px.
 import { CircleAlert } from "lucide-react";
 import type { InputHTMLAttributes, ReactNode, Ref, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { useId } from "react";

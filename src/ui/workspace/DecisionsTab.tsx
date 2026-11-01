@@ -1,10 +1,13 @@
 "use client";
 // 결정 탭. 담당: B3. 명세: docs/spec/screens.md "결정" (DACI, rfcbot, MADR)
 // 결정권자 판정·승인 조건은 서버가 정한다. 화면은 잠금 이유를 미리 보이고, 거부 문장을 그대로 보인다.
+// 화면 규칙: 본문 한 열(DocColumn) + 안건별 섹션(ui-rules 8절).
 import { useEffect, useState } from "react";
 import type { PrecedentListItem } from "@/domain/view-types";
 import { errorMessage, getCasebook } from "../api";
+import { DocColumn } from "../kit/DocColumn";
 import { EmptyState } from "../kit/EmptyState";
+import { Meta } from "../kit/Meta";
 import { peopleOf, useFocusTarget } from "./brief/shared";
 import { AgendaDecision } from "./decisions/AgendaDecision";
 import { currentDecision, precedentCodeOf } from "./decisions/model";
@@ -45,12 +48,10 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
   const mine = agenda.filter((a) => a.ownerId === meId).length;
 
   return (
-    <div className={styles.tab}>
+    <DocColumn className={styles.tab}>
       <div className={styles.tabHead}>
         <h2 className={styles.tabTitle}>안건별 결정</h2>
-        <p className={styles.muted}>
-          승인 {decided}/{agenda.length}{mine > 0 ? ` · 내가 결정권자인 안건 ${mine}개` : ""}
-        </p>
+        <Meta items={[`승인 ${decided}/${agenda.length}`, mine > 0 ? `내가 결정권자인 안건 ${mine}개` : null]} />
       </div>
       {agenda.map((a) => (
         <AgendaDecision
@@ -64,6 +65,6 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
           precedentsError={list.error}
         />
       ))}
-    </div>
+    </DocColumn>
   );
 }

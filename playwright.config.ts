@@ -16,7 +16,10 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
   timeout: 120_000,
-  expect: { timeout: 10_000 },
+  // 화면 기준선(e2e/visual.spec.ts): 운영체제마다 글꼴 렌더링이 달라 기준 이미지를 platform별로 둔다.
+  // maxDiffPixelRatio는 글자 가장자리 안티앨리어싱 흔들림만 넘길 만큼(배치가 바뀌면 이보다 훨씬 크다).
+  expect: { timeout: 10_000, toHaveScreenshot: { maxDiffPixelRatio: 0.002 } },
+  snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}-{platform}{ext}",
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
   use: { baseURL: BASE_URL, trace: "retain-on-failure", screenshot: "only-on-failure", locale: "ko-KR", timezoneId: "Asia/Seoul" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

@@ -1,8 +1,9 @@
 .banner {
   position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 8px;
   height: var(--banner-h, 32px); padding: 0 var(--space-4); overflow: hidden;
-  background: var(--warn-wash); color: var(--warn-text); border-bottom: 1px solid var(--warn-line);
-  font-size: var(--text-sm); font-weight: 650; white-space: nowrap;
+  background: var(--attention-wash); color: var(--attention-text); border-bottom: 1px solid var(--attention-line);
+  font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap;
 }
-.detail { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.banner strong { font-weight: var(--weight-strong); }
+.detail { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 559px) { .detail { display: none; } }

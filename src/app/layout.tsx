@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 
@@ -15,7 +15,13 @@ export const metadata: Metadata = {
   icons: { icon: "/brand/favicon.svg" },
 };
 
-// 셸(사이드바·테스트 모드 띠)은 각 페이지가 src/ui/kit/AppShell로 감싼다. 오른쪽 패널 내용이 페이지마다 달라서다.
+// 밝은 화면만 둔다(다크 모드 없음). 주소창 색은 페이지 바탕(--bg)과 같게.
+export const viewport: Viewport = {
+  themeColor: "#f6f8fa",
+  colorScheme: "light",
+};
+
+// 셸(사이드바·테스트 모드 띠)은 각 페이지가 src/ui/kit/AppShell로 감싼다. 오른쪽 속성 열 내용이 페이지마다 달라서다.
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="ko" className={suit.variable}><body>{children}</body></html>;
 }

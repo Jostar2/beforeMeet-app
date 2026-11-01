@@ -1,18 +1,16 @@
 "use client";
 // 본인 링크 새로 받기(rotate-own-link). 여는 사람이 보낸 링크는 여는 사람도 갖고 있다.
 // 새로 받으면 옛 링크(여는 사람이 가진 사본 포함)는 열리지 않고, 나만 이 화면을 연다.
-// - 여는 사람이 아닌 참석자가 처음 열면 안내 카드(OwnLinkNotice). 닫으면 참석자별로 기억한다(localStorage).
-// - 개요의 "내 링크"(OwnLinkSection)에도 같은 동작.
+// - 여는 사람이 아닌 참석자가 처음 열면 개요 맨 위 알림 한 줄(OwnLinkNotice). 닫으면 참석자별로 기억한다(localStorage).
+// - 닫은 뒤에도 머리의 ⋯ 메뉴(회의 동작)에서 같은 동작을 확인 대화상자(OwnLinkRotateDialog)와 함께 쓴다.
 // - 새로 받은 직후 새 주소에서 "새 링크를 복사·북마크하세요"(OwnLinkRotated).
 import { Check, Copy, KeyRound } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
 import type { MeetingView } from "@/domain/view-types";
 import { ApiError } from "../api";
 import { meetingPath } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
-import { Card, Section } from "../kit/Card";
 import { Dialog } from "../kit/Dialog";
 import {
   clearOwnLinkRotated, dismissOwnLinkNotice, markOwnLinkRotated, removeIssuedLink, removeLink, saveLink,
@@ -46,7 +44,7 @@ function useRotateOwnLink(view: MeetingView, token: string, send: TabProps["send
   return { run, pending: action.pending, error: action.error, clear: action.clear };
 }
 
-/** 작업공간 맨 위: 처음 연 참석자에게 한 번. */
+/** 개요 맨 위 알림 한 줄: 처음 연 참석자에게 한 번. 상자 1단(안에 상자를 넣지 않는다). */
 export function OwnLinkNotice({ view, token, send }: Pick<TabProps, "view" | "token" | "send">) {
   const me = view.me.participantId;
   const dismissed = useOwnLinkNoticeDismissed(me);
@@ -54,15 +52,20 @@ export function OwnLinkNotice({ view, token, send }: Pick<TabProps, "view" | "to
   const rotate = useRotateOwnLink(view, token, send);
   if (view.me.isOrganizer || dismissed || justRotated) return null;
   return (
-    <Card as="section" aria-labelledby="own-link-title" className={styles.ownLink}>
-      <h2 id="own-link-title" className={styles.ownLinkTitle}><KeyRound size={15} aria-hidden="true" />내 링크 안내</h2>
-      <p>{OWN_LINK_NOTICE}</p>
-      {rotate.error ? <Alert tone="error">{rotate.error}</Alert> : null}
-      <div className={styles.ownLinkActions}>
-        <Button variant="primary" size="sm" onClick={() => void rotate.run()} loading={rotate.pending} loadingLabel="받는 중">{OWN_LINK_BUTTON}</Button>
+    <section aria-labelledby="own-link-title" className={styles.notice}>
+      <KeyRound size={16} className={styles.noticeIcon} aria-hidden="true" />
+      <div className={styles.noticeText}>
+        <div className={styles.noticeLine}>
+          <h2 id="own-link-title" className={styles.noticeTitle}>내 링크 안내</h2>
+          <p className={styles.noticeBody}>{OWN_LINK_NOTICE}</p>
+        </div>
+        {rotate.error ? <p className={styles.noticeError} role="alert">{rotate.error}</p> : null}
+      </div>
+      <div className={styles.noticeActions}>
+        <Button size="sm" variant="ghost" onClick={() => void rotate.run()} loading={rotate.pending} loadingLabel="받는 중">{OWN_LINK_BUTTON}</Button>
         <Button variant="ghost" size="sm" onClick={() => dismissOwnLinkNotice(me)} disabled={rotate.pending}>닫기</Button>
       </div>
-    </Card>
+    </section>
   );
 }
 
@@ -79,7 +82,7 @@ export function OwnLinkRotated({ view, token }: Pick<TabProps, "view" | "token">
       title="내 링크를 새로 받았습니다"
       onDismiss={() => clearOwnLinkRotated(me)}
       action={
-        <Button size="sm" onClick={() => void copy("own", url)} icon={copied === "own" ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}>
+        <Button size="sm" onClick={() => void copy("own", url)} icon={copied === "own" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}>
           {copied === "own" ? "복사함" : "새 링크 복사"}
         </Button>
       }
@@ -90,27 +93,20 @@ export function OwnLinkRotated({ view, token }: Pick<TabProps, "view" | "token">
   );
 }
 
-/** 개요 오른쪽: 내 링크 새로 받기(확인 대화상자). 여는 사람이 아닌 참석자만. */
-export function OwnLinkSection({ view, token, send }: Pick<TabProps, "view" | "token" | "send">) {
-  const [confirming, setConfirming] = useState(false);
+/** 머리 ⋯ 메뉴의 "내 링크 새로 받기": 확인 대화상자. 여는 사람이 아닌 참석자만. */
+export function OwnLinkRotateDialog({ open, view, token, send, onClose }: Pick<TabProps, "view" | "token" | "send"> & { open: boolean; onClose: () => void }) {
   const rotate = useRotateOwnLink(view, token, send);
-  if (view.me.isOrganizer) return null;
   return (
-    <Section id="overview-own-link" title="내 링크" description={OWN_LINK_NOTICE}>
-      <div>
-        <Button size="sm" icon={<KeyRound size={13} aria-hidden="true" />} onClick={() => { rotate.clear(); setConfirming(true); }}>{OWN_LINK_BUTTON}</Button>
-      </div>
-      <Dialog
-        open={confirming}
-        title={OWN_LINK_BUTTON}
-        description="지금 링크와 회의를 연 사람이 가진 사본은 바로 열리지 않게 됩니다. 새 링크로 이 화면을 다시 엽니다. 입장과 답은 그대로 남습니다."
-        confirmLabel="새로 받기"
-        loading={rotate.pending}
-        onCancel={() => setConfirming(false)}
-        onConfirm={async () => { if (await rotate.run()) setConfirming(false); }}
-      >
-        {rotate.error ? <Alert tone="error">{rotate.error}</Alert> : null}
-      </Dialog>
-    </Section>
+    <Dialog
+      open={open}
+      title={OWN_LINK_BUTTON}
+      description={`${OWN_LINK_NOTICE} 지금 링크와 회의를 연 사람이 가진 사본은 바로 열리지 않게 됩니다. 입장과 답은 그대로 남습니다.`}
+      confirmLabel="새로 받기"
+      loading={rotate.pending}
+      onCancel={() => { rotate.clear(); onClose(); }}
+      onConfirm={async () => { if (await rotate.run()) onClose(); }}
+    >
+      {rotate.error ? <Alert tone="error">{rotate.error}</Alert> : null}
+    </Dialog>
   );
 }

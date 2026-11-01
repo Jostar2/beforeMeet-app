@@ -2,6 +2,7 @@
 import { refKey } from "@/domain/ids";
 import type { CaseAnswer, Ref, StanceCard } from "@/domain/types";
 import type { CaseView, MeetingView, RefView } from "@/domain/view-types";
+import { latestRun } from "../../format";
 
 export interface Person {
   id: string;
@@ -53,6 +54,91 @@ export function answerColumns(c: CaseView): { participantId: string; answer: Cas
 }
 
 export const casesOfAgenda = (view: MeetingView, agendaId: string) => view.cases.filter((c) => c.agendaId === agendaId);
+
+/** 글자를 max자에서 자르고 "…"를 붙인다(목록 메타 한 줄). */
+export const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+
+/** 열린 사례의 제출 수(답할 사람 중 낸 사람). */
+export function submittedCount(c: Pick<CaseView, "answerTargets" | "answeredIds">): { done: number; total: number } {
+  return { done: c.answeredIds.filter((id) => c.answerTargets.includes(id)).length, total: c.answerTargets.length };
+}
+
+/** 내가 답해야 하는데 아직 안 낸 열린 사례 */
+export const needsMyAnswer = (c: Pick<CaseView, "status" | "answerTargets" | "myAnswer">, me: string) =>
+  c.status === "open" && c.answerTargets.includes(me) && !c.myAnswer;
+
+/**
+ * 안건 하나의 "지금 상태 한 줄 + 다음 행동"(ui-rules 1절). 순서: 내 답 → (여는 사람) 사례 만들기·열기 → 답 기다림 → 갈린 지점 찾기·분류.
+ * action은 화면이 버튼·링크로 그린다. none이면 할 일이 없다.
+ */
+export type AgendaStep =
+  | { kind: "answer"; count: number }
+  | { kind: "generate" }
+  | { kind: "open"; drafts: number; firstDraftId: string }
+  | { kind: "wait"; open: number }
+  | { kind: "compare"; revealed: number }
+  | { kind: "triage"; candidates: number }
+  | { kind: "done"; revealed: number; compared: boolean }
+  | { kind: "empty" };
+
+export function agendaStep(input: {
+  cases: Pick<CaseView, "id" | "status" | "answerTargets" | "myAnswer">[];
+  me: string;
+  organizer: boolean;
+  /** 이 안건의 갈린 지점 찾기가 한 번이라도 끝났는지 */
+  compared: boolean;
+  /** 이 안건의 분류할 후보 수(후보·보류) */
+  candidates: number;
+}): AgendaStep {
+  const { cases, me, organizer, compared, candidates } = input;
+  const toAnswer = cases.filter((c) => needsMyAnswer(c, me)).length;
+  if (toAnswer > 0) return { kind: "answer", count: toAnswer };
+  const drafts = cases.filter((c) => c.status === "draft");
+  const open = cases.filter((c) => c.status === "open").length;
+  const revealed = cases.filter((c) => c.status === "revealed").length;
+  if (organizer) {
+    if (cases.length === 0) return { kind: "generate" };
+    if (drafts.length > 0) return { kind: "open", drafts: drafts.length, firstDraftId: drafts[0].id };
+  }
+  if (open > 0) return { kind: "wait", open };
+  if (organizer && revealed > 0) {
+    if (candidates > 0) return { kind: "triage", candidates };
+    if (!compared) return { kind: "compare", revealed };
+  }
+  if (revealed > 0) return { kind: "done", revealed, compared };
+  return { kind: "empty" };
+}
+
+/** 뷰에서 안건 하나의 단계를 고른다. 갈린 지점 찾기가 끝났는지는 실행 기록이나 그 안건의 갈린 지점으로 안다. */
+export function agendaStepOf(view: MeetingView, agendaId: string): AgendaStep {
+  const cmp = latestRun(view.runs, "compare", agendaId);
+  const compared = cmp?.status === "succeeded" || view.divergences.some((d) => d.agendaId === agendaId);
+  const candidates = view.divergences.filter((d) => d.agendaId === agendaId && (d.status === "candidate" || d.status === "snoozed")).length;
+  return agendaStep({ cases: casesOfAgenda(view, agendaId), me: view.me.participantId, organizer: view.me.isOrganizer, compared, candidates });
+}
+
+/**
+ * 탭 맨 위 한 줄(ui-rules 1절): 안건들 중 지금 할 일 하나. 내가 답할 사례가 있으면 그 수를 모아 첫 사례로,
+ * 아니면 할 일이 있는 첫 안건(할 일에서 온 안건을 먼저). 할 일이 없으면 agendaId null과 요약 단계.
+ */
+export function tabStep(steps: { agendaId: string; step: AgendaStep }[], preferAgendaId: string | null): { agendaId: string | null; step: AgendaStep } {
+  const answers = steps.filter((s) => s.step.kind === "answer");
+  if (answers.length > 0) {
+    const count = answers.reduce((n, s) => n + (s.step.kind === "answer" ? s.step.count : 0), 0);
+    return { agendaId: answers[0].agendaId, step: { kind: "answer", count } };
+  }
+  const actionable = steps.filter((s) => stepHasAction(s.step));
+  const pick = actionable.find((s) => s.agendaId === preferAgendaId) ?? actionable[0];
+  if (pick) return pick;
+  const open = steps.reduce((n, s) => n + (s.step.kind === "wait" ? s.step.open : 0), 0);
+  if (open > 0) return { agendaId: null, step: { kind: "wait", open } };
+  const revealed = steps.reduce((n, s) => n + (s.step.kind === "done" ? s.step.revealed : 0), 0);
+  if (revealed > 0) return { agendaId: null, step: { kind: "done", revealed, compared: steps.every((s) => s.step.kind !== "done" || s.step.compared) } };
+  return { agendaId: null, step: { kind: "empty" } };
+}
+
+/** 이 단계에 화면이 그릴 버튼·링크가 있는지(주 버튼을 화면에 하나만 두려고 CasesTab이 고른다). */
+export const stepHasAction = (s: AgendaStep) => s.kind === "generate" || s.kind === "open" || s.kind === "compare" || s.kind === "triage";
 
 export function agendaLabel(view: MeetingView, agendaId: string | null): string {
   if (agendaId === null) return "회의 목적";

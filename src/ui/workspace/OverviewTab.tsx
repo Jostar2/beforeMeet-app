@@ -1,83 +1,173 @@
 "use client";
-// 개요 탭(Linear overview, Range). 명세: docs/spec/screens.md "개요". 담당: B1.
+// 개요 탭(Linear overview, GitHub PR 대화). 명세: docs/spec/screens.md "개요", 규칙: docs/spec/ui-rules.md 1·4·6·8절.
+// 순서: (필요할 때만) 상단 알림 1개 → 지금 상태 + 다음 행동 1개 → 안건 List → 참석자 List | 오른쪽: 회의 정보 → 타임라인(최근 10개).
 import { ArrowRight } from "lucide-react";
 import { useState } from "react";
-import { formatDateTime, formatRelative } from "../format";
+import type { MeetingView, Todo } from "@/domain/view-types";
+import { formatDateTime, formatRatio, formatRelative } from "../format";
 import { TAB_LABEL } from "../labels";
+import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
-import { EmptyState } from "../kit/EmptyState";
+import { Collapsible } from "../kit/Collapsible";
+import { List, ListRow } from "../kit/List";
+import { NextAction } from "../kit/NextAction";
+import { Timeline, TimelineItem } from "../kit/Timeline";
 import { AgendaSection } from "./overview/AgendaSection";
 import { MeetingInfo } from "./overview/MeetingInfo";
 import { ParticipantsSection } from "./overview/ParticipantsSection";
 import { SendLinks } from "./overview/SendLinks";
-import { OwnLinkSection } from "./OwnLink";
+import { OwnLinkNotice } from "./OwnLink";
 import { useFocusTarget } from "./overview/hooks";
+import { INTENT_ADD_AGENDA, INTENT_ADD_PERSON, INTENT_EDIT_MEETING, isOverviewIntent } from "./overview/intents";
 import { timelineLines } from "./overview/timeline";
 import type { TabProps } from "./types";
 import styles from "./overview/Overview.module.css";
 
 export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) {
-  useFocusTarget(focusId);
+  const intent = isOverviewIntent(focusId) ? focusId : null;
+  // 머리 ⋯ 메뉴로 들어오면 양식을 열고 그 자리로 스크롤한다(포커스는 양식 첫 칸의 autoFocus).
+  useFocusTarget(focusId, intent !== null);
+  const [editingMeeting, setEditingMeeting] = useState(intent === INTENT_EDIT_MEETING);
+  const [addingAgenda, setAddingAgenda] = useState(intent === INTENT_ADD_AGENDA);
+  const [addingPerson, setAddingPerson] = useState(intent === INTENT_ADD_PERSON);
+
   return (
     <div className={styles.overview}>
-      <SendLinks view={view} send={send} />
+      {view.me.isOrganizer ? <SendLinks view={view} send={send} /> : <OwnLinkNotice view={view} token={token} send={send} />}
       <div className={styles.cols}>
-        <div className={styles.col}>
+        <div className={styles.main}>
           <TodoSection view={view} navigate={navigate} />
-          <AgendaSection view={view} send={send} />
-          <ParticipantsSection view={view} send={send} />
+          <AgendaSection view={view} send={send} adding={addingAgenda} onAddingChange={setAddingAgenda} />
+          <ParticipantsSection view={view} send={send} adding={addingPerson} onAddingChange={setAddingPerson} />
         </div>
-        <div className={styles.col}>
-          <MeetingInfo view={view} send={send} />
-          <OwnLinkSection view={view} token={token} send={send} />
-          <Timeline view={view} />
+        <div className={styles.side}>
+          <MeetingInfo view={view} send={send} editing={editingMeeting} onEditingChange={setEditingMeeting} />
+          <TimelineSection view={view} />
         </div>
       </div>
     </div>
   );
 }
 
+/** "지금" 한 줄: 회의 단계의 진행 정도. 단계 이름은 머리의 주 상태가 말하므로 수만 쓴다. */
+function progressText(view: MeetingView): string {
+  const r = view.readiness;
+  const decided = r.agendas.filter((a) => a.decision === "approved").length;
+  switch (r.phase) {
+    case "setup":
+    case "collecting":
+      return `입장 ${formatRatio(r.submitted, r.participants)} 제출`;
+    case "comparing":
+      return "사례 답 비교 중";
+    case "triage":
+      return "갈린 지점 분류 중";
+    case "briefed":
+      return view.brief.published ? `브리프 v${view.brief.published.version} 게시됨` : "브리프 게시됨";
+    case "deciding":
+    case "done":
+      return `결정 ${formatRatio(decided, r.agendas.length)} 승인`;
+  }
+}
+
+/** 할 일 버튼에 보일 짧은 동사. 할 일 문장이 "동사: 대상"이면 앞부분, 아니면 종류별 문장. */
+const TODO_ACTION: Record<Todo["kind"], string> = {
+  "review-candidates": "후보 확인하기",
+  "submit-stance": "내 입장 쓰기",
+  "answer-case": "사례에 답하기",
+  "respond-paraphrase": "바꿔 말하기 확인",
+  triage: "분류하기",
+  "publish-brief": "브리프 게시하기",
+  "approve-decision": "결정 승인하기",
+  "accept-action": "후속 작업 수락",
+  "reflect-action": "반영 링크 남기기",
+  "resolve-concern": "이의 보기",
+  "assign-owner": "결정권자 정하기",
+  "generate-cases": "사례 만들기",
+  "run-comparison": "갈린 지점 찾기",
+  "write-decision": "결정문 쓰기",
+};
+
+function shortAction(t: Todo): { text: string; ariaLabel?: string } {
+  const head = t.label.split(":")[0]?.trim();
+  if (head && head !== t.label) return { text: head, ariaLabel: t.label }; // 보이는 글자가 이름의 앞부분(label-in-name)
+  return { text: TODO_ACTION[t.kind] };
+}
+
+/** 할 일의 대상 한 줄(상태 줄 아래 회색). "동사: 대상"일 때만(그 밖의 할 일 문장은 버튼 글자와 같은 말이라 다시 쓰지 않는다). */
+function todoTarget(t: Todo): string | null {
+  const i = t.label.indexOf(":");
+  return i >= 0 ? t.label.slice(i + 1).trim() || null : null;
+}
+
 function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
+  const [first, ...rest] = view.todos;
+  const progress = progressText(view);
+  const go = (t: Todo) => navigate(t.tab, t.targetId);
+  const action = first ? shortAction(first) : null;
   return (
-    <Section id="overview-todos" title={<>내 할 일 <span className={styles.count}>{view.todos.length}</span></>}>
-      {view.todos.length === 0 ? (
-        <EmptyState message={view.me.submitted ? "지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다." : "지금 할 일이 없습니다."} />
-      ) : (
-        <ul className={[styles.box, styles.todoList].join(" ")}>
-          {view.todos.map((t, i) => (
-            <li key={`${t.kind}:${t.targetId ?? i}`}>
-              <button type="button" className={styles.todo} onClick={() => navigate(t.tab, t.targetId)}>
-                <span>{t.label}</span>
-                <span className={styles.todoTab}>{TAB_LABEL[t.tab]}<ArrowRight size={12} aria-hidden="true" /></span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
+    <section id="overview-todos" aria-labelledby="overview-todos-title" className={styles.todos}>
+      <h2 id="overview-todos-title" className="sr-only">내 할 일</h2>
+      <NextAction
+        tone={first ? "default" : "done"}
+        status={first && action ? <>지금: {progress} · 다음: {action.text}</> : <>지금: {progress}</>}
+        detail={first ? todoTarget(first)
+          : view.me.submitted ? "지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다." : "지금 할 일이 없습니다."}
+        action={first && action ? (
+          <Button variant="primary" onClick={() => go(first)} aria-label={action.ariaLabel} icon={<ArrowRight size={16} aria-hidden="true" />}>{action.text}</Button>
+        ) : undefined}
+      />
+      {rest.length > 0 ? (
+        <Collapsible title="다른 할 일" summary={`${rest.length}개`}>
+          <List label="다른 할 일">
+            {rest.map((t, i) => (
+              <ListRow key={`${t.kind}:${t.targetId ?? i}`} title={t.label} meta={[TAB_LABEL[t.tab]]} onSelect={() => go(t)} />
+            ))}
+          </List>
+        </Collapsible>
+      ) : null}
+    </section>
   );
 }
 
-function Timeline({ view }: Pick<TabProps, "view">) {
+const TIMELINE_FIRST = 10;
+
+type Line = ReturnType<typeof timelineLines>[number];
+/** 같은 사람이 같은 일을 잇달아 했으면 한 줄로 묶는다(예: "입장 후보를 포함했습니다 ×3"). 시각은 가장 최근 것. */
+function groupLines(lines: Line[]): (Line & { count: number })[] {
+  const out: (Line & { count: number })[] = [];
+  for (const l of lines) {
+    const last = out[out.length - 1];
+    if (last && last.actor === l.actor && last.text === l.text && last.private === l.private) last.count += 1;
+    else out.push({ ...l, count: 1 });
+  }
+  return out;
+}
+
+function TimelineSection({ view }: Pick<TabProps, "view">) {
   // 상대 시각의 기준. 렌더마다 바뀌지 않게 처음 그릴 때 한 번 잡는다(뷰가 바뀌면 탭이 다시 그려진다).
   const [now] = useState(() => Date.now());
-  const lines = timelineLines(view, 20);
+  const groups = groupLines(timelineLines(view, view.timeline.length));
+  const recent = groups.slice(0, TIMELINE_FIRST);
+  const older = groups.slice(TIMELINE_FIRST);
+  const olderCount = older.reduce((n, g) => n + g.count, 0);
+  const item = (l: (typeof groups)[number]) => (
+    <TimelineItem key={l.id} actor={l.actor} time={<span title={formatDateTime(l.at)}>{formatRelative(l.at, now)}{l.private ? " · 나만 보임" : ""}</span>} dateTime={l.at}>
+      {l.text}{l.count > 1 ? <span className={styles.repeat}> ×{l.count}</span> : null}
+    </TimelineItem>
+  );
   return (
-    <Section id="overview-timeline" title="타임라인" description="최근 20개">
-      {lines.length === 0 ? (
-        <EmptyState message="아직 기록이 없습니다." />
+    <Section id="overview-timeline" title="타임라인">
+      {groups.length === 0 ? (
+        <p className={styles.muted}>아직 기록이 없습니다.</p>
       ) : (
-        <ol className={styles.timeline}>
-          {lines.map((l) => (
-            <li key={l.id}>
-              <span><span className={styles.tlActor}>{l.actor}</span> · {l.text}</span>
-              <span className={styles.tlMeta}>
-                <time dateTime={l.at} title={formatDateTime(l.at)}>{formatRelative(l.at, now)}</time>
-                {l.private ? <span className={styles.tlPrivate}>나만 보임</span> : null}
-              </span>
-            </li>
-          ))}
-        </ol>
+        <>
+          <Timeline label="최근 기록">{recent.map(item)}</Timeline>
+          {older.length > 0 ? (
+            <Collapsible title="모두 보기" summary={`이전 기록 ${olderCount}개`}>
+              <Timeline label="이전 기록">{older.map(item)}</Timeline>
+            </Collapsible>
+          ) : null}
+        </>
       )}
     </Section>
   );

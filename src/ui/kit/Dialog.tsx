@@ -1,4 +1,5 @@
 "use client";
+// 쓰임새: 되돌리기 어려운 동작의 확인(강제 공개, 기각, 삭제)과 짧은 입력. 네이티브 <dialog>.
 import type { KeyboardEvent, ReactNode } from "react";
 import { useEffect, useId, useRef } from "react";
 import { Button } from "./Button";

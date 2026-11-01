@@ -1,3 +1,4 @@
+// 쓰임새: 모든 버튼. primary(진한 주 버튼)는 화면에 1개, 나머지는 secondary·ghost. 행마다 붙는 조작은 Overflow(⋯)로.
 import { LoaderCircle } from "lucide-react";
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import styles from "./Button.module.css";

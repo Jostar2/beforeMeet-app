@@ -1,3 +1,4 @@
+// 쓰임새: 일어난 자리 가까이의 성공·오류·주의 문장(옅은 바탕 상자 1단). 늘 떠 있는 안내문에는 쓰지 않는다.
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
 import type { ReactNode } from "react";
 import styles from "./Alert.module.css";

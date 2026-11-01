@@ -1,3 +1,4 @@
+// 쓰임새: 키보드 단축키 표시(12px). 장식이므로 aria-keyshortcuts는 쓰는 쪽이 건다.
 import styles from "./KeyHint.module.css";
 
 /**

@@ -545,6 +545,19 @@ describe("타임라인 행위자(#33): actorId null을 종류별로", () => {
     assert.deepEqual(timelineLines(v).map((l) => l.actor), ["자동 공개(모두 답함)", "자동 공개(답할 사람이 빠짐)", "AI", "가람(나)"]);
     assert.equal(actorName(v, null), "시스템");
   });
+  test("끝난 AI 실행은 요청 줄을 빼고 끝 줄 하나(행위자는 요청한 사람), 진행 중인 실행은 요청 줄을 남긴다", () => {
+    const v = miniView({
+      timeline: [
+        event({ id: "e4", type: "ai.queued", actorId: "par_org", targetType: "aiRun", targetId: "run_2", payload: { stage: "compare" } }),
+        event({ id: "e3", type: "ai.succeeded", targetType: "aiRun", targetId: "run_1", payload: { stage: "cases", created: 2 } }),
+        event({ id: "e2", type: "ai.queued", actorId: "par_org", targetType: "aiRun", targetId: "run_1", payload: { stage: "cases" } }),
+        event({ id: "e1", type: "ai.failed", targetType: "aiRun", targetId: "run_0", payload: { stage: "cases" } }),
+      ],
+    });
+    const lines = timelineLines(v);
+    assert.deepEqual(lines.map((l) => l.id), ["e4", "e3", "e1"]);
+    assert.deepEqual(lines.map((l) => l.actor), ["가람(나)", "가람(나)", "AI"]);
+  });
   test("본인이 링크를 새로 받은 기록", () => {
     const v = miniView();
     assert.equal(describeEvent(event({ type: "participant.link-claimed", actorId: "par_d", targetId: "par_d" }), v), "자기 링크를 새로 받았습니다(이전 링크는 열리지 않음)");

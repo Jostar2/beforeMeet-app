@@ -6,7 +6,6 @@ import { useId, useState, type FormEvent } from "react";
 import type { SettingsView } from "@/domain/view-types";
 import { errorMessage, getSettings, setAdminToken } from "../api";
 import { Button } from "../kit/Button";
-import { Card } from "../kit/Card";
 import { TextField } from "../kit/Field";
 import styles from "./AdminToken.module.css";
 
@@ -51,9 +50,9 @@ export function AdminTokenForm({ title, reason, onAdmin, autoFocus }: { title: s
   }
 
   return (
-    <Card as="section" aria-labelledby={`${id}-title`} className={styles.card}>
+    <section aria-labelledby={`${id}-title`} className={styles.card}>
       <h2 id={`${id}-title`} className={styles.title}><KeyRound size={16} aria-hidden="true" />{title}</h2>
-      <p>{reason}</p>
+      <p className={styles.reason}>{reason}</p>
       <form className={styles.form} onSubmit={submit} noValidate aria-labelledby={`${id}-title`}>
         <TextField id={`${id}-token`} label="관리자 토큰" type="password" autoComplete="off" spellCheck={false} value={value} autoFocus={autoFocus}
           onChange={(e) => { setValue(e.target.value); setError(null); }} error={error}
@@ -62,7 +61,7 @@ export function AdminTokenForm({ title, reason, onAdmin, autoFocus }: { title: s
           <Button type="submit" variant="primary" loading={pending} loadingLabel="확인 중">확인하고 다시 시도</Button>
         </div>
       </form>
-    </Card>
+    </section>
   );
 }
 

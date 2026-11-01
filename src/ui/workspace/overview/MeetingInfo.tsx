@@ -1,38 +1,48 @@
 "use client";
-// 개요의 회의 정보(목적 전문)와 여는 사람 편집(update-meeting).
-import { Pencil } from "lucide-react";
+// 개요 오른쪽 "회의 정보": 목적 전문(목표·비목표·성공 기준)을 칸 목록(PropertyPanel)으로. 기본은 접고(머리에 목적 한 줄이 있다),
+// 펼치면 전문. 일시·여는 사람은 머리에만 둔다(ui-rules 7절).
+// 여는 사람 편집(update-meeting)은 머리 ⋯ 메뉴("회의 정보 고치기")로 연다.
 import { useId, useState, type FormEvent } from "react";
 import type { TabProps } from "../types";
-import { formatDateTime, isoToLocalInput, localInputToIso } from "../../format";
+import { isoToLocalInput, localInputToIso } from "../../format";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
-import { Card, Section } from "../../kit/Card";
+import { Collapsible } from "../../kit/Collapsible";
 import { TextArea, TextField } from "../../kit/Field";
+import { PropertyField, PropertyPanel } from "../../kit/PropertyPanel";
 import { useAction } from "./hooks";
+import { INTENT_EDIT_MEETING } from "./intents";
 import styles from "./Overview.module.css";
 
-export function MeetingInfo({ view, send }: Pick<TabProps, "view" | "send">) {
-  const [editing, setEditing] = useState(false);
+const NO_GOAL_RESULT = "목적이 없으면 참석자들이 이해한 목적의 차이가 첫 안건이 됩니다.";
+
+export function MeetingInfo({ view, send, editing, onEditingChange }: Pick<TabProps, "view" | "send"> & {
+  editing: boolean;
+  onEditingChange: (open: boolean) => void;
+}) {
   const m = view.meeting;
+  const [open, setOpen] = useState(false);
+  const summary = [m.nonGoals ? "비목표" : null, m.successCriteria ? "성공 기준" : null].filter(Boolean);
+  const isEditing = editing && view.me.isOrganizer;
   return (
-    <Section
+    <Collapsible
       id="overview-meeting"
+      level={2}
       title="회의 정보"
-      actions={view.me.isOrganizer && !editing ? <Button size="sm" variant="ghost" icon={<Pencil size={13} aria-hidden="true" />} onClick={() => setEditing(true)} aria-label="회의 정보 고치기">고치기</Button> : null}
+      summary={isEditing ? "고치는 중" : m.goal ? `목표${summary.length ? ` · ${summary.join(" · ")}` : ""}` : "목적 미정"}
+      open={open || isEditing}
+      onOpenChange={(next) => { setOpen(next); if (!next && isEditing) onEditingChange(false); }}
     >
-      <Card padding="sm">
-        {editing ? (
-          <MeetingForm view={view} send={send} onDone={() => setEditing(false)} />
-        ) : (
-          <dl className={styles.info}>
-            <div><dt>일시</dt><dd>{m.scheduledAt ? formatDateTime(m.scheduledAt) : "정하지 않음"}</dd></div>
-            <div><dt>목표</dt><dd>{m.goal ?? <span className={styles.noGoal}>목적 미정. 참석자들이 이해한 목적의 차이가 첫 안건이 됩니다.</span>}</dd></div>
-            <div><dt>비목표</dt><dd>{m.nonGoals ?? "정하지 않음"}</dd></div>
-            <div><dt>성공 기준</dt><dd>{m.successCriteria ?? "정하지 않음"}</dd></div>
-          </dl>
-        )}
-      </Card>
-    </Section>
+      {isEditing ? (
+        <MeetingForm view={view} send={send} onDone={() => onEditingChange(false)} />
+      ) : (
+        <PropertyPanel label="회의 목적">
+          <PropertyField name="목표" empty={NO_GOAL_RESULT}>{m.goal ? <span className={styles.prewrap}>{m.goal}</span> : null}</PropertyField>
+          <PropertyField name="비목표">{m.nonGoals ? <span className={styles.prewrap}>{m.nonGoals}</span> : null}</PropertyField>
+          <PropertyField name="성공 기준">{m.successCriteria ? <span className={styles.prewrap}>{m.successCriteria}</span> : null}</PropertyField>
+        </PropertyPanel>
+      )}
+    </Collapsible>
   );
 }
 
@@ -70,13 +80,13 @@ function MeetingForm({ view, send, onDone }: Pick<TabProps, "view" | "send"> & {
   }
 
   return (
-    <form className={styles.info} onSubmit={submit} noValidate aria-label="회의 정보 고치기" onKeyDown={(e) => { if (e.key === "Escape" && !action.pending) onDone(); }}>
+    <form id={INTENT_EDIT_MEETING} className={styles.infoForm} onSubmit={submit} noValidate aria-label="회의 정보 고치기" onKeyDown={(e) => { if (e.key === "Escape" && !action.pending) onDone(); }}>
       <TextField id={`${id}-title`} label="제목" required maxLength={200} value={title} autoFocus
         onChange={(e) => { setTitle(e.target.value); setErrors((x) => ({ ...x, title: undefined })); }} error={errors.title} />
       <TextField id={`${id}-when`} label="일시" type="datetime-local" optional value={when} hint="서울 시각"
         onChange={(e) => { setWhen(e.target.value); setErrors((x) => ({ ...x, when: undefined })); }} error={errors.when} />
       <TextArea label="목표" optional rows={2} maxLength={2000} value={goal} onChange={(e) => setGoal(e.target.value)}
-        hint={goal.trim() ? undefined : "목적이 없으면 참석자들이 이해한 목적의 차이가 첫 안건이 됩니다."} />
+        hint={goal.trim() ? undefined : NO_GOAL_RESULT} />
       <TextArea label="비목표" optional rows={2} maxLength={2000} value={nonGoals} onChange={(e) => setNonGoals(e.target.value)} />
       <TextArea label="성공 기준" optional rows={2} maxLength={2000} value={success} onChange={(e) => setSuccess(e.target.value)} />
       {action.error ? <Alert tone="error">{action.error}</Alert> : null}

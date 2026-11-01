@@ -58,8 +58,8 @@ for (const stage of STAGES) {
             path: "/casebook",
             label: "판례집",
             ready: async (p) => {
-              // 넓으면 표, 좁으면 카드 목록이 보인다(둘 중 보이는 쪽).
-              if (seeded.precedentCode) await expect(p.getByRole("link", { name: seeded.precedentCode, exact: true }).filter({ visible: true })).toHaveCount(1);
+              // 판례 목록 행 링크 이름은 "코드 결정문".
+              if (seeded.precedentCode) await expect(p.getByRole("list", { name: "판례 목록" }).getByRole("link", { name: new RegExp(`^${seeded.precedentCode} `) })).toHaveCount(1);
               else await expect(p.getByText(/판례 \d+건|판례가 쌓입니다/)).toBeVisible();
             },
           },
@@ -92,7 +92,8 @@ for (const stage of STAGES) {
       if (stage !== "created") {
         await page.goto(`${who.link}?tab=cases`);
         const revealed = STAGES.indexOf(stage) >= STAGES.indexOf("revealed");
-        await expect(page.getByText(revealed ? "공개됨" : "사례 0개", { exact: true }).first()).toBeVisible();
+        // 공개 뒤: 목록 머리 "사례 n개 · 모두 공개됨". 그 전: 사례가 없는 안건의 "사례 없음"(잠금이 풀린 사례 탭).
+        await expect(page.getByText(revealed ? /^사례 \d+개 · 모두 공개됨$/ : /사례 없음/).first()).toBeVisible();
       }
 
       for (const width of WIDTHS) {

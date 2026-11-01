@@ -92,3 +92,24 @@ export function goalCardText(purpose: string, success: string): string {
 }
 
 export const lineLabel = (n: number) => `${n}줄`;
+
+/** 제출 전 단계: 1 작업물 → 2 후보 확인 → 3 제출. 후보를 뽑는 중이거나 남은 후보가 있으면 2, 아무것도 없으면 1. */
+export type StanceStep = 1 | 2 | 3;
+export function currentStep(candidates: readonly StanceCandidate[], myCards: readonly StanceCard[], extracting: boolean): StanceStep {
+  if (extracting || candidates.some((c) => c.status === "pending")) return 2;
+  if (candidates.length === 0 && myCards.length === 0) return 1;
+  return 3;
+}
+
+/** 메타 줄용 짧은 안건 이름: 목적 이해 / 안건 n / 안건 없음. */
+export function agendaShort(agendaId: string | null, agenda: readonly AgendaItem[], noneLabel = "안건 없음"): string {
+  if (agendaId === null) return "목적 이해";
+  const i = agenda.findIndex((a) => a.id === agendaId);
+  return i >= 0 ? `안건 ${i + 1}` : noneLabel;
+}
+
+/** 버튼 이름 등에 붙이는 짧은 발췌. */
+export const clip = (s: string, n = 24) => {
+  const one = s.replace(/\s+/g, " ").trim();
+  return one.length > n ? `${one.slice(0, n)}…` : one;
+};

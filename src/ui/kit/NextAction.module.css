@@ -1,0 +1,14 @@
+/* 탭 맨 위 한 줄. 상자 1단(이 안에 상자를 넣지 않는다) */
+.next {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0;
+  padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.human { border-left: 3px solid var(--brand-coral); }
+.done { background: var(--bg); }
+.icon { display: inline-flex; align-self: flex-start; align-items: center; height: 21px; color: var(--muted); }
+.human .icon { color: var(--coral-text); }
+.text { display: grid; flex: 1 1 240px; min-width: 0; }
+.status { color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.detail { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
+.action { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: 0 0 auto; }
+@media (max-width: 420px) { .action { flex: 1 1 100%; } .action > * { flex: 1 1 auto; } }

@@ -1,20 +1,20 @@
 "use client";
-// /settings 화면. 담당: B3. 명세: docs/spec/screens.md "/settings", docs/spec/ai.md
+// /settings 화면. 명세: docs/spec/screens.md "/settings", docs/spec/ai.md. 규칙: docs/spec/ui-rules.md 8절(칸 목록, 카드 없음).
 // 키 값은 서버가 내려주지 않는다(keyPresent만). 저장 가능 여부는 서버가 정하고, 거부 문장은 그대로 보인다.
 // 관리자가 아니면(BM_ADMIN=1 실행이 아님) 관리자 토큰을 넣고 다시 확인할 수 있다. 토큰은 api.ts가 x-admin-token으로 보낸다.
 import { PlugZap, Save, TriangleAlert } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type { AiStage, Effort } from "@/domain/types";
 import type { SettingsView, StageSetting } from "@/domain/view-types";
 import { errorMessage, getSettings, isApiError, putSettings, testGateway, type GatewayTestResult } from "../api";
 import { AdminTokenForm, ForgetAdminToken } from "../admin/AdminToken";
 import { formatLatency, formatUsd } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
-import { Badge } from "../kit/Badge";
 import { Button } from "../kit/Button";
-import { Card, Section } from "../kit/Card";
-import { Select, TextField } from "../kit/Field";
-import { PageHeader, Property, PropertyList } from "../kit/PageHeader";
+import { Section } from "../kit/Card";
+import { Label } from "../kit/Label";
+import { PageHeader } from "../kit/PageHeader";
+import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
 import { EFFORT_LABEL, STAGE_LABEL } from "../labels";
 import { modelInfo } from "../models";
 import { setKnownTestMode } from "../store";
@@ -48,7 +48,7 @@ export function SettingsScreen() {
 
   return (
     <>
-      <PageHeader title="설정" eyebrow="이 컴퓨터" />
+      <PageHeader title="설정" meta={<p className={styles.lead}>이 컴퓨터에서 띄운 서버의 AI 설정입니다. 바꾸기는 관리자만 합니다.</p>} />
       {loadError ? <Alert tone="error" title="설정을 불러오지 못했습니다">{loadError}</Alert> : null}
       {!settings && !loadError ? <p className={styles.muted} role="status">설정을 불러오는 중입니다.</p> : null}
       {settings ? <SettingsBody settings={settings} onSaved={setSettings} /> : null}
@@ -85,7 +85,7 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
   }
 
   return (
-    <>
+    <div className={styles.body}>
       {!settings.admin || askToken ? (
         <AdminTokenForm
           title={settings.admin ? "관리자 토큰을 다시 확인하세요" : "읽기 전용: 바꾸려면 관리자 토큰"}
@@ -95,48 +95,47 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
       ) : null}
 
       <Section title="게이트웨이" description="모든 AI 호출은 이 주소로만 갑니다.">
-        <Card>
-          <PropertyList label="게이트웨이 상태">
-            <Property label="주소"><code className={styles.code}>{settings.gatewayBaseUrl}</code></Property>
-            <Property label="키">
-              {settings.keyPresent ? <Badge tone="success">있음</Badge> : <Badge tone="danger">없음</Badge>}
-            </Property>
-            <Property label="권한">
-              {settings.adminVia ? ADMIN_VIA_LABEL[settings.adminVia] : settings.admin ? "관리자" : "읽기 전용"}
-              {settings.adminVia === "token" ? <> <ForgetAdminToken onForget={() => void reload()} /></> : null}
-            </Property>
-            {settings.testMode ? <Property label="모드"><Badge tone="warn">테스트 모드: 고정 AI 응답</Badge></Property> : null}
-          </PropertyList>
-          {!settings.keyPresent ? (
-            <p className={styles.note}>키가 없으면 AI 단계가 실패합니다. 서버를 띄우는 셸에 LAB_API_KEY를 넣거나 macOS 키체인 aitestbed-team-key에 저장하세요.</p>
-          ) : null}
+        <PropertyPanel label="게이트웨이 상태" className={styles.panel}>
+          <PropertyField name="주소"><code className={styles.code}>{settings.gatewayBaseUrl}</code></PropertyField>
+          <PropertyField name="키">
+            {settings.keyPresent ? "있음 (값은 보이지 않습니다)" : <span className={styles.warn}><TriangleAlert size={14} aria-hidden="true" />없음. 서버를 띄우는 셸에 LAB_API_KEY를 넣거나 macOS 키체인 aitestbed-team-key에 저장하세요. 키가 없으면 AI 단계가 실패합니다.</span>}
+          </PropertyField>
+          <PropertyField
+            name="권한"
+            action={settings.adminVia === "token" ? <ForgetAdminToken onForget={() => void reload()} /> : undefined}
+          >
+            {settings.adminVia ? ADMIN_VIA_LABEL[settings.adminVia] : settings.admin ? "관리자" : "읽기 전용"}
+          </PropertyField>
+          {settings.testMode ? <PropertyField name="모드"><span><Label tone="attention">테스트 모드</Label> 고정 AI 응답</span></PropertyField> : null}
           {settings.admin ? (
-            <div className={styles.testRow}>
-              <Button icon={<PlugZap size={14} aria-hidden="true" />} onClick={runTest} loading={pinging} loadingLabel="시험 중">연결 시험</Button>
-              <span className={styles.muted}>모델 목록을 받아 와 아래 선택지에 넣습니다.</span>
-            </div>
+            <PropertyField name="연결 시험">
+              <span className={styles.testRow}>
+                <Button size="sm" icon={<PlugZap size={14} aria-hidden="true" />} onClick={runTest} loading={pinging} loadingLabel="시험 중">연결 시험</Button>
+                <span className={styles.muted}>지연과 누적 사용액을 재고, 모델 목록을 받아 아래 선택지에 넣습니다.</span>
+              </span>
+              <LiveRegion>
+                {pingError ? <Alert tone="error" announce={false} title="연결 시험을 보내지 못했습니다">{pingError}</Alert> : null}
+                {ping && !ping.ok ? (
+                  <Alert tone="error" announce={false} title="게이트웨이에 연결하지 못했습니다">
+                    {ping.error ?? "오류 문장이 없습니다."}
+                    {ping.latencyMs !== null ? ` (${formatLatency(ping.latencyMs)} 걸림)` : ""}
+                  </Alert>
+                ) : null}
+                {ping?.ok ? (
+                  <Alert tone="success" announce={false} title="연결됨">
+                    지연 {ping.latencyMs !== null ? formatLatency(ping.latencyMs) : "모름"}
+                    {" · "}누적 사용액 {ping.spendUsd !== null ? formatUsd(ping.spendUsd) : "헤더 없음"}
+                    {" · "}모델 {ping.models.length}개
+                  </Alert>
+                ) : null}
+              </LiveRegion>
+            </PropertyField>
           ) : null}
-          <LiveRegion>
-            {pingError ? <Alert tone="error" announce={false} title="연결 시험을 보내지 못했습니다">{pingError}</Alert> : null}
-            {ping && !ping.ok ? (
-              <Alert tone="error" announce={false} title="게이트웨이에 연결하지 못했습니다">
-                {ping.error ?? "오류 문장이 없습니다."}
-                {ping.latencyMs !== null ? ` (${formatLatency(ping.latencyMs)} 걸림)` : ""}
-              </Alert>
-            ) : null}
-            {ping?.ok ? (
-              <Alert tone="success" announce={false} title="연결됨">
-                지연 {ping.latencyMs !== null ? formatLatency(ping.latencyMs) : "모름"}
-                {" · "}누적 사용액 {ping.spendUsd !== null ? formatUsd(ping.spendUsd) : "헤더 없음"}
-                {" · "}모델 {ping.models.length}개
-              </Alert>
-            ) : null}
-          </LiveRegion>
-        </Card>
+        </PropertyPanel>
       </Section>
 
       <StageForm settings={settings} models={ping?.ok ? ping.models : []} onSaved={onSaved} onForbidden={setAskToken} />
-    </>
+    </div>
   );
 }
 
@@ -148,6 +147,9 @@ function StageForm({ settings, models, onSaved, onForbidden }: { settings: Setti
   const readOnly = !settings.admin;
 
   const changed = settings.stages.filter((s) => draft[s.stage].model.trim() !== s.model || draft[s.stage].effort !== s.effort);
+  // 모든 단계가 같은 호출 계열이면 호출 방식 설명은 표 아래에 한 번만 쓴다(단계마다 같은 문장을 되풀이하지 않는다).
+  const families = new Set(settings.stages.map((s) => modelInfo(draft[s.stage].model)?.family ?? null));
+  const shared = families.size === 1 && !families.has(null) ? modelInfo(draft[settings.stages[0].stage].model) : null;
 
   function setStage(stage: AiStage, patch: Partial<Draft[AiStage]>) {
     setDraft((d) => ({ ...d, [stage]: { ...d[stage], ...patch } }));
@@ -173,23 +175,28 @@ function StageForm({ settings, models, onSaved, onForbidden }: { settings: Setti
   return (
     <Section
       title="단계별 모델"
-      description={models.length > 0 ? "연결 시험으로 받은 모델 목록에서 고릅니다." : "연결 시험을 하면 게이트웨이의 모델 목록에서 고를 수 있습니다. 그 전에는 이름을 직접 적습니다."}
+      description={models.length > 0 ? "연결 시험으로 받은 모델 목록에서 고릅니다." : "연결 시험 전에는 모델 이름을 직접 적습니다."}
     >
-      <Card padding="none">
-        <ul className={styles.stages}>
-          {settings.stages.map((s) => (
-            <StageRow
-              key={s.stage}
-              stage={s.stage}
-              value={draft[s.stage]}
-              savedModel={s.model}
-              models={models}
-              readOnly={readOnly}
-              onChange={(patch) => setStage(s.stage, patch)}
-            />
-          ))}
-        </ul>
-      </Card>
+      <div className={styles.stages} role="group" aria-label="단계별 모델과 추론 강도">
+        <div className={styles.stageHeader} aria-hidden="true">
+          <span>단계</span>
+          <span>모델</span>
+          <span>추론 강도</span>
+        </div>
+        {settings.stages.map((s) => (
+          <StageRow
+            key={s.stage}
+            stage={s.stage}
+            value={draft[s.stage]}
+            savedModel={s.model}
+            models={models}
+            readOnly={readOnly}
+            sharedInfo={!!shared}
+            onChange={(patch) => setStage(s.stage, patch)}
+          />
+        ))}
+      </div>
+      {shared ? <CallInfo info={shared} lead="모든 단계: " /> : null}
       {!readOnly ? (
         <div className={styles.saveRow}>
           <Button variant="primary" icon={<Save size={14} aria-hidden="true" />} onClick={save} loading={saving} loadingLabel="저장 중" disabled={changed.length === 0}>
@@ -205,65 +212,69 @@ function StageForm({ settings, models, onSaved, onForbidden }: { settings: Setti
   );
 }
 
-function StageRow({ stage, value, savedModel, models, readOnly, onChange }: {
+/** 단계 한 줄: 단계 이름·설명 | 모델 | 추론 강도, 아래 회색 한 줄(호출 계열·구조화 방식). 칸 이름은 머리 줄에 한 번만 보이고 입력칸은 "단계 + 칸 이름"으로 읽힌다. */
+function StageRow({ stage, value, savedModel, models, readOnly, sharedInfo, onChange }: {
   stage: AiStage;
   value: { model: string; effort: Effort };
   savedModel: string;
   models: string[];
   readOnly: boolean;
+  /** 호출 방식이 모든 단계에서 같아 표 아래에 한 번만 쓰는지(그러면 이 줄에는 쓰지 않는다) */
+  sharedInfo: boolean;
   onChange: (patch: Partial<{ model: string; effort: Effort }>) => void;
 }) {
+  const id = useId();
   const info = modelInfo(value.model);
   const options = useMemo(() => {
     const names = [...new Set([savedModel, value.model, ...models].filter((m) => m.trim()))];
     return names.map((m) => ({ value: m, label: modelInfo(m) ? m : `${m} (호출 방식 모름)` }));
   }, [models, savedModel, value.model]);
-  const headingId = `stage-${stage}-title`;
+  const name = STAGE_LABEL[stage];
 
   return (
-    <li className={styles.stage}>
+    <div className={styles.stage} role="group" aria-labelledby={`${id}-name`}>
       <div className={styles.stageHead}>
-        <h3 id={headingId}>{STAGE_LABEL[stage]}</h3>
+        <h3 id={`${id}-name`}>{name}</h3>
         <p className={styles.muted}>{STAGE_HINT[stage]}</p>
       </div>
-      <div className={styles.stageFields}>
+      <label className={styles.control} htmlFor={`${id}-model`}>
+        <span className={styles.controlName}>모델<span className="sr-only"> ({name})</span></span>
         {models.length > 0 ? (
-          <Select label="모델" value={value.model} options={options} disabled={readOnly} onChange={(e) => onChange({ model: e.target.value })} />
+          <select id={`${id}-model`} value={value.model} disabled={readOnly} onChange={(e) => onChange({ model: e.target.value })}>
+            {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
         ) : (
-          <TextField
-            label="모델"
-            value={value.model}
-            readOnly={readOnly}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(e) => onChange({ model: e.target.value })}
-          />
+          <input id={`${id}-model`} value={value.model} readOnly={readOnly} spellCheck={false} autoComplete="off" onChange={(e) => onChange({ model: e.target.value })} />
         )}
-        <Select
-          label="추론 강도"
-          value={value.effort}
-          disabled={readOnly}
-          options={EFFORTS.map((e) => ({ value: e, label: EFFORT_LABEL[e] }))}
-          onChange={(e) => onChange({ effort: e.target.value as Effort })}
-        />
-      </div>
-      <div className={styles.stageInfo}>
-        {info ? (
-          <>
-            <p>
-              <Badge>{info.label}</Badge>{" "}
-              <span className={styles.muted}>구조화 방식</span> <code className={styles.code}>{info.structured}</code>
+      </label>
+      <label className={styles.control} htmlFor={`${id}-effort`}>
+        <span className={styles.controlName}>추론 강도<span className="sr-only"> ({name})</span></span>
+        <select id={`${id}-effort`} value={value.effort} disabled={readOnly} onChange={(e) => onChange({ effort: e.target.value as Effort })}>
+          {EFFORTS.map((e) => <option key={e} value={e}>{EFFORT_LABEL[e]}</option>)}
+        </select>
+      </label>
+      {info && sharedInfo ? null : (
+        <div className={styles.stageInfo}>
+          {info ? <CallInfo info={info} /> : (
+            <p className={styles.warn}>
+              <TriangleAlert size={14} aria-hidden="true" />
+              {value.model.trim() ? "호출 방식을 모르는 모델입니다. gpt-*, codex, claude-*, anthropic/*, gemini-* 중에서 고르세요." : "모델 이름을 적으세요."}
             </p>
-            <p className={styles.muted}>호출 <code className={styles.code}>{info.endpoint}</code> · 추론 강도 <code className={styles.code}>{info.effortParam}</code></p>
-            {info.warning ? <p className={styles.warn}><TriangleAlert size={14} aria-hidden="true" />{info.warning}</p> : null}
-          </>
-        ) : (
-          <p className={styles.warn}>
-            <TriangleAlert size={14} aria-hidden="true" />
-            {value.model.trim() ? "호출 방식을 모르는 모델입니다. gpt-*, codex, claude-*, anthropic/*, gemini-* 중에서 고르세요." : "모델 이름을 적으세요."}
-          </p>
-        )}
-      </div>
-    </li>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 호출 계열·구조화 방식·엔드포인트·추론 강도 파라미터 한 줄과(있으면) 경고. */
+function CallInfo({ info, lead }: { info: NonNullable<ReturnType<typeof modelInfo>>; lead?: string }) {
+  return (
+    <div className={styles.callInfo}>
+      <p className={styles.muted}>
+        {lead}{info.label} · 구조화 방식 <code className={styles.code}>{info.structured}</code> · 호출 <code className={styles.code}>{info.endpoint}</code> · 추론 강도 <code className={styles.code}>{info.effortParam}</code>
+      </p>
+      {info.warning ? <p className={styles.warn}><TriangleAlert size={14} aria-hidden="true" />{info.warning}</p> : null}
+    </div>
   );
 }

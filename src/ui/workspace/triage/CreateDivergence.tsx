@@ -3,12 +3,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { DivergenceCategory, DivergenceRoute, Ref } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
-import { Alert } from "../../kit/Alert";
-import { Badge } from "../../kit/Badge";
 import { Button } from "../../kit/Button";
 import { Checkbox, Select, TextArea } from "../../kit/Field";
 import { CARD_KIND_LABEL } from "../../labels";
 import { useAction } from "../cases/hooks";
+import { Note } from "../cases/Note";
 import { answerRef, cardRef, personLabel, personOf, visibleSharedCards } from "../cases/model";
 import type { TabProps } from "../types";
 import { CATEGORY_OPTIONS, InformFields, informDraftOf, informPayload, informValid, ROUTE_OPTIONS, type InformDraft } from "./forms";
@@ -88,10 +87,10 @@ export function CreateDivergence({ view, send, onDone, onCancel, initial }: {
 
   const group = (title: string, list: Pickable[]) => (
     <div className={styles.citeGroup}>
-      <p className={styles.legend}>{title} <span className={styles.muted}>{list.length}개</span></p>
+      <p className={styles.legend}>{title} <span className={styles.count}>{list.length}개</span></p>
       {list.length === 0 ? <p className={styles.muted}>고를 것이 없습니다.</p> : list.map((p) => (
         <Checkbox key={p.key} id={`${id}-${p.key}`} checked={picked.includes(p.key)} onChange={(e) => togglePick(p, e.target.checked)}
-          label={<span className={styles.citeText}><Badge tone="neutral">{p.kind}</Badge> {personLabel(personOf(view, p.authorId))}: {p.text}</span>} />
+          label={<span className={styles.citeText}><span className={styles.kind}>{p.kind} · </span>{personLabel(personOf(view, p.authorId))}: {p.text}</span>} />
       ))}
     </div>
   );
@@ -132,7 +131,7 @@ export function CreateDivergence({ view, send, onDone, onCancel, initial }: {
       </fieldset>
 
       {route === "inform" ? <InformFields view={view} value={inform} onChange={setInform} showErrors={tried} /> : null}
-      {action.error ? <Alert tone="error" onDismiss={action.clearError}>{action.error}</Alert> : null}
+      {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
       <div className={styles.actions}>
         <Button type="submit" variant="primary" loading={action.pending}>추가</Button>
         <Button variant="ghost" onClick={onCancel} disabled={action.pending}>취소</Button>

@@ -1,0 +1,30 @@
+/* Label: 높이 20, 12px/400, padding 0 6, 모서리 4, 테두리형(ui-rules 5절) */
+.label {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: var(--label-h); padding: 0 6px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: transparent; color: var(--muted);
+  font-size: var(--text-meta); font-weight: var(--weight-regular); line-height: 18px; white-space: nowrap; vertical-align: middle;
+}
+.label > svg { width: 12px; height: 12px; }
+.text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.neutral { border-color: var(--line); color: var(--muted); }
+.accent { border-color: var(--accent-line); color: var(--accent-text); }
+.success { border-color: var(--success-line); color: var(--success-text); }
+.attention { border-color: var(--attention-line); color: var(--attention-text); }
+.danger { border-color: var(--danger-line); color: var(--danger-text); }
+/* 사람의 행동이 필요함(결정권자 없음, 목적 미정 등). coral은 이 표시에만 */
+.human { border-color: var(--brand-coral); color: var(--coral-text); }
+
+/* StateLabel: 화면 머리의 주 상태 1개. 채움형, 높이 24, 12px/600 */
+.state {
+  display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; height: 24px; padding: 0 8px;
+  border-radius: 999px; color: #fff; font-size: var(--text-meta); font-weight: var(--weight-strong); line-height: 18px; white-space: nowrap;
+}
+.state > svg { width: 14px; height: 14px; }
+.stateNeutral { background: var(--muted); } /* 흰 글자 6.11 */
+.stateAccent { background: var(--accent); } /* 5.19 */
+.stateSuccess { background: var(--success); } /* 5.08 */
+.stateAttention { background: var(--attention); } /* 4.87 */
+.stateDanger { background: var(--danger); } /* 5.24 */
+
+/* Label이 아닌 회색 글자(값이 없거나 끝난 상태를 꼭 보여야 하는 자리) */
+.quiet { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap; }

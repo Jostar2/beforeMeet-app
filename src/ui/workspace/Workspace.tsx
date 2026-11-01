@@ -23,7 +23,7 @@ import { StanceTab } from "./StanceTab";
 import { TriageTab } from "./TriageTab";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { resolveFocusId } from "./lock";
-import { OwnLinkNotice, OwnLinkRotated } from "./OwnLink";
+import { OwnLinkRotated } from "./OwnLink";
 import type { TabProps } from "./types";
 import styles from "./Workspace.module.css";
 
@@ -116,18 +116,17 @@ function LoadedWorkspace({ view, token, send, reload, error, loadedAt }: {
 
   return (
     <>
-      <WorkspaceHeader view={view} loadedAt={loadedAt} onReload={() => void reload()} />
+      <WorkspaceHeader view={view} token={token} send={send} navigate={navigate} loadedAt={loadedAt} onReload={() => void reload()} />
       <OwnLinkRotated view={view} token={token} />
-      <OwnLinkNotice view={view} token={token} send={send} />
       {error ? (
-        <Alert tone="warn" title="최신 상태를 불러오지 못했습니다" action={<Button size="sm" icon={<RotateCw size={13} aria-hidden="true" />} onClick={() => void reload()}>다시 불러오기</Button>}>
+        <Alert tone="warn" title="최신 상태를 불러오지 못했습니다" action={<Button size="sm" icon={<RotateCw size={14} aria-hidden="true" />} onClick={() => void reload()}>다시 불러오기</Button>}>
           {error.message} 화면은 마지막으로 받은 상태입니다.
         </Alert>
       ) : null}
       <div className={styles.tabs}>
-      <Tabs items={items} value={tab} onChange={(v) => changeTab(v)} label="회의 작업공간" idPrefix="ws">
-        <Content key={`${tab}:${focus.seq}`} view={view} token={token} send={send} navigate={navigate} focusId={focus.id} />
-      </Tabs>
+        <Tabs items={items} value={tab} onChange={(v) => changeTab(v)} label="회의 작업공간" idPrefix="ws">
+          <Content key={`${tab}:${focus.seq}`} view={view} token={token} send={send} navigate={navigate} focusId={focus.id} />
+        </Tabs>
       </div>
     </>
   );

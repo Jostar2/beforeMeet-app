@@ -1,7 +1,7 @@
 // e2e 공용 도구. 합성 회의 씨앗(scripts/seed-demo.ts 로직을 옮김), axe 검사, 가로 넘침 검사.
 // 실제 사람·회사 자료를 넣지 않는다. 이름·역할·작업물은 모두 합성이다.
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 type Json = Record<string, unknown>;
 
@@ -191,4 +191,11 @@ export async function openTab(page: Page, name: string): Promise<void> {
   const tab = page.getByRole("tablist", { name: "회의 작업공간" }).getByRole("tab", { name: new RegExp(`^${name}`) });
   await tab.click();
   await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+/** 접기 줄(Collapsible, aria-expanded 버튼)을 펼친다. 버튼 안 첫 글자 덩어리(제목)가 title과 같은 것(뒤에 요약이 붙는다). 이미 펼쳐져 있으면 그대로. */
+export async function openFold(page: Page, title: string, scope: Page | Locator = page): Promise<void> {
+  const toggle = scope.locator("button[aria-expanded]").filter({ has: page.getByText(title, { exact: true }) }).first();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }

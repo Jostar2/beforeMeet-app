@@ -1,18 +1,18 @@
 "use client";
 // 열린 사례의 내 답(answer-case). 공개 전에는 몇 번이든 고쳐 다시 낼 수 있다. 남의 답은 서버가 내려주지 않는다.
-import { CircleCheck, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
-import { Alert, LiveRegion } from "../../kit/Alert";
-import { Badge } from "../../kit/Badge";
 import { Button } from "../../kit/Button";
 import { CitationChip, CitationList } from "../../kit/CitationChip";
 import { Checkbox, TextArea } from "../../kit/Field";
+import { Meta } from "../../kit/Meta";
 import { ANSWER_STANCE_LABEL, CARD_KIND_LABEL } from "../../labels";
 import type { TabProps } from "../types";
 import styles from "./cases.module.css";
 import { useAction } from "./hooks";
 import { answerCardCitation, visibleSharedCards } from "./model";
+import { Note } from "./Note";
 
 export interface AnswerPanelProps {
   view: MeetingView;
@@ -20,21 +20,23 @@ export interface AnswerPanelProps {
   c: CaseView;
 }
 
+export const answerFieldId = (caseId: string) => `${caseId}-answer`;
+
 /**
  * onRevealed: 내 답으로 모두 답해 사례가 공개되면 부른다. 공개되면 이 패널은 사라지므로(사례가 open이 아님)
- * 알림과 포커스는 사례 카드가 맡는다.
+ * 알림과 포커스는 사례 행이 맡는다. primary: 화면의 주 버튼(답 제출)을 이 양식에 둘지.
  */
-export function AnswerPanel({ view, send, c, onRevealed }: AnswerPanelProps & { onRevealed: (message: string) => void }) {
+export function AnswerPanel({ view, send, c, onRevealed, primary }: AnswerPanelProps & { onRevealed: (message: string) => void; primary: boolean }) {
   const mine = c.myAnswer;
   const [editing, setEditing] = useState(!mine);
   const [notice, setNotice] = useState<string | null>(null);
 
   return (
-    <div className={styles.divider}>
-      <h4 className={styles.subhead}>내 답</h4>
-      <LiveRegion>{notice ? <Alert tone="success" announce={false} onDismiss={() => setNotice(null)}>{notice}</Alert> : null}</LiveRegion>
+    <div className={styles.section}>
+      <h4 className={styles.sectionTitle}>내 답</h4>
+      <div aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
       {editing ? (
-        <AnswerForm view={view} send={send} c={c}
+        <AnswerForm view={view} send={send} c={c} primary={primary}
           onDone={(revealed) => {
             if (revealed) { onRevealed("답을 냈습니다. 모두 답해 사례가 공개되었습니다."); return; }
             setEditing(false);
@@ -43,11 +45,11 @@ export function AnswerPanel({ view, send, c, onRevealed }: AnswerPanelProps & { 
           onCancel={mine ? () => setEditing(false) : undefined} />
       ) : mine ? (
         <div className={styles.myAnswer}>
-          <div className={styles.caseHead}>
-            <Badge tone="success" icon={<CircleCheck size={12} aria-hidden="true" />}>제출함</Badge>
-            <Badge tone="neutral">{ANSWER_STANCE_LABEL[mine.stance]}</Badge>
-            <span className={styles.iconNote}><Lock size={12} aria-hidden="true" />공개 전까지 나만 봅니다</span>
-          </div>
+          <Meta items={[
+            "제출함",
+            mine.stance === "not-mine" ? ANSWER_STANCE_LABEL["not-mine"] : null,
+            <span key="lock" className={styles.lockNote}><Lock size={12} aria-hidden="true" />공개 전까지 나만 봅니다</span>,
+          ]} />
           {mine.stance === "answer" ? <p className={styles.answerText}>{mine.answer}</p> : null}
           {mine.reason ? <p className={styles.reason}>이유: {mine.reason}</p> : null}
           {mine.cardIds.length > 0 ? (
@@ -64,7 +66,7 @@ export function AnswerPanel({ view, send, c, onRevealed }: AnswerPanelProps & { 
   );
 }
 
-function AnswerForm({ view, send, c, onDone, onCancel }: AnswerPanelProps & { onDone: (revealed: boolean) => void; onCancel?: () => void }) {
+function AnswerForm({ view, send, c, onDone, onCancel, primary }: AnswerPanelProps & { onDone: (revealed: boolean) => void; onCancel?: () => void; primary: boolean }) {
   const mine = c.myAnswer;
   const [stance, setStance] = useState<"answer" | "not-mine">(mine?.stance ?? "answer");
   const [answer, setAnswer] = useState(mine?.answer ?? "");
@@ -117,29 +119,27 @@ function AnswerForm({ view, send, c, onDone, onCancel }: AnswerPanelProps & { on
       </fieldset>
       {isAnswer ? (
         <>
-          <TextArea id={`${id}-answer`} label="답" required rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={2000} error={answerError} />
+          <TextArea id={answerFieldId(c.id)} label="답" required rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={2000} error={answerError} />
           <TextArea id={`${id}-reason`} label="이유" required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} error={reasonError} />
-          <fieldset>
-            <legend className={styles.legend}>근거로 고를 내 입장 카드 <span className={styles.muted}>(선택)</span></legend>
-            {myCards.length === 0 ? (
-              <p className={styles.muted}>이 안건에 공유한 내 입장 카드가 없습니다.</p>
-            ) : (
+          {myCards.length > 0 ? (
+            <fieldset>
+              <legend className={styles.legend}>근거로 고를 내 입장 카드 <span className={styles.count}>(선택)</span></legend>
               <div className={styles.checks}>
                 {myCards.map((card) => (
                   <Checkbox key={card.id} id={`${id}-card-${card.id}`} checked={cardIds.includes(card.id)} onChange={(e) => toggleCard(card.id, e.target.checked)}
-                    label={<><Badge tone="neutral">{CARD_KIND_LABEL[card.kind]}</Badge> {card.text}</>} />
+                    label={<><span className={styles.kind}>{CARD_KIND_LABEL[card.kind]} · </span>{card.text}</>} />
                 ))}
               </div>
-            )}
-          </fieldset>
+            </fieldset>
+          ) : <p className={styles.muted}>이 안건에 공유한 내 입장 카드가 없어 근거 카드는 고르지 않습니다.</p>}
         </>
       ) : (
         <TextArea id={`${id}-reason-nm`} label="이유" optional rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000}
           hint="누구 소관인지 알면 적어 주세요." />
       )}
-      {action.error ? <Alert tone="error" onDismiss={action.clearError}>{action.error}</Alert> : null}
+      {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
       <div className={styles.actions}>
-        <Button type="submit" variant="primary" loading={action.pending}>{mine ? "다시 제출" : "답 제출"}</Button>
+        <Button type="submit" variant={primary ? "primary" : "secondary"} loading={action.pending}>{mine ? "다시 제출" : "답 제출"}</Button>
         {onCancel ? <Button variant="ghost" onClick={onCancel} disabled={action.pending}>취소</Button> : null}
         <span className={styles.muted}>공개 전까지 다른 사람은 내 답을 보지 못합니다.</span>
       </div>

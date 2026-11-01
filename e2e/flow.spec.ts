@@ -2,7 +2,7 @@
 // 브라우저 컨텍스트 4개: 여는 사람(PM) + 디자인·백엔드·인프라. API를 직접 부르지 않는다.
 // 합성 자료만 쓴다.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { expectTestModeBanner, openTab } from "./helpers";
+import { expectTestModeBanner, openFold, openTab } from "./helpers";
 
 interface Person { name: string; role: string; artifact: string; page: Page }
 
@@ -41,9 +41,11 @@ async function createMeeting(page: Page) {
     if (i > 1) await page.getByRole("button", { name: "참석자 추가" }).click();
     const row = page.getByRole("listitem", { name: `참석자 ${i}`, exact: true });
     await row.getByLabel("이름").fill(PEOPLE[i].name);
-    // 역할 제안 칩으로 고른다(자유 입력과 같은 값).
-    await row.getByRole("group", { name: `참석자 ${i} 역할 제안` }).getByRole("button", { name: PEOPLE[i].role, exact: true }).click();
-    await expect(row.getByLabel("역할")).toHaveValue(PEOPLE[i].role);
+    // 역할은 자유 입력 + 제안 목록(datalist). 제안에 있는 값을 적는다.
+    const role = row.getByRole("combobox", { name: "역할", exact: true });
+    await role.fill(PEOPLE[i].role);
+    await expect(role).toHaveValue(PEOPLE[i].role);
+    await expect(page.locator(`datalist#${await role.getAttribute("list")} option[value="${PEOPLE[i].role}"]`)).toHaveCount(1);
   }
 
   const a1 = page.getByRole("listitem", { name: "안건 1", exact: true });
@@ -162,13 +164,17 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
       urls.set(p, url);
       await p.page.goto(url);
       await expect(p.page.getByRole("heading", { level: 1, name: "[합성] 결제 실패 처리 사전 조율" })).toBeVisible();
-      await expect(p.page.getByText(`${p.name} · ${p.role}`, { exact: true })).toBeVisible();
+      // 참석자에게 참석자 목록은 접혀 있다. 펼치면 내 행(이름 · 역할, "나")이 보인다.
+      await openFold(p.page, "참석자");
+      await expect(p.page.locator("#overview-people").getByRole("button", { name: `${p.name} · ${p.role}`, exact: true })).toBeVisible();
       await expectTestModeBanner(p.page);
     }
     // 링크는 뷰로 내려오지 않는다: 같은 회의를 다른 탭(sessionStorage 없음)에서 열면 재발급 안내만 보인다.
     const other = await pm.page.context().newPage();
     await other.goto(pm.page.url());
     const otherSend = other.getByRole("region", { name: "참석자에게 링크를 보내세요" });
+    // 저장된 링크가 없으면 참석자별 줄은 접혀 있다(요약 "재발급 필요 3").
+    await openFold(other, "참석자별 링크", otherSend);
     await expect(otherSend.getByText("링크는 발급할 때 한 번만 보입니다. 잃어버린 링크는 재발급하세요.")).toBeVisible();
     await expect(otherSend.getByRole("button", { name: `${design.name} 링크 재발급` })).toBeVisible();
     await expect(otherSend.getByRole("textbox")).toHaveCount(0);
@@ -212,8 +218,11 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
       const card = p.page.getByRole("region", { name: "내 링크 안내" });
       await card.getByRole("button", { name: "닫기", exact: true }).click();
       await expect(card).toHaveCount(0);
-      // 개요의 "내 링크"에는 같은 동작이 남아 있다.
-      await expect(p.page.getByRole("region", { name: "내 링크", exact: true }).getByRole("button", { name: "내 링크 새로 받기" })).toBeVisible();
+      // 안내를 닫아도 머리 ⋯ 메뉴("회의 동작")에 같은 동작이 남아 있다.
+      await p.page.getByRole("button", { name: "회의 동작" }).click();
+      await expect(p.page.getByRole("menuitem", { name: /^내 링크 새로 받기/ })).toBeVisible();
+      await p.page.keyboard.press("Escape");
+      await expect(p.page.getByRole("menu")).toHaveCount(0);
     }
     await refresh(infra.page);
     await expect(infra.page.getByRole("region", { name: "내 링크 안내" })).toHaveCount(0);
@@ -247,19 +256,37 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(pm.page.locator("#ws-tab-cases")).toHaveAttribute("aria-selected", "true");
     const board = agendaBoard(pm.page, AGENDA_OWNED);
     await expect(board).toBeFocused();
-    await board.getByRole("button", { name: "AI로 사례 만들기" }).click();
+    // 이 안건의 다음 행동은 탭 맨 위 한 줄(안건 안에 같은 버튼을 다시 두지 않는다).
+    const panel = pm.page.getByRole("tabpanel");
+    await expect(panel.getByText(/^안건 1 · 사례 없음 · 다음: AI로 사례 만들기/)).toBeVisible();
+    await panel.getByRole("button", { name: "AI로 사례 만들기" }).first().click();
     await expect(board.getByText("사례 만들기 완료")).toBeVisible({ timeout: 20_000 });
-    await expect(board.getByText("사례 2개")).toBeVisible();
+    await expect(board.getByRole("list", { name: "안건 1의 사례" }).getByRole("listitem")).toHaveCount(2);
     await expect(board.getByText("판별력 낮음").first()).toBeVisible();
 
+    const cases = board.getByRole("list", { name: "안건 1의 사례" });
     for (let i = 0; i < 2; i++) {
-      await board.getByRole("button", { name: "열기", exact: true }).first().click();
+      if (i === 0) {
+        // 첫 초안은 탭 맨 위 다음 행동으로 연다.
+        await expect(panel.getByText(/^안건 1 · 초안 2개 · 다음: 열어서 답 받기/)).toBeVisible();
+        await panel.getByRole("button", { name: "열기", exact: true }).first().click();
+      } else {
+        // 하나를 열면 맨 위는 '답할 사례'가 된다. 남은 초안은 그 행을 펼쳐 연다.
+        const row = cases.getByRole("listitem").filter({ hasText: "AI 제안" });
+        await expect(row).toHaveCount(1);
+        const toggle = row.getByRole("button", { name: /^사례 2\. / });
+        await toggle.click();
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
+        await row.getByRole("button", { name: "열기", exact: true }).click();
+      }
       const dlg = dialog(pm.page);
       await expect(dlg.getByText("답할 사람 (4/4)")).toBeVisible();
       await dlg.getByRole("button", { name: "열기", exact: true }).click();
       await expect(dlg).toHaveCount(0);
     }
-    await expect(board.getByText("봉인됨 · 제출 0/4")).toHaveCount(2);
+    // 상태가 같으면 목록 머리에 한 번("모두 봉인됨"), 제출 수는 행 메타에.
+    await expect(board.getByText("사례 2개 · 모두 봉인됨", { exact: true })).toBeVisible();
+    await expect(board.getByRole("list", { name: "안건 1의 사례" }).getByRole("listitem").filter({ hasText: "제출 0/4" })).toHaveCount(2);
   });
 
   await test.step("모두 답하면 공개된다. 공개 전에는 남의 답이 안 보인다", async () => {
@@ -278,20 +305,22 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     }
     // 마지막 답으로 자동 공개되면 답 양식은 사라지고, 알림은 사례 카드에 남고 포커스는 카드로 간다.
     const infraBoard = agendaBoard(infra.page, AGENDA_OWNED);
-    await expect(infraBoard.getByText("공개됨", { exact: true })).toHaveCount(2);
+    await expect(infraBoard.getByText("사례 2개 · 모두 공개됨", { exact: true })).toBeVisible();
     await expect(infraBoard.getByText("답을 냈습니다. 모두 답해 사례가 공개되었습니다.")).toHaveCount(2);
     await expect(infra.page.locator("li:focus")).toContainText("사례 2");
     await refresh(pm.page);
     const board = agendaBoard(pm.page, AGENDA_OWNED);
-    await expect(board.getByText("공개됨", { exact: true })).toHaveCount(2);
+    await expect(board.getByText("사례 2개 · 모두 공개됨", { exact: true })).toBeVisible();
     for (const p of people) await expect(board.getByText(`${p.role} 답 1:`, { exact: false })).toBeVisible();
   });
 
   await test.step("갈린 지점 찾기 → 분류함에서 키보드 A로 수락", async () => {
     const board = agendaBoard(pm.page, AGENDA_OWNED);
-    await board.getByRole("button", { name: "AI로 갈린 지점 찾기" }).click();
+    const panel = pm.page.getByRole("tabpanel");
+    await expect(panel.getByText(/^안건 1 · 공개된 사례 2개 · 다음: AI로 갈린 지점 찾기/)).toBeVisible();
+    await panel.getByRole("button", { name: "AI로 갈린 지점 찾기" }).first().click();
     await expect(board.getByText("갈린 지점 찾기 완료")).toBeVisible({ timeout: 20_000 });
-    await board.getByRole("link", { name: "분류함으로 가기" }).click();
+    await panel.getByRole("link", { name: "분류함으로 가기" }).first().click();
     await expect(pm.page.getByRole("tab", { name: /^분류함/ })).toHaveAttribute("aria-selected", "true");
     await expect(pm.page.getByText("남은 후보 2")).toBeVisible();
 
@@ -382,7 +411,7 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     const page = pm.page;
     await page.goto("/casebook");
     await expectTestModeBanner(page);
-    await page.getByRole("table").getByRole("link", { name: code, exact: true }).click();
+    await page.getByRole("list", { name: "판례 목록" }).getByRole("link", { name: new RegExp(`^${code} `) }).click();
     await page.waitForURL(`**/casebook/${code}`);
     await expect(page.getByRole("heading", { level: 1, name: AGENDA_OWNED })).toBeVisible();
     await expect(page.getByText("진행 표시는 10초까지 보인다.", { exact: false }).first()).toBeVisible();

@@ -1,20 +1,26 @@
 "use client";
-// 개요의 참석자 표. 여는 사람: 링크 복사·재발급(rotate-link), 추가·수정·삭제.
+// 개요의 참석자 목록(List: 행 = 이름 · 역할, 오른쪽 = 입장 제출 여부 글자). 제출 수는 접기 줄 요약에 한 번만.
+// 참석자에게는 접어 둔다(제출 수는 다음 행동 줄에도 있다). 여는 사람은 링크를 관리하므로 아직 안 낸 사람이 있을 때만 펼쳐 둔다
+// (모두 냈으면 요약 "n명 · 입장 제출 n"으로 충분하다).
+// 행을 고르면 공유 카드·답한 사례 수가 펼쳐지고, 여는 사람에게는 그 행의 ⋯ 메뉴(링크 복사·재발급(rotate-link)·이름 수정·빼기)가 보인다(ui-rules 6절).
 // 링크는 뷰에 없다. 발급 응답(회의 생성·추가·재발급)을 이 탭에 저장한 것만 복사할 수 있다(SendLinks와 같은 저장소).
-import { Check, Copy, Pencil, Plus, RefreshCw, UserMinus } from "lucide-react";
+// 참석자 추가는 머리 ⋯ 메뉴("회의 동작")에서 연다.
+import { Check, Copy } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import type { ParticipantView } from "@/domain/view-types";
 import type { TabProps } from "../types";
 import { formatDateTime, meetingPath } from "../../format";
 import { ROLE_SUGGESTIONS } from "../../labels";
 import { Alert, LiveRegion } from "../../kit/Alert";
-import { Badge } from "../../kit/Badge";
 import { Button } from "../../kit/Button";
-import { Section } from "../../kit/Card";
+import { Collapsible } from "../../kit/Collapsible";
 import { Dialog } from "../../kit/Dialog";
 import { TextField } from "../../kit/Field";
+import { List, ListRow } from "../../kit/List";
+import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { saveIssuedLinks } from "../../store";
 import { absoluteUrl, useAction, useCopy } from "./hooks";
+import { INTENT_ADD_PERSON } from "./intents";
 import { RotateLinkDialog } from "./RotateLink";
 import { LINK_ONCE_NOTICE, useIssuedUrl } from "./SendLinks";
 import styles from "./Overview.module.css";
@@ -22,23 +28,56 @@ import styles from "./Overview.module.css";
 /** 새로 받은 링크(추가·재발급 뒤). 이 화면에서만 들고 있다. */
 interface FreshLink { participantId: string; name: string; url: string; kind: "added" | "rotated" }
 
-export function ParticipantsSection({ view, send }: Pick<TabProps, "view" | "send">) {
+const focusRowAction = (participantId: string) => requestAnimationFrame(() => {
+  document.getElementById(participantId)?.querySelector<HTMLButtonElement>("button[aria-haspopup='menu']")?.focus();
+});
+
+export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick<TabProps, "view" | "send"> & {
+  /** 추가 양식 열림(머리 ⋯ 메뉴 "참석자 추가"로 연다) */
+  adding: boolean;
+  onAddingChange: (open: boolean) => void;
+}) {
   const isOrganizer = view.me.isOrganizer;
   const { copied, failed, copy } = useCopy();
-  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [peopleOpen, setPeopleOpen] = useState(() => isOrganizer && view.participants.some((p) => !p.submittedAt));
   const [rotating, setRotating] = useState<ParticipantView | null>(null);
   const [removing, setRemoving] = useState<ParticipantView | null>(null);
   const [fresh, setFresh] = useState<FreshLink | null>(null);
+  const [copiedName, setCopiedName] = useState<string | null>(null);
   const remove = useAction();
   const urlOf = useIssuedUrl(view);
-  const anyMissing = isOrganizer && view.participants.some((p) => p.id !== view.me.participantId && !urlOf(p));
-  const submitted = view.participants.filter((p) => p.submittedAt).length;
+  const editingPerson = view.participants.find((p) => p.id === editing) ?? null;
+  const submittedCount = view.participants.filter((p) => p.submittedAt).length;
+
+  function menu(p: ParticipantView): OverflowItem[] {
+    const isMe = p.id === view.me.participantId;
+    const url = isMe ? null : urlOf(p);
+    const items: OverflowItem[] = [];
+    if (!isMe) {
+      items.push({
+        label: "링크 복사",
+        disabled: !url,
+        hint: url ? undefined : LINK_ONCE_NOTICE,
+        onSelect: () => { if (url) { setCopiedName(p.name); void copy(p.id, url); } },
+      });
+      items.push({ label: "링크 재발급", onSelect: () => setRotating(p) });
+    }
+    items.push({ label: "이름·역할 고치기", onSelect: () => { onAddingChange(false); setEditing(p.id); } });
+    if (!p.isOrganizer) items.push({ label: "참석자에서 빼기", tone: "danger", onSelect: () => { remove.clear(); setRemoving(p); } });
+    return items;
+  }
 
   return (
-    <Section
+    <Collapsible
       id="overview-people"
-      title={<>참석자 <span className={styles.count}>입장 제출 {submitted}/{view.participants.length}</span></>}
-      actions={isOrganizer && !adding ? <Button size="sm" icon={<Plus size={13} aria-hidden="true" />} onClick={() => setAdding(true)}>참석자 추가</Button> : null}
+      level={2}
+      title="참석자"
+      summary={`${view.participants.length}명 · 입장 제출 ${submittedCount}`}
+      open={peopleOpen || adding || editing !== null}
+      onOpenChange={setPeopleOpen}
+      className={styles.peopleFold}
     >
       {fresh ? (
         <Alert
@@ -47,7 +86,7 @@ export function ParticipantsSection({ view, send }: Pick<TabProps, "view" | "sen
           onDismiss={() => setFresh(null)}
           action={
             <Button size="sm" onClick={() => void copy(`fresh-${fresh.participantId}`, fresh.url)}
-              icon={copied === `fresh-${fresh.participantId}` ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}>
+              icon={copied === `fresh-${fresh.participantId}` ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}>
               {copied === `fresh-${fresh.participantId}` ? "복사함" : "새 링크 복사"}
             </Button>
           }
@@ -56,37 +95,61 @@ export function ParticipantsSection({ view, send }: Pick<TabProps, "view" | "sen
         </Alert>
       ) : null}
 
-      {anyMissing ? <p className={styles.muted}>{LINK_ONCE_NOTICE}</p> : null}
-      <ul className={styles.box}>
+      <List label="참석자">
         {view.participants.map((p) => {
-          const url = p.id === view.me.participantId ? null : urlOf(p);
+          const isMe = p.id === view.me.participantId;
           return (
-            <PersonRow
+            <ListRow
               key={p.id}
-              p={p}
-              view={view}
-              send={send}
-              copied={copied === p.id}
-              onCopy={url ? () => void copy(p.id, url) : undefined}
-              onRotate={isOrganizer && p.id !== view.me.participantId ? () => setRotating(p) : undefined}
-              onRemove={isOrganizer && !p.isOrganizer ? () => { remove.clear(); setRemoving(p); } : undefined}
-            />
+              id={p.id}
+              title={`${p.name} · ${p.roleLabel}`}
+              meta={p.isOrganizer || isMe ? [p.isOrganizer ? "여는 사람" : null, isMe ? "나" : null] : undefined}
+              status={p.submittedAt
+                ? <span className={styles.done} title={`제출 ${formatDateTime(p.submittedAt)}`}>입장 제출함</span>
+                : <span>제출 전</span>}
+              onSelect={() => setPicked((x) => (x === p.id ? null : p.id))}
+              selected={picked === p.id}
+              className={styles.pickRow}
+              actions={isOrganizer ? <Overflow label={`${p.name} 참석자 동작`} items={menu(p)} /> : undefined}
+            >
+              {picked === p.id ? (
+                <span className={styles.rowDetail}>
+                  {[
+                    p.submittedAt ? `제출 ${formatDateTime(p.submittedAt)}` : "아직 입장을 내지 않았습니다",
+                    `공유 카드 ${p.sharedCardCount}`,
+                    `답한 사례 ${p.answeredCaseCount}`,
+                  ].join(" · ")}
+                </span>
+              ) : null}
+            </ListRow>
           );
         })}
-      </ul>
+      </List>
       <LiveRegion>
-        {copied ? <span className="sr-only">링크를 복사했습니다.</span> : null}
+        {copied && copied !== "all" && !copied.startsWith("fresh-") ? <p className={styles.muted}>{copiedName ?? "참석자"} 링크를 복사했습니다.</p> : null}
+        {copied?.startsWith("fresh-") ? <span className="sr-only">링크를 복사했습니다.</span> : null}
         {failed ? <Alert tone="warn" announce={false}>링크를 복사하지 못했습니다. 브라우저가 클립보드 쓰기를 막았습니다.</Alert> : null}
       </LiveRegion>
 
-      {adding ? (
+      {editingPerson ? (
         <PersonForm
+          key={editingPerson.id}
+          title={`${editingPerson.name} 고치기`}
+          submitLabel="저장"
+          initial={editingPerson}
+          onCancel={() => { setEditing(null); focusRowAction(editingPerson.id); }}
+          onSubmit={async (v) => { await send({ type: "update-participant", participantId: editingPerson.id, ...v }); setEditing(null); focusRowAction(editingPerson.id); }}
+        />
+      ) : null}
+      {adding && isOrganizer ? (
+        <PersonForm
+          id={INTENT_ADD_PERSON}
           title="참석자 추가"
           submitLabel="추가"
-          onCancel={() => setAdding(false)}
+          onCancel={() => onAddingChange(false)}
           onSubmit={async (v) => {
             const result = await send<{ participantId?: string; token?: string }>({ type: "add-participant", ...v });
-            setAdding(false);
+            onAddingChange(false);
             if (result?.token && result.participantId) {
               saveIssuedLinks(view.meeting.id, { [result.participantId]: result.token });
               setFresh({ participantId: result.participantId, name: v.name, url: absoluteUrl(meetingPath(result.token)), kind: "added" });
@@ -114,64 +177,12 @@ export function ParticipantsSection({ view, send }: Pick<TabProps, "view" | "sen
       >
         {remove.error ? <Alert tone="error">{remove.error}</Alert> : null}
       </Dialog>
-    </Section>
+    </Collapsible>
   );
 }
 
-function PersonRow({ p, view, send, copied, onCopy, onRotate, onRemove }: {
-  p: ParticipantView; view: TabProps["view"]; send: TabProps["send"]; copied: boolean;
-  onCopy?: () => void; onRotate?: () => void; onRemove?: () => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const isMe = p.id === view.me.participantId;
-  const isOrganizer = view.me.isOrganizer;
-  return (
-    <li id={p.id} tabIndex={-1}>
-      <div className={styles.person}>
-        <div className={styles.personMain}>
-          <p>
-            <span className={styles.personName}>{p.name}</span>
-            <span className={styles.personRole}> · {p.roleLabel}</span>
-            {p.isOrganizer ? <> <Badge>여는 사람</Badge></> : null}
-            {isMe ? <> <Badge outline>나</Badge></> : null}
-          </p>
-          <p className={styles.personFacts}>
-            {p.submittedAt
-              ? <Badge tone="success" title={formatDateTime(p.submittedAt)}>입장 제출함</Badge>
-              : <Badge tone="neutral">입장 제출 전</Badge>}
-            <span className="num">공유 카드 {p.sharedCardCount}</span>
-            <span className="num">답한 사례 {p.answeredCaseCount}</span>
-          </p>
-        </div>
-        {isOrganizer && !editing ? (
-          <div className={styles.actions}>
-            {onCopy ? (
-              <Button size="sm" onClick={onCopy} aria-label={`${p.name} 링크 복사`}
-                icon={copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}>
-                {copied ? "복사함" : "링크 복사"}
-              </Button>
-            ) : null}
-            {onRotate ? <Button variant="ghost" size="sm" icon={<RefreshCw size={13} aria-hidden="true" />} onClick={onRotate} aria-label={`${p.name} 링크 재발급`}>재발급</Button> : null}
-            <Button variant="ghost" size="sm" icon={<Pencil size={13} aria-hidden="true" />} onClick={() => setEditing(true)} aria-label={`${p.name} 고치기`}>고치기</Button>
-            {onRemove ? <Button variant="ghost" size="sm" icon={<UserMinus size={13} aria-hidden="true" />} onClick={onRemove} aria-label={`${p.name} 빼기`}>빼기</Button> : null}
-          </div>
-        ) : null}
-      </div>
-      {editing ? (
-        <PersonForm
-          title={`${p.name} 고치기`}
-          submitLabel="저장"
-          initial={p}
-          onCancel={() => setEditing(false)}
-          onSubmit={async (v) => { await send({ type: "update-participant", participantId: p.id, ...v }); setEditing(false); }}
-        />
-      ) : null}
-    </li>
-  );
-}
-
-function PersonForm({ title, submitLabel, initial, onCancel, onSubmit }: {
-  title: string; submitLabel: string; initial?: ParticipantView;
+function PersonForm({ id: formId, title, submitLabel, initial, onCancel, onSubmit }: {
+  id?: string; title: string; submitLabel: string; initial?: ParticipantView;
   onCancel: () => void; onSubmit: (v: { name: string; roleLabel: string }) => Promise<void>;
 }) {
   const id = useId();
@@ -192,7 +203,8 @@ function PersonForm({ title, submitLabel, initial, onCancel, onSubmit }: {
   }
 
   return (
-    <form className={styles.form} onSubmit={submit} noValidate aria-label={title} onKeyDown={(e) => { if (e.key === "Escape" && !action.pending) onCancel(); }}>
+    <form id={formId} className={styles.form} onSubmit={submit} noValidate aria-labelledby={`${id}-title`} onKeyDown={(e) => { if (e.key === "Escape" && !action.pending) onCancel(); }}>
+      <h3 id={`${id}-title`}>{title}</h3>
       <div className={styles.form2}>
         <TextField id={`${id}-name`} label="이름" required maxLength={60} value={name} autoFocus autoComplete="off"
           onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })); }} error={errors.name} />

@@ -17,7 +17,9 @@
     "start:lan": "BM_LAN=1 BM_ADMIN=0 next start -H 0.0.0.0 --port 3010",
     "verify": "npm run check && npm run build && npm run test:e2e",
     "eval": "tsx evals/run.ts",
-    "seed:demo": "tsx scripts/seed-demo.ts"
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "ui:audit": "node scripts/ui-audit.mjs",
+    "ui:vision": "node scripts/ui-vision.mjs"
   },
   "dependencies": {
     "lucide-react": "1.17.0",
