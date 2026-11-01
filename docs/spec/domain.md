@@ -56,7 +56,7 @@
 5. `decide`: route `decide` Divergence를 안건별로 묶고 결정권자, 되돌림 가능성 표시.
 6. `pending`: 미제출 참석자, 공개되지 않은 사례, 비교하지 않은 안건.
 7. `precedents`: 연결된 active 판례.
-모든 항목은 Ref 인용을 가진다. 인용 없는 항목은 만들지 않는다. 열린 Concern은 해당 항목에 붙는다.
+`goal`(목적 차이), `aligned`, `inform`, `decide` 항목은 Ref 인용이 있어야 만든다. `owner`, `pending`, `precedents`와 "목적 미정"은 구조 사실이라 인용 없이 만든다. 항목 key는 결정적이다(`goal`, `owner:<agendaId>`, `owner-div:<divId>`, `aligned:<caseId>`, `inform:<divId>`, `decide:<agendaId>`, `pending:submit:<participantId>`, `pending:case:<caseId>`, `pending:agenda:<agendaId>`, `precedent:<precedentId>`). 정렬은 안건 position, 그다음 id. 열린 Concern은 key로 항목에 붙는다(뷰에서).
 
 ## 불변 조건 (테스트로 지킨다)
 1. 소유자가 아닌 행위자의 어떤 뷰·API 응답에도 Artifact.content, StanceCandidate, evidence quote, privateTo가 다른 AiRun/Event가 나오지 않는다.
