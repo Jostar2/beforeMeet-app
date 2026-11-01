@@ -16,3 +16,4 @@ evals/results/
 docs/submissions/
 .private-submissions/
 .vercel
+.next-*/
