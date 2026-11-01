@@ -1,0 +1,27 @@
+.muted { color: var(--muted); font-size: var(--text-sm); }
+.note { margin-top: var(--space-3); color: var(--neutral-text); font-size: var(--text-sm); }
+.code { padding: 0 4px; border-radius: var(--radius-sm); background: var(--surface-sunken); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.testRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-4); }
+.testRow + div:not(:empty) { margin-top: var(--space-3); }
+
+.stages { margin: 0; padding: 0; list-style: none; }
+.stage {
+  display: grid; gap: var(--space-3); padding: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+.stage + .stage { border-top: 1px solid var(--line); }
+.stageHead { display: grid; gap: 2px; min-width: 0; }
+.stageFields { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.stageInfo { display: grid; gap: 4px; min-width: 0; font-size: var(--text-sm); }
+.warn { display: flex; align-items: flex-start; gap: 6px; color: var(--warn-text); font-weight: 600; }
+.warn svg { margin-top: 3px; }
+
+@media (min-width: 640px) {
+  .stageFields { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+}
+@media (min-width: 1024px) {
+  .stage { grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); column-gap: var(--space-5); }
+  .stageHead { grid-row: span 2; }
+}
+
+.saveRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }

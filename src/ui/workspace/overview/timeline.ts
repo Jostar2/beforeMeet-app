@@ -1,0 +1,103 @@
+// 타임라인 이벤트 → 사람이 읽는 문장. 순수 함수. 이벤트 type 목록은 src/server/commands/*, src/ai/jobs.ts의 emit.
+import type { AiStage, DomainEvent } from "@/domain/types";
+import type { MeetingView } from "@/domain/view-types";
+import { STAGE_LABEL } from "../../labels";
+
+const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+const quote = (s: string | null | undefined, max = 60) => (s ? `“${s.length > max ? `${s.slice(0, max - 1)}…` : s}”` : "");
+
+export interface TimelineLine {
+  id: string;
+  actor: string;
+  text: string;
+  at: string;
+  private: boolean;
+}
+
+/** 행위자 이름. 지운 참석자는 이 뷰에 없으므로 "빠진 참석자". actorId null은 AI 작업(시스템). */
+export function actorName(view: Pick<MeetingView, "participants" | "me">, actorId: string | null): string {
+  if (actorId === null) return "AI";
+  if (actorId === view.me.participantId) return `${view.me.name}(나)`;
+  const p = view.participants.find((x) => x.id === actorId);
+  return p ? `${p.name} · ${p.roleLabel}` : "빠진 참석자";
+}
+
+export function describeEvent(e: DomainEvent, view: Pick<MeetingView, "participants" | "agenda" | "cases" | "me">): string {
+  const p = e.payload ?? {};
+  const agenda = view.agenda.find((a) => a.id === e.targetId);
+  const person = view.participants.find((x) => x.id === e.targetId);
+  const caseQ = view.cases.find((c) => c.id === e.targetId)?.question;
+  const stage = str(p.stage) as AiStage | null;
+  const stageLabel = stage && stage in STAGE_LABEL ? STAGE_LABEL[stage] : "AI 작업";
+  const code = str(p.code);
+
+  switch (e.type) {
+    case "meeting.created": return "회의를 만들었습니다";
+    case "meeting.updated": return "회의 정보를 고쳤습니다";
+    case "agenda.added": return `안건을 추가했습니다 ${quote(agenda?.question)}`.trim();
+    case "agenda.updated": return p.ownerChanged ? `안건의 결정권자를 바꿨습니다 ${quote(agenda?.question)}`.trim() : `안건을 고쳤습니다 ${quote(agenda?.question)}`.trim();
+    case "agenda.removed": return `안건을 지웠습니다 ${quote(str(p.question))}`.trim();
+    case "agenda.reordered": return "안건 순서를 바꿨습니다";
+    case "participant.added": return person ? `참석자를 추가했습니다: ${person.name} · ${person.roleLabel}` : "참석자를 추가했습니다";
+    case "participant.updated": return person ? `참석자 정보를 고쳤습니다: ${person.name}` : "참석자 정보를 고쳤습니다";
+    case "participant.removed": return "참석자를 뺐습니다";
+    case "participant.link-rotated": return person ? `참석자 링크를 재발급했습니다: ${person.name}` : "참석자 링크를 재발급했습니다";
+    case "artifact.added": return `작업물을 올렸습니다 ${quote(str(p.name))}`.trim();
+    case "artifact.removed": return `작업물을 지웠습니다 ${quote(str(p.name))}`.trim();
+    case "ai.queued": return `AI 작업을 요청했습니다: ${stageLabel}`;
+    case "ai.succeeded": return `AI 작업을 마쳤습니다: ${stageLabel}${typeof p.created === "number" ? ` (${p.created}개 만듦)` : ""}`;
+    case "ai.failed": return `AI 작업이 실패했습니다: ${stageLabel}`;
+    case "candidate.included": return "입장 후보를 포함했습니다";
+    case "candidate.excluded": return "입장 후보를 제외했습니다";
+    case "candidate.deferred": return "입장 후보를 보류했습니다";
+    case "card.created": return "입장 카드를 만들었습니다";
+    case "card.shared": return "입장 카드를 공유했습니다";
+    case "card.updated": return "입장 카드를 고쳤습니다";
+    case "card.withdrawn": return "입장 카드를 철회했습니다";
+    case "stance.submitted": return typeof p.sharedCards === "number" ? `입장을 제출했습니다 (카드 ${p.sharedCards}개)` : "입장을 제출했습니다";
+    case "paraphrase.created": return "다른 사람의 카드를 바꿔 말했습니다";
+    case "paraphrase.confirmed": return "바꿔 말한 문장이 맞다고 확인했습니다";
+    case "paraphrase.rejected": return "바꿔 말한 문장을 거절했습니다";
+    case "case.created": return `사례를 만들었습니다 ${quote(caseQ)}`.trim();
+    case "case.updated": return `사례를 고쳤습니다 ${quote(caseQ)}`.trim();
+    case "case.deleted": return "사례를 지웠습니다";
+    case "case.opened": return `사례를 열었습니다 ${quote(caseQ)}`.trim();
+    case "case.answered": return `사례에 답했습니다 ${quote(caseQ)}`.trim();
+    case "case.revealed": return p.forced ? `사례를 강제 공개했습니다 ${quote(caseQ)}`.trim() : `사례 답이 공개됐습니다 ${quote(caseQ)}`.trim();
+    case "case.marked": return p.outcome === "aligned" ? `사례를 "이미 맞음"으로 표시했습니다 ${quote(caseQ)}`.trim() : `사례 표시를 지웠습니다 ${quote(caseQ)}`.trim();
+    case "divergence.created": return "갈린 지점을 직접 추가했습니다";
+    case "divergence.accepted": return "갈린 지점을 수락했습니다";
+    case "divergence.edited": return "수락한 갈린 지점을 고쳤습니다";
+    case "divergence.declined": return "갈린 지점 후보를 기각했습니다";
+    case "divergence.merged": return "갈린 지점을 병합했습니다";
+    case "divergence.snoozed": return "갈린 지점 후보를 보류했습니다";
+    case "divergence.reopened": return "갈린 지점을 다시 후보로 돌렸습니다";
+    case "brief.published": return typeof p.version === "number" ? `사전 브리프를 게시했습니다: v${p.version}` : "사전 브리프를 게시했습니다";
+    case "precedent.linked": return code ? `판례를 연결했습니다: ${code}` : "판례를 연결했습니다";
+    case "precedent.unlinked": return code ? `판례 연결을 풀었습니다: ${code}` : "판례 연결을 풀었습니다";
+    case "concern.raised": return "이의를 걸었습니다";
+    case "concern.resolved": return "이의를 해결했습니다";
+    case "concern.dismissed": return "이의를 기각했습니다";
+    case "decision.saved": return "결정문을 저장했습니다";
+    case "decision.status-changed": return "결정 상태를 바꿨습니다";
+    case "decision.approved": return code ? `결정을 승인했습니다 → 판례 ${code}` : "결정을 승인했습니다";
+    case "precedent.created": return code ? `판례를 남겼습니다: ${code}` : "판례를 남겼습니다";
+    case "precedent.superseded": return code ? `판례를 대체했습니다: ${code} → ${str(p.supersededByCode) ?? "새 판례"}` : "판례를 대체했습니다";
+    case "action.added": return "후속 작업을 제안했습니다";
+    case "action.removed": return "후속 작업을 지웠습니다";
+    case "action.accepted": return "후속 작업을 수락했습니다";
+    case "action.reflected": return "후속 작업을 반영하고 링크를 남겼습니다";
+    default: return `기록: ${e.type}`;
+  }
+}
+
+/** 최신 n개. 서버가 최신순으로 준다. */
+export function timelineLines(view: MeetingView, max = 20): TimelineLine[] {
+  return view.timeline.slice(0, max).map((e) => ({
+    id: e.id,
+    actor: actorName(view, e.actorId),
+    text: describeEvent(e, view),
+    at: e.at,
+    private: e.privateTo !== null,
+  }));
+}

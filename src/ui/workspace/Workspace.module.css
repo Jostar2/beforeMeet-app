@@ -1,0 +1,11 @@
+.loading { padding: var(--space-6) 0; color: var(--muted); font-size: var(--text-sm); }
+.fatal { display: grid; gap: var(--space-3); max-width: 560px; }
+.fatalDetail { color: var(--muted); font-size: var(--text-sm); }
+.fatalActions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* 속성줄. 한 줄로 자르는 목적 문장이 격자 칸을 넓히지 않게 min-width 0 */
+.props { min-width: 0; }
+.tabs { min-width: 0; }
+.goalProp { flex: 1 1 100%; min-width: 0; }
+.goalText { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.noGoal { color: var(--coral-text); font-weight: 650; }

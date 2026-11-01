@@ -41,14 +41,14 @@ function emitCard(ctx: Ctx, actor: Actor, type: string, card: StanceCard, payloa
 
 /**
  * shared 카드가 바뀌거나 철회됐을 때의 연쇄. 같은 트랜잭션에서 부른다.
- * 바꿔 말하기 pending/confirmed → stale, 인용한 분류 항목(candidate/accepted) → evidenceChanged,
+ * 바꿔 말하기 pending/confirmed → stale, 인용한 분류 항목(candidate/accepted/snoozed. 보류는 그대로 수락될 수 있다) → evidenceChanged,
  * 그 분류 항목을 묶은 draft 결정 → evidenceChanged, approved 결정의 판례 → evidenceChanged(snapshot은 그대로).
  */
 function cascadeCardChange(ctx: Ctx, card: StanceCard) {
   const paraphrases = query(ctx.db, "paraphrases", "cardId = ? AND status IN ('pending', 'confirmed')", [card.id]);
   for (const p of paraphrases) update(ctx.db, "paraphrases", { id: p.id }, { status: "stale" });
 
-  const divergences = query(ctx.db, "divergences", "meetingId = ? AND status IN ('candidate', 'accepted')", [card.meetingId])
+  const divergences = query(ctx.db, "divergences", "meetingId = ? AND status IN ('candidate', 'accepted', 'snoozed')", [card.meetingId])
     .filter((d) => d.citations.some((ref) => ref.type === "card" && ref.id === card.id));
   const divergenceIds = new Set(divergences.map((d) => d.id));
   for (const d of divergences) {

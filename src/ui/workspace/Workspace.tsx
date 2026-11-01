@@ -1,0 +1,159 @@
+"use client";
+// "/p/[token]" 회의 작업공간. 명세: docs/spec/screens.md "/p/[token]". 탭 계약: ./types.ts
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { RotateCw } from "lucide-react";
+import { useCallback, useEffect, useState, type ComponentType } from "react";
+import type { MeetingView } from "@/domain/view-types";
+import type { ApiError } from "../api";
+import type { WorkspaceTab } from "../format";
+import { TAB_LABEL, TAB_ORDER } from "../labels";
+import { AppShell } from "../kit/AppShell";
+import { Alert } from "../kit/Alert";
+import { Button } from "../kit/Button";
+import { Card } from "../kit/Card";
+import { Tabs, type TabItem } from "../kit/Tabs";
+import buttonStyles from "../kit/Button.module.css";
+import { isFatalViewError, removeLink, saveLink, useMeetingView } from "../store";
+import { BriefTab } from "./BriefTab";
+import { CasesTab } from "./CasesTab";
+import { DecisionsTab } from "./DecisionsTab";
+import { OverviewTab } from "./OverviewTab";
+import { StanceTab } from "./StanceTab";
+import { TriageTab } from "./TriageTab";
+import { WorkspaceHeader } from "./WorkspaceHeader";
+import type { TabProps } from "./types";
+import styles from "./Workspace.module.css";
+
+const TAB_COMPONENT: Record<WorkspaceTab, ComponentType<TabProps>> = {
+  overview: OverviewTab,
+  stance: StanceTab,
+  cases: CasesTab,
+  triage: TriageTab,
+  brief: BriefTab,
+  decisions: DecisionsTab,
+};
+
+const isTab = (v: string | null): v is WorkspaceTab => v !== null && (TAB_ORDER as readonly string[]).includes(v);
+const homeLink = [buttonStyles.button, buttonStyles.primary].join(" ");
+
+export function Workspace({ token }: { token: string }) {
+  const state = useMeetingView(token);
+  const { view, error, send, reload } = state;
+
+  // 뷰가 오면 이 브라우저의 "내 회의"에 저장(처음 연 참석자 링크도 저장된다). 제목·역할이 바뀌면 메타를 고친다.
+  const meetingId = view?.meeting.id;
+  const title = view?.meeting.title;
+  const roleLabel = view?.me.roleLabel;
+  useEffect(() => {
+    if (meetingId && title !== undefined && roleLabel !== undefined) saveLink({ token, meetingId, title, roleLabel });
+  }, [token, meetingId, title, roleLabel]);
+
+  useEffect(() => {
+    if (title) document.title = `${title} — beforeMeet`;
+  }, [title]);
+
+  if (!view) {
+    if (error) return <FatalScreen error={error} token={token} onRetry={reload} />;
+    return (
+      <AppShell>
+        <p className={styles.loading} role="status">회의를 불러오는 중…</p>
+      </AppShell>
+    );
+  }
+
+  return (
+    <AppShell testMode={view.testMode}>
+      <LoadedWorkspace view={view} token={token} send={send} reload={reload} error={error} />
+    </AppShell>
+  );
+}
+
+function LoadedWorkspace({ view, token, send, reload, error }: {
+  view: MeetingView; token: string; send: TabProps["send"]; reload: () => Promise<void>; error: ApiError | null;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get("tab");
+
+  const allowed = TAB_ORDER.filter((t) => t !== "triage" || view.me.isOrganizer);
+  const fromUrl: WorkspaceTab = isTab(urlTab) && allowed.includes(urlTab) ? urlTab : "overview";
+
+  // 화면 상태는 바로 바꾸고 URL은 뒤따라 맞춘다. 뒤로 가기 등으로 URL이 바뀌면 그 값을 따른다.
+  const [tab, setTab] = useState<WorkspaceTab>(fromUrl);
+  const [seenUrlTab, setSeenUrlTab] = useState(fromUrl);
+  if (seenUrlTab !== fromUrl) {
+    setSeenUrlTab(fromUrl);
+    setTab(fromUrl);
+  }
+  const [focus, setFocus] = useState<{ id: string | null; seq: number }>({ id: null, seq: 0 });
+
+  const changeTab = useCallback((next: WorkspaceTab, targetId: string | null = null) => {
+    setTab(next);
+    setSeenUrlTab(next);
+    setFocus((f) => ({ id: targetId, seq: targetId ? f.seq + 1 : f.seq }));
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === "overview") params.delete("tab");
+    else params.set("tab", next);
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [router, pathname, searchParams]);
+
+  const navigate = useCallback<TabProps["navigate"]>((next, targetId) => changeTab(next, targetId ?? null), [changeTab]);
+
+  const todoCount = (t: WorkspaceTab) => view.todos.filter((x) => x.tab === t).length;
+  const items: TabItem<WorkspaceTab>[] = allowed.map((t) => {
+    const count = todoCount(t);
+    return { value: t, label: TAB_LABEL[t], count, countLabel: `내 할 일 ${count}개` };
+  });
+
+  const Content = TAB_COMPONENT[tab];
+
+  return (
+    <>
+      <WorkspaceHeader view={view} />
+      {error ? (
+        <Alert tone="warn" title="최신 상태를 불러오지 못했습니다" action={<Button size="sm" icon={<RotateCw size={13} aria-hidden="true" />} onClick={() => void reload()}>다시 불러오기</Button>}>
+          {error.message} 화면은 마지막으로 받은 상태입니다.
+        </Alert>
+      ) : null}
+      <div className={styles.tabs}>
+      <Tabs items={items} value={tab} onChange={(v) => changeTab(v)} label="회의 작업공간" idPrefix="ws">
+        <Content key={`${tab}:${focus.seq}`} view={view} token={token} send={send} navigate={navigate} focusId={focus.id} />
+      </Tabs>
+      </div>
+    </>
+  );
+}
+
+const FATAL_TEXT: Partial<Record<ApiError["code"], { title: string; body: string }>> = {
+  unauthorized: { title: "이 링크로는 열 수 없습니다", body: "링크가 잘못됐거나, 재발급되어 더 이상 쓰이지 않거나, 참석자에서 빠졌습니다. 여는 사람에게 새 링크를 받으세요." },
+  forbidden: { title: "이 회의를 볼 권한이 없습니다", body: "여는 사람에게 링크를 다시 받으세요." },
+  not_found: { title: "회의를 찾을 수 없습니다", body: "회의가 지워졌거나 다른 서버의 링크입니다." },
+};
+
+function FatalScreen({ error, token, onRetry }: { error: ApiError; token: string; onRetry: () => Promise<void> }) {
+  const fatal = isFatalViewError(error);
+  const text = FATAL_TEXT[error.code] ?? { title: "회의를 불러오지 못했습니다", body: "잠시 뒤 다시 시도하세요." };
+  const [removed, setRemoved] = useState(false);
+  return (
+    <AppShell>
+      <Card tone="alert" className={styles.fatal} role="alert">
+        <h1>{text.title}</h1>
+        <p>{text.body}</p>
+        <p className={styles.fatalDetail}>서버 응답: {error.message}</p>
+        <div className={styles.fatalActions}>
+          <Link href="/" className={homeLink}>내 회의로 가기</Link>
+          {fatal ? (
+            <Button onClick={() => { removeLink(token); setRemoved(true); }} disabled={removed}>
+              {removed ? "목록에서 지웠습니다" : "이 링크를 내 회의에서 지우기"}
+            </Button>
+          ) : (
+            <Button icon={<RotateCw size={14} aria-hidden="true" />} onClick={() => void onRetry()}>다시 시도</Button>
+          )}
+        </div>
+      </Card>
+    </AppShell>
+  );
+}

@@ -1,0 +1,19 @@
+.lead { color: var(--muted); font-size: var(--text-sm); margin-top: calc(var(--space-3) * -1); }
+.muted { color: var(--muted); font-size: var(--text-sm); }
+
+.list { display: grid; margin: 0; padding: 0; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); min-width: 0; }
+.row + .row { border-top: 1px solid var(--line); }
+.rowMain { display: grid; gap: 4px; flex: 1 1 280px; min-width: 0; }
+.rowTitle { font-weight: 650; overflow-wrap: anywhere; }
+.rowMeta { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); color: var(--muted); font-size: var(--text-sm); }
+.rowBadges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rowError { color: var(--danger-text); font-size: var(--text-sm); }
+.rowActions { display: flex; align-items: center; gap: var(--space-2); }
+
+.openForm { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); }
+.openField { flex: 1 1 260px; }
+/* 라벨 높이만큼 내려 입력칸과 버튼 줄을 맞춘다 */
+.openForm > button { margin-top: 25px; }
+.openAlert { margin-top: var(--space-3); }
+@media (max-width: 420px) { .openForm > button { margin-top: 0; width: 100%; } }

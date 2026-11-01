@@ -1,0 +1,182 @@
+"use client";
+// 분류함 동작 양식: 수락·고치기(accept/edit), 기각(decline), 병합(merge). 전달 내용(inform) 입력은 직접 추가와 함께 쓴다.
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import type { Divergence, DivergenceCategory, DivergenceRoute, InformSpec } from "@/domain/types";
+import type { MeetingView } from "@/domain/view-types";
+import { Alert } from "../../kit/Alert";
+import { Button } from "../../kit/Button";
+import { Checkbox, Select, TextArea } from "../../kit/Field";
+import { CATEGORY_LABEL, CATEGORY_RESOLUTION, DIVERGENCE_STATUS_LABEL, ROUTE_LABEL } from "../../labels";
+import { useAction } from "../cases/hooks";
+import { personLabel } from "../cases/model";
+import type { TabProps } from "../types";
+import styles from "./triage.module.css";
+
+export const CATEGORY_OPTIONS = (Object.keys(CATEGORY_LABEL) as DivergenceCategory[]).map((value) => ({ value, label: `${CATEGORY_LABEL[value]} (풀기: ${CATEGORY_RESOLUTION[value]})` }));
+export const ROUTE_OPTIONS = (Object.keys(ROUTE_LABEL) as DivergenceRoute[]).map((value) => ({ value, label: ROUTE_LABEL[value] }));
+
+// ── 전달 내용(정보 공유 경로) ───────────────────────────
+
+export interface InformDraft { fromId: string; toIds: string[]; what: string }
+
+export const informDraftOf = (inform: InformSpec | null): InformDraft => ({ fromId: inform?.fromId ?? "", toIds: inform?.toIds ?? [], what: inform?.what ?? "" });
+
+export function informErrors(d: InformDraft): { from?: string; to?: string; what?: string } {
+  return {
+    from: d.fromId ? undefined : "알리는 사람을 고르세요.",
+    to: d.toIds.length > 0 ? undefined : "받는 사람을 1명 이상 고르세요.",
+    what: d.what.trim() ? undefined : "무엇을 알릴지 적으세요.",
+  };
+}
+export const informValid = (d: InformDraft) => Object.values(informErrors(d)).every((x) => !x);
+export const informPayload = (d: InformDraft): InformSpec => ({ fromId: d.fromId, toIds: d.toIds, what: d.what.trim() });
+
+export function InformFields({ view, value, onChange, showErrors }: { view: MeetingView; value: InformDraft; onChange: (v: InformDraft) => void; showErrors: boolean }) {
+  const id = useId();
+  const err = showErrors ? informErrors(value) : {};
+  return (
+    <fieldset className={styles.sub}>
+      <legend className={styles.legend}>정보 공유: 누가 누구에게 무엇을</legend>
+      <Select id={`${id}-from`} label="알리는 사람" required placeholder="고르세요" value={value.fromId} error={err.from}
+        options={view.participants.map((p) => ({ value: p.id, label: personLabel(p) }))}
+        onChange={(e) => onChange({ ...value, fromId: e.target.value, toIds: value.toIds.filter((x) => x !== e.target.value) })} />
+      <fieldset aria-describedby={err.to ? `${id}-to-error` : undefined}>
+        <legend className={styles.legend}>받는 사람 <span aria-hidden="true" className={styles.fieldError}>*</span></legend>
+        <div className={styles.checkGrid}>
+          {view.participants.filter((p) => p.id !== value.fromId).map((p) => (
+            <Checkbox key={p.id} id={`${id}-to-${p.id}`} label={personLabel(p)} checked={value.toIds.includes(p.id)}
+              onChange={(e) => onChange({ ...value, toIds: e.target.checked ? [...value.toIds, p.id] : value.toIds.filter((x) => x !== p.id) })} />
+          ))}
+        </div>
+        {err.to ? <p id={`${id}-to-error`} className={styles.fieldError}>{err.to}</p> : null}
+      </fieldset>
+      <TextArea id={`${id}-what`} label="무엇을" required rows={2} maxLength={1000} value={value.what} error={err.what}
+        onChange={(e) => onChange({ ...value, what: e.target.value })} />
+    </fieldset>
+  );
+}
+
+// ── 수락 / 수락 항목 고치기 ─────────────────────────────
+
+interface FormBase {
+  view: MeetingView;
+  send: TabProps["send"];
+  d: Divergence;
+  onDone: (message: string) => void;
+  onCancel: () => void;
+}
+
+/** 열리면 첫 입력으로 포커스를 옮긴다(단축키로 열었을 때 바로 쓰게). */
+function useFirstFocus<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => { ref.current?.focus(); }, []);
+  return ref;
+}
+
+export function AcceptForm({ view, send, d, onDone, onCancel, mode }: FormBase & { mode: "accept" | "edit" }) {
+  const [category, setCategory] = useState<DivergenceCategory>(d.category);
+  const [route, setRoute] = useState<DivergenceRoute>(d.route);
+  const [summary, setSummary] = useState(d.summary);
+  const [inform, setInform] = useState<InformDraft>(informDraftOf(d.inform));
+  const [tried, setTried] = useState(false);
+  const action = useAction();
+  const first = useFirstFocus<HTMLSelectElement>();
+  const id = useId();
+  const summaryError = tried && !summary.trim() ? "요지를 적으세요." : null;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setTried(true);
+    if (!summary.trim() || (route === "inform" && !informValid(inform))) return;
+    const ok = await action.run(() => send({
+      type: "triage-divergence", divergenceId: d.id, action: mode, category, route, summary: summary.trim(),
+      inform: route === "inform" ? informPayload(inform) : null, reason: null, mergeInto: null,
+    }));
+    if (ok) onDone(mode === "accept" ? "수락했습니다. 브리프에 들어갑니다." : "수락한 항목을 고쳤습니다.");
+  }
+
+  return (
+    <form className={styles.form} onSubmit={submit} noValidate aria-labelledby={`${id}-title`}>
+      <p id={`${id}-title`} className={styles.formTitle}>{mode === "accept" ? "수락: 분류와 경로 확정" : "수락한 항목 고치기"}</p>
+      <div className={styles.row2}>
+        <Select ref={first} id={`${id}-cat`} label="분류" value={category} options={CATEGORY_OPTIONS} onChange={(e) => setCategory(e.target.value as DivergenceCategory)} />
+        <Select id={`${id}-route`} label="경로" value={route} options={ROUTE_OPTIONS} onChange={(e) => setRoute(e.target.value as DivergenceRoute)} />
+      </div>
+      <TextArea id={`${id}-summary`} label="요지" required rows={3} maxLength={1000} value={summary} error={summaryError} onChange={(e) => setSummary(e.target.value)} />
+      {route === "inform" ? <InformFields view={view} value={inform} onChange={setInform} showErrors={tried} /> : null}
+      {action.error ? <Alert tone="error" onDismiss={action.clearError}>{action.error}</Alert> : null}
+      <div className={styles.actions}>
+        <Button type="submit" variant="primary" loading={action.pending}>{mode === "accept" ? "수락" : "고친 내용 저장"}</Button>
+        <Button variant="ghost" onClick={onCancel} disabled={action.pending}>취소</Button>
+      </div>
+    </form>
+  );
+}
+
+// ── 기각 ───────────────────────────────────────────────
+
+export function DeclineForm({ send, d, onDone, onCancel }: FormBase) {
+  const [reason, setReason] = useState("");
+  const [tried, setTried] = useState(false);
+  const action = useAction();
+  const first = useFirstFocus<HTMLTextAreaElement>();
+  const id = useId();
+  const error = tried && !reason.trim() ? "기각 사유를 적으세요." : null;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setTried(true);
+    if (!reason.trim()) return;
+    const ok = await action.run(() => send({ type: "triage-divergence", divergenceId: d.id, action: "decline", category: null, route: null, summary: null, inform: null, reason: reason.trim(), mergeInto: null }));
+    if (ok) onDone("기각했습니다. 처리됨 목록에 사유와 함께 남습니다.");
+  }
+
+  return (
+    <form className={styles.form} onSubmit={submit} noValidate aria-labelledby={`${id}-title`}>
+      <p id={`${id}-title`} className={styles.formTitle}>기각</p>
+      <TextArea ref={first} id={`${id}-reason`} label="기각 사유" required rows={2} maxLength={1000} value={reason} error={error} onChange={(e) => setReason(e.target.value)}
+        hint="왜 갈린 지점이 아닌지 적습니다. 처리됨 목록에 남습니다." />
+      {action.error ? <Alert tone="error" onDismiss={action.clearError}>{action.error}</Alert> : null}
+      <div className={styles.actions}>
+        <Button type="submit" variant="danger" loading={action.pending}>기각</Button>
+        <Button variant="ghost" onClick={onCancel} disabled={action.pending}>취소</Button>
+      </div>
+    </form>
+  );
+}
+
+// ── 병합 ───────────────────────────────────────────────
+
+export function MergeForm({ view, send, d, onDone, onCancel }: FormBase) {
+  const targets = view.divergences.filter((x) => x.id !== d.id && (x.status === "candidate" || x.status === "accepted"));
+  const [target, setTarget] = useState("");
+  const [tried, setTried] = useState(false);
+  const action = useAction();
+  const first = useFirstFocus<HTMLSelectElement>();
+  const id = useId();
+  const error = tried && !target ? "합칠 대상을 고르세요." : null;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setTried(true);
+    if (!target) return;
+    const ok = await action.run(() => send({ type: "triage-divergence", divergenceId: d.id, action: "merge", category: null, route: null, summary: null, inform: null, reason: null, mergeInto: target }));
+    if (ok) onDone("병합했습니다. 인용과 관련 참석자가 대상 항목으로 옮겨졌습니다.");
+  }
+
+  return (
+    <form className={styles.form} onSubmit={submit} noValidate aria-labelledby={`${id}-title`}>
+      <p id={`${id}-title`} className={styles.formTitle}>병합</p>
+      {targets.length === 0 ? <p className={styles.muted}>합칠 수 있는 후보나 수락 항목이 없습니다.</p> : (
+        <Select ref={first} id={`${id}-target`} label="합칠 대상" required placeholder="고르세요" value={target} error={error} onChange={(e) => setTarget(e.target.value)}
+          hint="이 항목의 인용·관련 참석자·사례가 대상에 더해지고, 이 항목은 '병합'으로 처리됩니다."
+          options={targets.map((x) => ({ value: x.id, label: `[${DIVERGENCE_STATUS_LABEL[x.status]}] ${CATEGORY_LABEL[x.category]} · ${x.summary.length > 60 ? `${x.summary.slice(0, 60)}…` : x.summary}` }))} />
+      )}
+      {action.error ? <Alert tone="error" onDismiss={action.clearError}>{action.error}</Alert> : null}
+      <div className={styles.actions}>
+        <Button type="submit" variant="primary" loading={action.pending} disabled={targets.length === 0}>병합</Button>
+        <Button variant="ghost" onClick={onCancel} disabled={action.pending}>취소</Button>
+      </div>
+    </form>
+  );
+}

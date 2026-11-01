@@ -1,0 +1,28 @@
+// /casebook/[code] 판례 상세. 담당: B3. 명세: docs/spec/screens.md "/casebook/[code]"
+// 판례는 링크 토큰(이 브라우저의 localStorage)으로만 열 수 있어 내용은 클라이언트에서 불러온다.
+import type { Metadata } from "next";
+import { PrecedentScreen } from "@/ui/casebook/PrecedentScreen";
+import { AppShell } from "@/ui/kit/AppShell";
+
+interface Props {
+  params: Promise<{ code: string }>;
+}
+
+/** 잘못된 % 인코딩이면 받은 그대로 쓴다(서버가 "판례를 찾지 못했습니다"로 답한다). */
+function decode(raw: string): string {
+  try { return decodeURIComponent(raw); } catch { return raw; }
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { code } = await params;
+  return { title: `${decode(code)} — 판례집 — beforeMeet` };
+}
+
+export default async function PrecedentPage({ params }: Props) {
+  const { code } = await params;
+  return (
+    <AppShell>
+      <PrecedentScreen code={decode(code)} />
+    </AppShell>
+  );
+}
