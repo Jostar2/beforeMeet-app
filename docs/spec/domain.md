@@ -35,14 +35,14 @@
 ## 상태 전이와 권한
 - **입장 후보:** AI가 `pending`으로 만든다. 소유자만 `included`(카드 생성, 수정하면 origin `ai-edited`)/`excluded`/`deferred`로 바꾼다. 제외한 후보와 같은 문장은 다시 만들지 않는다(같은 정규화 텍스트면 저장 생략).
 - **제출:** 소유자만. 조건: `pending` 후보 0개, 목적 이해 카드 1개 이상. 제출하면 그 사람의 draft 카드가 모두 `shared`. 제출 뒤 새 카드를 만들면 바로 `shared`.
-- **제출 전 열람 금지:** 제출하지 않은 참석자에게는 남의 입장에서 나온 것을 내려주지 않는다(여는 사람 포함): 남의 shared 카드, 바꿔 말하기(내가 쓴 것 제외), 사례와 답, 분류 항목, 브리프(게시본·초안), 결정, 후속 작업, 연결 판례, 공유 AI 실행, 회의 구성 외의 공유 이벤트. 보이는 것은 회의 정보, 안건, 참석자와 제출 여부, 내 것, 내가 건 이의다. 그래서 사례를 만들려는 여는 사람도 먼저 제출한다.
-- **카드 수정:** 소유자만. shared 카드 수정 → revision+1, 그 카드를 가리키던 `pending`/`confirmed` Paraphrase는 `stale`, 그 카드를 인용한 Divergence와 draft Decision은 `evidenceChanged=true`, approved Decision의 판례에는 "근거 변경됨" 표시(판례 내용은 그대로). 철회 → `withdrawn`, 인용 화면에는 "[철회됨]"으로 나온다.
+- **제출 전 열람 금지:** 제출하지 않은 참석자에게는 남의 입장에서 나온 것을 내려주지 않는다(여는 사람 포함): 남의 shared 카드, 바꿔 말하기(내가 쓴 것 제외), 사례와 답, 분류 항목, 브리프(게시본·초안), 결정, 후속 작업, 연결 판례, 공유 AI 실행, 회의 구성 외의 공유 이벤트. 보이는 것은 회의 정보, 안건, 참석자와 제출 여부, 내 것, 내가 건 이의다. 같은 이유로 그것을 다루는 명령(사례, 답, 비교, 분류, 브리프, 판례 연결, 이의, 결정, 후속 작업, 바꿔 말하기)도 제출 전에는 `forbidden`이다(dispatch). 여는 사람도 먼저 제출한다.
+- **카드 수정:** 소유자만. shared 카드 수정 → revision+1, 그 카드를 가리키던 `pending`/`confirmed` Paraphrase는 `stale`, 그 카드를 인용한 Divergence(candidate·accepted·snoozed·declined)와 그 Divergence를 연결한 draft Decision은 `evidenceChanged=true`, approved Decision의 판례에는 "근거 변경됨" 표시(판례 내용은 그대로). 철회 → `withdrawn`, 인용 화면에는 "[철회됨]"으로 나온다.
 - **바꿔 말하기:** 카드 소유자가 아닌 제출자가 쓴다. 카드 소유자만 `confirmed`/`rejected`(사유 필수). `confirmed`가 상대이해. `rejected`는 `term` 분류 Divergence 후보를 자동으로 만들지 않는다. 대신 분류함에 "바꿔 말하기 거절" 신호로 보이고 비교 단계 입력이 된다. 응답 시점에 카드 revision이 바뀌었으면 `invalid`(카드 수정 연쇄가 이미 stale로 바꿔 둔다).
 - **사례:** AI 또는 여는 사람이 `draft` 생성. 여는 사람만 수정·`open`. 답은 `open`일 때 본인만 제출·수정. 공개: 답 대상자(제출자 중 여는 사람이 지정, 기본 전원)가 모두 내면 자동으로 `revealed`, 또는 여는 사람이 강제 공개(미제출자 `missingAtReveal`에 기록, 이벤트 남김). 공개 뒤 답 수정 불가.
 - **분류함:** AI 비교가 `candidate`를 만든다. 여는 사람만 `accepted`(분류·경로 확정)/`declined`(사유 필수)/`merged`/`snoozed`, 그리고 되돌리기(`reopen` → candidate). 수락한 항목은 `edit`로 분류·경로·요지·전달 내용을 고칠 수 있다(상태 유지). 여는 사람은 수동 Divergence도 만들 수 있다(origin `manual`, 바로 `accepted`). 사례에 `accepted` Divergence가 연결되면 사례 outcome은 `diverged`. 여는 사람은 `revealed`이고 열린 Divergence가 없는 사례를 `aligned`로 표시할 수 있다.
 - **브리프:** 초안은 DB 상태에서 매번 결정적으로 계산(`compileBrief`). 게시는 여는 사람만, 스냅샷 version+1. `candidate` Divergence는 브리프에 들어가지 않는다.
 - **이의:** 참석자 누구나. `resolved`는 건 사람만. `dismissed`는 대상 Decision의 결정권자(브리프 항목·Divergence면 여는 사람)만, 사유 필수.
-- **결정:** 해당 안건 결정권자만 작성·승인. AI 초안(origin `ai-draft`)은 결정권자가 요청한 경우에만 만든다. 승인 조건: 결정권자 지정됨, 그 결정·관련 Divergence에 `open` Concern 0개, statement·rationale 비어 있지 않음. 승인하면 `approvedRevision` 고정, Precedent 생성(같은 트랜잭션). 승인 뒤 수정 금지.
+- **결정:** 해당 안건 결정권자만 작성·승인. AI 초안(origin `ai-draft`)은 결정권자가 요청한 경우에만 만든다. 승인 조건: 결정권자 지정됨, `open` Concern 0개(대상: 이 결정, 연결한 Divergence, 브리프 항목 `decide:<agendaId>`와 연결한 Divergence의 `inform:<id>`·`owner-div:<id>`), statement·rationale 비어 있지 않음, evidenceChanged false. 승인하면 `approvedRevision` 고정, Precedent 생성(같은 트랜잭션). 승인 뒤 수정 금지.
 - **대체:** 새 결정이 승인될 때 `supersedes: precedentId`를 주면 같은 트랜잭션에서 옛 판례 `superseded`, 양쪽 링크.
 - **후속 작업:** 결정권자가 제안, 담당자만 `accepted`, 담당자만 `reflected`(link 필수).
 - **결정권자 없는 안건:** 결정 작성 불가. 브리프 owner 블록에 들어간다. 여는 사람이 결정권자를 지정하면 풀린다.
