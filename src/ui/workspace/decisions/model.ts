@@ -31,7 +31,8 @@ export function blockingConcerns(concerns: readonly Concern[], d: Pick<Decision,
 }
 
 /** 승인된 결정의 판례 코드. 타임라인의 decision.approved 이벤트, 없으면 판례집 목록에서 찾는다. */
-export function precedentCodeOf(d: Decision, timeline: readonly DomainEvent[], casebook: readonly PrecedentListItem[] | null): string | null {
+export function precedentCodeOf(d: Decision & { precedentCode?: string | null }, timeline: readonly DomainEvent[], casebook: readonly PrecedentListItem[] | null): string | null {
+  if (d.precedentCode) return d.precedentCode; // 뷰가 내려주는 값이 먼저
   const ev = timeline.find((e) => e.type === "decision.approved" && e.targetId === d.id);
   const code = ev?.payload.code;
   if (typeof code === "string") return code;

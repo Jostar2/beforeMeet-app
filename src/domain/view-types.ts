@@ -123,12 +123,12 @@ export interface MeetingView {
   cases: CaseView[];
   divergences: Divergence[]; // 여는 사람: 전부. 나머지: accepted만
   concerns: Concern[];
-  decisions: Decision[];
+  decisions: (Decision & { precedentCode: string | null })[];
   actions: ActionItem[];
   brief: { published: BriefVersionView | null; draft: BriefContent | null; draftDiffersFromPublished: boolean };
   precedentLinks: { precedentId: Id; code: string; statement: string; status: PrecedentStatus }[];
   runs: AiRun[]; // 나에게 보이는 것만(privateTo 확인)
-  refIndex: Record<string, RefView>; // key: `${type}:${id}`
+  refIndex: Record<string, RefView>; // key: `${type}:${id}`. 인용된 대상 + 내가 볼 수 있는 모든 카드(라벨 표시용)
   timeline: DomainEvent[]; // 공유 이벤트 + 내 비공개 이벤트, 최신순 최대 100
   readiness: Readiness;
   todos: Todo[];

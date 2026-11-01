@@ -18,6 +18,19 @@ export const HANDLERS: HandlerMap = {
 
 const organizerOnly = new Set<CommandType>(ORGANIZER_COMMANDS);
 
+/**
+ * 남의 입장에서 나온 것을 다루는 명령. 제출 전에는 그것이 보이지 않으므로(domain.md "제출 전 열람 금지") 실행도 막는다.
+ * 여는 사람도 같다.
+ */
+const SUBMITTED_ONLY = new Set<CommandType>([
+  "generate-cases", "create-case", "update-case", "delete-case", "open-case", "reveal-case", "mark-case", "answer-case",
+  "run-comparison", "triage-divergence", "create-divergence", "publish-brief", "link-precedent",
+  "raise-concern", "resolve-concern", "dismiss-concern",
+  "draft-decision", "save-decision", "set-decision-status", "approve-decision",
+  "add-action", "remove-action", "accept-action", "reflect-action",
+  "paraphrase-card", "respond-paraphrase",
+]);
+
 /** 본문을 검증해 Command로 바꾼다. 실패하면 invalid. */
 export function parseCommand(body: unknown): Command {
   const parsed = CommandSchema.safeParse(body);
@@ -45,6 +58,9 @@ export function dispatch(ctx: Ctx, actor: Actor, command: Command): DispatchResu
     if (!me || me.removedAt || me.meetingId !== actor.meetingId) throw forbidden("이 링크는 더 이상 유효하지 않습니다.");
     const fresh: Actor = { participantId: me.id, meetingId: me.meetingId, isOrganizer: me.isOrganizer };
     if (organizerOnly.has(command.type) && !fresh.isOrganizer) throw forbidden("회의를 연 사람만 할 수 있습니다.");
+    if (SUBMITTED_ONLY.has(command.type) && !get(ctx.db, "submissions", { participantId: fresh.participantId })?.submittedAt) {
+      throw forbidden("먼저 내 입장을 제출해야 합니다.");
+    }
     const out = handler(ctx, fresh, command as never) ?? {};
     return { result: out.result ?? null, afterCommit: out.afterCommit ?? [] };
   });

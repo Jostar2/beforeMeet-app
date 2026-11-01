@@ -15,7 +15,9 @@
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm test",
     "start:lan": "BM_LAN=1 next start -H 0.0.0.0 --port 3010",
-    "verify": "npm run check && npm run build && npm run test:e2e"
+    "verify": "npm run check && npm run build && npm run test:e2e",
+    "eval": "tsx evals/run.ts",
+    "seed:demo": "tsx scripts/seed-demo.ts"
   },
   "dependencies": {
     "lucide-react": "1.17.0",

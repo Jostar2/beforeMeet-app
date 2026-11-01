@@ -48,7 +48,7 @@ function cascadeCardChange(ctx: Ctx, card: StanceCard) {
   const paraphrases = query(ctx.db, "paraphrases", "cardId = ? AND status IN ('pending', 'confirmed')", [card.id]);
   for (const p of paraphrases) update(ctx.db, "paraphrases", { id: p.id }, { status: "stale" });
 
-  const divergences = query(ctx.db, "divergences", "meetingId = ? AND status IN ('candidate', 'accepted', 'snoozed')", [card.meetingId])
+  const divergences = query(ctx.db, "divergences", "meetingId = ? AND status IN ('candidate', 'accepted', 'snoozed', 'declined')", [card.meetingId])
     .filter((d) => d.citations.some((ref) => ref.type === "card" && ref.id === card.id));
   const divergenceIds = new Set(divergences.map((d) => d.id));
   for (const d of divergences) {

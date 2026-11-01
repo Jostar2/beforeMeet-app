@@ -373,7 +373,7 @@ function assertCascade(f: ReturnType<typeof cascadeFixture>) {
   const divChanged = (id: string) => get(ctx.db, "divergences", { id })?.evidenceChanged;
   assert.equal(divChanged("div_cand"), true);
   assert.equal(divChanged("div_acc"), true);
-  assert.equal(divChanged("div_decl"), false, "declined 분류 항목은 건드리지 않는다");
+  assert.equal(divChanged("div_decl"), true, "기각한 항목도 표시한다(되살렸을 때 근거가 바뀐 줄 알도록)");
   assert.equal(divChanged("div_other"), false);
 
   const decision = (id: string) => get(ctx.db, "decisions", { id });
@@ -506,7 +506,7 @@ test("paraphrase-card: 같은 작성자의 pending 바꿔 말하기는 stale로 
 test("paraphrase-card: 미제출자는 forbidden, 자기 카드·철회 카드는 invalid, 남의 draft는 not_found, revision 불일치는 conflict", () => {
   const f = paraphraseFixture();
   const { ctx, design, front, agenda } = f;
-  assertDomainError(() => run(ctx, front, { type: "paraphrase-card", cardId: f.cardId, cardRevision: 1, text: "t" }), "forbidden", /제출한 뒤/);
+  assertDomainError(() => run(ctx, front, { type: "paraphrase-card", cardId: f.cardId, cardRevision: 1, text: "t" }), "forbidden", /제출해야/);
   const frontDraft = run(ctx, front, { type: "create-card", agendaId: agenda[0].id, kind: "question", text: "초안" }).cardId as string;
   f.frontSubmit();
   // front의 초안은 제출로 shared가 됐다. 남의 draft 카드로는 아직 제출하지 않은 여는 사람의 카드를 쓴다.

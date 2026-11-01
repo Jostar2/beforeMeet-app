@@ -142,6 +142,8 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
     for (const items of Object.values(content.sections ?? {})) for (const item of items ?? []) refs.push(...item.refs);
   }
   const cardById = new Map(allCards.map((c) => [c.id, c]));
+  // 볼 수 있는 카드는 인용되지 않았어도 넣는다(화면이 카드 라벨 #n을 일관되게 보이도록).
+  for (const card of [...myCards, ...sharedCards]) refs.push({ type: "card", id: card.id, revision: card.revision });
   for (const a of visibleAnswers) {
     for (const cardId of a.cardIds) {
       const card = cardById.get(cardId);
@@ -210,7 +212,9 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
     cases,
     divergences,
     concerns,
-    decisions: gate ? decisions : [],
+    decisions: gate
+      ? decisions.map((d) => ({ ...d, precedentCode: d.precedentId ? get(db, "precedents", { id: d.precedentId })?.code ?? null : null }))
+      : [],
     actions: gate ? actions.map(toAction) : [],
     brief: { published, draft, draftDiffersFromPublished },
     precedentLinks,

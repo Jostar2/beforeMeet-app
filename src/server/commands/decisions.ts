@@ -67,7 +67,8 @@ function blockingConcerns(ctx: Ctx, d: Decision): Concern[] {
   return list(ctx.db, "concerns", { meetingId: d.meetingId, status: "open" }).filter((c) =>
     (c.targetType === "decision" && c.targetId === d.id)
     || (c.targetType === "divergence" && divs.has(c.targetId))
-    || (c.targetType === "brief-item" && c.targetId === `decide:${d.agendaId}`));
+    || (c.targetType === "brief-item" && (c.targetId === `decide:${d.agendaId}`
+      || [...divs].some((id) => c.targetId === `inform:${id}` || c.targetId === `owner-div:${id}`))));
 }
 
 const UNSAFE_LINK = /^\s*(javascript|data|vbscript|file):/i;
