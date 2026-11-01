@@ -57,7 +57,7 @@ function divergence(ctx: Ctx, id: string, status: Divergence["status"], extra: P
 function run(ctx: Ctx, id: string, startedAt: string, extra: Partial<AiRun> = {}) {
   insert(ctx.db, "aiRuns", {
     id, meetingId: MID, stage: "cases", targetId: AG1, model: "m", effort: "low", status: "succeeded", error: null, actorId: O, privateTo: null,
-    inputHash: "h", staleInput: false, created: 0, dropped: 0, usage: null, startedAt, finishedAt: startedAt, ...extra,
+    inputHash: "h", request: {}, staleInput: false, created: 0, dropped: 0, usage: null, startedAt, finishedAt: startedAt, ...extra,
   });
 }
 function decision(ctx: Ctx, id: string, status: Decision["status"], agendaId = AG1, ownerId = P) {
@@ -165,6 +165,7 @@ test("사례: 초안·예측은 여는 사람만, 답은 공개 뒤에만 전체
 
 test("갈린 지점: 여는 사람은 전부, 나머지는 accepted만. 숨은 갈린 지점의 이의는 건 사람만", () => {
   const ctx = setup();
+  submitted(ctx, O, P, Q);
   divergence(ctx, "div_c", "candidate");
   divergence(ctx, "div_a", "accepted");
   divergence(ctx, "div_x", "declined", { declineReason: "아님" });
@@ -186,6 +187,7 @@ test("갈린 지점: 여는 사람은 전부, 나머지는 accepted만. 숨은 �
 
 test("실행: 남의 privateTo 제외, 최근 20개 + 진행 중 전부, 최신순", () => {
   const ctx = setup();
+  submitted(ctx, O, P, Q);
   const at = (i: number) => new Date(Date.UTC(2026, 10, 1, 0, 0, i)).toISOString();
   run(ctx, "run_old_running", at(0), { status: "running", finishedAt: null });
   for (let i = 1; i <= 25; i++) run(ctx, `run_${String(i).padStart(2, "0")}`, at(i));
@@ -205,6 +207,7 @@ test("실행: 남의 privateTo 제외, 최근 20개 + 진행 중 전부, 최신�
 
 test("타임라인: privateTo null 또는 나, seq 내림차순 100개, seq 열은 내보내지 않음", () => {
   const ctx = setup();
+  submitted(ctx, O, P, Q);
   for (let i = 0; i < 105; i++) {
     insert(ctx.db, "events", { id: `evt_${i}`, seq: nextSeq(ctx.db, "events"), meetingId: MID, actorId: O, type: "x", targetType: "t", targetId: "t", revision: null, payload: {}, privateTo: i % 10 === 0 ? Q : null, at: ctx.now() });
   }
@@ -261,13 +264,17 @@ test("인용 색인: stale·철회·볼 수 없는 카드·답의 cardIds·원�
 
   const o = getMeetingView(ctx, act(O, true)); // 제출 안 함
   assert.ok(Object.keys(o.refIndex).every((k) => !k.startsWith("card:")), "제출 전에는 남의 카드를 해석하지 않는다");
-  assert.ok(o.refIndex["answer:ans_q"], "공개된 답은 해석된다");
+  assert.equal(o.refIndex["answer:ans_q"], undefined, "제출 전에는 공개된 답도 해석하지 않는다");
+  submitted(ctx, O);
+  assert.ok(getMeetingView(ctx, act(O, true)).refIndex["answer:ans_q"], "제출하면 공개된 답을 해석한다");
 });
 
 test("브리프: 게시본은 최신 버전, 초안은 여는 사람만, 달라졌는지는 inputHash로", () => {
   const ctx = setup();
   card(ctx, "card_p1", P, "shared", { agendaId: null, kind: "goal" });
   submitted(ctx, P);
+  assert.equal(getMeetingView(ctx, act(O, true)).brief.draft, null, "여는 사람도 제출 전에는 초안을 보지 않는다");
+  submitted(ctx, O);
   const o0 = getMeetingView(ctx, act(O, true));
   assert.ok(o0.brief.draft);
   assert.equal(o0.brief.published, null);
@@ -331,9 +338,12 @@ test("준비도와 할 일: 결정·후속 작업·결정권자 지정·제출·
   assert.deepEqual(p.todos.map((t) => [t.kind, t.targetId]), [["approve-decision", "dec_1"], ["resolve-concern", "con_d"]]);
 
   const q = getMeetingView(ctx, act(Q));
-  assert.deepEqual(q.todos.map((t) => t.kind), ["review-candidates", "submit-stance", "accept-action", "resolve-concern"]);
+  // 제출 전이라 결정·후속 작업은 보이지 않는다. 내가 건 이의는 보인다.
+  assert.deepEqual(q.todos.map((t) => t.kind), ["review-candidates", "submit-stance", "resolve-concern"]);
   assert.deepEqual(q.artifacts.map((a) => a.id), ["art_q"]);
 
+  submitted(ctx, Q);
+  assert.ok(getMeetingView(ctx, act(Q)).todos.some((t) => t.kind === "accept-action"), "제출하면 후속 작업이 보인다");
   update(ctx.db, "actions", { id: "act_1" }, { status: "accepted" });
   assert.ok(getMeetingView(ctx, act(Q)).todos.some((t) => t.kind === "reflect-action"));
 
@@ -344,6 +354,7 @@ test("준비도와 할 일: 결정·후속 작업·결정권자 지정·제출·
 
 test("판례 연결: 연결된 판례의 코드·결정문·상태", () => {
   const ctx = setup();
+  submitted(ctx, O, P, Q);
   insert(ctx.db, "precedents", {
     id: "prc_1", seq: 1, code: "BM-0001", decisionId: "dec_old", meetingId: "mtg_other", status: "superseded", supersededBy: null, supersedes: null, evidenceChanged: false, createdAt: ctx.now(),
     snapshot: { meetingTitle: "t", goal: null, agendaQuestion: "q", owner: { name: "n", roleLabel: "r" }, cases: [], divergences: [], decision: { statement: "옛 결정", rationale: "r", dissent: null, consequences: null, confirmation: null, reviewAt: null, appliesWhen: null, origin: "manual" }, actions: [], approvedAt: ctx.now() },

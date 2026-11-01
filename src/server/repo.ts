@@ -12,6 +12,8 @@ export interface ParaphraseRow extends Paraphrase { meetingId: string }
 export interface ActionRow extends ActionItem { meetingId: string }
 export interface PrecedentRow extends Precedent { seq: number }
 export interface EventRow extends DomainEvent { seq: number }
+/** request는 실행기가 다시 읽는 요청(extract의 작업물 id 등). 뷰로 내보내지 않는다. */
+export interface AiRunRow extends AiRun { request: Record<string, unknown> }
 export interface BriefRow { id: string; meetingId: string; version: number; content: BriefContent; organizerNote: string | null; publishedBy: string; publishedAt: string }
 export interface PrecedentLinkRow { meetingId: string; precedentId: string; linkedBy: string; linkedAt: string }
 
@@ -33,7 +35,7 @@ export interface Tables {
   actions: ActionRow;
   precedents: PrecedentRow;
   precedentLinks: PrecedentLinkRow;
-  aiRuns: AiRun;
+  aiRuns: AiRunRow;
   events: EventRow;
 }
 export type TableName = keyof Tables;
@@ -57,7 +59,7 @@ const SPECS: Record<TableName, Spec> = {
   actions: { key: ["id"], json: [], bool: [] },
   precedents: { key: ["id"], json: ["snapshot"], bool: ["evidenceChanged"] },
   precedentLinks: { key: ["meetingId", "precedentId"], json: [], bool: [] },
-  aiRuns: { key: ["id"], json: ["usage"], bool: ["staleInput"] },
+  aiRuns: { key: ["id"], json: ["usage", "request"], bool: ["staleInput"] },
   events: { key: ["id"], json: ["payload"], bool: [] },
 };
 

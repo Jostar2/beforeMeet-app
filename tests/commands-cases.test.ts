@@ -345,6 +345,20 @@ test("triage accept: 분류·경로·요지·전달 내용 덮어쓰기, triaged
   assert.equal(events(ctx, "divergence.accepted").length, 1);
 });
 
+test("triage edit: 수락한 항목의 분류·요지만 고치고 상태·사례 outcome은 그대로, 후보는 고칠 수 없다", () => {
+  const ctx = setup();
+  const caseId = revealedCase(ctx);
+  const div = candidate(ctx, { caseIds: [caseId], route: "decide", category: "priority" });
+  rejects(() => run(ctx, ORG, triage(div, { action: "edit", summary: "x" })), "invalid", /수락한 항목만/);
+  run(ctx, ORG, triage(div, {}));
+  run(ctx, ORG, triage(div, { action: "edit", category: "term", summary: "용어가 다름" }));
+  const d = get(ctx.db, "divergences", { id: div })!;
+  assert.deepEqual([d.status, d.category, d.route, d.summary], ["accepted", "term", "decide", "용어가 다름"]);
+  assert.equal(get(ctx.db, "cases", { id: caseId })!.outcome, "diverged");
+  assert.equal(events(ctx, "divergence.edited").length, 1);
+  rejects(() => run(ctx, actor("par_b"), triage(div, { action: "edit", summary: "y" })), "forbidden");
+});
+
 test("triage accept: 주지 않은 값은 후보 값을 쓰고, inform이 아니면 전달 내용을 비운다", () => {
   const ctx = setup();
   const div = candidate(ctx, { route: "decide", category: "priority", inform: INFORM });

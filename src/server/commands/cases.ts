@@ -117,7 +117,7 @@ function validateInform(ctx: Ctx, meetingId: Id, inform: InformSpec | null): Inf
 
 // ── 처리기 ────────────────────────────────────────────────
 
-const TRIAGE_EVENT = { accept: "accepted", decline: "declined", merge: "merged", snooze: "snoozed", reopen: "reopened" } as const;
+const TRIAGE_EVENT = { accept: "accepted", edit: "edited", decline: "declined", merge: "merged", snooze: "snoozed", reopen: "reopened" } as const;
 
 export const caseHandlers: HandlerMap = {
   "generate-cases": (ctx, actor, cmd) => {
@@ -270,6 +270,17 @@ export const caseHandlers: HandlerMap = {
         const inform = route === "inform" ? validateInform(ctx, actor.meetingId, cmd.inform ?? d.inform) : null;
         update(ctx.db, "divergences", { id: d.id }, { status: "accepted", category, route, summary, inform, declineReason: null, ...triaged });
         recomputeOutcome(ctx, actor.meetingId, d.caseIds);
+        ev({ category, route });
+        return;
+      }
+      case "edit": {
+        // 수락한 항목의 분류·경로·요지·전달 내용만 고친다. 상태와 사례 outcome은 그대로다.
+        if (d.status !== "accepted") throw invalid("수락한 항목만 고칠 수 있습니다.");
+        const category = cmd.category ?? d.category;
+        const route = cmd.route ?? d.route;
+        const summary = cmd.summary || d.summary;
+        const inform = route === "inform" ? validateInform(ctx, actor.meetingId, cmd.inform ?? d.inform) : null;
+        update(ctx.db, "divergences", { id: d.id }, { category, route, summary, inform, ...triaged });
         ev({ category, route });
         return;
       }

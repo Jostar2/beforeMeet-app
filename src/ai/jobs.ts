@@ -233,13 +233,12 @@ export function createRun(ctx: Ctx, actor: Actor, request: RunRequest): Id {
     id: runId, meetingId: actor.meetingId, stage: request.stage,
     targetId: request.stage === "extract" ? null : request.agendaId,
     model: setting.model, effort: setting.effort, status: "queued", error: null,
-    actorId: actor.participantId, privateTo, inputHash: hashInput(si), staleInput: false,
+    actorId: actor.participantId, privateTo, inputHash: hashInput(si), request: { ...request }, staleInput: false,
     created: 0, dropped: 0, usage: null, startedAt: now, finishedAt: null,
   });
-  // 실행기가 요청을 다시 읽는 곳. extract의 작업물 id는 aiRuns에 칸이 없어 여기에만 있다.
   emit(ctx, {
     meetingId: actor.meetingId, actorId: actor.participantId, type: "ai.queued", targetType: "aiRun", targetId: runId,
-    payload: { stage: request.stage, request }, privateTo,
+    payload: { stage: request.stage }, privateTo,
   });
   return runId;
 }
@@ -268,8 +267,7 @@ export async function runStage(transport: AiTransport, setting: { model: string;
 }
 
 function loadRequest(db: Db, run: AiRun): RunRequest {
-  const queued = list(db, "events", { targetType: "aiRun", targetId: run.id, type: "ai.queued" })[0];
-  const request = queued?.payload.request as RunRequest | undefined;
+  const request = get(db, "aiRuns", { id: run.id })?.request as RunRequest | undefined;
   if (!request || request.stage !== run.stage) throw new DomainError("internal", "AI 실행 요청 기록을 찾지 못했습니다.");
   return request;
 }

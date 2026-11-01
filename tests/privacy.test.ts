@@ -30,6 +30,7 @@ const answerMarkers = (w: Who) => [`SECRET-ANS-${w}-n41`, `SECRET-WHY-${w}-y42`]
 const WITHDRAWN_B = "SECRET-WD-B-w90";
 const PARA_B = "SECRET-PARA-B-p61";
 const DRAFT_CASE = "SECRET-DRAFTCASE-d13";
+const OPEN_CASE = "OPEN-CASE-SCENARIO-5d1";
 const PREDICTED = "SECRET-PRED-x29";
 const DIV_SUMMARY = "SECRET-DIVSUM-v50";
 
@@ -56,7 +57,7 @@ function seed(ctx: Ctx) {
     insert(db, "artifacts", { id: `art_${l}`, participantId: pid(w), kind: "doc", name: `${artName}.md`, content: `첫 줄\n${art}\n${quote}\n`, sha256: "0".repeat(64), lineCount: 3, createdAt: ctx.now() });
     insert(db, "aiRuns", {
       id: `run_${l}`, meetingId: MID, stage: "extract", targetId: null, model: "gpt-6-sol", effort: "low", status: "failed", error: run,
-      actorId: pid(w), privateTo: pid(w), inputHash: `hash-${l}`, staleInput: false, created: 2, dropped: 0, usage: null, startedAt: ctx.now(), finishedAt: ctx.now(),
+      actorId: pid(w), privateTo: pid(w), inputHash: `hash-${l}`, request: {}, staleInput: false, created: 2, dropped: 0, usage: null, startedAt: ctx.now(), finishedAt: ctx.now(),
     });
     insert(db, "candidates", { id: `cand_${l}1`, participantId: pid(w), agendaId: AGD, kind: "constraint", text: cand, evidence: [{ artifactId: `art_${l}`, startLine: 3, endLine: 3, quote }], needsConfirmation: false, status: "pending", aiRunId: `run_${l}`, createdAt: ctx.now() });
     insert(db, "candidates", { id: `cand_${l}2`, participantId: pid(w), agendaId: AGD, kind: "priority", text: candEx, evidence: [{ artifactId: `art_${l}`, startLine: 2, endLine: 2, quote: art }], needsConfirmation: false, status: "excluded", aiRunId: `run_${l}`, createdAt: ctx.now() });
@@ -89,16 +90,18 @@ function expectations(viewer: Who, s: State) {
     if (s.submitted.has(viewer) && s.submitted.has(owner)) must.push(...cardMarkers(owner));
     else mustNot.push(...cardMarkers(owner));
   }
+  const gate = s.submitted.has(viewer); // 제출 전에는 남의 입장에서 나온 것(사례·갈린 지점·브리프)을 보지 않는다
   for (const owner of PEOPLE) {
     if (!s.answered.has(owner)) continue;
-    if (owner === viewer || s.revealed) must.push(...answerMarkers(owner));
+    if (owner === viewer || (s.revealed && gate)) must.push(...answerMarkers(owner));
     else mustNot.push(...answerMarkers(owner));
   }
   // 철회된 카드 문장은 소유자 말고는 아무도 보지 못한다(제출 전에는 draft였다).
   if (viewer === "B") must.push(WITHDRAWN_B); else mustNot.push(WITHDRAWN_B);
   if (s.paraphrased) (viewer === "B" || s.submitted.has(viewer) ? must : mustNot).push(PARA_B);
-  if (s.draftCase) (viewer === "A" ? must : mustNot).push(DRAFT_CASE, PREDICTED);
-  if (s.divergence !== "none") (viewer === "A" || s.divergence === "accepted" ? must : mustNot).push(DIV_SUMMARY);
+  if (s.draftCase) (viewer === "A" && gate ? must : mustNot).push(DRAFT_CASE, PREDICTED);
+  if (s.draftCase) (gate ? must : mustNot).push(OPEN_CASE);
+  if (s.divergence !== "none") (gate && (viewer === "A" || s.divergence === "accepted") ? must : mustNot).push(DIV_SUMMARY);
   return { must, mustNot };
 }
 
@@ -131,6 +134,12 @@ function checkAll(ctx: Ctx, s: State, stage: string) {
       assert.ok(view.participants.every((p) => p.link === null), `[${stage}] ${viewer}: 남의 링크`);
     }
     if (!s.revealed) assert.ok(view.cases.every((c) => c.answers === null), `[${stage}] ${viewer}: 공개 전 답 목록`);
+    if (!s.submitted.has(viewer)) {
+      assert.deepEqual(view.cases, [], `[${stage}] ${viewer}: 제출 전인데 사례`);
+      assert.deepEqual(view.divergences, [], `[${stage}] ${viewer}: 제출 전인데 갈린 지점`);
+      assert.equal(view.brief.published, null, `[${stage}] ${viewer}: 제출 전인데 브리프`);
+      assert.deepEqual(view.decisions, [], `[${stage}] ${viewer}: 제출 전인데 결정`);
+    }
   }
 }
 
@@ -160,7 +169,7 @@ test("흐름 매 단계에서 누구의 뷰에도 남의 원문·후보·인용�
 
   const caseBase = { meetingId: MID, agendaId: AGD, rationale: "판별 이유", discriminating: true, origin: "ai" as const, aiRunId: null, revision: 1, outcome: null, revealedAt: null, missingAtReveal: [], answerTargets: [] };
   insert(ctx.db, "cases", { ...caseBase, id: "case_d", scenario: DRAFT_CASE, question: "초안 질문?", predicted: [{ participantId: pid("B"), answer: PREDICTED, cardIds: ["card_b1"] }], status: "draft", createdAt: ctx.now() });
-  insert(ctx.db, "cases", { ...caseBase, id: "case_o", scenario: "공개 상황", question: "열린 질문?", predicted: [{ participantId: pid("A"), answer: PREDICTED, cardIds: ["card_a1"] }], status: "open", createdAt: ctx.now() });
+  insert(ctx.db, "cases", { ...caseBase, id: "case_o", scenario: OPEN_CASE, question: "열린 질문?", predicted: [{ participantId: pid("A"), answer: PREDICTED, cardIds: ["card_a1"] }], status: "open", createdAt: ctx.now() });
   s.draftCase = true;
   checkAll(ctx, s, "S2a 초안 사례, 열린 사례");
 
@@ -176,8 +185,8 @@ test("흐름 매 단계에서 누구의 뷰에도 남의 원문·후보·인용�
     status: "accepted", declineReason: null, mergedInto: null, evidenceChanged: false, createdAt: ctx.now(), triagedBy: pid("A"), triagedAt: ctx.now(),
   });
   checkAll(ctx, s, "S2c B 답, 공개 전 답 인용");
-  // 답한 사람 목록은 내용 없이 모두에게 보인다.
-  for (const w of PEOPLE) {
+  // 답한 사람 목록은 내용 없이 제출한 사람 모두에게 보인다.
+  for (const w of ["A", "B"] as const) {
     const c = getMeetingView(ctx, actorOf(w)).cases.find((x) => x.id === "case_o");
     assert.deepEqual(c?.answeredIds, [pid("A"), pid("B")]);
   }
@@ -208,7 +217,7 @@ test("흐름 매 단계에서 누구의 뷰에도 남의 원문·후보·인용�
   const cView = getMeetingView(ctx, actorOf("C"));
   assert.equal(cView.refIndex["card:card_a1"], undefined);
   assert.equal(cView.refIndex["card:card_bw"], undefined);
-  assert.ok(cView.refIndex["answer:ans_b"], "공개된 답은 C도 해석된다");
+  assert.equal(cView.refIndex["answer:ans_b"], undefined, "제출 전에는 공개된 답도 해석하지 않는다");
   assert.equal(cView.refIndex["paraphrase:para_b"], undefined, "제출 전에는 남의 바꿔 말하기를 해석하지 않는다");
 
   // 브리프 게시(실제 compileBrief 결과를 게시본으로 저장).
@@ -216,12 +225,13 @@ test("흐름 매 단계에서 누구의 뷰에도 남의 원문·후보·인용�
   insert(ctx.db, "briefs", { id: "brf_1", meetingId: MID, version: 1, content, organizerNote: null, publishedBy: pid("A"), publishedAt: ctx.now() });
   emitPublic(ctx, "brief.published", "brief", "brf_1", pid("A"));
   checkAll(ctx, s, "S6 브리프 게시");
-  assert.ok(getMeetingView(ctx, actorOf("C")).brief.published, "게시본은 모두에게 보인다");
+  assert.equal(getMeetingView(ctx, actorOf("C")).brief.published, null, "제출 전에는 게시본도 보지 않는다");
 
   // 마지막으로 C 제출: 이제 C도 A·B의 shared 카드를 보지만 철회 카드와 원문은 여전히 못 본다.
   submit(ctx, "C");
   s.submitted.add("C");
   checkAll(ctx, s, "S7 C 제출");
+  assert.ok(getMeetingView(ctx, actorOf("C")).brief.published, "제출하면 게시본을 본다");
 });
 
 test("API 응답(GET /api/view, POST /api/command)도 행위자 기준으로 걸러지고 캐시되지 않는다", async () => {

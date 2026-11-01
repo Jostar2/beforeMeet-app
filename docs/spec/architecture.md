@@ -18,7 +18,8 @@ src/server/      서버 전용. UI에서 import 금지(eslint로 막음).
   db.ts          node:sqlite 열기, 스키마 마이그레이션, 트랜잭션
   auth.ts        링크 토큰 발급·검증(HMAC), 행위자 해석
   commands/      명령별 처리기. dispatch.ts가 진입점
-  view.ts        getMeetingView(db, actor): 행위자 기준으로 거른 뷰
+  view.ts        getMeetingView(ctx, actor): 행위자 기준으로 거른 뷰
+  runtime.ts     프로세스 싱글턴 Ctx. 시작할 때 끝나지 못한 AI 실행을 failed로 닫는다
   casebook.ts    판례 목록·상세
   settings.ts    단계별 모델 설정, 관리자 여부, 테스트 모드
   limits.ts      작업물 크기·형식·민감 경로 검사, AI 호출 한도
@@ -42,7 +43,7 @@ evals/           합성 시나리오, 평가 실행기
 | `POST /api/meetings` | 없음 | 회의 생성. 본문: 회의·참석자·안건. 응답: meetingId, 참석자별 링크 토큰 |
 | `GET /api/view` | `Authorization: Bearer <token>` | 행위자 기준 `MeetingView` |
 | `POST /api/command` | Bearer | 본문 `Command`(zod 검증). 응답 `{ok:true, result, view}` 또는 `{ok:false, error:{code, message}}` |
-| `GET /api/casebook` | Bearer(아무 회의든 유효 링크) | 판례 목록(필터 쿼리) |
+| `GET /api/casebook` | Bearer(아무 회의든 유효 링크) | 판례 목록(쿼리 status: active/superseded/all, category, q). 역할 필터는 화면에서 |
 | `GET /api/casebook/[code]` | Bearer | 판례 상세. `?format=md`면 Markdown |
 | `GET /api/settings` | 없음 | 단계별 설정, 키 존재 여부, 관리자 여부, 테스트 모드 |
 | `PUT /api/settings` | 관리자 모드 | 단계별 모델·강도 저장 |

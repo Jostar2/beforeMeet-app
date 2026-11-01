@@ -73,6 +73,9 @@ function createRuntime(): Ctx {
   const dir = dataDir();
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const db = openDb(join(dir, "beforemeet.sqlite"));
+  // 지난 프로세스에서 끝나지 못한 실행은 다시 이어 갈 수 없다. 실패로 닫아 동시 실행 한도에 잡히지 않게 한다.
+  db.prepare("UPDATE aiRuns SET status = 'failed', error = ?, finishedAt = ? WHERE status IN ('queued', 'running')")
+    .run("서버가 다시 시작되어 실행이 중단되었습니다. 다시 실행하세요.", new Date().toISOString());
   const secret = loadOrCreateSecret(join(dir, "secret"));
   const getCtx = () => ctx;
   const ctx: Ctx = {

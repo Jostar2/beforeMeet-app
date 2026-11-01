@@ -120,11 +120,8 @@ export const stanceHandlers: HandlerMap = {
       const artifact = get(ctx.db, "artifacts", { id: artifactId });
       if (!artifact || artifact.participantId !== actor.participantId) throw notFound("작업물");
     }
+    // 요청 이벤트는 createRun이 남긴다(ai.queued, 본인에게만).
     const runId = createRun(ctx, actor, { stage: "extract", artifactIds });
-    emit(ctx, {
-      meetingId: actor.meetingId, actorId: actor.participantId, type: "extraction.requested", targetType: "run", targetId: runId,
-      payload: { artifactIds }, privateTo: actor.participantId,
-    });
     return { result: { runId }, afterCommit: [() => ctx.ai.start(runId)] };
   },
   "resolve-candidate": (ctx, actor, cmd) => {

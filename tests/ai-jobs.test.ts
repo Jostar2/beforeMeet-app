@@ -293,7 +293,7 @@ test("실행 중 입력이 바뀌면 결과는 저장하고 staleInput=true", as
 
 test("호출 한도: 참석자당 최근 1시간 30회, 회의당 queued/running 4개 → rate_limited", () => {
   const { ctx } = setup(() => null);
-  const base = { meetingId: "mtg_1", stage: "extract" as const, targetId: null, model: "m", effort: "low" as const, error: null, privateTo: null, inputHash: "h", staleInput: false, created: 0, dropped: 0, usage: null, finishedAt: null };
+  const base = { meetingId: "mtg_1", stage: "extract" as const, targetId: null, model: "m", effort: "low" as const, error: null, privateTo: null, inputHash: "h", request: {}, staleInput: false, created: 0, dropped: 0, usage: null, finishedAt: null };
   for (let i = 0; i < 30; i++) insert(ctx.db, "aiRuns", { ...base, id: `run_h${i}`, actorId: "par_be", status: "succeeded", startedAt: "2026-11-01T00:00:00.500Z" });
   insert(ctx.db, "aiRuns", { ...base, id: "run_old", actorId: "par_org", status: "succeeded", startedAt: "2026-10-31T22:00:00.000Z" });
   assert.throws(() => run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] }), code("rate_limited"));

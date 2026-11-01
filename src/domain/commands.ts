@@ -73,7 +73,7 @@ export const CommandSchema = z.discriminatedUnion("type", [
 
   // 비교·분류 (여는 사람)
   z.strictObject({ type: z.literal("run-comparison"), agendaId: id.nullable() }),
-  z.strictObject({ type: z.literal("triage-divergence"), divergenceId: id, action: z.enum(["accept", "decline", "merge", "snooze", "reopen"]), category: category.nullable(), route: route.nullable(), summary: optText(1000), inform: inform.nullable(), reason: optText(1000), mergeInto: id.nullable() }),
+  z.strictObject({ type: z.literal("triage-divergence"), divergenceId: id, action: z.enum(["accept", "edit", "decline", "merge", "snooze", "reopen"]), category: category.nullable(), route: route.nullable(), summary: optText(1000), inform: inform.nullable(), reason: optText(1000), mergeInto: id.nullable() }),
   z.strictObject({ type: z.literal("create-divergence"), agendaId: id.nullable(), caseIds: z.array(id).max(10), category, route, summary: text(1000), participantIds: z.array(id).min(1).max(LIMITS.participants), citations: z.array(ref).max(30), inform: inform.nullable() }),
 
   // 브리프 (여는 사람)

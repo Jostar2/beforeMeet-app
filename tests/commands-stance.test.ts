@@ -175,7 +175,19 @@ test("run-extraction: 남의 작업물이나 없는 작업물이 섞이면 creat
   assertDomainError(() => run(ctx, design, { type: "run-extraction", artifactIds: ["art_9999"] }), "not_found", /작업물/);
 });
 
-test.todo("run-extraction: 본인 작업물이면 createRun(stage extract)을 부르고 { runId }와 커밋 뒤 ctx.ai.start(runId)를 돌려준다 (src/ai/jobs.ts createRun 구현 대기)");
+test("run-extraction: 본인 작업물이면 queued 실행(본인 전용)을 만들고 커밋 뒤 ctx.ai.start(runId)를 부른다", () => {
+  const { ctx, meetingId, design } = setup();
+  const started: string[] = [];
+  ctx.ai = { start: (id) => { started.push(id); }, drain: async () => {} };
+  const mine = addArtifact(ctx, design);
+  const { runId } = run(ctx, design, { type: "run-extraction", artifactIds: [mine, mine] });
+  const row = get(ctx.db, "aiRuns", { id: runId as string });
+  assert.deepEqual([row?.stage, row?.status, row?.privateTo, row?.meetingId], ["extract", "queued", design.participantId, meetingId]);
+  assert.deepEqual(row?.request, { stage: "extract", artifactIds: [mine] }, "같은 작업물은 한 번만");
+  assert.deepEqual(started, [runId], "커밋 뒤 한 번 시작");
+  const event = lastEvent(ctx, meetingId);
+  assert.deepEqual([event.type, event.privateTo], ["ai.queued", design.participantId]);
+});
 // ── resolve-candidate ───────────────────────────────────
 
 test("resolve-candidate include: 후보 문장 그대로면 ai-verbatim draft 카드, 후보 값의 종류·안건", () => {

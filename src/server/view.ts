@@ -64,8 +64,13 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
     .filter((p) => iSubmitted || p.authorId === meId)
     .map(toParaphrase);
 
+  // ---- 제출 전 차단 (domain.md "제출 전 열람 금지") ----
+  // 남의 입장을 바탕으로 만든 것(사례, 갈린 지점, 브리프, 결정, 공유 실행·이벤트)은 내가 제출한 뒤에만 본다.
+  // 여는 사람도 예외가 아니다. 사례를 만들려면 남의 카드를 봐야 하므로 여는 사람도 먼저 제출한다.
+  const gate = iSubmitted;
+
   // ---- 사례와 답 ----
-  const visibleCases = allCases.filter((c) => isOrganizer || c.status !== "draft");
+  const visibleCases = gate ? allCases.filter((c) => isOrganizer || c.status !== "draft") : [];
   const answersByCase = groupBy(allAnswers, (a) => a.caseId);
   const participantOrder = new Map(allParticipants.map((p, i) => [p.id, i]));
   const submittedIds = activeParticipants.filter((p) => isSubmitted(p.id)).map((p) => p.id);
@@ -88,16 +93,16 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
   const visibleAnswers = allAnswers.filter((a) => visibleCaseIds.has(a.caseId) && (a.participantId === meId || revealedCaseIds.has(a.caseId)));
 
   // ---- 갈린 지점·이의 ----
-  const divergences: Divergence[] = allDivergences.filter((d) => isOrganizer || d.status === "accepted");
+  const divergences: Divergence[] = gate ? allDivergences.filter((d) => isOrganizer || d.status === "accepted") : [];
   const visibleDivergenceIds = new Set(divergences.map((d) => d.id));
   const hiddenDivergenceIds = new Set(allDivergences.filter((d) => !visibleDivergenceIds.has(d.id)).map((d) => d.id));
   // 보이지 않는 갈린 지점에 걸린 이의는 건 사람에게만 보인다.
-  const concerns: Concern[] = allConcerns.filter((c) => !(c.targetType === "divergence" && hiddenDivergenceIds.has(c.targetId)) || c.raiserId === meId);
+  const concerns: Concern[] = allConcerns.filter((c) => c.raiserId === meId || (gate && !(c.targetType === "divergence" && hiddenDivergenceIds.has(c.targetId))));
 
   // ---- 브리프 ----
-  const published = latestBrief ? toBriefVersion(latestBrief) : null;
+  const published = gate && latestBrief ? toBriefVersion(latestBrief) : null;
   // 실패를 삼키지 않는다: 초안 계산 오류는 그대로 올라간다.
-  const draft = isOrganizer ? computeDraftBrief(db, mid) : null;
+  const draft = gate && isOrganizer ? computeDraftBrief(db, mid) : null;
   const draftDiffersFromPublished = isOrganizer && draft !== null && draft.inputHash !== (published?.content.inputHash ?? null);
 
   // ---- 참석자 ----
@@ -109,18 +114,25 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
     link: isOrganizer ? `/p/${issueToken(ctx.secret, p.id, p.tokenVersion)}` : null,
   }));
   // ---- 판례 연결 ----
-  const precedentLinks = query(db, "precedentLinks", "meetingId = ?", [mid], "ORDER BY linkedAt, rowid").flatMap((link) => {
+  const precedentLinks = (gate ? query(db, "precedentLinks", "meetingId = ?", [mid], "ORDER BY linkedAt, rowid") : []).flatMap((link) => {
     const p = get(db, "precedents", { id: link.precedentId });
     return p ? [{ precedentId: p.id, code: p.code, statement: p.snapshot.decision.statement, status: p.status }] : [];
   });
 
   // ---- AI 실행·타임라인: privateTo가 없거나 나인 것만 ----
-  const recentRuns = query(db, "aiRuns", "meetingId = ? AND (privateTo IS NULL OR privateTo = ?)", [mid, meId], `ORDER BY startedAt DESC, rowid DESC LIMIT ${RECENT_RUNS}`);
-  const activeRuns = query(db, "aiRuns", "meetingId = ? AND (privateTo IS NULL OR privateTo = ?) AND status IN ('queued', 'running')", [mid, meId], "ORDER BY startedAt DESC, rowid DESC");
+  const runScope = gate ? "(privateTo IS NULL OR privateTo = ?)" : "privateTo = ?";
+  const recentRuns = query(db, "aiRuns", `meetingId = ? AND ${runScope}`, [mid, meId], `ORDER BY startedAt DESC, rowid DESC LIMIT ${RECENT_RUNS}`);
+  const activeRuns = query(db, "aiRuns", `meetingId = ? AND ${runScope} AND status IN ('queued', 'running')`, [mid, meId], "ORDER BY startedAt DESC, rowid DESC");
   const runIds = new Set(recentRuns.map((r) => r.id));
+  // request(실행기 내부용 요청 기록)는 내보내지 않는다.
   const runs: AiRun[] = [...recentRuns, ...activeRuns.filter((r) => !runIds.has(r.id))]
-    .sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0));
-  const timeline: DomainEvent[] = query(db, "events", "meetingId = ? AND (privateTo IS NULL OR privateTo = ?)", [mid, meId], `ORDER BY seq DESC LIMIT ${TIMELINE_MAX}`).map(toEvent);
+    .sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0))
+    .map(({ request: _request, ...run }) => { void _request; return run; });
+  // 제출 전: 내 이벤트와 회의 구성 이벤트만.
+  const timelineScope = gate
+    ? "(privateTo IS NULL OR privateTo = ?)"
+    : "(privateTo = ? OR (privateTo IS NULL AND (type LIKE 'meeting.%' OR type LIKE 'agenda.%' OR type LIKE 'participant.%' OR type = 'stance.submitted')))";
+  const timeline: DomainEvent[] = query(db, "events", `meetingId = ? AND ${timelineScope}`, [mid, meId], `ORDER BY seq DESC LIMIT ${TIMELINE_MAX}`).map(toEvent);
 
   // ---- 인용 해석 ----
   const refs: Ref[] = [];
@@ -180,7 +192,8 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
 
   const todos = computeTodos({
     meId, isOrganizer, iSubmitted, agenda, candidates, myCards, allParaphrases, visibleCases, targetsOf, answersByCase,
-    allDivergences, published, draft, draftDiffersFromPublished, decisions, actions, concerns, hasActiveOwner,
+    allDivergences: gate ? allDivergences : [], published, draft, draftDiffersFromPublished,
+    decisions: gate ? decisions : [], actions: gate ? actions : [], concerns, hasActiveOwner,
   });
 
   return {
@@ -197,8 +210,8 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
     cases,
     divergences,
     concerns,
-    decisions,
-    actions: actions.map(toAction),
+    decisions: gate ? decisions : [],
+    actions: gate ? actions.map(toAction) : [],
     brief: { published, draft, draftDiffersFromPublished },
     precedentLinks,
     runs,
