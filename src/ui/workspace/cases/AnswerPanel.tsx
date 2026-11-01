@@ -20,7 +20,11 @@ export interface AnswerPanelProps {
   c: CaseView;
 }
 
-export function AnswerPanel({ view, send, c }: AnswerPanelProps) {
+/**
+ * onRevealed: 내 답으로 모두 답해 사례가 공개되면 부른다. 공개되면 이 패널은 사라지므로(사례가 open이 아님)
+ * 알림과 포커스는 사례 카드가 맡는다.
+ */
+export function AnswerPanel({ view, send, c, onRevealed }: AnswerPanelProps & { onRevealed: (message: string) => void }) {
   const mine = c.myAnswer;
   const [editing, setEditing] = useState(!mine);
   const [notice, setNotice] = useState<string | null>(null);
@@ -31,7 +35,11 @@ export function AnswerPanel({ view, send, c }: AnswerPanelProps) {
       <LiveRegion>{notice ? <Alert tone="success" announce={false} onDismiss={() => setNotice(null)}>{notice}</Alert> : null}</LiveRegion>
       {editing ? (
         <AnswerForm view={view} send={send} c={c}
-          onDone={(revealed) => { setEditing(false); setNotice(revealed ? "답을 냈습니다. 모두 답해 사례가 공개되었습니다." : "답을 냈습니다. 공개 전까지 고칠 수 있습니다."); }}
+          onDone={(revealed) => {
+            if (revealed) { onRevealed("답을 냈습니다. 모두 답해 사례가 공개되었습니다."); return; }
+            setEditing(false);
+            setNotice("답을 냈습니다. 공개 전까지 고칠 수 있습니다.");
+          }}
           onCancel={mine ? () => setEditing(false) : undefined} />
       ) : mine ? (
         <div className={styles.myAnswer}>

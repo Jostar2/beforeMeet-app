@@ -1,0 +1,182 @@
+// e2e 공용 도구. 합성 회의 씨앗(scripts/seed-demo.ts 로직을 옮김), axe 검사, 가로 넘침 검사.
+// 실제 사람·회사 자료를 넣지 않는다. 이름·역할·작업물은 모두 합성이다.
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
+
+type Json = Record<string, unknown>;
+
+export const STAGES = ["created", "submitted", "cases-open", "revealed", "triaged", "published", "approved"] as const;
+export type Stage = (typeof STAGES)[number];
+
+export interface SeededPerson { id: string; name: string; roleLabel: string; token: string; link: string }
+export interface Seeded { stage: Stage; meetingId: string; participants: SeededPerson[]; organizer: SeededPerson; precedentCode: string | null }
+
+export interface SeedView {
+  meeting: { id: string };
+  me: { participantId: string; isOrganizer: boolean };
+  participants: { id: string; name: string; roleLabel: string; link: string | null }[];
+  agenda: { id: string; ownerId: string | null }[];
+  artifacts: { id: string }[];
+  candidates: { id: string; status: string; agendaId: string | null }[];
+  myCards: { id: string; kind: string; status: string; agendaId: string | null }[];
+  cases: { id: string; status: string; agendaId: string; answerTargets: string[]; myAnswer: unknown }[];
+  divergences: { id: string; status: string; route: string; agendaId: string | null }[];
+  decisions: { id: string; agendaId: string; status: string; revision: number }[];
+  brief: { draft: { inputHash: string } | null };
+  runs: { id: string; status: string; error: string | null }[];
+}
+
+export async function call(api: APIRequestContext, path: string, init: { token?: string; body?: unknown } = {}): Promise<Json> {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (init.token) headers.authorization = `Bearer ${init.token}`;
+  const res = init.body === undefined ? await api.get(path, { headers }) : await api.post(path, { headers, data: init.body });
+  const json = (await res.json()) as Json;
+  if (!json.ok) throw new Error(`${path} ${res.status()}: ${JSON.stringify(json.error)}`);
+  return json;
+}
+
+export const getView = async (api: APIRequestContext, token: string) => (await call(api, "/api/view", { token })).view as SeedView;
+export const cmd = async (api: APIRequestContext, token: string, body: Json) => (await call(api, "/api/command", { token, body })) as { result: Json; view: SeedView };
+
+export async function waitRun(api: APIRequestContext, token: string, runId: string): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    const run = (await getView(api, token)).runs.find((r) => r.id === runId);
+    if (run?.status === "succeeded") return;
+    if (run?.status === "failed") throw new Error(`AI 실행 실패: ${run.error}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error("AI 실행이 끝나지 않음");
+}
+
+const SEED_ARTIFACTS: Record<string, string> = {
+  PM: "결제 실패 시 재시도 안내를 첫 화면에서 보여 준다.\n출시일은 11월 20일로 고정한다.",
+  디자인: "결제 대기 화면에 진행 애니메이션을 넣는다.\n오류 문구는 사용자 탓으로 읽히지 않게 쓴다.",
+  백엔드: "결제 승인 요청은 3번까지 재시도하고 같은 키로 중복을 막는다.\n외부 결제사 응답은 최대 10초 기다린다.",
+  인프라: "결제 서버는 동시 연결 500개를 넘으면 큐로 보낸다.\n재시도 폭주를 막기 위해 지수 백오프를 쓴다.",
+};
+
+/** scripts/seed-demo.ts와 같은 합성 회의를 target 단계까지 진행한다. */
+export async function seedMeeting(api: APIRequestContext, target: Stage): Promise<Seeded> {
+  const reached = (s: Stage) => STAGES.indexOf(target) >= STAGES.indexOf(s);
+  const created = await call(api, "/api/meetings", {
+    body: {
+      title: "[합성] 결제 실패 처리 사전 조율",
+      scheduledAt: "2026-11-20T10:00:00+09:00",
+      goal: "결제 중 네트워크가 끊겼을 때의 동작을 출시 전에 하나로 맞춘다.",
+      nonGoals: "결제사 교체는 다루지 않는다.",
+      successCriteria: "역할마다 같은 상황에 같은 동작을 기대한다.",
+      organizer: { name: "가람", roleLabel: "PM" },
+      participants: [{ name: "나래", roleLabel: "디자인" }, { name: "다온", roleLabel: "백엔드" }, { name: "라온", roleLabel: "인프라" }],
+      agenda: [
+        { question: "결제 응답이 10초 안에 오지 않으면 사용자에게 무엇을 보여 주나?", context: null, ownerIndex: 0, reversibility: "two-way" },
+        { question: "재시도는 몇 번, 어떤 간격으로 하나?", context: null, ownerIndex: 2, reversibility: "one-way" },
+      ],
+    },
+  });
+  const orgToken = created.organizerToken as string;
+  const orgView = await getView(api, orgToken);
+  const people: SeededPerson[] = orgView.participants.map((p) => ({ id: p.id, name: p.name, roleLabel: p.roleLabel, link: p.link!, token: p.link!.replace(/^\/p\//, "") }));
+  const result = (code: string | null = null): Seeded => ({ stage: target, meetingId: orgView.meeting.id, participants: people, organizer: people[0], precedentCode: code });
+  if (!reached("submitted")) return result();
+
+  for (const p of people) {
+    const { result: added } = await cmd(api, p.token, { type: "add-artifact", name: `${p.roleLabel}-메모.md`, kind: "doc", content: SEED_ARTIFACTS[p.roleLabel] });
+    const run = await cmd(api, p.token, { type: "run-extraction", artifactIds: [(added.artifactId as string | undefined) ?? (await getView(api, p.token)).artifacts[0].id] });
+    await waitRun(api, p.token, run.result.runId as string);
+    for (const c of (await getView(api, p.token)).candidates.filter((x) => x.status === "pending")) {
+      await cmd(api, p.token, { type: "resolve-candidate", candidateId: c.id, action: "include", text: null, kind: null, agendaId: c.agendaId ?? orgView.agenda[0].id });
+    }
+    await cmd(api, p.token, { type: "create-card", agendaId: orgView.agenda[1].id, kind: "priority", text: `${p.roleLabel} 입장에서 재시도는 사용자 경험보다 시스템 안정이 먼저다.` });
+    await cmd(api, p.token, { type: "create-card", agendaId: null, kind: "goal", text: `${p.roleLabel}: 이 회의는 결제 실패 때의 동작을 하나로 맞추는 자리다.` });
+    await cmd(api, p.token, { type: "submit-stance" });
+  }
+  if (!reached("cases-open")) return result();
+
+  const agendaId = orgView.agenda[0].id;
+  const gen = await cmd(api, orgToken, { type: "generate-cases", agendaId });
+  await waitRun(api, orgToken, gen.result.runId as string);
+  for (const c of (await getView(api, orgToken)).cases.filter((x) => x.status === "draft")) {
+    await cmd(api, orgToken, { type: "open-case", caseId: c.id, answerTargets: null });
+  }
+  if (!reached("revealed")) return result();
+
+  for (const p of people) {
+    const v = await getView(api, p.token);
+    for (const c of v.cases.filter((x) => x.status === "open" && x.answerTargets.includes(v.me.participantId))) {
+      const card = v.myCards.find((x) => x.agendaId === c.agendaId && x.status === "shared");
+      await cmd(api, p.token, {
+        type: "answer-case", caseId: c.id, stance: "answer",
+        answer: `${p.roleLabel}: ${p.roleLabel === "백엔드" ? "재시도 중이라고 보여 준다" : "실패로 보여 주고 다시 시도 버튼을 둔다"}`,
+        reason: `${p.roleLabel}의 기준 때문이다.`, cardIds: card ? [card.id] : [],
+      });
+    }
+  }
+  if (!reached("triaged")) return result();
+
+  const cmp = await cmd(api, orgToken, { type: "run-comparison", agendaId });
+  await waitRun(api, orgToken, cmp.result.runId as string);
+  const goal = await cmd(api, orgToken, { type: "run-comparison", agendaId: null });
+  await waitRun(api, orgToken, goal.result.runId as string);
+  const ov = await getView(api, orgToken);
+  const [p0, p1] = ov.participants;
+  for (const d of ov.divergences.filter((x) => x.status === "candidate")) {
+    const inform = d.route === "inform" ? { fromId: p1.id, toIds: [p0.id], what: "결제사 응답은 최대 10초까지 기다린다는 제약" } : null;
+    await cmd(api, orgToken, { type: "triage-divergence", divergenceId: d.id, action: "accept", category: null, route: null, summary: null, inform, reason: null, mergeInto: null });
+  }
+  if (!reached("published")) return result();
+
+  const draft = (await getView(api, orgToken)).brief.draft!;
+  await cmd(api, orgToken, { type: "publish-brief", organizerNote: "회의 첫 10분은 브리프를 읽습니다.", expectedInputHash: draft.inputHash });
+  if (!reached("approved")) return result();
+
+  const dd = await cmd(api, orgToken, { type: "draft-decision", agendaId });
+  await waitRun(api, orgToken, dd.result.runId as string);
+  const dec = (await getView(api, orgToken)).decisions.find((d) => d.agendaId === agendaId)!;
+  await cmd(api, orgToken, { type: "add-action", decisionId: dec.id, assigneeId: people[1].id, text: "결제 대기 화면 문구를 결정대로 고친다" });
+  const approved = await cmd(api, orgToken, { type: "approve-decision", decisionId: dec.id, expectedRevision: dec.revision });
+  return result((approved.result.code as string | undefined) ?? null);
+}
+
+// ── 화면 검사 ─────────────────────────────────────────
+
+export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21aa"];
+
+/** axe 위반 0. 실패하면 규칙 id, 대상 선택자, 요약을 메시지에 넣는다. */
+export async function expectNoAxeViolations(page: Page, label: string): Promise<void> {
+  const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  const lines = violations.flatMap((v) => v.nodes.map((n) => `${v.id} [${v.impact}] ${n.target.join(" ")} :: ${n.failureSummary?.replace(/\s+/g, " ").slice(0, 300)}`));
+  expect.soft(lines, `${label}: axe 위반`).toEqual([]);
+}
+
+/** 문서 가로 넘침 0(scrollWidth가 화면 폭보다 크지 않다). 넘치면 화면 밖으로 나간 요소를 알려 준다. */
+export async function expectNoHorizontalOverflow(page: Page, label: string): Promise<void> {
+  const info = await page.evaluate(() => {
+    const doc = document.documentElement;
+    const width = doc.clientWidth;
+    const offenders: string[] = [];
+    if (doc.scrollWidth > width) {
+      for (const el of Array.from(document.body.querySelectorAll<HTMLElement>("*"))) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.right > width + 1) {
+          const cls = typeof el.className === "string" && el.className ? `.${el.className.trim().split(/\s+/).join(".")}` : "";
+          offenders.push(`${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${cls} right=${Math.round(r.right)}`);
+          if (offenders.length >= 8) break;
+        }
+      }
+    }
+    return { scrollWidth: doc.scrollWidth, width, offenders };
+  });
+  expect.soft(info.scrollWidth, `${label}: 가로 넘침 ${info.offenders.join(" | ")}`).toBeLessThanOrEqual(info.width);
+}
+
+/** 테스트 모드 띠가 보이는지. */
+export async function expectTestModeBanner(page: Page): Promise<void> {
+  await expect(page.getByRole("note", { name: "테스트 모드" })).toBeVisible();
+}
+
+/** 작업공간 탭 열기(ARIA tab). */
+export async function openTab(page: Page, name: string): Promise<void> {
+  const tab = page.getByRole("tablist", { name: "회의 작업공간" }).getByRole("tab", { name: new RegExp(`^${name}`) });
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+}

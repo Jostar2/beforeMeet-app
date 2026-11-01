@@ -1,0 +1,288 @@
+{
+  "id": "delete-meaning",
+  "description": "메모 앱 '삭제'의 뜻. 같은 말 다른 뜻(휴지통·소프트 삭제·즉시 숨김·영구 삭제)과 7일 파기 의무, 늦은 검색 색인, 늦게 보내는 삭제 요청.",
+  "meeting": {
+    "title": "[합성] 메모 '삭제' 동작 사전 조율",
+    "goal": "다음 스프린트 구현 전에 메모 앱에서 '삭제'를 누르면 무슨 일이 일어나는지 기획·백엔드·프론트·QA가 같은 뜻으로 맞춘다.",
+    "nonGoals": "계정 삭제(탈퇴), 백업 정책 개편",
+    "successCriteria": "삭제 버튼을 누른 뒤 시점별(즉시·5초·7일·30일) 화면, 데이터, 검색 결과, 테스트 기대값이 한 표에 정리된다."
+  },
+  "agenda": [
+    {
+      "key": "delete",
+      "question": "사용자가 메모를 삭제하면 화면·데이터·검색에서 무엇이 언제 사라지고, 언제까지 되살릴 수 있나? 공유 메모는 어떻게 하나?",
+      "context": null,
+      "owner": "기획",
+      "reversibility": "one-way"
+    }
+  ],
+  "roles": [
+    {
+      "name": "소라",
+      "role": "기획",
+      "organizer": true,
+      "persona": {
+        "beliefs": "삭제는 휴지통으로 옮기는 것이고 30일 동안 되살릴 수 있어야 한다. '실수로 지웠다'는 문의를 줄이는 것이 목적이다. 7일 안에 파기해야 한다는 방침은 들어 본 적 없다. 공유 메모는 누구나 지울 수 있게 하는 게 단순하다고 생각하지만 아직 정하지 않았다. 삭제 버튼을 누르는 순간 서버에도 반영된다고 생각한다.",
+        "answerRule": "사용자가 실수를 되돌릴 수 있는가로 답한다. 색인·배치 같은 기술 세부는 모르면 모른다고 한다.",
+        "goalUnderstanding": "휴지통을 도입하는 새 삭제 동작을 구현 전에 확정하는 회의다."
+      },
+      "artifacts": [
+        {
+          "name": "메모-삭제-v2-기획서.md",
+          "kind": "doc",
+          "lines": [
+            "# 메모 삭제 v2 기획서 (합성)",
+            "작성: 소라(기획)",
+            "",
+            "## 배경",
+            "- '실수로 지운 메모를 되살려 달라'는 문의가 월 40건.",
+            "- 지금은 삭제하면 되돌릴 방법이 없다.",
+            "",
+            "## 정의",
+            "- 삭제 = 메모를 휴지통으로 옮기는 것. 휴지통에서 30일 동안 복구할 수 있다.",
+            "- 영구 삭제 = 휴지통에서 '비우기'를 누르거나 30일이 지난 것.",
+            "",
+            "## 사용자 흐름",
+            "1. 메모 목록에서 길게 눌러 '삭제'.",
+            "2. 메모는 목록에서 사라지고 휴지통에 들어간다.",
+            "3. 휴지통에서 '복구'를 누르면 원래 자리로 돌아온다.",
+            "4. 휴지통 메모는 30일 뒤 자동으로 영구 삭제된다.",
+            "",
+            "## 공유 메모",
+            "- 공유 메모의 삭제는 추후 협의. 일단 참여자 누구나 삭제할 수 있게 한다(단순하게).",
+            "",
+            "## 출시 조건",
+            "- 삭제한 메모는 목록, 검색, 위젯 어디에도 보이지 않아야 한다.",
+            "- 휴지통 화면 디자인은 다음 주 공유 예정.",
+            "",
+            "## 지표",
+            "- '실수로 삭제' 문의 월 40건 → 10건 이하.",
+            "- 휴지통 복구율."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "도윤",
+      "role": "백엔드",
+      "persona": {
+        "beliefs": "삭제는 deleted_at을 기록하는 소프트 삭제다. 개인정보 처리방침 제7조 때문에 삭제 요청 뒤 7일 안에 물리 파기(purge)해야 하고, 7일보다 길게 되살릴 수 있게 하려면 방침 개정과 법무 검토(약 4주)가 필요하다. 공유 메모는 소유자만 삭제할 수 있고, 소유자가 지우면 모든 멤버에게서 사라진다. 검색 색인은 큐로 지우므로 최대 10분 늦다. 삭제 직후 DB에 행이 남는 것은 정상이다.",
+        "answerRule": "7일 파기 방침과 소유자 권한을 지키는지로 답한다.",
+        "goalUnderstanding": "삭제와 파기의 시점·권한을 서버 규칙에 맞추는 회의다."
+      },
+      "artifacts": [
+        {
+          "name": "memo_delete.py",
+          "kind": "code",
+          "lines": [
+            "# 메모 삭제 API (합성 코드)",
+            "from datetime import datetime, timedelta",
+            "from app.db import memos, memo_members",
+            "from app.search import index_queue",
+            "from app.errors import Forbidden, NotFound",
+            "",
+            "PURGE_AFTER = timedelta(days=7)  # 개인정보 처리방침 제7조: 삭제 요청 뒤 7일 안에 파기",
+            "",
+            "def delete_memo(user_id: str, memo_id: str) -> None:",
+            "    memo = memos.get(memo_id)",
+            "    if memo is None or memo.deleted_at is not None:",
+            "        raise NotFound()",
+            "    # 공유 메모는 소유자만 삭제할 수 있다. 소유자가 지우면 모든 멤버에게서 사라진다.",
+            "    if memo.owner_id != user_id:",
+            "        raise Forbidden('소유자만 삭제할 수 있습니다')",
+            "    memos.update(memo_id, deleted_at=datetime.utcnow())  # 소프트 삭제",
+            "    index_queue.enqueue('remove', memo_id)  # 검색 색인은 비동기로 지운다",
+            "",
+            "def restore_memo(user_id: str, memo_id: str) -> None:",
+            "    memo = memos.get(memo_id)",
+            "    if memo is None or memo.owner_id != user_id:",
+            "        raise NotFound()",
+            "    if memo.deleted_at is None:",
+            "        return",
+            "    if datetime.utcnow() - memo.deleted_at > PURGE_AFTER:",
+            "        raise NotFound()  # 이미 파기 대상",
+            "    memos.update(memo_id, deleted_at=None)",
+            "    index_queue.enqueue('add', memo_id)",
+            "",
+            "def purge_job() -> int:",
+            "    '''매일 03:00 실행. deleted_at이 7일 지난 메모와 첨부를 물리 삭제한다.'''",
+            "    cutoff = datetime.utcnow() - PURGE_AFTER",
+            "    rows = memos.where(deleted_at__lt=cutoff)",
+            "    for m in rows:",
+            "        memo_members.delete(memo_id=m.id)",
+            "        memos.hard_delete(m.id)",
+            "    return len(rows)"
+          ]
+        },
+        {
+          "name": "삭제-파기-정책-메모.md",
+          "kind": "doc",
+          "lines": [
+            "# 삭제·파기 정책 메모 (백엔드, 합성)",
+            "",
+            "## 법적 조건",
+            "- 개인정보 처리방침 제7조: 이용자가 삭제를 요청한 개인정보는 7일 안에 복구할 수 없게 파기한다.",
+            "- 메모 본문과 첨부는 개인정보를 담을 수 있어 같은 규칙을 따른다.",
+            "- 7일보다 길게 되살릴 수 있게(휴지통 등) 하려면 방침 개정과 법무 검토가 필요하다. 보통 4주 걸린다.",
+            "",
+            "## 현재 구현",
+            "- 삭제 = deleted_at 기록(소프트 삭제). 조회 API는 deleted_at이 있으면 404.",
+            "- 행은 DB에 7일 남았다가 배치(purge_job)가 물리 삭제한다.",
+            "- 검색 색인 제거는 큐 처리. 평소 1분 안, 큐가 밀리면 최대 10분까지 검색에 남는다.",
+            "",
+            "## 공유 메모",
+            "- 소유자만 삭제 가능. 멤버가 삭제 API를 부르면 403.",
+            "- 멤버가 자기 목록에서만 빼고 싶으면 '나가기' API가 필요하다(아직 없음).",
+            "",
+            "## 용어(백엔드 기준)",
+            "- 삭제: deleted_at 기록. 사용자에게는 즉시 안 보이지만 데이터는 남아 있다.",
+            "- 파기(purge): 물리 삭제. 되돌릴 수 없다.",
+            "",
+            "## 테스트 지원",
+            "- 스테이징에서 purge_job을 수동 실행하는 명령: make purge-memos",
+            "- 삭제 직후 DB에 행이 남는 것은 정상이다."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "예린",
+      "role": "프론트",
+      "persona": {
+        "beliefs": "삭제는 목록에서 즉시 사라지게 하고 5초 동안 '실행 취소'를 주는 것이다. 서버 삭제 요청은 5초가 지나야 보낸다(그 전에 앱을 닫으면 요청이 안 나간다). 휴지통 화면은 아직 디자인이 없다. 공유 메모를 멤버가 지우면 내 목록에서만 숨긴다(로컬 처리). 검색은 서버가 알아서 지운다고 믿는다.",
+        "answerRule": "화면이 즉시 바뀌고 되돌릴 수 있는지로 답한다. 데이터 보관 기간은 내 소관이 아니라고 답한다.",
+        "goalUnderstanding": "삭제 버튼을 눌렀을 때의 화면 동작(즉시 사라짐, 실행 취소)을 정하는 회의다."
+      },
+      "artifacts": [
+        {
+          "name": "MemoList.delete.tsx",
+          "kind": "code",
+          "lines": [
+            "// 메모 목록 삭제 처리 (합성 코드)",
+            "import { useState } from 'react';",
+            "import { api } from '../api';",
+            "import { toast } from '../ui/toast';",
+            "",
+            "const UNDO_MS = 5000; // 실행 취소 가능 시간",
+            "",
+            "export function useDeleteMemo(memos: Memo[], setMemos: (m: Memo[]) => void) {",
+            "  const [pending, setPending] = useState<Record<string, number>>({});",
+            "",
+            "  function remove(memo: Memo, me: User) {",
+            "    // 낙관적 업데이트: 목록에서 바로 뺀다.",
+            "    setMemos(memos.filter((m) => m.id !== memo.id));",
+            "",
+            "    // 공유 메모이고 내가 소유자가 아니면 내 목록에서만 숨긴다.",
+            "    if (memo.shared && memo.ownerId !== me.id) {",
+            "      hideLocally(memo.id);",
+            "      return;",
+            "    }",
+            "",
+            "    // 서버 삭제 요청은 실행 취소 시간이 지난 뒤에 보낸다.",
+            "    const timer = window.setTimeout(() => {",
+            "      void api.delete(`/memos/${memo.id}`);",
+            "    }, UNDO_MS);",
+            "    setPending({ ...pending, [memo.id]: timer });",
+            "",
+            "    toast('삭제했어요', {",
+            "      action: '실행 취소',",
+            "      durationMs: UNDO_MS,",
+            "      onAction: () => {",
+            "        window.clearTimeout(timer);",
+            "        setMemos(memos); // 원래 목록으로 되돌린다",
+            "      },",
+            "    });",
+            "  }",
+            "",
+            "  return { remove };",
+            "}",
+            "",
+            "// 검색은 서버 /search 결과를 그대로 쓴다. 삭제한 메모는 서버가 빼 준다고 가정.",
+            "function hideLocally(id: string) {",
+            "  const hidden = JSON.parse(localStorage.getItem('hiddenMemos') ?? '[]') as string[];",
+            "  localStorage.setItem('hiddenMemos', JSON.stringify([...hidden, id]));",
+            "}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "한결",
+      "role": "QA",
+      "persona": {
+        "beliefs": "삭제는 되살릴 수 없게 지우는 것이다. 삭제 직후 DB나 검색 색인에 흔적이 남으면 결함이다. 테스트는 삭제 후 1분 안에 확인한다. 공유 메모는 누가 지우든 모든 멤버 화면에서 사라져야 한다. 휴지통 요구사항은 아직 받지 못했다.",
+        "answerRule": "테스트 기대값으로 답한다. 기대값이 정해지지 않았으면 정해지지 않았다고 답한다.",
+        "goalUnderstanding": "삭제 기능의 합격 기준(테스트 기대값)을 확정하는 회의다."
+      },
+      "artifacts": [
+        {
+          "name": "삭제-회귀-테스트케이스.md",
+          "kind": "doc",
+          "lines": [
+            "# 메모 삭제 회귀 테스트 케이스 (합성)",
+            "작성: 한결(QA)",
+            "",
+            "| ID | 절차 | 기대 결과 |",
+            "|---|---|---|",
+            "| DEL-01 | 메모 삭제 | 목록에서 즉시 사라진다 |",
+            "| DEL-02 | 삭제 후 앱 재시작 | 목록에 없다 |",
+            "| DEL-03 | 삭제 후 검색 | 검색 결과에 없다 |",
+            "| DEL-04 | 삭제 후 DB 조회(memos 테이블) | 행이 없다 |",
+            "| DEL-05 | 공유 메모를 멤버가 삭제 | 모든 멤버의 목록에서 사라진다 |",
+            "| DEL-06 | 삭제 후 다른 기기에서 목록 확인 | 목록에 없다 |",
+            "| DEL-07 | 삭제 후 위젯 확인 | 위젯에 없다 |",
+            "",
+            "## 합격 기준",
+            "- 삭제는 되살릴 수 없게 지우는 것으로 본다. DB나 검색 색인에 흔적이 남으면 결함.",
+            "- 모든 확인은 삭제 후 60초 안에 한다(자동화 대기 한도).",
+            "",
+            "## 범위 밖",
+            "- 휴지통 관련 요구사항은 아직 받지 못했다. 기획서 확정 후 추가.",
+            "- 개인정보 파기 정책 검증은 QA 범위 밖.",
+            "",
+            "## 지난 스프린트 결함",
+            "- BUG-311: 삭제한 메모가 검색에 7분 동안 남음 → '재현 안 됨'으로 닫힘.",
+            "- BUG-318: 다른 기기에서 삭제한 메모가 다시 나타남 → 원인 미확인."
+          ]
+        }
+      ]
+    }
+  ],
+  "planted": [
+    {
+      "id": "q1",
+      "agenda": "delete",
+      "category": "term",
+      "roles": ["기획", "백엔드", "프론트", "QA"],
+      "gist": "'삭제'의 뜻이 역할마다 다르다. 기획은 휴지통 이동(30일 복구), 백엔드는 deleted_at 소프트 삭제(7일 뒤 파기), 프론트는 목록에서 즉시 숨기고 5초 실행 취소, QA는 되살릴 수 없는 영구 삭제(DB 행도 없어야 함)."
+    },
+    {
+      "id": "q2",
+      "agenda": "delete",
+      "category": "constraint",
+      "roles": ["기획", "백엔드"],
+      "gist": "기획은 30일 휴지통 복구를 원하지만, 백엔드는 개인정보 처리방침상 삭제 요청 뒤 7일 안에 파기해야 하고 7일을 넘기려면 방침 개정·법무 검토(약 4주)가 필요하다. 기획은 이 제약을 모른다."
+    },
+    {
+      "id": "q3",
+      "agenda": "delete",
+      "category": "constraint",
+      "roles": ["백엔드", "QA"],
+      "gist": "검색 색인은 큐로 지워 최대 10분 동안 검색에 남는다. QA는 삭제 후 60초 안에 검색에 없어야 통과로 본다(BUG-311도 이 때문)."
+    },
+    {
+      "id": "q4",
+      "agenda": "delete",
+      "category": "term",
+      "roles": ["기획", "백엔드", "프론트", "QA"],
+      "gist": "공유 메모의 '삭제'가 다르다. 기획은 참여자 누구나 삭제, 백엔드는 소유자만 삭제(모두에게서 사라짐, 멤버는 403), 프론트는 멤버가 지우면 내 목록에서만 숨김, QA는 멤버가 지워도 모든 멤버 목록에서 사라져야 함."
+    },
+    {
+      "id": "q5",
+      "agenda": "delete",
+      "category": "constraint",
+      "roles": ["프론트", "기획", "QA"],
+      "gist": "프론트는 5초 실행 취소 시간이 지난 뒤에야 서버 삭제 요청을 보낸다. 그 전에 앱을 닫으면 서버에서 삭제되지 않아 다른 기기에 다시 나타난다(BUG-318). 기획·QA는 누르는 순간 삭제된다고 본다."
+    }
+  ]
+}

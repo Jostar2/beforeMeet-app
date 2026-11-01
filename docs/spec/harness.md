@@ -24,6 +24,11 @@
 - **개인정보 불변 조건** (`tests/privacy.test.ts`): 흐름의 매 단계에서 모든 참석자의 뷰를 JSON으로 직렬화해 다른 사람의 작업물 내용·후보 문장·근거 인용 문자열이 들어 있지 않은지 문자열 검색으로 확인한다. 제출 전 남의 카드, 공개 전 남의 답도 같은 방식.
 - **AI 단계** (`tests/ai-*.test.ts`): 고정 transport로 정상 출력, 스키마 위반(재시도 후 실패), 존재하지 않는 id·줄 범위(버림), 권한 경계(공유 단계 입력에 작업물이 없는지) 확인. 게이트웨이 요청 본문 형식(계열별 엔드포인트, strict schema, tool_choice)도 스냅샷으로 확인.
 - **e2e** (`e2e/*.spec.ts`): 두 브라우저 컨텍스트 이상(여는 사람 + 참석자)으로 실제 화면을 끝까지 돈다. 고정 AI 응답은 `e2e/fixtures/ai/*.json`.
+  - 실행: **빌드가 먼저 돼 있어야 한다**(`npm run build` 뒤 `npm run test:e2e`, `npm run verify`는 이 순서로 돈다). `playwright.config.ts`의 webServer는 `rm -rf .e2e-data && BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture BM_DATA_DIR=.e2e-data npx next start -H 127.0.0.1 --port 3020`만 한다. 빌드가 없거나 옛 빌드면 그 빌드로 돈다. `reuseExistingServer`는 끈다(테스트 모드가 아닌 서버를 재사용하지 않게). chromium 하나, 순서대로(`fullyParallel: false`, worker 1).
+  - `flow.spec.ts`: 화면만으로 회의 1건 전체. 컨텍스트 4개(여는 사람 PM + 디자인·백엔드·인프라).
+  - `a11y.spec.ts`: 회의 단계(created, submitted, revealed, triaged, published, approved)마다 `/`, `/new`, 작업공간 6개 탭(참석자는 분류함 제외), `/casebook`, `/casebook/[code]`, `/settings`를 320px·1280px에서 axe 위반 0, 문서 가로 넘침 0. 회의는 `e2e/helpers.ts`의 `seedMeeting`(scripts/seed-demo.ts와 같은 합성 회의)으로 API에서 만든다.
+  - `privacy.spec.ts`: 참석자마다 작업물·제출 전 카드·공개 전 답에 고유 표식을 넣고, 다른 참석자 화면의 `page.content()`와 그 화면이 받은 모든 `/api/*` 응답 본문에 표식이 없는지 본다(제출 전·후, 공개 전·후, 판례 뒤). 본인 화면에는 표식이 있는지도 본다.
+  - 판례 코드는 서버 전체에서 차례로 붙으므로, 파일마다 코드 번호를 고정하지 않는다(`flow.spec.ts`는 승인 전 판례집 수 + 1을 기대한다).
 - **평가** (`evals/`): 품질. 테스트가 아니므로 통과/실패 대신 지표를 남긴다.
 
 ## 테스트용 AI 응답 규칙

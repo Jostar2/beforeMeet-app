@@ -94,7 +94,13 @@ export function CaseCard({ view, send, c, index }: CaseCardProps) {
       {c.status === "open" ? (
         <>
           <AnsweredList view={view} c={c} />
-          {isTarget ? <AnswerPanel view={view} send={send} c={c} /> : <p className={styles.muted}>이 사례의 답할 사람이 아닙니다. 공개되면 답을 볼 수 있습니다.</p>}
+          {isTarget ? (
+            <AnswerPanel view={view} send={send} c={c} onRevealed={(message) => {
+              setNotice(message);
+              // 답 양식이 사라지므로 포커스를 사례 카드로 옮긴다(공개된 답이 이어서 읽힌다).
+              requestAnimationFrame(() => document.getElementById(c.id)?.focus());
+            }} />
+          ) : <p className={styles.muted}>이 사례의 답할 사람이 아닙니다. 공개되면 답을 볼 수 있습니다.</p>}
           {org ? (
             <div className={styles.actions}>
               <Button size="sm" variant="danger" onClick={() => { action.clearError(); setDialog("reveal"); }}>
