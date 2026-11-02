@@ -4,6 +4,9 @@
 
 Align extracts stances from each person's work (files, AI conversations, code), finds where they diverge, and presents a shared brief—before the meeting.
 
+![Overview](.github/assets/02-overview.png)
+![Brief](.github/assets/05-brief.png)
+
 ---
 
 ## What It Does
