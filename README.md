@@ -74,6 +74,40 @@ The system auto-detects the model family from the configured model name.
 
 ---
 
+## MCP Integration (AI Agents)
+
+Submit stances directly from your AI agent (Claude Code, Cursor, Codex, ChatGPT):
+
+```bash
+# Install MCP server
+cd mcp-server && npm install && npm run build
+```
+
+**Configure your AI:**
+
+Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json`):
+```json
+{
+  "mcpServers": {
+    "beforemeet": {
+      "command": "node",
+      "args": ["/path/to/beforeMeet/mcp-server/dist/index.js"]
+    }
+  }
+}
+```
+
+**Usage:**
+```
+Submit my stance to beforeMeet.
+Token: par_xxxxx...
+Use files from ./my-work-folder
+```
+
+See `mcp-server/README.md` for full documentation.
+
+---
+
 ## License
 
 [GNU Affero General Public License v3.0](LICENSE)

@@ -1,0 +1,20 @@
+{
+  "name": "@beforemeet/mcp-server",
+  "version": "0.1.0",
+  "description": "MCP server for BeforeMeet - submit stances from AI agent workspace",
+  "type": "module",
+  "bin": {
+    "beforemeet-mcp": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.3"
+  }
+}
