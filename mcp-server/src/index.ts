@@ -134,12 +134,18 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   try {
     if (name === 'list_meetings') {
       const { token } = args as { token: string };
-      // TODO: API 호출로 회의 목록 가져오기
+
+      const response = await fetch(`${BM_URL}/api/participant?token=${encodeURIComponent(token)}`);
+      if (!response.ok) {
+        throw new Error(`API error: ${response.status} ${await response.text()}`);
+      }
+
+      const data = await response.json();
       return {
         content: [
           {
             type: 'text',
-            text: `Connected to ${BM_URL}\nToken: ${token.slice(0, 20)}...\n\n회의 목록 API는 아직 구현되지 않았습니다.\n대신 참석자 링크로 직접 접속하세요: ${BM_URL}/p/${token}`,
+            text: `Meeting: ${data.title}\nPurpose: ${data.purpose}\nPhase: ${data.phase}\n\nLink: ${BM_URL}/p/${token}`,
           },
         ],
       };
@@ -147,16 +153,37 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     
     if (name === 'submit_stance') {
       const { token, path, message } = args as { token: string; path: string; message?: string };
-      
+
       // 파일/폴더 읽기
       const content = readPath(path);
-      
-      // TODO: API 호출로 입장 제출
+
+      // API 호출로 입장 제출
+      const response = await fetch(`${BM_URL}/api/participant/stance`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token,
+          artifacts: [
+            {
+              name: path.split('/').pop() || 'artifact',
+              kind: 'document',
+              content,
+            },
+          ],
+          message: message || '',
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`API error: ${response.status} ${await response.text()}`);
+      }
+
+      const data = await response.json();
       return {
         content: [
           {
             type: 'text',
-            text: `입장 제출 준비 완료\n경로: ${path}\n내용: ${content.length} chars\n메시지: ${message || '(없음)'}\n\n입장 제출 API는 아직 구현되지 않았습니다.\n수동으로 제출하려면: ${BM_URL}/p/${token}`,
+            text: `✓ Stance submitted\nPath: ${path}\nContent: ${content.length} chars\nStance ID: ${data.stanceId}\n\nView: ${BM_URL}/p/${token}`,
           },
         ],
       };
@@ -164,12 +191,30 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     
     if (name === 'get_brief') {
       const { token } = args as { token: string };
-      // TODO: API 호출로 브리프 가져오기
+
+      const response = await fetch(`${BM_URL}/api/participant/brief?token=${encodeURIComponent(token)}`);
+      if (!response.ok) {
+        if (response.status === 404) {
+          return {
+            content: [
+              {
+                type: 'text',
+                text: `Brief not ready yet. Current phase may be earlier than briefing.\n\nCheck status: ${BM_URL}/p/${token}`,
+              },
+            ],
+          };
+        }
+        throw new Error(`API error: ${response.status} ${await response.text()}`);
+      }
+
+      const data = await response.json();
+      const brief = data.brief;
+
       return {
         content: [
           {
             type: 'text',
-            text: `브리프 조회 준비\n토큰: ${token.slice(0, 20)}...\n\n브리프 조회 API는 아직 구현되지 않았습니다.\n직접 확인하려면: ${BM_URL}/p/${token}`,
+            text: `# Brief (Phase: ${data.phase})\n\n${brief.summary}\n\n## Items\n${brief.items.map((item: any) => `- ${item.title}: ${item.description}`).join('\n')}\n\nFull view: ${BM_URL}/p/${token}`,
           },
         ],
       };
