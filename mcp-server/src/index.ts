@@ -179,9 +179,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
           // 안건별 진행 상황
           if (readiness.agendas && readiness.agendas.length > 0) {
-            const totalSharedCards = readiness.agendas.reduce((sum: number, a: any) => sum + a.sharedCards, 0);
-            const totalCasesOpen = readiness.agendas.reduce((sum: number, a: any) => sum + a.casesOpen, 0);
-            const totalCasesRevealed = readiness.agendas.reduce((sum: number, a: any) => sum + a.casesRevealed, 0);
+            const totalSharedCards = readiness.agendas.reduce((sum: number, a: { sharedCards: number }) => sum + a.sharedCards, 0);
+            const totalCasesOpen = readiness.agendas.reduce((sum: number, a: { casesOpen: number }) => sum + a.casesOpen, 0);
+            const totalCasesRevealed = readiness.agendas.reduce((sum: number, a: { casesRevealed: number }) => sum + a.casesRevealed, 0);
 
             if (totalSharedCards > 0) {
               statusText += `\n• Shared cards: ${totalSharedCards}`;
