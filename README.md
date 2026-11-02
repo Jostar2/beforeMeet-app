@@ -79,7 +79,10 @@ The system auto-detects the model family from the configured model name.
 Submit stances directly from your AI agent (Claude Code, Cursor, Codex, ChatGPT):
 
 ```bash
-# Install MCP server
+# Install MCP server globally
+npm install -g @beforemeet/mcp-server
+
+# Or run from source
 cd mcp-server && npm install && npm run build
 ```
 
@@ -90,8 +93,11 @@ Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json
 {
   "mcpServers": {
     "beforemeet": {
-      "command": "node",
-      "args": ["/path/to/beforeMeet/mcp-server/dist/index.js"]
+      "command": "npx",
+      "args": ["-y", "@beforemeet/mcp-server"],
+      "env": {
+        "BM_SERVER_URL": "http://127.0.0.1:3010"
+      }
     }
   }
 }
@@ -99,12 +105,25 @@ Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json
 
 **Usage:**
 ```
+Show my beforeMeet meetings. My token is par_xxxxx...
+```
+
+Example output:
+```
+📊 Status: comparing
+• Submitted: 7/7 participants
+• You: ✅ Submitted
+• Shared cards: 24
+```
+
+Submit your work:
+```
 Submit my stance to beforeMeet.
 Token: par_xxxxx...
 Use files from ./my-work-folder
 ```
 
-See `mcp-server/README.md` for full documentation.
+See `mcp-server/README.md` and `mcp-server/EXAMPLES.md` for full documentation and real-world examples.
 
 ---
 
@@ -121,6 +140,61 @@ For commercial licensing inquiries, contact the maintainer.
 
 ---
 
+## Development
+
+### Prerequisites
+- Node.js 26+ (or 24 LTS)
+- macOS/Linux (Windows via WSL)
+
+### Setup
+```bash
+# Install dependencies
+npm install
+
+# Run tests
+npm test              # Unit tests (322 tests)
+npm run test:e2e      # E2E tests (14 specs)
+npm run check         # All checks (type, lint, test)
+
+# Run with test mode
+BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture npm run dev
+
+# Seed demo data
+npm run seed:demo -- http://localhost:3000 approved
+```
+
+### Testing Stance Extraction
+
+Real RFC data is available in `test-data/`:
+
+```bash
+# Start server
+npm run dev
+
+# Run extraction tests (requires server running)
+# See test-data/rfc-4021-evaluation.md
+# See test-data/rfc-3128-evaluation.md
+```
+
+### MCP Server Development
+
+```bash
+cd mcp-server
+npm install
+npm run build
+npm test
+
+# Test locally
+node dist/index.js
+```
+
+### Architecture Documents
+- `AGENTS.md` - Development rules and patterns
+- `docs/spec/` - Domain specifications
+- `test-data/` - Validation results with real data
+
+---
+
 ## Contributing
 
 1. Read `AGENTS.md` for code style and architecture
@@ -132,8 +206,16 @@ For commercial licensing inquiries, contact the maintainer.
 ## Product Evolution
 
 - **v0 (current):** Full flow for one meeting (create → submit → cases → brief → decide)
-- **Next:** MCP connector for AI agents, Slack/messenger integration
+- **v0.5 (beta):** MCP integration complete, API validation with real RFC data
+- **Next:** Slack/messenger integration, multi-meeting management
 - **Vision:** "각자의 AI로 일해도, 팀은 같은 방향으로" (Work with your AI, align as a team)
+
+**Validation results:**
+- ✅ Stance extraction: 100% accuracy (F1 Score 1.0) on real RFC data
+- ✅ Scale tested: 7 participants, 24 stances, 3 agendas
+- ✅ Performance: 2-3 sec/participant, $0.03/participant
+
+See `test-data/extraction-evaluation-summary.md` for detailed metrics.
 
 See `재설계/60_제품재정의/` for research and concept evolution.
 
