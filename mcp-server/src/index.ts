@@ -135,17 +135,33 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (name === 'list_meetings') {
       const { token } = args as { token: string };
 
-      const response = await fetch(`${BM_URL}/api/participant?token=${encodeURIComponent(token)}`);
+      const response = await fetch(`${BM_URL}/api/participant`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
       if (!response.ok) {
         throw new Error(`API error: ${response.status} ${await response.text()}`);
       }
 
       const data = await response.json();
+      if (!data.meetings || data.meetings.length === 0) {
+        return {
+          content: [
+            {
+              type: 'text',
+              text: '✓ Connected to beforeMeet\n\nNo meetings found.',
+            },
+          ],
+        };
+      }
+
+      const meeting = data.meetings[0];
       return {
         content: [
           {
             type: 'text',
-            text: `✓ Connected to beforeMeet\n\nMeeting: ${data.title}\nMeeting ID: ${data.meetingId}\nParticipant ID: ${data.participantId}\n\nOpen in browser: ${BM_URL}/p/${token}`,
+            text: `✓ Connected to beforeMeet\n\nMeeting: ${meeting.title}\nMeeting ID: ${meeting.meetingId}\nParticipant ID: ${meeting.participantId}\n\nOpen in browser: ${BM_URL}/p/${token}`,
           },
         ],
       };
@@ -160,9 +176,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       // API 호출로 입장 제출
       const response = await fetch(`${BM_URL}/api/participant/stance`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
         body: JSON.stringify({
-          token,
           artifacts: [
             {
               name: path.split('/').pop() || 'artifact',
@@ -179,7 +197,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         throw new Error(`Failed to submit stance: ${errorData.error || response.statusText}`);
       }
 
-      const data = await response.json();
+      await response.json();
       return {
         content: [
           {
@@ -193,7 +211,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (name === 'get_brief') {
       const { token } = args as { token: string };
 
-      const response = await fetch(`${BM_URL}/api/participant/brief?token=${encodeURIComponent(token)}`);
+      const response = await fetch(`${BM_URL}/api/participant/brief`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
       if (!response.ok) {
         if (response.status === 404) {
           return {
@@ -219,12 +241,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
         if (brief.current.items && brief.current.items.length > 0) {
           briefText += `## Items\n`;
-          brief.current.items.forEach((item: any, i: number) => {
+          brief.current.items.forEach((item: { title: string; description?: string; positions?: Array<{ participant: string; stance: string }> }, i: number) => {
             briefText += `\n### ${i + 1}. ${item.title}\n`;
             if (item.description) briefText += `${item.description}\n`;
             if (item.positions && item.positions.length > 0) {
               briefText += `\n**Positions:**\n`;
-              item.positions.forEach((pos: any) => {
+              item.positions.forEach((pos: { participant: string; stance: string }) => {
                 briefText += `- ${pos.participant}: ${pos.stance}\n`;
               });
             }
