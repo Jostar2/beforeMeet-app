@@ -66,11 +66,39 @@ Add to your AI agent's MCP config:
 Once configured, talk to your AI:
 
 ### List meetings
+
+Check your meeting status and progress:
+
 ```
 Show my beforeMeet meetings. My token is par_xxxxx...
 ```
 
+Example output:
+```
+✓ Connected to beforeMeet
+
+Meeting: RFC 3128: I/O Safety
+Meeting ID: mtg_acf15fe82dd24651a846eead621f8991
+Participant ID: par_a8f47c1a2d744911b13552101631a699
+
+📊 Status: comparing
+• Submitted: 7/7 participants
+• You: ✅ Submitted
+• Shared cards: 24
+
+Open in browser: http://127.0.0.1:3010/p/par_xxxxx...
+```
+
+The status shows:
+- **Phase**: current meeting phase (collecting, comparing, deciding, etc.)
+- **Submitted**: how many participants have submitted their stance
+- **Your status**: whether you've submitted
+- **Progress**: shared cards, open cases, revealed cases (when available)
+
 ### Submit stance
+
+Submit your work to the meeting:
+
 ```
 Submit my stance to beforeMeet. 
 Token: par_xxxxx...
@@ -79,9 +107,14 @@ Message: "Initial design proposal based on user research"
 ```
 
 ### Get brief
+
+Get the synthesized brief after cases are triaged:
+
 ```
 Get the brief from my beforeMeet meeting. Token: par_xxxxx...
 ```
+
+📚 **See [EXAMPLES.md](EXAMPLES.md) for detailed real-world usage examples with actual RFC data.**
 
 ## Tools
 
@@ -95,9 +128,13 @@ Get the brief from my beforeMeet meeting. Token: par_xxxxx...
 
 ## Status
 
-**Alpha**: Core tools work, API integration in progress.
+**Beta**: API integration complete. All tools work with real BeforeMeet server.
 
-Currently returns placeholder responses. Full API integration coming soon.
+- ✅ Authentication (HMAC token validation)
+- ✅ View meetings and participants
+- ✅ Submit stance (artifacts + goal card)
+- ✅ Get meeting brief
+- ✅ Error handling with clear messages
 
 ## License
 

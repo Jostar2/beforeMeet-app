@@ -137,11 +137,44 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 };
             }
             const meeting = data.meetings[0];
+            // view API로 상세 정보 가져오기
+            const viewResponse = await fetch(`${BM_URL}/api/view`, {
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                },
+            });
+            let statusText = `✓ Connected to beforeMeet\n\nMeeting: ${meeting.title}\nMeeting ID: ${meeting.meetingId}\nParticipant ID: ${meeting.participantId}`;
+            if (viewResponse.ok) {
+                const viewData = await viewResponse.json();
+                const { readiness, me } = viewData.view;
+                if (readiness) {
+                    const { phase, submitted, participants } = readiness;
+                    statusText += `\n\n📊 Status: ${phase}`;
+                    statusText += `\n• Submitted: ${submitted}/${participants} participants`;
+                    statusText += `\n• You: ${me.submitted ? '✅ Submitted' : '⏳ Not submitted yet'}`;
+                    // 안건별 진행 상황
+                    if (readiness.agendas && readiness.agendas.length > 0) {
+                        const totalSharedCards = readiness.agendas.reduce((sum, a) => sum + a.sharedCards, 0);
+                        const totalCasesOpen = readiness.agendas.reduce((sum, a) => sum + a.casesOpen, 0);
+                        const totalCasesRevealed = readiness.agendas.reduce((sum, a) => sum + a.casesRevealed, 0);
+                        if (totalSharedCards > 0) {
+                            statusText += `\n• Shared cards: ${totalSharedCards}`;
+                        }
+                        if (totalCasesOpen > 0) {
+                            statusText += `\n• Open cases: ${totalCasesOpen}`;
+                        }
+                        if (totalCasesRevealed > 0) {
+                            statusText += `\n• Revealed cases: ${totalCasesRevealed}`;
+                        }
+                    }
+                }
+            }
+            statusText += `\n\nOpen in browser: ${BM_URL}/p/${token}`;
             return {
                 content: [
                     {
                         type: 'text',
-                        text: `✓ Connected to beforeMeet\n\nMeeting: ${meeting.title}\nMeeting ID: ${meeting.meetingId}\nParticipant ID: ${meeting.participantId}\n\nOpen in browser: ${BM_URL}/p/${token}`,
+                        text: statusText,
                     },
                 ],
             };
