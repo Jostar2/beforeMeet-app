@@ -126,7 +126,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 content: [
                     {
                         type: 'text',
-                        text: `Meeting: ${data.title}\nPurpose: ${data.purpose}\nPhase: ${data.phase}\n\nLink: ${BM_URL}/p/${token}`,
+                        text: `✓ Connected to beforeMeet\n\nMeeting: ${data.title}\nMeeting ID: ${data.meetingId}\nParticipant ID: ${data.participantId}\n\nOpen in browser: ${BM_URL}/p/${token}`,
                     },
                 ],
             };
@@ -144,7 +144,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                     artifacts: [
                         {
                             name: path.split('/').pop() || 'artifact',
-                            kind: 'document',
+                            kind: 'doc',
                             content,
                         },
                     ],
@@ -152,14 +152,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 }),
             });
             if (!response.ok) {
-                throw new Error(`API error: ${response.status} ${await response.text()}`);
+                const errorData = await response.json();
+                throw new Error(`Failed to submit stance: ${errorData.error || response.statusText}`);
             }
             const data = await response.json();
             return {
                 content: [
                     {
                         type: 'text',
-                        text: `✓ Stance submitted\nPath: ${path}\nContent: ${content.length} chars\nStance ID: ${data.stanceId}\n\nView: ${BM_URL}/p/${token}`,
+                        text: `✓ Stance submitted successfully\n\nFile: ${path}\nSize: ${content.length} characters\n\nView your submission: ${BM_URL}/p/${token}`,
                     },
                 ],
             };
@@ -173,7 +174,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                         content: [
                             {
                                 type: 'text',
-                                text: `Brief not ready yet. Current phase may be earlier than briefing.\n\nCheck status: ${BM_URL}/p/${token}`,
+                                text: `Brief not ready yet. The meeting may be in an earlier phase.\n\nCheck status: ${BM_URL}/p/${token}`,
                             },
                         ],
                     };
@@ -182,11 +183,31 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             }
             const data = await response.json();
             const brief = data.brief;
+            // Format brief content
+            let briefText = `# Meeting Brief\n\n`;
+            if (brief.current) {
+                briefText += `## Summary\n${brief.current.summary || '(No summary)'}\n\n`;
+                if (brief.current.items && brief.current.items.length > 0) {
+                    briefText += `## Items\n`;
+                    brief.current.items.forEach((item, i) => {
+                        briefText += `\n### ${i + 1}. ${item.title}\n`;
+                        if (item.description)
+                            briefText += `${item.description}\n`;
+                        if (item.positions && item.positions.length > 0) {
+                            briefText += `\n**Positions:**\n`;
+                            item.positions.forEach((pos) => {
+                                briefText += `- ${pos.participant}: ${pos.stance}\n`;
+                            });
+                        }
+                    });
+                }
+            }
+            briefText += `\n\nFull view: ${BM_URL}/p/${token}`;
             return {
                 content: [
                     {
                         type: 'text',
-                        text: `# Brief (Phase: ${data.phase})\n\n${brief.summary}\n\n## Items\n${brief.items.map((item) => `- ${item.title}: ${item.description}`).join('\n')}\n\nFull view: ${BM_URL}/p/${token}`,
+                        text: briefText,
                     },
                 ],
             };

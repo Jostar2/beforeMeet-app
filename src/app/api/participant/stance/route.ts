@@ -1,13 +1,64 @@
 // 입장 제출 API
-// TODO: command 기반으로 구현 필요
-// 현재는 UI에서 add-artifact + submit-stance command를 /api/command로 보냄
-// MCP 서버에서 사용하려면 이 API를 완성하거나, command API를 직접 호출
-
 import { NextRequest, NextResponse } from 'next/server';
+import { getRuntime } from '@/server/runtime';
+import { dispatch, parseCommand } from '@/server/commands/dispatch';
+import { get } from '@/server/repo';
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
-  return NextResponse.json(
-    { error: 'Not implemented yet. Use /api/command with add-artifact and submit-stance commands.' },
-    { status: 501 }
-  );
+  try {
+    const body = await request.json();
+    const { token, artifacts, message } = body;
+
+    if (!token || !artifacts || !Array.isArray(artifacts)) {
+      return NextResponse.json(
+        { error: 'Missing or invalid token/artifacts' },
+        { status: 400 }
+      );
+    }
+
+    const participantId = token.split('.')[0];
+    if (!participantId) {
+      return NextResponse.json({ error: 'Invalid token format' }, { status: 400 });
+    }
+
+    const ctx = getRuntime();
+    const participant = get(ctx.db, 'participants', { id: participantId });
+    if (!participant) {
+      return NextResponse.json({ error: 'Participant not found' }, { status: 404 });
+    }
+
+    const actor = {
+      participantId,
+      meetingId: participant.meetingId,
+      isOrganizer: participant.isOrganizer
+    };
+
+    // 각 artifact를 add-artifact command로 추가
+    for (const art of artifacts) {
+      const addCmd = parseCommand({
+        type: 'add-artifact',
+        name: art.name || 'artifact',
+        kind: art.kind || 'other',
+        content: art.content || '',
+      });
+      dispatch(ctx, actor, addCmd);
+    }
+
+    // submit-stance command 실행
+    const submitCmd = parseCommand({ type: 'submit-stance' });
+    const { result } = dispatch(ctx, actor, submitCmd);
+
+    return NextResponse.json({
+      success: true,
+      result,
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Unknown error' },
+      { status: 500 }
+    );
+  }
 }
