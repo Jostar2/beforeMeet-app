@@ -169,8 +169,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 }),
             });
             if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(`Failed to submit stance: ${errorData.error || response.statusText}`);
+                const text = await response.text();
+                let errorData;
+                try {
+                    errorData = JSON.parse(text);
+                }
+                catch {
+                    throw new Error(`Failed to submit stance: ${response.status} ${text}`);
+                }
+                throw new Error(`Failed to submit stance: ${errorData.error?.message || errorData.error || response.statusText}`);
             }
             await response.json();
             return {
