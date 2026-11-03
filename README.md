@@ -41,12 +41,12 @@ export ANTHROPIC_API_KEY=your-key  # Or Anthropic
 # Run
 npm run dev
 
-# Open http://localhost:3000
+# Open http://localhost:3010
 ```
 
 **Demo data:**
 ```bash
-npm run seed:demo -- http://localhost:3000 approved
+npm run seed:demo -- http://localhost:3010 approved
 ```
 
 ---
@@ -56,7 +56,7 @@ npm run seed:demo -- http://localhost:3000 approved
 - **Stack:** Next.js 16 App Router, React 19, TypeScript strict, Node.js SQLite
 - **AI:** Works with lab gateway (default), OpenAI, or Anthropic APIs
 - **Design:** Server-side command dispatch, event sourcing, role-based views
-- **Tests:** 322 unit tests, 14 e2e specs (Playwright + axe)
+- **Tests:** 322 unit tests, 4 e2e spec files running 14 tests (Playwright + axe)
 
 See `AGENTS.md` for development rules and `docs/spec/` for domain specs.
 
@@ -153,14 +153,14 @@ npm install
 
 # Run tests
 npm test              # Unit tests (322 tests)
-npm run test:e2e      # E2E tests (14 specs)
+npm run test:e2e      # E2E tests (4 spec files, 14 tests)
 npm run check         # All checks (type, lint, test)
 
 # Run with test mode
 BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture npm run dev
 
 # Seed demo data
-npm run seed:demo -- http://localhost:3000 approved
+npm run seed:demo -- http://localhost:3010 approved
 ```
 
 ### Testing Stance Extraction
@@ -217,7 +217,7 @@ node dist/index.js
 
 See `test-data/extraction-evaluation-summary.md` for detailed metrics.
 
-See `재설계/60_제품재정의/` for research and concept evolution.
+See `재설계/60_제품재정의/` for research and concept evolution. (이 경로는 이 저장소 안에 없다. 저장소 밖 작업실 `/Users/jostar2/Documents/Personal/Project/모두의 AI 서비스 개발/재설계/60_제품재정의/`에 있다.)
 
 ---
 
