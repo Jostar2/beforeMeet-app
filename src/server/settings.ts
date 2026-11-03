@@ -112,6 +112,15 @@ export function keyPresent(): boolean {
   return readApiKey() !== null;
 }
 
+/** 읽은 키 출처 라벨(값 아님). 시작 로그에 쓴다. 게이트웨이 단일 원칙. */
+export function keySource(): string | null {
+  if (process.env.LAB_API_KEY?.trim()) return "LAB_API_KEY";
+  return readKeychain() ? "keychain(aitestbed-team-key)" : null;
+}
+
+/** 게이트웨이 단일 원칙에 따라 절대 읽지 않는 개인 구독 키 환경변수 이름. 시작 로그에서 무시 대상으로 표시한다. */
+export const IGNORED_PERSONAL_KEY_ENVS = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"] as const;
+
 /** 같은 네트워크에 공개한 실행(npm run start:lan). 관리자 판정에는 쓰지 않는다(src/server/http.ts adminAccess). */
 export function isLan(): boolean {
   return process.env.BM_LAN === "1";

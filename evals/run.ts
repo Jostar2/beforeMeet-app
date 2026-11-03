@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { LabGatewayTransport } from "@/ai/transport";
-import { gatewayBaseUrl, readApiKey } from "@/server/settings";
+import { gatewayBaseUrl, readApiKey, keySource, IGNORED_PERSONAL_KEY_ENVS } from "@/server/settings";
 import { DryTransport } from "./lib/dry";
 import { evaluate, parseArgs, stampOf } from "./lib/evaluate";
 import { renderMarkdown } from "./lib/report";
@@ -21,7 +21,12 @@ async function main() {
     process.exit(2);
   }
   const transport = args.dry ? new DryTransport() : new LabGatewayTransport();
-  console.error(`평가 시작: ${args.dry ? "dry(게이트웨이 안 부름)" : gatewayBaseUrl()} · 시나리오 ${scenarios.map((s) => s.id).join(", ")} · ${args.runs}회 · 예산 ${args.budgetUsd === null ? "없음" : `$${args.budgetUsd}`}`);
+  const keyInfo = args.dry ? "dry" : (keySource() ?? "(키 없음)");
+  const personalKeyWarnings = !args.dry
+    ? IGNORED_PERSONAL_KEY_ENVS.filter((k) => process.env[k]).map((k) => `⚠ ${k} 무시됨(게이트웨이 단일 원칙)`)
+    : [];
+  if (personalKeyWarnings.length) personalKeyWarnings.forEach((w) => console.error(w));
+  console.error(`평가 시작: ${args.dry ? "dry(게이트웨이 안 부름)" : `${gatewayBaseUrl()} (키: ${keyInfo})`} · 시나리오 ${scenarios.map((s) => s.id).join(", ")} · ${args.runs}회 · 예산 ${args.budgetUsd === null ? "없음" : `$${args.budgetUsd}`}`);
   const t0 = Date.now();
   const result = await evaluate({
     scenarios, runs: args.runs, dry: args.dry, budgetUsd: args.budgetUsd, scenarioFilter: args.scenario, transport,
