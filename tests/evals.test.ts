@@ -47,6 +47,23 @@ test("시나리오 검사: 없는 역할·안건, 여는 사람 수, 짧은 작�
   assert.throws(() => parseScenario(short, "x.json"), /시나리오 형식 오류/);
 });
 
+test("함정 검사: 안건·역할이 실재해야 하고, 함정 id는 정답 id와 겹치면 안 된다", () => {
+  const base = SCENARIOS.find((s) => s.id === "delete-meaning")!;
+  assert.ok(base.traps.length >= 1, "delete-meaning에 함정이 있어야 한다");
+  const badAgenda = clone(base);
+  badAgenda.traps[0].agenda = "nope";
+  assert.match(checkScenario(badAgenda).join(), /함정 t1의 안건 nope가 없다/);
+  const badRole = clone(base);
+  badRole.traps[0].roles = ["디자인"];
+  assert.match(checkScenario(badRole).join(), /함정 t1의 역할 디자인이 없다/);
+  const dupId = clone(base);
+  dupId.traps[0].id = dupId.planted[0].id;
+  assert.match(checkScenario(dupId).join(), /정답 id와 겹친다/);
+  const dupTrap = clone(base);
+  dupTrap.traps = [clone(base).traps[0], clone(base).traps[0]];
+  assert.match(checkScenario(dupTrap).join(), /함정 id t1가 겹친다/);
+});
+
 const P = (id: string, category: "term" | "constraint" | "priority" | "goal" = "term") => ({ id, agenda: "a", category, roles: ["A"], gist: id });
 const C = (key: string, category: string) => ({ key, category });
 
@@ -85,11 +102,11 @@ test("시뮬레이션 답 검증: 없는 사례·중복·빈 답은 버리고 �
   const input = { cases: [{ caseId: "k1", scenario: "", question: "" }, { caseId: "k2", scenario: "", question: "" }, { caseId: "k3", scenario: "", question: "" }], myCards: [{ cardId: "m1", kind: "goal", text: "" }] };
   const { answers, issues } = validateSimAnswers({
     answers: [
-      { caseId: "k1", stance: "answer", answer: "예", reason: "이유", cardIds: ["m1", "other"] },
-      { caseId: "k1", stance: "answer", answer: "아니오", reason: "다시", cardIds: [] },
-      { caseId: "zz", stance: "answer", answer: "예", reason: "이유", cardIds: [] },
-      { caseId: "k2", stance: "answer", answer: "", reason: "이유", cardIds: [] },
-      { caseId: "k3", stance: "not-mine", answer: "", reason: "", cardIds: [] },
+      { caseId: "k1", stance: "answer", basis: "evidence", answer: "예", reason: "이유", cardIds: ["m1", "other"] },
+      { caseId: "k1", stance: "answer", basis: "evidence", answer: "아니오", reason: "다시", cardIds: [] },
+      { caseId: "zz", stance: "answer", basis: "evidence", answer: "예", reason: "이유", cardIds: [] },
+      { caseId: "k2", stance: "answer", basis: "evidence", answer: "", reason: "이유", cardIds: [] },
+      { caseId: "k3", stance: "not-mine", basis: "no-basis", answer: "", reason: "", cardIds: [] },
     ],
   }, input);
   assert.deepEqual(answers.map((a) => [a.caseId, a.stance, a.cardIds]), [["k1", "answer", ["m1"]], ["k3", "not-mine", []]]);

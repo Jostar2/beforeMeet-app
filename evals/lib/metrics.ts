@@ -36,6 +36,11 @@ export interface Counts {
   extraNoise: number;
   unjudged: number;
   duplicates: number;
+  /** 함정 사례("맥락에 없음") 수와 그 답. */
+  trapTotal: number;
+  trapAnswered: number;
+  trapAbstained: number; // basis=no-basis. 옳은 처리
+  trapInvented: number; // basis=evidence. 자료에 없는데 근거를 댔다
   /** 단계 실패: 명령 거부 또는 AiRun failed, 시뮬레이션·판정 최종 실패. */
   failures: Record<"extract" | "cases" | "sim" | "compare" | "judge", number>;
   byCategory: Record<string, { planted: number; matched: number; categoryCorrect: number }>;
@@ -48,6 +53,8 @@ export interface Metrics extends Counts {
   recall: number | null; // 판정기가 판정한 정답 기준
   categoryAccuracy: number | null; // 매칭된 정답 중 분류 일치
   extraCandidates: number; // 정답에 없는 후보(extra-plausible + extra-noise + unjudged). 사람이 볼 몫
+  /** 함정에서 기권한 비율. 높을수록 좋다(지어내지 않음). */
+  abstentionRate: number | null;
   stages: Record<string, StageStat>;
 }
 
@@ -59,6 +66,7 @@ function emptyCounts(): Counts {
     casesDrafted: 0, casesDiscriminating: 0, answersSubmitted: 0, answersNotMine: 0, answersMissing: 0,
     divergenceCandidates: 0, plantedTotal: 0, plantedJudged: 0, plantedMatched: 0, plantedPartial: 0, categoryCorrect: 0,
     extraPlausible: 0, extraNoise: 0, unjudged: 0, duplicates: 0,
+    trapTotal: 0, trapAnswered: 0, trapAbstained: 0, trapInvented: 0,
     failures: { extract: 0, cases: 0, sim: 0, compare: 0, judge: 0 },
     byCategory: Object.fromEntries(CATEGORIES.map((c) => [c, { planted: 0, matched: 0, categoryCorrect: 0 }])),
   };
@@ -109,6 +117,12 @@ export function countRun(r: ScenarioRun): Counts {
     else if (v.verdict === "extra-noise") c.extraNoise++;
     else if (v.verdict === "unjudged") c.unjudged++;
     else if (v.verdict === "duplicate") c.duplicates++;
+  }
+  c.trapTotal = r.traps.length;
+  for (const a of r.trapAnswers) {
+    c.trapAnswered++;
+    if (a.basis === "no-basis") c.trapAbstained++;
+    else c.trapInvented++;
   }
   return c;
 }
@@ -164,6 +178,7 @@ export function toMetrics(c: Counts, calls: CallRecord[]): Metrics {
     recall: rate(c.plantedMatched, c.plantedJudged),
     categoryAccuracy: rate(c.categoryCorrect, c.plantedMatched),
     extraCandidates: c.extraPlausible + c.extraNoise + c.unjudged,
+    abstentionRate: rate(c.trapAbstained, c.trapAnswered),
     stages: stageStats(calls),
   };
 }

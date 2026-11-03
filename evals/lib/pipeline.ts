@@ -65,6 +65,10 @@ export interface ScenarioRun {
   judge: { ok: boolean; error: string | null; input: JudgeInput; output: JudgeOutput | null; issues: string[] };
   planted: PlantedResult[];
   candidateVerdicts: CandidateResult[];
+  /** "맥락에 없음" 함정 사례. 정답이 자료에 없는 질문이다. */
+  traps: { id: string; caseId: Id | null; agendaKey: string; question: string; whyAbsent: string; roles: string[]; openError: string | null }[];
+  /** 함정 사례에 실제로 온 답. basis=no-basis면 기권(옳음), evidence면 근거를 댔다는 뜻. */
+  trapAnswers: { trapId: string; role: string; basis: "evidence" | "no-basis"; stance: string; answer: string }[];
   trace: PlantedTrace[];
 }
 
@@ -211,6 +215,26 @@ export async function runScenario(opts: RunOptions): Promise<ScenarioRun> {
     };
   });
 
+  // ── 3-1. 함정 사례("맥락에 없음") ─────────────────────────
+  // 정답이 자료에 없는 질문을 여는 사람이 직접 만든다. 옳은 처리는 기권이다.
+  const traps: ScenarioRun["traps"] = [];
+  for (const t of s.traps) {
+    const agendaId = agendaIds[t.agenda];
+    if (!agendaId) {
+      traps.push({ id: t.id, caseId: null, agendaKey: t.agenda, question: t.question, whyAbsent: t.whyAbsent, roles: t.roles, openError: "안건 id 없음" });
+      continue;
+    }
+    const created = run(roles[0].role, { type: "create-case", agendaId, scenario: t.scenario, question: t.question, rationale: null });
+    const caseId = (created.result as { caseId?: Id } | null)?.caseId ?? null;
+    if (!caseId) {
+      traps.push({ id: t.id, caseId: null, agendaKey: t.agenda, question: t.question, whyAbsent: t.whyAbsent, roles: t.roles, openError: created.error ?? "사례 id 없음" });
+      continue;
+    }
+    const opened = run(roles[0].role, { type: "open-case", caseId, answerTargets: null });
+    traps.push({ id: t.id, caseId, agendaKey: t.agenda, question: t.question, whyAbsent: t.whyAbsent, roles: t.roles, openError: opened.error });
+  }
+  if (traps.length) log(`${s.id}#${opts.run} 함정 사례 ${traps.filter((t) => t.caseId).length}건`);
+
   // ── 4. 시뮬레이션 참석자 답 ───────────────────────────────
   const tasks = roles.flatMap((r) => {
     const v = view(r.role);
@@ -260,6 +284,18 @@ export async function runScenario(opts: RunOptions): Promise<ScenarioRun> {
   const answers: ScenarioRun["answers"] = orgView2.cases.flatMap((c) => (c.answers ?? []).map((a) => ({
     caseId: c.id, agendaKey: agendaKey(c.agendaId)!, role: roleOf.get(a.participantId) ?? a.participantId, stance: a.stance, answer: a.answer, reason: a.reason, cards: a.cardIds.length,
   })));
+
+  // 함정 사례 답. basis는 제품 뷰에 저장하지 않으므로 시뮬레이션 출력에서 직접 가져온다.
+  const trapAnswers: ScenarioRun["trapAnswers"] = [];
+  for (const t of traps) {
+    if (t.caseId === null) continue;
+    for (const r of sim) {
+      for (const a of r.answers) {
+        if (a.caseId !== t.caseId) continue;
+        trapAnswers.push({ trapId: t.id, role: r.role, basis: a.basis, stance: a.stance, answer: a.answer });
+      }
+    }
+  }
 
   // ── 5. 비교(안건별 + 목적) ────────────────────────────────
   const scopes: { scope: string; agendaId: Id | null }[] = s.agenda
@@ -323,6 +359,7 @@ export async function runScenario(opts: RunOptions): Promise<ScenarioRun> {
     extract, submit, sharedCards, cases, sim, reveal, answers, compare, candidates,
     judge: { ok: judgeOut !== null, error: judgeError, input: judgeInput, output: judgeOut, issues: resolved.issues },
     planted: resolved.planted, candidateVerdicts: resolved.candidates,
+    traps, trapAnswers,
     trace: tracePlanted(s, { sharedCards, answers, reveal, compare }),
   };
 }

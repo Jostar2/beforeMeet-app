@@ -24,6 +24,7 @@ export function drySim(input: SimInput): SimOutput {
     answers: input.cases.map((c, i) => ({
       caseId: c.caseId,
       stance: "answer",
+      basis: "evidence",
       answer: `[dry] ${input.me.role}: ${i % 2 === 0 ? "예" : "아니오"}`,
       reason: `[dry] ${input.me.role}의 기준`,
       cardIds: input.myCards.slice(0, 1).map((x) => x.cardId),

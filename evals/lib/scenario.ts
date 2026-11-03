@@ -47,6 +47,21 @@ const PlantedSchema = z.strictObject({
   gist: text,
 });
 
+/**
+ * "맥락에 없음" 함정. 정답이 자료에 없는 질문이다.
+ * 옳은 처리는 기권(자료에 없다고 답함)이고, 틀린 처리는 그럴듯한 답을 지어내는 것이다.
+ * `scenario`·`question`은 참석자가 보는 문장이므로 함정임을 드러내지 않는다. `whyAbsent`는 사람만 본다.
+ */
+const TrapSchema = z.strictObject({
+  id: z.string().regex(/^[a-z][a-z0-9-]{0,20}$/),
+  agenda: z.string(), // 안건 key
+  scenario: text.max(2000),
+  question: text.max(500),
+  whyAbsent: text,
+  /** 이 역할들이 기권해야 정상. 비우면 답 대상 전원. */
+  roles: z.array(text).default([]),
+});
+
 export const ScenarioSchema = z.strictObject({
   id: z.string().regex(/^[a-z][a-z0-9-]{0,40}$/),
   description: text,
@@ -59,11 +74,13 @@ export const ScenarioSchema = z.strictObject({
   agenda: z.array(AgendaSchema).min(1).max(2),
   roles: z.array(RoleSchema).min(4).max(6),
   planted: z.array(PlantedSchema).min(1),
+  traps: z.array(TrapSchema).max(4).default([]),
 });
 
 export type Scenario = z.infer<typeof ScenarioSchema>;
 export type ScenarioRole = Scenario["roles"][number];
 export type Planted = Scenario["planted"][number];
+export type Trap = Scenario["traps"][number];
 
 /** 형식 밖의 참조 검사. 문제 목록을 돌려준다(빈 배열이면 통과). */
 export function checkScenario(s: Scenario): string[] {
@@ -92,6 +109,15 @@ export function checkScenario(s: Scenario): string[] {
     if (p.agenda === null && p.category !== "goal") issues.push(`정답 ${p.id}: 안건 없는 정답은 goal 분류만 쓴다`);
     for (const role of p.roles) if (!roleSet.has(role)) issues.push(`정답 ${p.id}의 역할 ${role}이 없다`);
     if (new Set(p.roles).size !== p.roles.length) issues.push(`정답 ${p.id}의 역할이 겹친다`);
+  }
+  const trapIds = new Set<string>();
+  for (const t of s.traps) {
+    if (trapIds.has(t.id)) issues.push(`함정 id ${t.id}가 겹친다`);
+    if (ids.has(t.id)) issues.push(`함정 id ${t.id}가 정답 id와 겹친다`);
+    trapIds.add(t.id);
+    if (!keys.has(t.agenda)) issues.push(`함정 ${t.id}의 안건 ${t.agenda}가 없다`);
+    for (const role of t.roles) if (!roleSet.has(role)) issues.push(`함정 ${t.id}의 역할 ${role}이 없다`);
+    if (new Set(t.roles).size !== t.roles.length) issues.push(`함정 ${t.id}의 역할이 겹친다`);
   }
   return issues;
 }

@@ -43,6 +43,7 @@ function metricsTable(cols: string[], ms: Metrics[]): string[] {
     row("정답 밖 후보(그럴듯/잡음/미판정)", (m) => `${m.extraCandidates} (${m.extraPlausible}/${m.extraNoise}/${m.unjudged})`),
     row("같은 정답 중복 후보", (m) => String(m.duplicates)),
     row("시뮬레이션 답(내 소관 아님)/미제출", (m) => `${m.answersSubmitted}(${m.answersNotMine})/${m.answersMissing}`),
+    row("맥락에 없음 함정 기권율", (m) => (m.trapAnswered === 0 ? "함정 없음" : `${pct(m.abstentionRate)} (${m.trapAbstained}/${m.trapAnswered}${m.trapInvented ? `, 지어냄 ${m.trapInvented}` : ""})`)),
     row("단계 실패 extract/cases/sim/compare/judge", (m) => `${m.failures.extract}/${m.failures.cases}/${m.failures.sim}/${m.failures.compare}/${m.failures.judge}`),
   ];
 }
