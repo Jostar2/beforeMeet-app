@@ -45,11 +45,16 @@
 회귀 테스트: `tests/ai-transport.test.ts` "readApiKey: 게이트웨이 단일이므로 OPENAI_API_KEY·ANTHROPIC_API_KEY는 집지 않는다".
 근거: `src/server/settings.ts:99-108`, `AGENTS.md`, `docs/spec/product.md` "AI 경로"
 
-### 2. `product.md`의 MCP 범위 불일치
-`docs/spec/product.md`는 "안 들어감"에 에이전트용 MCP 서버를 넣었는데, 브랜치에 `mcp-server/`가 구현돼 있다. 포함 여부는 아직 정해지지 않았다.
-근거: `docs/spec/product.md`, `mcp-server/`
+### 2. `product.md`의 MCP 범위 — 해결됨 (2026-11-03)
+MCP 서버를 v0 범위에 포함한다. `docs/spec/product.md`의 "들어감"에 추가하고 "안 들어감" 줄에서 제거했다.
 
-### 3. 기준선 선실행·봉인과 평가셋 v0
+### 현재 미결
+- 기준선 선실행·봉인과 평가셋 v0(남은 일 3번)
+- 390px 재측정(남은 일 4번)
+- 리눅스 스크린샷 기준선(남은 일 5번)
+- main 병합(남은 일 6번)
+- 7절 1번(직접 겪은 동상이몽 사건)·2번(파일럿 팀) 답 — 측정 불가 구간
+- 7절 4번(제품 형태): 독립 웹 외 스킬·CLI + 얇은 웹도 허용. 기준선을 못 이기면 스킬·플러그인으로 전환(30_종합.md:86).
 `docs/spec/ai.md` "평가"는 프롬프트를 바꾸면 평가를 다시 돌리라고만 하고, 비교 기준이 될 기준선 실행을 먼저 봉인해 두는 절차가 없다. 평가셋 v0도 확정되지 않았다(현재 `evals/scenarios/` 3개가 전부).
 근거: `docs/spec/ai.md`, `evals/scenarios/`, `evals/README.md`
 
