@@ -96,14 +96,15 @@ function readKeychain(): string | null {
   return value;
 }
 
-/** LAB_API_KEY → OPENAI_API_KEY → ANTHROPIC_API_KEY → macOS 키체인 순서로 찾는다. 값은 이 모듈 밖으로 로그·응답에 내보내지 않는다. 없으면 null. */
+/**
+ * LAB_API_KEY → macOS 키체인 순서로 찾는다. 게이트웨이 단일이므로 OPENAI_API_KEY·ANTHROPIC_API_KEY는
+ * 읽지 않는다(2026-11-01 결정). 전송 주소가 항상 게이트웨이 하나뿐이라, 개인 키를 집으면 그 키를
+ * 게이트웨이 Bearer로 보내 401이 나고 키체인의 팀 키를 가로챈다.
+ * 값은 이 모듈 밖으로 로그·응답에 내보내지 않는다. 없으면 null.
+ */
 export function readApiKey(): string | null {
   const lab = process.env.LAB_API_KEY?.trim();
   if (lab) return lab;
-  const openai = process.env.OPENAI_API_KEY?.trim();
-  if (openai) return openai;
-  const anthropic = process.env.ANTHROPIC_API_KEY?.trim();
-  if (anthropic) return anthropic;
   return readKeychain();
 }
 

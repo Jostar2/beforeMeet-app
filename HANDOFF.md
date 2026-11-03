@@ -39,9 +39,11 @@
 
 ## 남은 일
 
-### 1. AI provider 기준 확정
-`src/server/settings.ts`의 `readApiKey()`는 `LAB_API_KEY` → `OPENAI_API_KEY` → `ANTHROPIC_API_KEY` → macOS 키체인 `aitestbed-team-key` 순서로 찾는다. 반면 `AGENTS.md`, `docs/spec/product.md` "AI 경로", `docs/decisions/2026-11-01-redesign-pre-meeting.md`는 게이트웨이 단일이라고 적는다. 코드와 문서 중 어느 쪽을 기준으로 삼을지 정해야 한다.
-근거: `src/server/settings.ts:99-110`, `AGENTS.md`, `docs/spec/product.md`, `docs/decisions/2026-11-01-redesign-pre-meeting.md`
+### 1. AI provider 기준 — 해결됨 (2026-11-03)
+게이트웨이 단일(2026-11-01 결정)을 기준으로 삼아 코드를 문서에 맞췄다. `readApiKey()`는 이제 `LAB_API_KEY` → macOS 키체인 `aitestbed-team-key`만 본다. `OPENAI_API_KEY`·`ANTHROPIC_API_KEY`는 읽지 않는다.
+이유는 문서 불일치만이 아니라 실제 결함이었다. `LabGatewayTransport`는 주소를 항상 `gatewayBaseUrl()`로 잡고 다른 엔드포인트 분기가 없다(`src/ai/transport.ts:357`). 그 상태에서 개인 OpenAI 키가 셸에 남아 있으면 그 키를 게이트웨이 Bearer로 보내 401이 나고, 키체인의 팀 키를 가로챈다.
+회귀 테스트: `tests/ai-transport.test.ts` "readApiKey: 게이트웨이 단일이므로 OPENAI_API_KEY·ANTHROPIC_API_KEY는 집지 않는다".
+근거: `src/server/settings.ts:99-108`, `AGENTS.md`, `docs/spec/product.md` "AI 경로"
 
 ### 2. `product.md`의 MCP 범위 불일치
 `docs/spec/product.md`는 "안 들어감"에 에이전트용 MCP 서버를 넣었는데, 브랜치에 `mcp-server/`가 구현돼 있다. 포함 여부는 아직 정해지지 않았다.

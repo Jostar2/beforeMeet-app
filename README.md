@@ -33,10 +33,8 @@ cd beforeMeet-app
 # Install
 npm install
 
-# Set API key (one of these)
-export LAB_API_KEY=your-key        # Lab gateway (default)
-export OPENAI_API_KEY=your-key     # Or OpenAI
-export ANTHROPIC_API_KEY=your-key  # Or Anthropic
+# Set the lab gateway key (the only provider)
+export LAB_API_KEY=your-key        # or store it in the macOS keychain as aitestbed-team-key
 
 # Run
 npm run dev
@@ -54,7 +52,7 @@ npm run seed:demo -- http://localhost:3010 approved
 ## Architecture
 
 - **Stack:** Next.js 16 App Router, React 19, TypeScript strict, Node.js SQLite
-- **AI:** Works with lab gateway (default), OpenAI, or Anthropic APIs
+- **AI:** Lab gateway only (`https://gateway.aitestbed.kr`); model family is picked from the model name
 - **Design:** Server-side command dispatch, event sourcing, role-based views
 - **Tests:** 322 unit tests, 4 e2e spec files running 14 tests (Playwright + axe)
 
@@ -62,15 +60,14 @@ See `AGENTS.md` for development rules and `docs/spec/` for domain specs.
 
 ---
 
-## Bring Your Own API Key
+## API Key
 
-Set one of these environment variables (checked in order):
+The only provider is the lab gateway (모두의 AI 실험실, `https://gateway.aitestbed.kr`). Set the key one of two ways:
 
-1. `LAB_API_KEY` — Lab gateway (모두의 AI 실험실, default until Dec 2026)
-2. `OPENAI_API_KEY` — OpenAI-compatible endpoint
-3. `ANTHROPIC_API_KEY` — Anthropic API
+1. `LAB_API_KEY` environment variable, or
+2. macOS keychain item `aitestbed-team-key` — `security add-generic-password -a jostar2 -s aitestbed-team-key -w`
 
-The system auto-detects the model family from the configured model name.
+`OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are deliberately not read: every request goes to the gateway, so a personal key there would be sent as the gateway bearer token and fail. The model family (gpt-* / claude-* / gemini-*) is detected from the configured model name, not from the key.
 
 ---
 

@@ -284,6 +284,24 @@ test("readApiKey: LAB_API_KEY가 있으면 그 값", () => {
   }
 });
 
+test("readApiKey: 게이트웨이 단일이므로 OPENAI_API_KEY·ANTHROPIC_API_KEY는 집지 않는다", () => {
+  const saved = { lab: process.env.LAB_API_KEY, openai: process.env.OPENAI_API_KEY, anthropic: process.env.ANTHROPIC_API_KEY };
+  try {
+    delete process.env.LAB_API_KEY;
+    process.env.OPENAI_API_KEY = "sk-openai-personal";
+    process.env.ANTHROPIC_API_KEY = "sk-ant-personal";
+    const key = readApiKey();
+    // 키체인에 팀 키가 있으면 그것, 없으면 null. 어느 쪽이든 개인 키가 나오면 안 된다.
+    assert.notEqual(key, "sk-openai-personal");
+    assert.notEqual(key, "sk-ant-personal");
+  } finally {
+    const restore = (name: string, value: string | undefined) => { if (value === undefined) delete process.env[name]; else process.env[name] = value; };
+    restore("LAB_API_KEY", saved.lab);
+    restore("OPENAI_API_KEY", saved.openai);
+    restore("ANTHROPIC_API_KEY", saved.anthropic);
+  }
+});
+
 // ── 검토 발견 회귀 ─────────────────────────────────────────
 
 test("#26 응답 헤더를 받은 뒤 본문 스트림이 끊기면 경과 초를 넣은 AiOutputError(stream, 재시도 대상)", async () => {
