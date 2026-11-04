@@ -54,7 +54,6 @@ MCP 서버를 v0 범위에 포함한다. `docs/spec/product.md`의 "들어감"�
 
 ### 현재 미결
 - 리눅스 스크린샷 기준선(남은 일 5번)
-- main 병합(남은 일 6번)
 - 7절 1번(직접 겪은 동상이몽 사건)·2번(파일럿 팀) 답 — 측정 불가 구간
 - 7절 4번(제품 형태): 독립 웹 외 스킬·CLI + 얇은 웹도 허용. 기준선을 못 이기면 스킬·플러그인으로 전환(30_종합.md:86).
 
@@ -66,6 +65,6 @@ MCP 서버를 v0 범위에 포함한다. `docs/spec/product.md`의 "들어감"�
 화면 기준선 이미지는 darwin 것만 있다. 리눅스에서 e2e를 돌리면 기준 이미지가 없어 실패한다.
 근거: `e2e/__screenshots__/visual.spec.ts/`, `playwright.config.ts`
 
-### 6. main 병합
-`redesign/pre-meeting`이 main보다 30 커밋 앞서 있다. 병합 전 `npm run verify`가 필요하다.
-근거: `git rev-list --count main..HEAD`, `docs/spec/harness.md`
+### 6. main 병합 — 해결됨 (2026-11-04)
+`npm run verify` (lint·typecheck·단위 322·e2e 14) 모두 통과 확인 후 `redesign/pre-meeting`을 main에 --no-ff 병합(커밋 `608764a`). e2e flow 플리키(datalist 열린 채 안건 입력)도 함께 수정(`0051c5b`).
+근거: `git log --oneline main`, `docs/spec/harness.md`
