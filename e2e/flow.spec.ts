@@ -47,6 +47,8 @@ async function createMeeting(page: Page) {
     await expect(role).toHaveValue(PEOPLE[i].role);
     await expect(page.locator(`datalist#${await role.getAttribute("list")} option[value="${PEOPLE[i].role}"]`)).toHaveCount(1);
   }
+  // 마지막 역할 datalist가 열려 있을 수 있다. 닫지 않으면 다음 fill 키 입력이 combobox로 흘러든다.
+  await page.keyboard.press("Escape");
 
   const a1 = page.getByRole("listitem", { name: "안건 1", exact: true });
   await a1.getByLabel("질문").fill(AGENDA_OWNED);
