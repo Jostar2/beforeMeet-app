@@ -1,0 +1,3 @@
+/* 메타 글자. 상자·배경·점선 없음 */
+.tag { display: inline; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); overflow-wrap: anywhere; }
+.by { color: var(--muted); }

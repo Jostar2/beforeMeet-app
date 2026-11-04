@@ -1,0 +1,110 @@
+// 화면 접근성·가로 넘침(docs/spec/harness.md 완료 기준 4). 회의 단계별로 주요 화면을 320px·1280px에서
+// axe(wcag2a, wcag2aa, wcag21aa) 위반 0, 문서 가로 넘침 0. 씨앗은 helpers.seedMeeting(API)로 만든다.
+import { expect, test, type Page } from "@playwright/test";
+import { expectNoAxeViolations, expectNoHorizontalOverflow, expectTestModeBanner, seedMeeting, type Stage } from "./helpers";
+
+const STAGES: Stage[] = ["created", "submitted", "revealed", "triaged", "published", "approved"];
+const WIDTHS = [320, 1280] as const;
+const TABS = ["overview", "stance", "cases", "triage", "brief", "decisions"] as const;
+
+/** 화면이 다 그려질 때까지(불러오는 중 문장이 사라질 때까지) 기다린다. */
+async function settle(page: Page) {
+  await expect(page.locator("main")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /불러오는 중|확인 중/ })).toHaveCount(0);
+  await expect(page.getByText(/불러오는 중|상태 확인 중/)).toHaveCount(0);
+}
+
+async function check(page: Page, label: string) {
+  await settle(page);
+  await expectTestModeBanner(page);
+  await expectNoAxeViolations(page, label);
+  await expectNoHorizontalOverflow(page, label);
+}
+
+for (const stage of STAGES) {
+  test(`axe·가로 넘침: ${stage}`, async ({ browser, request }) => {
+    const seeded = await seedMeeting(request, stage);
+    const organizer = seeded.organizer;
+    const member = seeded.participants[1]; // 디자인(여는 사람 아님, 결정권자 아님)
+
+    // 참석자마다 브라우저를 따로 둔다(저장된 링크가 섞이지 않게).
+    for (const who of [organizer, member]) {
+      const ctx = await browser.newContext({ viewport: { width: WIDTHS[1], height: 900 } });
+      const page = await ctx.newPage();
+      if (who === organizer) {
+        // 발급 직후 표: 한 명은 이 탭에 발급 링크가 있고(복사 칸), 나머지는 없어서 재발급 버튼이 보이는 상태를 함께 검사한다.
+        const issued = { [seeded.participants[2].id]: seeded.participants[2].token };
+        await ctx.addInitScript(([key, value]) => { window.sessionStorage.setItem(key, value); }, [`beforemeet.issued.${seeded.meetingId}`, JSON.stringify(issued)] as const);
+      }
+      // 작업공간을 한 번 열어 이 브라우저에 링크를 저장한다(판례집 접근에 필요).
+      await page.goto(who.link);
+      await expect(page.getByRole("tablist", { name: "회의 작업공간" })).toBeVisible();
+
+      const tabs = TABS.filter((t) => t !== "triage" || who === organizer);
+      const paths: { path: string; label: string; ready?: (p: Page) => Promise<void> }[] = [
+        ...tabs.map((t) => ({
+          path: `${who.link}?tab=${t}`,
+          label: `${who.roleLabel} 작업공간 ${t}`,
+          ready: async (p: Page) => {
+            await expect(p.locator(`#ws-tab-${t}`)).toHaveAttribute("aria-selected", "true");
+          },
+        })),
+      ];
+      if (who === organizer) {
+        paths.push(
+          { path: "/", label: "내 회의" },
+          { path: "/new", label: "새 회의" },
+          {
+            path: "/casebook",
+            label: "판례집",
+            ready: async (p) => {
+              // 판례 목록 행 링크 이름은 "코드 결정문".
+              if (seeded.precedentCode) await expect(p.getByRole("list", { name: "판례 목록" }).getByRole("link", { name: new RegExp(`^${seeded.precedentCode} `) })).toHaveCount(1);
+              else await expect(p.getByText(/판례 \d+건|판례가 쌓입니다/)).toBeVisible();
+            },
+          },
+          // approved 단계는 방금 승인한 판례. 그 전 단계는 BM-0001(앞 테스트가 만들었으면 상세, 없으면 "찾지 못함").
+          {
+            path: `/casebook/${seeded.precedentCode ?? "BM-0001"}`,
+            label: "판례 상세",
+            ready: async (p) => {
+              if (seeded.precedentCode) await expect(p.getByRole("heading", { level: 1, name: "결제 응답이 10초 안에 오지 않으면 사용자에게 무엇을 보여 주나?" })).toBeVisible();
+              else await expect(p.getByRole("heading", { level: 1 })).toBeVisible();
+            },
+          },
+          { path: "/settings", label: "설정", ready: async (p) => { await expect(p.getByRole("heading", { level: 1, name: "설정" })).toBeVisible(); } },
+        );
+      }
+
+      // 처음 연 참석자에게는 "내 링크 새로 받기" 안내 카드가 보인다(검사 대상에 들어간다).
+      if (who !== organizer) await expect(page.getByRole("region", { name: "내 링크 안내" })).toBeVisible();
+      if (who === organizer && stage === "created") {
+        const send = page.getByRole("region", { name: "참석자에게 링크를 보내세요" });
+        await expect(send.getByLabel(`${seeded.participants[2].name} · ${seeded.participants[2].roleLabel}`)).toHaveValue(new RegExp(`/p/${seeded.participants[2].token}$`));
+        await expect(send.getByRole("button", { name: `${member.name} 링크 재발급` })).toBeVisible();
+        await expect(send.getByText("이 서버는 이 컴퓨터에서만 열립니다.", { exact: false })).toBeVisible();
+      }
+
+      // 씨앗이 그 단계까지 갔는지 화면으로 확인(빈 화면을 검사하고 통과하지 않게).
+      await page.goto(`${who.link}?tab=stance`);
+      if (stage === "created") await expect(page.getByText("아직 후보가 없습니다.", { exact: false })).toBeVisible();
+      else await expect(page.locator("#stance-share").getByText(/^제출함/)).toBeVisible();
+      if (stage !== "created") {
+        await page.goto(`${who.link}?tab=cases`);
+        const revealed = STAGES.indexOf(stage) >= STAGES.indexOf("revealed");
+        // 공개 뒤: 목록 머리 "사례 n개 · 모두 공개됨". 그 전: 사례가 없는 안건의 "사례 없음"(잠금이 풀린 사례 탭).
+        await expect(page.getByText(revealed ? /^사례 \d+개 · 모두 공개됨$/ : /사례 없음/).first()).toBeVisible();
+      }
+
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const { path, label, ready } of paths) {
+          await page.goto(path);
+          if (ready) await ready(page);
+          await check(page, `[${stage} ${width}px] ${label}`);
+        }
+      }
+      await ctx.close();
+    }
+  });
+}

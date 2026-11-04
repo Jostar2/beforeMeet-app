@@ -1,0 +1,15 @@
+/* 실행 중·완료: 상자 없는 한 줄. 실패: 옅은 빨간 상자(사람이 다시 시도해야 함) */
+.run { display: grid; gap: 4px; min-width: 0; padding: 4px 0; font-size: var(--text-body); line-height: var(--lh-body); color: var(--muted); }
+.failed { padding: var(--space-2) var(--space-3); border: 1px solid var(--danger-line); border-radius: var(--radius); background: var(--danger-wash); color: var(--danger-text); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.state { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--weight-strong); color: var(--ink); }
+.done { color: var(--success-text); }
+.failed .state { color: var(--danger-text); }
+.meta { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-variant-numeric: tabular-nums; }
+.failed .meta { color: var(--danger-text); }
+.error { margin: 0; color: var(--danger-text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.warn { display: flex; align-items: flex-start; gap: 6px; color: var(--attention-text); }
+.warn svg { margin-top: 3px; }
+.spacer { flex: 1 1 auto; }
+.spinner { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

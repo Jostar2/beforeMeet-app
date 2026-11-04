@@ -1,0 +1,41 @@
+# 개발 하네스
+
+에이전트와 사람이 같은 기준으로 "다 됐다"를 판정하게 하는 장치다.
+
+## 검증 단계
+| 명령 | 내용 | 언제 |
+|---|---|---|
+| `npm run check` | eslint → `next typegen && tsc --noEmit` → 단위·통합 테스트 | 모든 변경 |
+| `npm run build` | 프로덕션 빌드 | 화면·route 변경 |
+| `npm run test:e2e` | Playwright(고정 AI 응답 테스트 모드, 임시 DB) | 화면·흐름 변경 |
+| `npm run verify` | check → build → e2e | 커밋 전, PR 전 |
+| `npm run eval` | 실제 게이트웨이로 합성 시나리오 평가(비용 발생) | 프롬프트·모델·AI 단계 변경 뒤, 수동 |
+
+## 완료 기준 (변경 하나마다)
+1. 동작을 바꿨으면 `docs/spec/`의 해당 문장을 같은 커밋에서 고친다.
+2. 새 명령·상태 전이에는 성공 테스트 1개 이상과 **거부 테스트**(권한 없음, 잘못된 상태, revision 불일치 중 해당하는 것)를 둔다.
+3. 공유 데이터가 늘면 `tests/privacy.test.ts`의 누출 검사 대상에 넣는다.
+4. 화면을 바꿨으면 e2e에서 그 화면을 거치고 axe 검사(wcag2a, wcag2aa, wcag21aa)를 통과한다. 320px, 1280px 둘 다. `npm run ui:audit`(docs/spec/ui-rules.md 기준)도 통과한다.
+5. `npm run verify` 통과. 실패를 건너뛰거나 테스트를 지워서 통과시키지 않는다.
+
+## 테스트 층
+- **domain 순수 함수** (`tests/brief.test.ts`, `tests/permissions.test.ts`, `tests/readiness.test.ts`): 입력 스냅샷 → 출력.
+- **명령 통합** (`tests/commands-*.test.ts`): `:memory:` DB + `dispatch`. 흐름 전체를 한 테스트로 끝까지 도는 `tests/flow.test.ts`가 있어야 한다(등록 → 추출 → 제출 → 사례 → 답 → 공개 → 비교 → 분류 → 게시 → 결정 → 판례 → 대체).
+- **개인정보 불변 조건** (`tests/privacy.test.ts`): 흐름의 매 단계에서 모든 참석자의 뷰를 JSON으로 직렬화해 다른 사람의 작업물 내용·후보 문장·근거 인용 문자열이 들어 있지 않은지 문자열 검색으로 확인한다. 제출 전 남의 카드, 공개 전 남의 답도 같은 방식.
+- **AI 단계** (`tests/ai-*.test.ts`): 고정 transport로 정상 출력, 스키마 위반(재시도 후 실패), 존재하지 않는 id·줄 범위(버림), 권한 경계(공유 단계 입력에 작업물이 없는지) 확인. 게이트웨이 요청 본문 형식(계열별 엔드포인트, strict schema, tool_choice)도 스냅샷으로 확인.
+- **e2e** (`e2e/*.spec.ts`): 두 브라우저 컨텍스트 이상(여는 사람 + 참석자)으로 실제 화면을 끝까지 돈다. 고정 AI 응답은 `e2e/fixtures/ai/*.json`.
+  - 실행: **빌드가 먼저 돼 있어야 한다**(`npm run build` 뒤 `npm run test:e2e`, `npm run verify`는 이 순서로 돈다). `playwright.config.ts`의 webServer는 `rm -rf .e2e-data && BM_ADMIN=1 BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture BM_DATA_DIR=.e2e-data npx next start -H 127.0.0.1 --port 3020`만 한다. 빌드가 없거나 옛 빌드면 그 빌드로 돈다. `reuseExistingServer`는 끈다(테스트 모드가 아닌 서버를 재사용하지 않게). chromium 하나, 순서대로(`fullyParallel: false`, worker 1).
+  - `flow.spec.ts`: 화면만으로 회의 1건 전체. 컨텍스트 4개(여는 사람 PM + 디자인·백엔드·인프라).
+  - `a11y.spec.ts`: 회의 단계(created, submitted, revealed, triaged, published, approved)마다 `/`, `/new`, 작업공간 6개 탭(참석자는 분류함 제외), `/casebook`, `/casebook/[code]`, `/settings`를 320px·1280px에서 axe 위반 0, 문서 가로 넘침 0. 회의는 `e2e/helpers.ts`의 `seedMeeting`(scripts/seed-demo.ts와 같은 합성 회의)으로 API에서 만든다.
+  - `privacy.spec.ts`: 참석자마다 작업물·제출 전 카드·공개 전 답에 고유 표식을 넣고, 다른 참석자 화면의 `page.content()`와 그 화면이 받은 모든 `/api/*` 응답 본문에 표식이 없는지 본다(제출 전·후, 공개 전·후, 판례 뒤). 본인 화면에는 표식이 있는지도 본다.
+  - 판례 코드는 서버 전체에서 차례로 붙으므로, 파일마다 코드 번호를 고정하지 않는다(`flow.spec.ts`는 승인 전 판례집 수 + 1을 기대한다).
+- **평가** (`evals/`): 품질. 테스트가 아니므로 통과/실패 대신 지표를 남긴다.
+
+## 테스트용 AI 응답 규칙
+- 고정 응답은 `BM_TEST_MODE=1` + `BM_AI_TRANSPORT=fixture`에서만. 이때 화면에 띠가 보인다. 실제 흐름 코드에 분기로 가짜 결과를 넣지 않는다.
+- 고정 응답 파일도 실제 스키마 검증과 근거 검증을 그대로 통과해야 한다.
+
+## 에이전트 작업 규칙
+- 작업 전에 `AGENTS.md`, `docs/spec/product.md`, 맡은 영역의 spec을 읽는다. Next 코드를 쓰기 전에 `node_modules/next/dist/docs/`의 해당 가이드를 읽는다.
+- 맡은 파일 밖을 고쳐야 하면 고치지 말고 보고한다(병렬 작업 충돌 방지). 공용 계약(`src/domain/types.ts`, `docs/spec/*`)을 바꿔야 하면 보고한다.
+- 결과 보고에는 실제로 돌린 명령과 결과(통과 수/실패 수)를 적는다. 돌리지 않은 것은 "돌리지 않음"이라고 적는다.

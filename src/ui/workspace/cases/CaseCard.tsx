@@ -1,0 +1,265 @@
+"use client";
+// 사례 한 행(목록 안): 접힌 줄은 질문 + 메타 한 줄 + 오른쪽 상태 1개. 펼치면 상황 전문, 내 답 양식 또는 공개된 답 비교표.
+// 여는 사람 도구(편집·삭제·강제 공개·이미 맞음)는 펼친 행의 ⋯ 메뉴. 대화상자(열기·강제 공개·삭제)는 안건이 하나씩 그린다.
+import { useId, useState } from "react";
+import type { CaseView, MeetingView } from "@/domain/view-types";
+import { Alert } from "../../kit/Alert";
+import { Button } from "../../kit/Button";
+import { Collapsible } from "../../kit/Collapsible";
+import { Dialog } from "../../kit/Dialog";
+import { Checkbox } from "../../kit/Field";
+import { Label } from "../../kit/Label";
+import { Meta } from "../../kit/Meta";
+import { Overflow, type OverflowItem } from "../../kit/Overflow";
+import { OriginTag } from "../../kit/OriginTag";
+import { formatRatio } from "../../format";
+import { CASE_OUTCOME_LABEL, CASE_STATUS_LABEL } from "../../labels";
+import type { TabProps } from "../types";
+import { AnswerPanel } from "./AnswerPanel";
+import { CaseEditor } from "./CaseEditor";
+import styles from "./cases.module.css";
+import { useAction } from "./hooks";
+import { clip, personLabel, personOf, submittedCount } from "./model";
+import { Note } from "./Note";
+import { RevealedAnswers } from "./RevealedAnswers";
+import { notTargetReason, unsubmittedParticipants } from "../lock";
+
+export type CaseDialog = "open" | "reveal" | "delete";
+
+/** 사례 상태 Label 1개(초안 / 봉인됨 / 공개됨). 제출 수는 메타 줄에 글자로 쓴다. */
+export function CaseStatusBadge({ c }: { c: CaseView }) {
+  if (c.status === "draft") return <Label>{CASE_STATUS_LABEL.draft}</Label>;
+  if (c.status === "open") return <Label tone="accent" title="답은 공개 전까지 본인만 봅니다">{CASE_STATUS_LABEL.open}</Label>;
+  return <Label tone="success">{CASE_STATUS_LABEL.revealed}</Label>;
+}
+
+export interface CaseRowProps {
+  view: MeetingView;
+  send: TabProps["send"];
+  c: CaseView;
+  index: number;
+  /** 안건 번호(⋯ 메뉴 이름을 화면 안에서 겹치지 않게) */
+  agendaNo: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** 여는 사람: 대화상자 열기(안건이 그린다) */
+  onDialog: (kind: CaseDialog) => void;
+  /** 오른쪽에 상태 Label을 붙일지(목록의 사례 상태가 모두 같으면 머리에 한 번만 쓰고 행에는 결과만) */
+  showStatus: boolean;
+}
+
+export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, onDialog, showStatus }: CaseRowProps) {
+  const org = view.me.isOrganizer;
+  const me = view.me.participantId;
+  const [editing, setEditing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const action = useAction();
+  const headingId = useId();
+  const isTarget = c.answerTargets.includes(me);
+  const progress = submittedCount(c);
+
+  async function mark(outcome: "aligned" | null) {
+    setNotice(null);
+    const ok = await action.run(() => send({ type: "mark-case", caseId: c.id, outcome }));
+    if (ok) setNotice(outcome ? "'이미 맞음'으로 표시했습니다. 브리프의 '이미 맞는 것'에 들어갑니다." : "'이미 맞음' 표시를 해제했습니다.");
+  }
+
+  const meta = [
+    clip(c.scenario, 32),
+    c.status === "open" ? `제출 ${formatRatio(progress.done, progress.total)}` : null,
+    c.status === "revealed" && c.missingAtReveal.length > 0 ? `미제출 ${c.missingAtReveal.length}명` : null,
+    c.status === "draft" ? <OriginTag key="origin" origin={c.origin} /> : null,
+    !c.discriminating ? "판별력 낮음" : null,
+    showStatus && c.outcome ? CASE_OUTCOME_LABEL[c.outcome] : null,
+  ];
+  const right = showStatus ? <CaseStatusBadge c={c} />
+    : c.outcome ? <Label tone={c.outcome === "aligned" ? "success" : "neutral"}>{CASE_OUTCOME_LABEL[c.outcome]}</Label> : null;
+
+  const tools: OverflowItem[] = [];
+  if (org && c.status === "draft") {
+    tools.push({ label: "초안 편집", onSelect: () => { setNotice(null); setEditing(true); } });
+    tools.push({ label: "삭제", tone: "danger", onSelect: () => onDialog("delete") });
+  }
+  if (org && c.status === "open") {
+    const all = c.answerTargets.every((id) => c.answeredIds.includes(id));
+    tools.push({ label: all ? "공개" : "강제 공개", tone: all ? "default" : "danger", hint: all ? undefined : "미제출자가 기록됩니다", onSelect: () => onDialog("reveal") });
+  }
+  if (org && c.status === "revealed") {
+    if (c.outcome === "aligned") tools.push({ label: "이미 맞음 해제", onSelect: () => void mark(null) });
+    else tools.push({ label: "이미 맞음 표시", disabled: c.outcome === "diverged", hint: c.outcome === "diverged" ? "수락된 갈린 지점이 연결되어 표시할 수 없습니다" : "브리프의 '이미 맞는 것'에 들어갑니다", onSelect: () => void mark("aligned") });
+  }
+
+  return (
+    <li id={c.id} tabIndex={-1} className={styles.row} aria-labelledby={headingId}>
+      <Collapsible level={3} open={open} onOpenChange={onOpenChange} className={styles.collapse}
+        title={
+          <span className={styles.rowTitle} id={headingId}>
+            <span className={styles.rowQuestion}><span className="sr-only">사례 {index + 1}. </span>{c.question}</span>
+            <Meta as="span" items={meta} className={styles.rowMeta} />
+          </span>
+        }
+        actions={right ?? undefined}>
+        <div className={styles.body}>
+          {editing ? (
+            <div className={styles.editor}>
+              <CaseEditor send={send} agendaId={c.agendaId} existing={c} onCancel={() => setEditing(false)}
+                onDone={() => { setEditing(false); setNotice("초안을 고쳤습니다."); }} />
+            </div>
+          ) : (
+            <dl className={styles.facts}>
+              <div className={styles.fact}><dt>상황</dt><dd>{c.scenario}</dd></div>
+              {c.rationale ? <div className={styles.fact}><dt>판별 이유</dt><dd className={styles.reason}>{c.rationale}</dd></div> : null}
+            </dl>
+          )}
+          {!c.discriminating && org && c.status === "draft" ? <p className={styles.muted}>판별력 낮음: 역할마다 답이 비슷하게 나올 수 있습니다. 상황을 더 구체적으로 고치거나 지우세요.</p> : null}
+
+          <div aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
+          {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
+
+          {c.status === "draft" && org && c.predicted && c.predicted.length > 0 ? <Predicted view={view} c={c} /> : null}
+
+          {c.status === "open" ? (
+            <>
+              <Meta items={[`제출 ${formatRatio(progress.done, progress.total)}`, waitingNames(view, c), "남의 답은 공개 전까지 봉인됩니다"]} />
+              {isTarget ? (
+                <AnswerPanel view={view} send={send} c={c} primary={false} onRevealed={(message) => {
+                  setNotice(message);
+                  // 답 양식이 사라지므로 포커스를 사례 행으로 옮긴다(공개된 답이 이어서 읽힌다).
+                  requestAnimationFrame(() => document.getElementById(c.id)?.focus());
+                }} />
+              ) : <p className={styles.muted}>{notTargetReason(c, view.participants.find((p) => p.id === me)?.submittedAt ?? null, view.timeline)}</p>}
+            </>
+          ) : null}
+
+          {c.status === "revealed" ? <RevealedAnswers view={view} c={c} /> : null}
+
+          {org && !editing && (tools.length > 0 || c.status === "draft") ? (
+            <div className={styles.actions}>
+              {c.status === "draft" ? <Button size="sm" onClick={() => onDialog("open")}>열기</Button> : null}
+              <span className={styles.spacer} />
+              {tools.length > 0 ? <Overflow label={`안건 ${agendaNo} 사례 ${index + 1} 동작`} items={tools} /> : null}
+            </div>
+          ) : null}
+        </div>
+      </Collapsible>
+    </li>
+  );
+}
+
+function waitingNames(view: MeetingView, c: CaseView): string | null {
+  const waiting = c.answerTargets.filter((id) => !c.answeredIds.includes(id));
+  return waiting.length ? `아직: ${waiting.map((id) => personOf(view, id).name).join(", ")}` : null;
+}
+
+function Predicted({ view, c }: { view: MeetingView; c: CaseView }) {
+  return (
+    <div className={styles.section}>
+      <h4 className={styles.sectionTitle}>AI 예측 <span className={styles.count}>참석자에게 보이지 않음</span></h4>
+      <dl className={styles.predicted}>
+        {(c.predicted ?? []).map((p) => (
+          <div key={p.participantId} className={styles.predictedRow}>
+            <dt>{personLabel(personOf(view, p.participantId))}</dt>
+            <dd>{p.answer}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+// ── 대화상자(안건이 하나씩 그린다) ─────────────────────────
+
+export interface CaseDialogsProps {
+  view: MeetingView;
+  send: TabProps["send"];
+  /** 열린 대화상자와 대상 사례. 없으면 null */
+  target: { kind: CaseDialog; c: CaseView } | null;
+  onClose: () => void;
+  /** 성공 문장(안건 알림 자리에 보인다) */
+  onDone: (message: string, caseId: string | null) => void;
+}
+
+export function CaseDialogs({ view, send, target, onClose, onDone }: CaseDialogsProps) {
+  const action = useAction();
+  const cancel = () => { action.clearError(); onClose(); };
+  async function act(command: Parameters<TabProps["send"]>[0], done: string, caseId: string | null) {
+    const ok = await action.run(() => send(command));
+    if (ok) { onClose(); onDone(done, caseId); }
+  }
+  const c = target?.c ?? null;
+  return (
+    <>
+      <OpenDialog view={view} open={target?.kind === "open"} pending={action.pending} error={target?.kind === "open" ? action.error : null} onCancel={cancel}
+        onConfirm={(targets) => c && act({ type: "open-case", caseId: c.id, answerTargets: targets }, "사례를 열었습니다. 답할 사람에게 '답할 사례'로 보입니다.", c.id)} />
+      <Dialog open={target?.kind === "delete"} tone="danger" title="이 초안을 지울까요?" description="지운 초안은 되살릴 수 없습니다." confirmLabel="삭제" loading={action.pending}
+        onCancel={cancel} onConfirm={() => c && act({ type: "delete-case", caseId: c.id }, "초안을 지웠습니다.", null)}>
+        {action.error && target?.kind === "delete" ? <Alert tone="error">{action.error}</Alert> : null}
+      </Dialog>
+      {c && target?.kind === "reveal" ? (
+        <RevealDialog view={view} c={c} open pending={action.pending} error={action.error} onCancel={cancel}
+          onConfirm={() => act({ type: "reveal-case", caseId: c.id, force: true }, "사례를 공개했습니다.", c.id)} />
+      ) : null}
+    </>
+  );
+}
+
+interface DialogBaseProps {
+  view: MeetingView;
+  open: boolean;
+  pending: boolean;
+  error: string | null;
+  onCancel: () => void;
+}
+
+function OpenDialog({ view, open, pending, error, onCancel, onConfirm }: DialogBaseProps & { onConfirm: (targets: string[] | null) => void }) {
+  const eligible = view.participants.filter((p) => p.submittedAt);
+  const unsubmitted = unsubmittedParticipants(view.participants);
+  const [selected, setSelected] = useState<string[] | null>(null); // null = 전원(기본)
+  const id = useId();
+  const chosen = selected ?? eligible.map((p) => p.id);
+  const tooFew = chosen.length < 2;
+  return (
+    <Dialog open={open} title="사례 열기" confirmLabel="열기" loading={pending} confirmDisabled={tooFew}
+      description="답할 사람을 고릅니다. 기본은 입장을 제출한 사람 전원입니다. 연 뒤에는 사례를 고칠 수 없습니다."
+      onCancel={() => { setSelected(null); onCancel(); }}
+      onConfirm={() => { onConfirm(chosen.length === eligible.length ? null : chosen); setSelected(null); }}>
+      <fieldset className={styles.dialogChecks}>
+        <legend className={styles.legend}>답할 사람 ({chosen.length}/{eligible.length})</legend>
+        {eligible.map((p) => (
+          <Checkbox key={p.id} id={`${id}-${p.id}`} label={personLabel(p)} checked={chosen.includes(p.id)}
+            onChange={(e) => setSelected(e.target.checked ? [...chosen, p.id] : chosen.filter((x) => x !== p.id))} />
+        ))}
+      </fieldset>
+      {tooFew ? <p className={styles.muted}>2명 이상 골라야 열 수 있습니다.</p> : null}
+      {unsubmitted.length > 0 ? (
+        <div className={styles.dialogNote}>
+          <p className={styles.legend}>입장 미제출 {unsubmitted.length}명</p>
+          <ul className={styles.dialogList}>
+            {unsubmitted.map((p) => <li key={p.id}>{personLabel(p)}</li>)}
+          </ul>
+          <p className={styles.muted}>이 사람들은 이 사례에 답할 수 없습니다. 모두 제출한 뒤 열면 전원이 답합니다.</p>
+        </div>
+      ) : null}
+      {error ? <Alert tone="error">{error}</Alert> : null}
+    </Dialog>
+  );
+}
+
+function RevealDialog({ view, c, open, pending, error, onCancel, onConfirm }: DialogBaseProps & { c: CaseView; onConfirm: () => void }) {
+  const missing = c.answerTargets.filter((id) => !c.answeredIds.includes(id));
+  return (
+    <Dialog open={open} tone="danger" title={missing.length ? "아직 답하지 않은 사람이 있습니다" : "사례를 공개할까요?"} confirmLabel={missing.length ? "강제 공개" : "공개"} loading={pending}
+      description={missing.length ? "지금 공개하면 미제출자가 기록되고, 공개 뒤에는 누구도 답을 고칠 수 없습니다." : "공개 뒤에는 누구도 답을 고칠 수 없습니다."}
+      onCancel={onCancel} onConfirm={onConfirm}>
+      {missing.length ? (
+        <div className={styles.dialogNote}>
+          <p className={styles.legend}>미제출자 {missing.length}명</p>
+          <ul className={styles.dialogList}>
+            {missing.map((id) => <li key={id}>{personLabel(personOf(view, id))}</li>)}
+          </ul>
+        </div>
+      ) : null}
+      {error ? <Alert tone="error">{error}</Alert> : null}
+    </Dialog>
+  );
+}

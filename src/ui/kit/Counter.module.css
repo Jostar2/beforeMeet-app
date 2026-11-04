@@ -1,0 +1,6 @@
+/* position: relative — 안의 sr-only(절대 위치)가 가로 스크롤 상자를 벗어나지 않게 */
+.counter {
+  position: relative; display: inline-block; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px;
+  background: var(--sunken); color: var(--ink); font-size: var(--text-meta); font-weight: var(--weight-regular);
+  line-height: 18px; text-align: center; font-variant-numeric: tabular-nums;
+}

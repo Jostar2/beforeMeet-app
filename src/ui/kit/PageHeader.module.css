@@ -1,0 +1,17 @@
+/* 화면 머리: (위 맥락) → 제목 + 오른쪽 동작 → 상태 1개 + 메타 한 줄 → (탭) */
+.header { display: grid; gap: var(--space-2); min-width: 0; }
+.divider { padding-bottom: var(--space-4); border-bottom: 1px solid var(--line); }
+.top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-3); }
+.titles { display: grid; gap: 2px; min-width: 0; flex: 1 1 240px; }
+.eyebrow { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.statusLine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
+/* 속성줄: 칸 이름 + 값을 회색 12px 한 흐름으로("일시 11월 20일 · 여는 사람 가람 · PM") */
+.props {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; min-width: 0; margin: 0;
+  color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta);
+}
+.prop { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; }
+.prop + .prop::before { content: "·"; padding: 0 var(--space-2); color: var(--muted); }
+.prop dt { color: var(--muted); font-weight: var(--weight-regular); white-space: nowrap; }
+.prop dd { margin: 0; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }

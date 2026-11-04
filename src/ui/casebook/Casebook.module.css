@@ -1,0 +1,20 @@
+/* 판례집: 본문 한 열(최대 720). 거르기는 상자 없는 한 줄 도구 모음 */
+.body { display: grid; gap: var(--space-4); width: 100%; max-width: var(--doc-w); min-width: 0; }
+.lead { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
+.results { display: grid; gap: var(--space-2); min-width: 0; }
+.count { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.code { font-family: var(--font-mono); font-size: var(--text-meta); color: var(--muted); font-weight: var(--weight-regular); }
+.changed { color: var(--attention-text); }
+
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-width: 0; }
+.filter { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.filter > label { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap; }
+.filter > select, .filter > input { min-height: var(--control-h-sm) !important; padding: 2px 8px; }
+.roleInput { width: 8rem; }
+.search { flex: 1 1 200px; }
+.search > input { width: 100%; }
+@media (max-width: 420px) {
+  .filters { gap: var(--space-2) var(--space-3); }
+  .roleInput { width: 6.5rem; }
+}

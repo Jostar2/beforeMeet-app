@@ -1,0 +1,53 @@
+/* 판례 상세: 본문 한 열(DocColumn, 최대 720) + 오른쪽 속성 열(280~320). 상자 없이 h2 섹션(ui-rules 4·8절) */
+.muted { color: var(--muted); }
+.strong { font-weight: var(--weight-strong); }
+.mono { font-family: var(--font-mono); font-size: var(--text-meta); line-height: var(--lh-meta); color: var(--ink); }
+.back { color: var(--muted); text-underline-offset: 3px; }
+.back:hover { color: var(--ink); }
+.link { color: var(--accent-text); overflow-wrap: anywhere; text-underline-offset: 3px; }
+
+.layout { display: grid; gap: var(--space-6); min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1024px) { .layout { grid-template-columns: minmax(0, 1fr) 280px; gap: var(--space-5); } }
+.doc { gap: var(--space-4); }
+/* 짧은 속성은 한 줄(칸 이름 | 값), 좁은 화면에서 세로 길이를 줄인다 */
+.props > div { grid-template-columns: 6rem minmax(0, 1fr); align-items: baseline; column-gap: var(--space-3); padding: var(--space-2) 0; }
+.props > div:first-child { padding-top: 0; }
+.side { min-width: 0; }
+@media (max-width: 1023px) { .side { padding-top: var(--space-4); border-top: 1px solid var(--line); } }
+
+.block { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-4); border-top: 1px solid var(--line-subtle); }
+/* 맨 위 요약: 결정(16) + 이유. 칸 이름은 12/600 회색 */
+.summary { display: grid; gap: var(--space-1); min-width: 0; }
+.summaryName { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.summaryName + * { margin-bottom: var(--space-2); }
+.statement { font-size: var(--text-section); line-height: var(--lh-section); white-space: pre-wrap; overflow-wrap: anywhere; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.changed { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.exports { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-left: -8px; }
+
+.cases { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.cases > li { display: grid; gap: 2px; min-width: 0; }
+.caseLabel { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
+.caseQ { font-weight: var(--weight-strong); }
+.answerFold.answerFold { margin-top: var(--space-1); border-bottom: 0; }
+.answerFold > div:last-child { padding-left: 0; }
+/* 역할별 답 표: 바깥 테두리 없이 행 구분선만(목록과 같은 결) */
+.table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--text-body); line-height: var(--lh-body); }
+.table th, .table td { padding: var(--space-2) var(--space-2) var(--space-2) 0; border-bottom: 1px solid var(--line-subtle); text-align: left; vertical-align: top; overflow-wrap: anywhere; white-space: pre-wrap; }
+.table thead th { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); border-bottom-color: var(--line); white-space: nowrap; }
+.table thead th:first-child { width: 28%; }
+.sub { display: block; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); }
+
+.list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.list > li { display: grid; gap: 2px; min-width: 0; }
+
+/* 좁으면 표를 역할별 세로 목록으로: 역할·이름 머리 → 답 → 이유(회색) */
+@media (max-width: 560px) {
+  .table, .table tbody, .table tr, .table th, .table td { display: block; width: auto !important; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .table tr { padding: var(--space-2) 0; border-bottom: 1px solid var(--line-subtle); }
+  .table th, .table td { padding: 0; border: 0; }
+  .table tbody th { display: flex; gap: var(--space-2); align-items: baseline; }
+  .table tbody th .sub { display: inline; }
+  .reason { margin-top: 2px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+}

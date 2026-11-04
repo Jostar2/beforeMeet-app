@@ -1,14 +1,14 @@
 name: Validate
 on:
   push:
-    branches: [main]
+    branches: [main, redesign/pre-meeting]
   pull_request:
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,9 +16,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # node:sqlite는 node 24에서 플래그 없이 열린다(실험 기능 경고가 나와도 실패가 아니다). 여기서 먼저 확인한다.
+      - name: node:sqlite 확인
+        run: node -e 'const { DatabaseSync } = require("node:sqlite"); new DatabaseSync(":memory:").exec("select 1"); console.log("node", process.version, "node:sqlite ok")'
       - run: npm run check
       - run: npm run build
       - run: npx playwright install --with-deps chromium
+      # playwright.config.ts의 webServer가 테스트 모드(고정 AI 응답, .e2e-data 임시 DB)로 next start를 띄운다.
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4
         if: failure()

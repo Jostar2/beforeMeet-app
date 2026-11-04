@@ -1,0 +1,12 @@
+/* 내 회의: 본문 한 열(최대 720) */
+.body { display: grid; gap: var(--space-6); width: 100%; max-width: var(--doc-w); min-width: 0; }
+.muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
+
+.openForm { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); min-width: 0; }
+.openField { flex: 1 1 260px; }
+/* 라벨 줄(21) + 간격(4)만큼 내려 입력칸과 버튼 줄을 맞춘다 */
+.openForm > button { margin-top: 25px; }
+@media (max-width: 420px) { .openForm > button { margin-top: 0; width: 100%; } }
+.note { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.openFold.openFold { border-bottom: 0; }
+.openFold > div:last-child { padding-left: 0; }

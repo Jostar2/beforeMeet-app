@@ -1,0 +1,17 @@
+/* 바깥 상자 없이 머리 줄(자물쇠 + 나만 보임 + 제목) + 구분선. 안의 객체 상자가 1단이 되게 */
+.zone { min-width: 0; }
+.head {
+  position: sticky; top: var(--sticky-top, 0px); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-3);
+  min-height: 40px; padding: var(--space-2) 0; border-bottom: 1px solid var(--line); background: var(--surface);
+}
+.lock { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap; }
+.title { flex: 1 1 auto; min-width: 0; font-size: var(--text-section); line-height: var(--lh-section); }
+h3.title { font-size: var(--text-body); line-height: var(--lh-body); }
+.toggle {
+  display: inline-flex; align-items: center; gap: 4px; min-height: var(--control-h-sm); padding: 2px 8px; border: 1px solid transparent;
+  border-radius: var(--radius); background: transparent; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap;
+}
+.toggle:hover { background: var(--sunken); color: var(--ink); }
+.toggle[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.body { display: grid; gap: var(--space-3); padding: var(--space-3) 0 0; min-width: 0; }
+.hidden { padding: var(--space-3) 0 0; color: var(--muted); font-size: var(--text-body); }
