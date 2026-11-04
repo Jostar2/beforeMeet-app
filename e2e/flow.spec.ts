@@ -40,15 +40,22 @@ async function createMeeting(page: Page) {
   for (let i = 1; i < PEOPLE.length; i++) {
     if (i > 1) await page.getByRole("button", { name: "참석자 추가" }).click();
     const row = page.getByRole("listitem", { name: `참석자 ${i}`, exact: true });
-    await row.getByLabel("이름").fill(PEOPLE[i].name);
+    const nameInput = row.getByLabel("이름");
+    await nameInput.click();
+    await nameInput.fill(PEOPLE[i].name);
     // 역할은 자유 입력 + 제안 목록(datalist). 제안에 있는 값을 적는다.
+    // click()으로 포커스를 확실히 잡고, fill() 후 Escape로 datalist를 닫는다.
+    // Tab은 다음 입력으로 포커스를 옮겨 키 입력이 흘러들 수 있어 쓰지 않는다.
     const role = row.getByRole("combobox", { name: "역할", exact: true });
+    await role.click();
     await role.fill(PEOPLE[i].role);
     await expect(role).toHaveValue(PEOPLE[i].role);
     await expect(page.locator(`datalist#${await role.getAttribute("list")} option[value="${PEOPLE[i].role}"]`)).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    // Escape 후 포커스가 combobox에 남아 있다. 이름 필드를 한 번 클릭해
+    // datalist가 완전히 닫힌 상태로 다음 단계로 넘어간다.
+    await nameInput.click();
   }
-  // 마지막 역할 datalist가 열려 있을 수 있다. 닫지 않으면 다음 fill 키 입력이 combobox로 흘러든다.
-  await page.keyboard.press("Escape");
 
   const a1 = page.getByRole("listitem", { name: "안건 1", exact: true });
   await a1.getByLabel("질문").fill(AGENDA_OWNED);
