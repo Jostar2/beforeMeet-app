@@ -172,6 +172,8 @@ function authorize(ctx: Ctx, actor: Actor, request: RunRequest): void {
       for (const id of request.artifactIds) {
         const a = get(ctx.db, "artifacts", { id });
         if (!a || a.participantId !== actor.participantId) throw notFound("작업물");
+        // 제출 때 원문을 지운 작업물은 다시 읽을 것이 없다.
+        if (a.purgedAt !== null) throw invalid(`"${a.name}"의 원문은 제출할 때 지웠습니다. 다시 뽑으려면 파일을 다시 올리세요.`);
       }
       return;
     }

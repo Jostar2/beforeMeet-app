@@ -74,6 +74,8 @@ export interface Artifact {
   sha256: string;
   lineCount: number;
   createdAt: IsoTime;
+  /** 입장 제출 때 원문을 지운 시각. 지운 뒤 content는 빈 문자열이고 이 값만 남는다. */
+  purgedAt: IsoTime | null;
 }
 
 export interface Evidence {

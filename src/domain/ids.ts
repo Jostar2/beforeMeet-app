@@ -1,6 +1,6 @@
 export const ID_PREFIX = {
   meeting: "mtg", participant: "par", agenda: "agd", artifact: "art", candidate: "cand", card: "card",
-  paraphrase: "para", case: "case", answer: "ans", divergence: "div", concern: "con", brief: "brf",
+  paraphrase: "para", case: "case", answer: "ans", divergence: "div", concern: "con", brief: "brf", briefView: "bvw",
   decision: "dec", action: "act", precedent: "prc", run: "run", event: "evt",
 } as const;
 export type IdKind = keyof typeof ID_PREFIX;

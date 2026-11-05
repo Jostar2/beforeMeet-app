@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 /**
  * BeforeMeet MCP Server
- * 
+ *
  * AI 에이전트(Claude, Codex, Cursor, ChatGPT)에서 beforeMeet에 입장을 제출합니다.
- * 
+ *
  * 도구:
  * - list_meetings: 내 회의 목록
- * - submit_stance: 폴더 또는 파일에서 입장 추출 후 제출
+ * - submit_stance: 호스트가 읽어 넘긴 파일 내용으로 입장 제출
  * - get_brief: 브리프 받기
+ *
+ * 이 서버는 파일 시스템을 읽지 않는다. 파일을 고르고 읽는 일은 호스트 에이전트의 Read 도구가 하며,
+ * 그때 호스트의 파일 읽기 권한 확인이 개입한다. 여기서 경로를 직접 읽으면 그 확인을 건너뛰게 된다.
  */
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -16,8 +19,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { buildStancePayload, type ArtifactInput } from './payload.js';
 
 const server = new Server(
   {
@@ -56,7 +58,9 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: 'submit_stance',
-        description: 'Submit stance from folder or file. Reads files, extracts stance, and submits to beforeMeet.',
+        description:
+          'Submit a stance from file contents you have already read. This server does not read the file system; ' +
+          'use your own Read tool to read the files, then pass name and content for each one (text files only, 1 MiB each, up to 20).',
         inputSchema: {
           type: 'object',
           properties: {
@@ -64,16 +68,29 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               type: 'string',
               description: 'Participant link token',
             },
-            path: {
-              type: 'string',
-              description: 'Folder or file path to submit as stance material',
+            artifacts: {
+              type: 'array',
+              description: 'Files to submit, one entry per file. Text files only (.md .txt .json .ts ...).',
+              items: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string', description: 'File name, e.g. "api-proposal.md"' },
+                  content: { type: 'string', description: 'Full text content of the file' },
+                  kind: {
+                    type: 'string',
+                    enum: ['doc', 'code', 'config', 'design-note', 'ai-chat', 'other'],
+                    description: 'Optional. Guessed from the extension when omitted.',
+                  },
+                },
+                required: ['name', 'content'],
+              },
             },
             message: {
               type: 'string',
               description: 'Optional message to include with submission',
             },
           },
-          required: ['token', 'path'],
+          required: ['token', 'artifacts'],
         },
       },
       {
@@ -93,37 +110,6 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
     ],
   };
 });
-
-/**
- * 폴더 또는 파일을 읽어서 내용 반환
- */
-function readPath(path: string, maxFiles = 20, maxSize = 100_000): string {
-  const stat = statSync(path);
-  
-  if (stat.isFile()) {
-    const content = readFileSync(path, 'utf8');
-    if (content.length > maxSize) {
-      return content.slice(0, maxSize) + `\n... (truncated, total ${content.length} chars)`;
-    }
-    return content;
-  }
-  
-  if (stat.isDirectory()) {
-    const files = readdirSync(path, { recursive: false, withFileTypes: true })
-      .filter(f => f.isFile() && !f.name.startsWith('.'))
-      .slice(0, maxFiles)
-      .map(f => {
-        const fullPath = join(path, f.name);
-        const rel = relative(path, fullPath);
-        const content = readFileSync(fullPath, 'utf8').slice(0, 10_000);
-        return `=== ${rel} ===\n${content}`;
-      });
-    
-    return files.join('\n\n');
-  }
-  
-  throw new Error('Path must be a file or directory');
-}
 
 /**
  * 도구 실행
@@ -209,10 +195,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
     
     if (name === 'submit_stance') {
-      const { token, path, message } = args as { token: string; path: string; message?: string };
+      const { token, artifacts: inputs, message } = args as {
+        token: string;
+        artifacts: ArtifactInput[];
+        message?: string;
+      };
 
-      // 파일/폴더 읽기
-      const content = readPath(path);
+      // 호스트가 읽어 넘긴 내용만 받는다. 여기서 파일 시스템을 읽지 않는다.
+      const payload = buildStancePayload({ artifacts: inputs, message });
 
       // API 호출로 입장 제출
       const response = await fetch(`${BM_URL}/api/participant/stance`, {
@@ -221,16 +211,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          artifacts: [
-            {
-              name: path.split('/').pop() || 'artifact',
-              kind: 'doc',
-              content,
-            },
-          ],
-          message: message || '',
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (!response.ok) {
@@ -245,11 +226,19 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       await response.json();
+      const names = payload.artifacts.map((a) => a.name).join(', ');
+      const chars = payload.artifacts.reduce((sum, a) => sum + a.content.length, 0);
       return {
         content: [
           {
             type: 'text',
-            text: `✓ Stance submitted successfully\n\nFile: ${path}\nSize: ${content.length} characters\n\nView your submission: ${BM_URL}/p/${token}`,
+            text:
+              `✓ Stance submitted successfully\n\n` +
+              `Files: ${names}\n` +
+              `Size: ${chars} characters\n\n` +
+              `The beforeMeet server keeps only your submitted cards and the quoted evidence lines. ` +
+              `File contents are deleted on the server when you submit.\n\n` +
+              `View your submission: ${BM_URL}/p/${token}`,
           },
         ],
       };

@@ -14,7 +14,7 @@
 | Meeting | title, scheduledAt?, goal?, nonGoals?, successCriteria?, createdAt | 참석자 |
 | Participant | meetingId, name, roleLabel(자유 텍스트), isOrganizer, tokenVersion | 참석자 |
 | AgendaItem | meetingId, position, question, context?, ownerId?(Participant), reversibility: `one-way`/`two-way`/`unknown` | 참석자 |
-| Artifact | participantId, kind: `doc`/`code`/`config`/`design-note`/`ai-chat`/`other`, name, content, sha256, lineCount | **소유자만** |
+| Artifact | participantId, kind: `doc`/`code`/`config`/`design-note`/`ai-chat`/`other`, name, content, sha256, lineCount, purgedAt?(제출 때 원문을 지운 시각. 그 뒤 content는 `""`) | **소유자만** |
 | StanceCandidate | participantId, agendaId?, kind, text, evidence: {artifactId, startLine, endLine, quote}[], needsConfirmation, status: `pending`/`included`/`excluded`/`deferred`, aiRunId | **소유자만** |
 | StanceCard | participantId, agendaId?(null이면 목적 이해 카드), kind: `requirement`/`constraint`/`priority`/`assumption`/`question`/`goal`, text, origin: `ai-verbatim`/`ai-edited`/`manual`, candidateId?, revision, status: `draft`/`shared`/`withdrawn` | draft는 소유자만, shared는 참석자 |
 | Submission | participantId, submittedAt? | 참석자 |
@@ -66,6 +66,7 @@
 
 ## 불변 조건 (테스트로 지킨다)
 1. 소유자가 아닌 행위자의 어떤 뷰·API 응답에도 Artifact.content, StanceCandidate, evidence quote, privateTo가 다른 AiRun/Event가 나오지 않는다.
+1-1. 입장을 제출하면 소유자의 Artifact.content도 서버에 남지 않는다(content는 `""`, `purgedAt` 기록). 남는 것은 이름·sha256·줄 수와 후보 evidence의 quote뿐이다. 이 원칙은 v0에서 인용문 수준까지 위반 폭을 줄인 것이지, 원문을 아예 올리지 않는 것은 아니다(원문은 제출 전까지 서버 DB에 있다).
 2. 제출 전 참석자에게 남의 shared 카드·공개 전 답이 나오지 않는다.
 3. AI 단계 함수는 상태를 `pending`/`candidate`/`draft`로만 만든다. 확정 상태로의 전이는 사람 명령에만 있다.
 4. 승인·확인 이벤트는 대상 revision을 저장하고, 대상이 바뀌면 stale로 판정된다.

@@ -9,9 +9,13 @@ When you're working with Claude Code, Cursor, Codex, or ChatGPT, you can tell yo
 > "Submit my stance to beforeMeet using files in ./design-docs"
 
 The AI will:
-1. Read the files
-2. Extract your position
-3. Submit to your meeting
+1. Read the files with its **own** file-reading tool (you approve that access in the host)
+2. Pass their contents to `submit_stance`
+3. beforeMeet extracts your position
+
+The MCP server never touches your file system. It accepts file **contents**, not paths, so
+whatever the host asks you before reading files still applies. Text files only, 1 MiB per file,
+up to 20 files per call.
 
 No manual copy-paste, no switching tools.
 
@@ -100,11 +104,15 @@ The status shows:
 Submit your work to the meeting:
 
 ```
-Submit my stance to beforeMeet. 
+Submit my stance to beforeMeet.
 Token: par_xxxxx...
-Use files from ./my-work-folder
+Read the files in ./my-work-folder and submit them.
 Message: "Initial design proposal based on user research"
 ```
+
+Because the agent reads the files itself, it can also pick a subset ("just the three .md files"),
+skip large binaries, or summarize a folder first. If you ask it to submit a PDF or an image, it
+will be rejected — this tool takes text only.
 
 ### Get brief
 
@@ -119,8 +127,17 @@ Get the brief from my beforeMeet meeting. Token: par_xxxxx...
 ## Tools
 
 - `list_meetings`: List your meetings (requires participant token)
-- `submit_stance`: Submit stance from folder/file
+- `submit_stance`: Submit stance from file contents the agent has already read (text only)
 - `get_brief`: Get brief after cases are triaged
+
+## Privacy
+
+- The server keeps only what it needs for the meeting: your stance cards and, for each candidate,
+  the quoted evidence lines (at most 20 lines / 2000 characters).
+- **File contents are deleted on the beforeMeet server when you submit.** After that you can see
+  which files you sent (name, line count) but not their text, and you cannot re-run extraction on
+  them without uploading again.
+- The MCP server reads no files and writes nothing to disk. It holds no key beyond the token you pass.
 
 ## Environment
 
@@ -132,7 +149,7 @@ Get the brief from my beforeMeet meeting. Token: par_xxxxx...
 
 - ✅ Authentication (HMAC token validation)
 - ✅ View meetings and participants
-- ✅ Submit stance (artifacts + goal card)
+- ✅ Submit stance (artifact contents + goal card)
 - ✅ Get meeting brief
 - ✅ Error handling with clear messages
 

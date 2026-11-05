@@ -53,7 +53,7 @@ function seed(ctx: Ctx) {
   insert(db, "agenda", { id: "agd_2", meetingId: "mtg_1", position: 1, question: "누가 정하나?", context: null, ownerId: null, reversibility: "unknown" });
   for (const [id, pid] of [["art_be", "par_be"], ["art_org", "par_org"]] as const) {
     const content = `첫 줄 ${pid}\n${SECRET.artifact}\n셋째 줄`;
-    insert(db, "artifacts", { id, participantId: pid, kind: "doc", name: SECRET.artifactName, content, sha256: "x", lineCount: 3, createdAt: at });
+    insert(db, "artifacts", { id, participantId: pid, kind: "doc", name: SECRET.artifactName, content, sha256: "x", lineCount: 3, createdAt: at, purgedAt: null });
   }
   insert(db, "candidates", { id: "cand_1", participantId: "par_be", agendaId: "agd_1", kind: "constraint", text: SECRET.candidate, evidence: [{ artifactId: "art_be", startLine: 2, endLine: 2, quote: SECRET.quote }], needsConfirmation: false, status: "included", aiRunId: "run_old", createdAt: at });
   const card = (id: string, pid: string, agendaId: string | null, kind: string, text: string, status: "shared" | "draft", revision = 1) =>
@@ -143,7 +143,7 @@ test("extract: 남의 작업물·중복·없는 id는 거부", () => {
 test("extract: 120,000자를 넘으면 invalid, 뺄 작업물 이름을 알려 준다", () => {
   const { ctx } = setup(() => EXTRACT_OUT);
   const at = "2026-11-01T00:00:00.000Z";
-  insert(ctx.db, "artifacts", { id: "art_big", participantId: "par_be", kind: "code", name: "big.ts", content: "x".repeat(130_000), sha256: "x", lineCount: 1, createdAt: at });
+  insert(ctx.db, "artifacts", { id: "art_big", participantId: "par_be", kind: "code", name: "big.ts", content: "x".repeat(130_000), sha256: "x", lineCount: 1, createdAt: at, purgedAt: null });
   assert.throws(() => run(ctx, BE, { stage: "extract", artifactIds: ["art_be", "art_big"] }), (e: unknown) => {
     assert.ok(e instanceof DomainError && e.code === "invalid");
     assert.match(e.message, /120,000자/);
@@ -417,10 +417,10 @@ test("#6 공유 실행 실패: aiRuns.error·이벤트에 게이트웨이 본문
   assert.ok((r.error ?? "").includes(LEAK));
 });
 
-test("#28 DB 스키마 1 → 3: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 최신", () => {
-  assert.equal(SCHEMA_VERSION, 3);
+test("#28 DB 스키마 1 → 최신: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 최신", () => {
+  assert.equal(SCHEMA_VERSION, 5);
   const fresh = openDb(":memory:");
-  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 3);
+  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 5);
   const freshCols = (fresh.prepare("PRAGMA table_info(aiRuns)").all() as { name: string }[]).map((c) => c.name);
   assert.ok(freshCols.includes("skipped"));
 
@@ -431,7 +431,7 @@ test("#28 DB 스키마 1 → 3: aiRuns.skipped 열을 기본값 0으로 더하�
     PRAGMA user_version = 1;`);
   v1.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 3);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 5);
   const row = get(db, "aiRuns", { id: "run_v1" })!;
   assert.equal(row.skipped, 0);
   assert.equal(row.created, 2);
@@ -450,7 +450,7 @@ test("DB 스키마 2인데 aiRuns.request가 없는 개발 DB(버전 1 중간에
     PRAGMA user_version = 2;`);
   old.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 3);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 5);
   assert.deepEqual(get(db, "aiRuns", { id: "run_old" })!.request, {});
   insert(db, "aiRuns", { ...get(db, "aiRuns", { id: "run_old" })!, id: "run_new", request: { stage: "extract", artifactIds: ["art_1"] } });
   assert.deepEqual(get(db, "aiRuns", { id: "run_new" })!.request, { stage: "extract", artifactIds: ["art_1"] });

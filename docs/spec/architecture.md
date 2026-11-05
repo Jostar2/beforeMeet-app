@@ -71,6 +71,8 @@ AI 명령(`run-extraction`, `generate-cases`, `run-comparison`, `draft-decision`
 - AI 작업 결과 저장은 별도 트랜잭션. 실행 시작 때 계산한 입력 해시와 저장 직전 해시가 다르면 결과는 저장하되 AiRun에 `staleInput=true`, 화면에 "실행 중 입력이 바뀌었습니다" 표시.
 
 ## 제한
-- 작업물: 텍스트만(UTF-8, NUL 바이트 거부), 파일당 1 MiB, 참석자당 합계 5 MiB, 파일 200개. `.env*`, `*.pem`, `id_rsa*`, `*.key`, `.npmrc`, `.netrc`, `*.tfvars`, `secrets*` 이름은 거부(옛 `import.ts` 규칙 확장). 이름 필터는 내용 속 비밀을 보장하지 않으므로 업로드 화면에 그렇게 적는다.
+- 작업물: 텍스트만(UTF-8, NUL 바이트 거부), 파일당 1 MiB, 참석자당 합계 5 MiB, 파일 200개. 확장자는 `src/domain/file.ts`의 목록만 받는다(서버 라우트가 직접 검사하고, 화면 검사는 편의일 뿐이다). `.env*`, `*.pem`, `id_rsa*`, `*.key`, `.npmrc`, `.netrc`, `*.tfvars`, `secrets*` 이름은 거부(옛 `import.ts` 규칙 확장). 이름 필터는 내용 속 비밀을 보장하지 않으므로 업로드 화면에 그렇게 적는다.
+- 작업물 원문 보관: 제출(`submit-stance`)하면 서버가 그 참석자의 작업물 `content`를 빈 값으로 지우고 `purgedAt`을 남긴다. 이름·sha256·줄 수와 후보의 `evidence.quote`(최대 20줄·2000자)만 남는다. 제출 뒤에는 작업물을 올릴 수 없고(add-artifact 거부), 지운 작업물로 다시 뽑을 수 없다(run-extraction 거부). 추출 실행이 queued/running이면 제출을 거부한다.
+- MCP(`submit_stance`): 파일 시스템을 읽지 않는다. 호스트가 읽어 넘긴 `{name, content}`만 받고, 검사는 `mcp-server/src/payload.ts`(텍스트 확장자·파일당 1 MiB·20개)가 한다. 경로를 받지 않으므로 작업 폴더 밖 접근·심볼릭 링크 문제가 서버 쪽에 생기지 않는다.
 - AI 입력: 단계별 최대 입력 글자 수(extract 120k자). 넘으면 조용히 자르지 않고 `invalid`로 거부하며 어떤 작업물을 빼야 하는지 알린다.
 - AI 호출 한도: 참석자당 최근 1시간 30회, 회의당 최근 1시간 120회, 서버 전체 최근 1시간 400회, 회의당 동시 4개. 넘으면 `rate_limited`. 같은 회의·단계·대상(extract는 행위자)의 실행이 queued/running이면 `invalid`.

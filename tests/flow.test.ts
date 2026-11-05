@@ -59,12 +59,15 @@ const cand = (r: Role) => ({
 
 interface Ledger {
   hidden: Record<Role, string[]>;
+  /** 제출하면 서버가 지우는 원문 표식. 제출 뒤에는 소유자 뷰에도 없다(파기). */
+  purged: Record<Role, string[]>;
   shared: Record<Role, string[]>;
   answers: { owner: Role; caseId: string; markers: string[] }[];
 }
 
 const newLedger = (): Ledger => ({
   hidden: { PM: [], 디자인: [], 백엔드: [], 인프라: [] },
+  purged: { PM: [], 디자인: [], 백엔드: [], 인프라: [] },
   shared: { PM: [], 디자인: [], 백엔드: [], 인프라: [] },
   answers: [],
 });
@@ -87,6 +90,13 @@ function assertViewJson(
       const visible = mine || (state.submitted(owner) && state.submitted(viewer));
       if (visible) assert.ok(json.includes(m), `[${stage}] ${viewer}의 뷰에 ${m}이 없다(대조군)`);
       else assert.ok(!json.includes(m), `[${stage}] ${viewer}의 뷰에 제출 전 ${owner}의 ${m}이 나왔다`);
+    }
+  }
+  // 원문 파기: 제출 전에는 소유자만 보고, 제출 뒤에는 소유자에게도 남지 않는다.
+  for (const owner of ROLES) {
+    for (const m of ledger.purged[owner]) {
+      if (owner === viewer && !state.submitted(viewer)) assert.ok(json.includes(m), `[${stage}] ${viewer}의 뷰에 자기 ${m}이 없다(대조군)`);
+      else assert.ok(!json.includes(m), `[${stage}] ${viewer}의 뷰에 ${owner}의 원문 ${m}이 남았다`);
     }
   }
   for (const a of ledger.answers) {
@@ -282,6 +292,8 @@ test("흐름 전체(dispatch): 등록부터 판례 대체까지, 매 단계 모�
     const { artifactId } = run(ctx, A[r], { type: "add-artifact", name: artifactName(r), kind: "doc", content: artifactLines(r).join("\n") });
     artOf[r] = artifactId as string;
     transport.artifactOf.set(r, artOf[r]);
+    // 네 줄 모두 후보의 evidence quote로 남으므로 제출 뒤에도 소유자 뷰에서 사라지지 않는다.
+    // (지워지는 것은 Artifact.content이고, 인용문은 후보에 사본으로 남는다.)
     ledger.hidden[r].push(mk(r, "ARTNAME"), mk(r, "ARTBODY"), mk(r, "ARTQUOTE"), mk(r, "ARTTAIL"));
   }
   rejects(() => run(ctx, A.PM, { type: "add-artifact", name: artifactName("PM"), kind: "doc", content: artifactLines("PM").join("\n") }), "invalid", /이미 올린/);
@@ -810,7 +822,7 @@ test("흐름 전체(dispatch): 등록부터 판례 대체까지, 매 단계 모�
   }
   // 다른 회의 참석자에게도, 판례집에도 첫 회의의 원문·후보·인용이 없다.
   {
-    const leaks = ROLES.flatMap((r) => ledger.hidden[r]);
+    const leaks = ROLES.flatMap((r) => [...ledger.hidden[r], ...ledger.purged[r]]);
     for (const r of ["PM", "백엔드"] as const) {
       const json = JSON.stringify(getMeetingView(ctx, B[r]));
       for (const m of leaks) assert.ok(!json.includes(m), `둘째 회의 ${r}의 뷰에 ${m}`);
@@ -936,7 +948,9 @@ test("흐름 축약(HTTP route handler): 생성 → 추출 → 제출 → 사례
     for (const r of ROLES) {
       const quote = `${mk(r, "HQUOTE")} 결제 응답은 10초까지 기다린다.`;
       const { artifactId } = await ok(r, { type: "add-artifact", name: `${mk(r, "HNAME")}.md`, kind: "doc", content: `${quote}\n${mk(r, "HTAIL")} 둘째 줄` });
-      ledger.hidden[r].push(mk(r, "HQUOTE"), mk(r, "HNAME"), mk(r, "HTAIL"));
+      // HQUOTE는 후보 인용으로 남고, 인용되지 않은 HTAIL은 제출할 때 원문과 함께 지워진다.
+      ledger.hidden[r].push(mk(r, "HNAME"), mk(r, "HQUOTE"));
+      ledger.purged[r].push(mk(r, "HTAIL"));
       const { runId } = await ok(r, { type: "run-extraction", artifactIds: [artifactId] });
       await ctx.ai.drain();
       const mine = (await getView(r)).body.view as MeetingView;

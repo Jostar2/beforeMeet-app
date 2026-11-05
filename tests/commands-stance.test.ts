@@ -495,6 +495,64 @@ test("submit-stance: pending 후보가 있거나 목적 이해 카드가 없거�
   assertDomainError(() => run(ctx, design, { type: "submit-stance" }), "invalid", /이미 입장을 제출/);
 });
 
+// ── 제출할 때 원문 파기 ──────────────────────────────────
+
+test("submit-stance: 작업물 원문을 지우고 purgedAt을 남긴다. 이름·줄 수·후보 인용은 남는다", () => {
+  const { ctx, design, agenda } = setup();
+  const artifactId = addArtifact(ctx, design, "notes.md", "첫 줄\n둘째 줄\n");
+  const candidate = insertCandidate(ctx, design, { agendaId: agenda[0].id, evidence: [{ artifactId, startLine: 2, endLine: 2, quote: "둘째 줄" }] });
+  run(ctx, design, { type: "resolve-candidate", candidateId: candidate.id, action: "include", text: null, kind: null, agendaId: agenda[0].id });
+  goalCard(ctx, design);
+
+  const before = get(ctx.db, "artifacts", { id: artifactId });
+  assert.equal(before?.content, "첫 줄\n둘째 줄\n");
+  assert.equal(before?.purgedAt, null);
+
+  run(ctx, design, { type: "submit-stance" });
+
+  const after = get(ctx.db, "artifacts", { id: artifactId });
+  assert.equal(after?.content, "", "제출하면 원문은 서버에 남지 않는다");
+  assert.ok(after?.purgedAt, "지운 시각을 남긴다");
+  assert.deepEqual(
+    [after?.name, after?.lineCount, after?.sha256],
+    [before?.name, before?.lineCount, before?.sha256],
+    "무엇을 냈는지는 이름·줄 수·해시로 남는다",
+  );
+  // 후보의 근거 인용은 남는다(카드로 넘어가는 유일한 원문 조각).
+  assert.equal(get(ctx.db, "candidates", { id: candidate.id })?.evidence[0].quote, "둘째 줄");
+});
+
+test("submit-stance: 제출 뒤에는 작업물을 올릴 수 없고, 지운 작업물로 다시 뽑을 수 없다", () => {
+  const { ctx, design } = setup();
+  const artifactId = addArtifact(ctx, design, "notes.md", "첫 줄\n");
+  submit(ctx, design);
+
+  // 제출 뒤 올리면 지워지지 않은 원문이 남으므로 막는다.
+  assertDomainError(() => addArtifact(ctx, design, "later.md", "제출 뒤 내용"), "invalid", /제출한 뒤에는 작업물 원문/);
+  // 지운 작업물로 추출을 다시 요청하면 조용히 실패하지 않고 이유를 말한다.
+  assertDomainError(
+    () => run(ctx, design, { type: "run-extraction", artifactIds: [artifactId] }),
+    "invalid",
+    /원문은 제출할 때 지웠습니다/,
+  );
+});
+
+test("submit-stance: 추출이 돌고 있으면 제출을 거부한다(파기 전에 결과를 받게)", () => {
+  const { ctx, meetingId, design } = setup();
+  const artifactId = addArtifact(ctx, design, "notes.md", "첫 줄\n");
+  goalCard(ctx, design);
+  const now = ctx.now();
+  insert(ctx.db, "aiRuns", {
+    id: "run_live", meetingId,
+    stage: "extract", targetId: null, model: "gpt-6-sol", effort: "low", status: "running", error: null,
+    actorId: design.participantId, privateTo: design.participantId, inputHash: "h", request: { artifactIds: [artifactId] },
+    staleInput: false, created: 1, dropped: 0, skipped: 0, usage: null, startedAt: now, finishedAt: null,
+  });
+  assertDomainError(() => run(ctx, design, { type: "submit-stance" }), "invalid", /뽑는 중입니다/);
+  // 파기는 트랜잭션 안에서 함께 되돌아간다.
+  assert.equal(get(ctx.db, "artifacts", { id: artifactId })?.content, "첫 줄\n");
+});
+
 // ── paraphrase-card ─────────────────────────────────────
 
 function paraphraseFixture() {

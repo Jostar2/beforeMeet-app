@@ -114,7 +114,9 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
   }
   const [pm] = people;
   const others = (me: Person) => people.filter((x) => x !== me);
+  // 작업물 표식: ART는 후보 근거 인용으로 남고, FILE은 이름으로 남고, TAIL은 어디에도 인용되지 않아 제출할 때 지워진다.
   const artifactMarks = (p: Person) => [mark("ART", p.key), mark("TAIL", p.key), mark("FILE", p.key)];
+  const keptAfterSubmit = (p: Person) => [mark("ART", p.key), mark("FILE", p.key)];
   const cardMark = (p: Person) => mark("CARD", p.key);
   const answerMark = (p: Person) => mark("ANS", p.key);
 
@@ -162,8 +164,8 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
     for (const p of people) {
       await expectScreen(p, p === pm, {
         label: "여는 사람 제출 뒤",
-        forbidden: others(p).flatMap((o) => [...artifactMarks(o), cardMark(o)]),
-        required: [...artifactMarks(p), cardMark(p)],
+        forbidden: [...others(p).flatMap((o) => [...artifactMarks(o), cardMark(o)]), ...(p === pm ? [mark("TAIL", p.key)] : [])],
+        required: [...keptAfterSubmit(p), cardMark(p)],
       });
     }
   });
@@ -173,8 +175,8 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
     for (const p of people) {
       await expectScreen(p, p === pm, {
         label: "모두 제출 뒤",
-        forbidden: others(p).flatMap(artifactMarks),
-        required: [...artifactMarks(p), ...people.map(cardMark)],
+        forbidden: [...others(p).flatMap(artifactMarks), mark("TAIL", p.key)],
+        required: [...keptAfterSubmit(p), ...people.map(cardMark)],
       });
     }
   });
@@ -198,8 +200,8 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
       const answered = people.slice(0, 3).includes(p);
       await expectScreen(p, p === pm, {
         label: "공개 전",
-        forbidden: [...others(p).flatMap(artifactMarks), ...others(p).map(answerMark)],
-        required: [...artifactMarks(p), ...(answered ? [answerMark(p)] : [])],
+        forbidden: [...others(p).flatMap(artifactMarks), mark("TAIL", p.key), ...others(p).map(answerMark)],
+        required: [...keptAfterSubmit(p), ...(answered ? [answerMark(p)] : [])],
       });
     }
   });
@@ -213,8 +215,8 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
     for (const p of people) {
       await expectScreen(p, p === pm, {
         label: "공개 뒤",
-        forbidden: others(p).flatMap(artifactMarks),
-        required: [...artifactMarks(p), ...people.map(answerMark)],
+        forbidden: [...others(p).flatMap(artifactMarks), mark("TAIL", p.key)],
+        required: [...keptAfterSubmit(p), ...people.map(answerMark)],
       });
     }
   });
@@ -245,8 +247,8 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
       await expectScreen(p, p === pm, {
         label: "판례 뒤",
         extraPaths: ["/casebook", `/casebook/${code}`],
-        forbidden: others(p).flatMap(artifactMarks),
-        required: [code, ...artifactMarks(p)],
+        forbidden: [...others(p).flatMap(artifactMarks), mark("TAIL", p.key)],
+        required: [code, ...keptAfterSubmit(p)],
       });
     }
   });
