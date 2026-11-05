@@ -18,6 +18,7 @@ import { artifactContent, orderedRoles, toCreateMeetingInput, type Scenario } fr
 import { SIM_SCHEMA, simPrompt, validateSimAnswers, type SimInput, type SimAnswer } from "./sim";
 import { JUDGE_SCHEMA, judgePrompt, resolveJudgement, type CandidateResult, type JudgeCandidate, type JudgeInput, type JudgeOutput, type PlantedResult } from "./judge";
 import { mapPool } from "./calls";
+import { FULL_PLAN, buildCandidates, type ArmPlan } from "./arm";
 
 /** 평가 실행기 전용 호출(제품 단계가 아님). */
 export const EVAL_MODELS = {
@@ -87,6 +88,8 @@ export interface RunOptions {
   transport: AiTransport; // RecordingTransport로 감싼 것
   testMode: boolean;
   log: (line: string) => void;
+  /** Ablation 팔이 건너뛸 단계. 없으면 전체 파이프라인(기존 동작 그대로). */
+  arm?: ArmPlan;
 }
 
 const errText = (e: unknown) => (e instanceof DomainError ? `${e.code}: ${e.message}` : e instanceof Error ? `${e.name}: ${e.message}` : String(e));
@@ -189,12 +192,15 @@ export async function runScenario(opts: RunOptions): Promise<ScenarioRun> {
     .map((c) => ({ role: roleOf.get(c.participantId) ?? c.participantId, agendaKey: agendaKey(c.agendaId), kind: c.kind, text: c.text, origin: c.origin }));
 
   // ── 3. 사례 생성 → 열기 ───────────────────────────────────
-  log(`${s.id}#${opts.run} 사례 생성 ${s.agenda.length}개 안건`);
-  const caseRuns = s.agenda.map((a) => {
-    const res = run(roles[0].role, { type: "generate-cases", agendaId: agendaIds[a.key] });
-    return { key: a.key, runId: (res.result as { runId?: Id } | null)?.runId ?? null, error: res.error };
-  });
-  await ctx.ai.drain();
+  const plan = opts.arm ?? FULL_PLAN;
+  const caseRuns = plan.runCases
+    ? s.agenda.map((a) => {
+      const res = run(roles[0].role, { type: "generate-cases", agendaId: agendaIds[a.key] });
+      return { key: a.key, runId: (res.result as { runId?: Id } | null)?.runId ?? null, error: res.error };
+    })
+    : [];
+  log(plan.runCases ? `${s.id}#${opts.run} 사례 생성 ${s.agenda.length}개 안건` : `${s.id}#${opts.run} 사례 생성 생략(팔)`);
+  if (plan.runCases) await ctx.ai.drain();
   const orgView1 = view(roles[0].role);
   const cases: ScenarioRun["cases"] = caseRuns.map((cr) => {
     const drafts = orgView1.cases.filter((c) => c.agendaId === agendaIds[cr.key] && c.status === "draft");
@@ -217,8 +223,12 @@ export async function runScenario(opts: RunOptions): Promise<ScenarioRun> {
 
   // ── 3-1. 함정 사례("맥락에 없음") ─────────────────────────
   // 정답이 자료에 없는 질문을 여는 사람이 직접 만든다. 옳은 처리는 기권이다.
+  // 답(basis)을 받지 않는 팔에서는 기권율을 잴 수 없으므로 함정을 열지 않는다(열어 두면 미제출만 남는다).
   const traps: ScenarioRun["traps"] = [];
-  for (const t of s.traps) {
+  if (!plan.runSim) {
+    if (s.traps.length) log(`${s.id}#${opts.run} 함정 ${s.traps.length}건 생략(답 받지 않는 팔)`);
+  }
+  for (const t of plan.runSim ? s.traps : []) {
     const agendaId = agendaIds[t.agenda];
     if (!agendaId) {
       traps.push({ id: t.id, caseId: null, agendaKey: t.agenda, question: t.question, whyAbsent: t.whyAbsent, roles: t.roles, openError: "안건 id 없음" });
@@ -236,13 +246,13 @@ export async function runScenario(opts: RunOptions): Promise<ScenarioRun> {
   if (traps.length) log(`${s.id}#${opts.run} 함정 사례 ${traps.filter((t) => t.caseId).length}건`);
 
   // ── 4. 시뮬레이션 참석자 답 ───────────────────────────────
-  const tasks = roles.flatMap((r) => {
+  const tasks = plan.runSim ? roles.flatMap((r) => {
     const v = view(r.role);
     return s.agenda.map((a) => {
       const open = v.cases.filter((c) => c.agendaId === agendaIds[a.key] && c.status === "open" && c.answerTargets.includes(v.me.participantId));
       return { role: r, agenda: a, view: v, open };
     }).filter((t) => t.open.length > 0);
-  });
+  }) : [];
   log(`${s.id}#${opts.run} 시뮬레이션 답 ${tasks.length}회`);
   const simResults = await mapPool(tasks, SIM_CONCURRENCY, async (t) => {
     const agendaId = agendaIds[t.agenda.key];
@@ -272,18 +282,24 @@ export async function runScenario(opts: RunOptions): Promise<ScenarioRun> {
     return { role: r.t.role.role, agendaKey: r.t.agenda.key, cases: r.t.open.length, ok: r.ok, error: r.error, issues: r.issues, answers: r.answers, dispatchErrors };
   });
 
-  // 답을 다 못 받은 사례는 여는 사람이 강제 공개한다(미제출 기록).
+  // 답을 다 못 받은 사례는 여는 사람이 강제 공개한다(미제출 기록). 답을 받지 않는 팔은 공개하지 않는다.
   const reveal: ScenarioRun["reveal"] = [];
-  for (const c of view(roles[0].role).cases.filter((x) => x.status === "open")) {
-    run(roles[0].role, { type: "reveal-case", caseId: c.id, force: true });
+  if (plan.runSim) {
+    for (const c of view(roles[0].role).cases.filter((x) => x.status === "open")) {
+      run(roles[0].role, { type: "reveal-case", caseId: c.id, force: true });
+    }
   }
   const orgView2 = view(roles[0].role);
   for (const c of orgView2.cases.filter((x) => x.status === "revealed")) {
     reveal.push({ caseId: c.id, agendaKey: agendaKey(c.agendaId)!, forced: c.missingAtReveal.length > 0, missing: c.missingAtReveal.map((id) => roleOf.get(id) ?? id) });
   }
-  const answers: ScenarioRun["answers"] = orgView2.cases.flatMap((c) => (c.answers ?? []).map((a) => ({
-    caseId: c.id, agendaKey: agendaKey(c.agendaId)!, role: roleOf.get(a.participantId) ?? a.participantId, stance: a.stance, answer: a.answer, reason: a.reason, cards: a.cardIds.length,
-  })));
+  // 함정 사례 답은 trapAnswers로만 센다. 여기 넣으면 실제 사례 답 수가 두 배로 부풀려진다.
+  const trapIdsForAnswers = new Set(traps.map((t) => t.caseId).filter((id): id is Id => id !== null));
+  const answers: ScenarioRun["answers"] = orgView2.cases
+    .filter((c) => !trapIdsForAnswers.has(c.id))
+    .flatMap((c) => (c.answers ?? []).map((a) => ({
+      caseId: c.id, agendaKey: agendaKey(c.agendaId)!, role: roleOf.get(a.participantId) ?? a.participantId, stance: a.stance, answer: a.answer, reason: a.reason, cards: a.cardIds.length,
+    })));
 
   // 함정 사례 답. basis는 제품 뷰에 저장하지 않으므로 시뮬레이션 출력에서 직접 가져온다.
   const trapAnswers: ScenarioRun["trapAnswers"] = [];
@@ -303,12 +319,13 @@ export async function runScenario(opts: RunOptions): Promise<ScenarioRun> {
     .map((a) => ({ scope: a.key, agendaId: agendaIds[a.key] }));
   const goalOwners = new Set([...orgView2.myCards, ...orgView2.sharedCards].filter((c) => c.status === "shared" && c.kind === "goal").map((c) => c.participantId));
   if (goalOwners.size >= 2) scopes.push({ scope: "goal", agendaId: null });
-  log(`${s.id}#${opts.run} 비교 ${scopes.map((x) => x.scope).join(", ")}`);
-  const compareRuns = scopes.map((sc) => {
+  const activeScopes = plan.runCompare ? scopes : [];
+  log(plan.runCompare ? `${s.id}#${opts.run} 비교 ${activeScopes.map((x) => x.scope).join(", ")}` : `${s.id}#${opts.run} 비교 생략(팔)`);
+  const compareRuns = activeScopes.map((sc) => {
     const res = run(roles[0].role, { type: "run-comparison", agendaId: sc.agendaId });
     return { scope: sc.scope, runId: (res.result as { runId?: Id } | null)?.runId ?? null, error: res.error };
   });
-  await ctx.ai.drain();
+  if (plan.runCompare) await ctx.ai.drain();
   const orgView3 = view(roles[0].role);
   const compare: ScenarioRun["compare"] = compareRuns.map((c) => ({ scope: c.scope, dispatchError: c.error, run: summarizeRun(orgView3.runs.find((x) => x.id === c.runId)) }));
 
@@ -323,12 +340,10 @@ export async function runScenario(opts: RunOptions): Promise<ScenarioRun> {
     const rv = orgView3.refIndex[`${type}:${id}`];
     return rv ? `${rv.roleLabel} ${type === "card" ? "카드" : type}: ${rv.text}` : `${type}:${id}`;
   };
-  const candidates: ScenarioRun["candidates"] = orgView3.divergences
-    .filter((d) => d.origin === "ai")
-    .map((d, i) => ({
-      key: `c${i + 1}`, id: d.id, status: d.status, agenda: agendaKey(d.agendaId), category: d.category, route: d.route, summary: d.summary,
-      roles: d.participantIds.map((p) => roleOf.get(p) ?? p), citations: d.citations.map((r) => cite(r.type, r.id)),
-    }));
+  const trapCaseIds = new Set<Id>(traps.map((t) => t.caseId).filter((id): id is Id => id !== null));
+  const candidates: ScenarioRun["candidates"] = buildCandidates(plan.candidateSource, {
+    view: orgView3, roleOf, sharedCards, agendaKey, scenarioRoles: roles.map((r) => r.role), cite, trapCaseIds,
+  });
   const judgeInput: JudgeInput = {
     purpose: { goal: s.meeting.goal, nonGoals: s.meeting.nonGoals, successCriteria: s.meeting.successCriteria },
     agenda: s.agenda.map((a) => ({ key: a.key, question: a.question })),
@@ -337,7 +352,8 @@ export async function runScenario(opts: RunOptions): Promise<ScenarioRun> {
     candidates: candidates.map(({ key, agenda, category, route, summary, roles: rs, citations }) => ({ key, agenda, category, route, summary, roles: rs, citations })),
     evidence: {
       cards: sharedCards.map(({ role, agendaKey: agenda, kind, text }) => ({ role, agenda, kind, text })),
-      cases: orgView3.cases.filter((c) => c.status === "revealed").map((c) => ({
+      // 함정 질문("맥락에 없음")은 기권이 정답이므로 매칭 근거로 넣지 않는다.
+      cases: orgView3.cases.filter((c) => c.status === "revealed" && !trapCaseIds.has(c.id)).map((c) => ({
         agenda: agendaKey(c.agendaId)!, scenario: c.scenario, question: c.question,
         answers: (c.answers ?? []).map((a) => ({ role: roleOf.get(a.participantId) ?? a.participantId, stance: a.stance, answer: a.answer, reason: a.reason })),
       })),

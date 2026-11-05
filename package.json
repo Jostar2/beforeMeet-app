@@ -11,7 +11,7 @@
     "start": "BM_ADMIN=1 next start -H 127.0.0.1 --port 3010",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --test tests/*.test.ts && npm --prefix mcp-server test",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm test",
     "start:lan": "BM_LAN=1 BM_ADMIN=0 next start -H 0.0.0.0 --port 3010",

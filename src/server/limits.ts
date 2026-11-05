@@ -1,6 +1,7 @@
 // 작업물 크기·형식·민감 이름 검사와 AI 호출 한도 상수. 명세: docs/spec/architecture.md "제한"
 import { createHash } from "node:crypto";
 import { invalid } from "@/domain/errors";
+import { isTextFileName } from "@/domain/file";
 
 const MiB = 1024 * 1024;
 
@@ -67,8 +68,13 @@ export function checkArtifact(
   input: { name: string; content: string },
   existing: ExistingArtifacts,
 ): { bytes: number; sha256: string; lineCount: number } {
+  // 민감 이름을 먼저 본다. .env.local처럼 확장자 판정에서 먼저 걸리는 이름이 더 구체적인 사유로 거부되도록.
   if (isSensitiveName(input.name)) {
     throw invalid("비밀 정보가 담길 수 있는 파일 이름(.env, *.pem, id_rsa, *.key, .npmrc, .netrc, *.tfvars, secrets, credentials)은 올릴 수 없습니다.");
+  }
+  // 확장자 검사는 /api/participant/stance와 /api/command 두 경로를 동시에 막는다.
+  if (!isTextFileName(input.name)) {
+    throw invalid("텍스트 파일만 올릴 수 있습니다(.md .txt .json .ts 등). PDF·이미지·압축 파일은 지원하지 않습니다.");
   }
   if (!input.content.isWellFormed()) {
     throw invalid("UTF-8 텍스트가 아닌 내용이 있습니다. 텍스트 파일만 올릴 수 있습니다.");

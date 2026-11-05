@@ -24,7 +24,17 @@ const MIGRATIONS: Record<number, (db: Db) => void> = {
   3: (db) => {
     db.exec(BRIEF_VIEWS_TABLE);
   },
-  4: (db) => addColumnIfMissing(db, "artifacts", "purgedAt", "TEXT"),
+  4: (db) => {
+    addColumnIfMissing(db, "artifacts", "purgedAt", "TEXT");
+    // 이 코드보다 먼저 제출한 회의의 원문을 파기한다. submit-stance는 이미 제출한 참석자를
+    // 거부하므로 백필 없으면 영구히 남는다. submissions가 없는 개발 DB는 건너뛴다.
+    try {
+      const submitted = db.prepare("SELECT participantId, submittedAt FROM submissions WHERE submittedAt IS NOT NULL").all() as { participantId: string; submittedAt: string }[];
+      for (const s of submitted) {
+        db.prepare("UPDATE artifacts SET content = '', purgedAt = ? WHERE participantId = ? AND purgedAt IS NULL AND content != ''").run(s.submittedAt, s.participantId);
+      }
+    } catch { /* submissions 테이블이 없으면 건너뛴다 */ }
+  },
 };
 
 /** 브리프 열람 한 줄. 같은 사람이 같은 게시본을 같은 날 여러 번 열어도 하루 한 줄만 남긴다(아래 brief-view.ts). */
@@ -82,7 +92,7 @@ const SCHEMA = BASE_SCHEMA + BRIEF_VIEWS_TABLE;
 export function openDb(path: string): Db {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
-  db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+  db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;");
   migrate(db);
   return db;
 }

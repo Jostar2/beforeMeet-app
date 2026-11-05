@@ -11,7 +11,7 @@ export const TEXT_EXTENSIONS = [
 
 export function extensionOf(name: string): string {
   const lower = name.toLowerCase();
-  if (lower === "dockerfile" || lower.endsWith("/dockerfile")) return ".dockerfile";
+  if (lower === "dockerfile" || lower.endsWith("/dockerfile") || lower.endsWith("\\dockerfile")) return ".dockerfile";
   const dot = lower.lastIndexOf(".");
   return dot > 0 ? lower.slice(dot) : "";
 }

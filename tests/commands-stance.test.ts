@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { makeTestCtx } from "./helpers";
 import { createMeeting } from "@/server/commands/meeting";
 import { dispatch, parseCommand } from "@/server/commands/dispatch";
@@ -127,9 +130,9 @@ test("add-artifact: 민감 이름·NUL·잘못된 UTF-16·크기·개수·중복
   assert.ok(overByBytes.length < ARTIFACT_LIMITS.fileBytes);
   assertDomainError(() => addArtifact(ctx, design, "big.md", overByBytes), "invalid", /1 MiB/);
   addArtifact(ctx, design, "exact.md", "a".repeat(ARTIFACT_LIMITS.fileBytes));
-  // 같은 이름 + 같은 내용
+  // 같은 이름 + 같은 내용은 새로 만들지 않고 이미 올린 것을 그대로 돌려준다(제출 실패 뒤 재시도 허용).
   addArtifact(ctx, design, "notes.md", "내용");
-  assertDomainError(() => addArtifact(ctx, design, "notes.md", "내용"), "invalid", /이미 올린 작업물입니다/);
+  assert.equal(list(ctx.db, "artifacts", { participantId: design.participantId }).filter((a) => a.name === "notes.md").length, 1);
   addArtifact(ctx, design, "notes.md", "다른 내용");
   addArtifact(ctx, design, "copy.md", "내용");
   // 다른 사람은 같은 이름·내용을 올릴 수 있다.
@@ -551,6 +554,33 @@ test("submit-stance: 추출이 돌고 있으면 제출을 거부한다(파기 �
   assertDomainError(() => run(ctx, design, { type: "submit-stance" }), "invalid", /뽑는 중입니다/);
   // 파기는 트랜잭션 안에서 함께 되돌아간다.
   assert.equal(get(ctx.db, "artifacts", { id: artifactId })?.content, "첫 줄\n");
+});
+
+test("submit-stance: 원문은 DB 파일과 WAL에도 남지 않는다(secure_delete + VACUUM)", () => {
+  const MARKER = "SECRET_ARTIFACT_MARKER_9f3ac1";
+  const dir = mkdtempSync(join(tmpdir(), "bm-purge-"));
+  const path = join(dir, "beforemeet.sqlite");
+  try {
+    const ctx = makeTestCtx({ path });
+    const created = createMeeting(ctx, {
+      title: "파기 검증", scheduledAt: null, goal: "원문이 파일에 남는지 본다", nonGoals: null, successCriteria: null,
+      organizer: { name: "가람", roleLabel: "PM" }, participants: [],
+      agenda: [{ question: "A안?", context: null, ownerIndex: 0, reversibility: "two-way" }],
+    });
+    const actor = resolveActor(ctx, created.participants[0].token);
+    addArtifact(ctx, actor, "notes.md", `${MARKER}\n둘째 줄\n`);
+    run(ctx, actor, { type: "create-card", agendaId: null, kind: "goal", text: "목적" });
+    run(ctx, actor, { type: "submit-stance" });
+    assert.equal(get(ctx.db, "artifacts", { name: "notes.md" })?.content, "");
+    // WAL을 본 파일로 합친 뒤에도 표식이 없어야 한다.
+    ctx.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    const files = readdirSync(dir);
+    const hits = files.filter((f) => readFileSync(join(dir, f)).includes(MARKER));
+    assert.deepEqual(hits, [], `원문이 남은 파일: ${hits.join(", ")}`);
+    ctx.db.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // ── paraphrase-card ─────────────────────────────────────

@@ -89,7 +89,9 @@ export const stanceHandlers: HandlerMap = {
     const mine = list(ctx.db, "artifacts", { participantId: actor.participantId });
     const totalBytes = mine.reduce((sum, a) => sum + Buffer.byteLength(a.content, "utf8"), 0);
     const checked = checkArtifact({ name: cmd.name, content: cmd.content }, { count: mine.length, totalBytes });
-    if (mine.some((a) => a.name === cmd.name && a.sha256 === checked.sha256)) throw invalid("이미 올린 작업물입니다.");
+    // 같은 이름·같은 내용(sha256)이 이미 있으면 올린 것으로 친다(제출 실패 뒤 재시도 허용).
+    const dup = mine.find((a) => a.name === cmd.name && a.sha256 === checked.sha256);
+    if (dup) return { result: { artifactId: dup.id } };
     const artifact: Artifact = {
       id: ctx.newId("artifact"),
       participantId: actor.participantId,
@@ -268,7 +270,12 @@ export const stanceHandlers: HandlerMap = {
       meetingId: actor.meetingId, actorId: actor.participantId, type: "stance.submitted", targetType: "participant", targetId: actor.participantId,
       payload: { sharedCards: cards.length },
     });
-    return { result: { submittedAt: now, sharedCards: cards.length } };
+    // 파기 트랜잭션이 커밋된 뒤 VACUUM으로 free page의 원문 바이트까지 지운다.
+    // 단일 프로세스 동기 호출이므로 커밋 직후에 안전하다. 실패해도 제출은 성공한 상태다.
+    return {
+      result: { submittedAt: now, sharedCards: cards.length },
+      afterCommit: [() => { try { ctx.db.exec("VACUUM"); } catch { /* VACUUM 실패는 제출을 막지 않는다 */ } }],
+    };
   },
 
   "paraphrase-card": (ctx, actor, cmd) => {

@@ -134,9 +134,11 @@ Get the brief from my beforeMeet meeting. Token: par_xxxxx...
 
 - The server keeps only what it needs for the meeting: your stance cards and, for each candidate,
   the quoted evidence lines (at most 20 lines / 2000 characters).
-- **File contents are deleted on the beforeMeet server when you submit.** After that you can see
-  which files you sent (name, line count) but not their text, and you cannot re-run extraction on
-  them without uploading again.
+- **File contents are deleted on the beforeMeet server when you submit.** The database overwrites
+  the rows and the freed pages (`secure_delete` + `VACUUM`), so the text is not recoverable from the
+  database file. Copies in backups, snapshots or the filesystem journal are outside that guarantee.
+  After submitting you can see which files you sent (name, line count) but not their text, and you
+  cannot re-run extraction on them without uploading again.
 - The MCP server reads no files and writes nothing to disk. It holds no key beyond the token you pass.
 
 ## Environment

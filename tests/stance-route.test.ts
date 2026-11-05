@@ -71,6 +71,14 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+function postCommand(body: unknown) {
+  return new Request(`${BASE}/api/command`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+}
+
 test("비텍스트 이름은 400/422로 거부하고 아무것도 저장하지 않는다", async () => {
   const res = await r.stance.POST(post({ artifacts: [{ name: "보고서.pdf", kind: "doc", content: "%PDF-1.7" }] }));
   assert.ok(res.status >= 400 && res.status < 500, `status ${res.status}`);
@@ -84,6 +92,21 @@ test("비텍스트 이름은 400/422로 거부하고 아무것도 저장하지 �
   }
   const view = (await (await r.view.GET(new Request(`${BASE}/api/view`, { headers: { authorization: `Bearer ${token}` } }))).json()) as { view: MeetingView };
   assert.deepEqual(view.view.artifacts, [], "거부된 요청은 작업물을 남기지 않는다");
+});
+
+test("/api/command 경로도 비텍스트 이름을 거부한다(화면의 파일 올리기가 쓰는 경로)", async () => {
+  for (const name of ["보고서.pdf", "shot.png", "archive.zip", "noext"]) {
+    const res = await r.commands.POST(postCommand({ type: "add-artifact", name, kind: "doc", content: "x" }));
+    assert.ok(res.status >= 400 && res.status < 500, `${name}: status ${res.status}`);
+    const body = (await res.json()) as { ok: boolean; error: { message: string } };
+    assert.equal(body.ok, false);
+    assert.match(body.error.message, /텍스트 파일/);
+  }
+  // 민감 이름은 확장자와 무관하게 먼저 걸린다.
+  const env = await r.commands.POST(postCommand({ type: "add-artifact", name: ".env.local", kind: "config", content: "A=1" }));
+  assert.ok(env.status >= 400 && env.status < 500, `env: status ${env.status}`);
+  const view = (await (await r.view.GET(new Request(`${BASE}/api/view`, { headers: { authorization: `Bearer ${token}` } }))).json()) as { view: MeetingView };
+  assert.deepEqual(view.view.artifacts, [], "거부된 명령은 작업물을 남기지 않는다");
 });
 
 test("텍스트 이름은 통과한다. 내용과 이름이 그대로 저장된다", async () => {

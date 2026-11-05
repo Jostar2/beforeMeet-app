@@ -471,6 +471,27 @@ test("실패는 aiRuns에 오류 문장과 사용량으로 남고 throw하지 �
   assert.equal(list(ctx.db, "events", { targetId: runId, type: "ai.failed" }).length, 1);
 });
 
+test("DB 스키마 3(제출 기록은 있는데 purgedAt 열이 없다)을 열면, 이미 제출한 참석자의 작업물 원문을 파기한다", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "bm-mig-")), "v3.sqlite");
+  const old = new DatabaseSync(path);
+  old.exec(`CREATE TABLE artifacts (id TEXT PRIMARY KEY, participantId TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, content TEXT NOT NULL, sha256 TEXT NOT NULL, lineCount INTEGER NOT NULL, createdAt TEXT NOT NULL);
+    CREATE TABLE submissions (participantId TEXT PRIMARY KEY, submittedAt TEXT);
+    INSERT INTO artifacts VALUES ('art_done', 'par_1', 'doc', 'notes.md', '제출한_회의_원문_9c1f', 'h', 1, '2026-11-01T00:00:00.000Z');
+    INSERT INTO artifacts VALUES ('art_open', 'par_2', 'doc', 'draft.md', '아직_제출_전_원문_4b7e', 'h', 1, '2026-11-01T00:00:00.000Z');
+    INSERT INTO submissions VALUES ('par_1', '2026-11-02T00:00:00.000Z');
+    PRAGMA user_version = 3;`);
+  old.close();
+  const db = openDb(path);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 5);
+  const done = get(db, "artifacts", { id: "art_done" })!;
+  assert.equal(done.content, "", "이미 제출한 회의의 원문은 마이그레이션에서 지운다");
+  assert.equal(done.purgedAt, "2026-11-02T00:00:00.000Z");
+  const open = get(db, "artifacts", { id: "art_open" })!;
+  assert.equal(open.content, "아직_제출_전_원문_4b7e", "제출 전 참석자의 원문은 그대로 둔다");
+  assert.equal(open.purgedAt, null);
+  db.close();
+});
+
 test("실행 중 입력이 바뀌면 결과는 저장하고 staleInput=true", async () => {
   let ctxRef: Ctx | null = null;
   const { ctx } = setup(() => {

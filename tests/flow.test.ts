@@ -296,7 +296,8 @@ test("흐름 전체(dispatch): 등록부터 판례 대체까지, 매 단계 모�
     // (지워지는 것은 Artifact.content이고, 인용문은 후보에 사본으로 남는다.)
     ledger.hidden[r].push(mk(r, "ARTNAME"), mk(r, "ARTBODY"), mk(r, "ARTQUOTE"), mk(r, "ARTTAIL"));
   }
-  rejects(() => run(ctx, A.PM, { type: "add-artifact", name: artifactName("PM"), kind: "doc", content: artifactLines("PM").join("\n") }), "invalid", /이미 올린/);
+  // 같은 이름·같은 내용은 이미 올린 것을 돌려준다. 이름이 같아도 내용이 다르면 별도 작업물이다.
+  run(ctx, A.PM, { type: "add-artifact", name: artifactName("PM"), kind: "doc", content: artifactLines("PM").join("\n") });
   rejects(() => run(ctx, A.PM, { type: "add-artifact", name: ".env.local", kind: "config", content: "A=1" }), "invalid");
   rejects(() => run(ctx, A.디자인, { type: "run-extraction", artifactIds: [artOf.PM] }), "not_found");
   rejects(() => run(ctx, A.디자인, { type: "remove-artifact", artifactId: artOf.PM }), "not_found");

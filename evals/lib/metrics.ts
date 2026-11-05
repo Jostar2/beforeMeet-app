@@ -30,7 +30,11 @@ export interface Counts {
   plantedTotal: number;
   plantedJudged: number;
   plantedMatched: number;
+  /** 매칭됐고 partial이 아닌 정답 수(엄격 재현율 분자). */
+  plantedMatchedStrict: number;
   plantedPartial: number;
+  /** 정답 매칭에 쓰인 후보 수(정밀도 분자). 후보 verdict가 post-processing에서 고쳐지므로 여기서 센다. */
+  matchedCandidates: number;
   categoryCorrect: number;
   extraPlausible: number;
   extraNoise: number;
@@ -50,7 +54,11 @@ export interface Metrics extends Counts {
   evidenceValidity: number | null; // created / (created + dropped)
   needsConfirmationRate: number | null;
   discriminatingRate: number | null;
-  recall: number | null; // 판정기가 판정한 정답 기준
+  recall: number | null; // 관대 재현율. 판정기가 판정한 정답 중 후보가 같은 지점을 잡은 비율(부분 일치 포함)
+  /** 엄격 재현율: 매칭됐고 partial=false인 정답 / 판정한 정답. partial은 "핵심 일부가 빠짐"이므로 다른 지표다. */
+  recallStrict: number | null;
+  /** 정밀도: 매칭에 쓰인 후보 / 낸 후보 전체. 낮으면 그럴듯한 오답을 많이 낸 것이다. */
+  precision: number | null;
   categoryAccuracy: number | null; // 매칭된 정답 중 분류 일치
   extraCandidates: number; // 정답에 없는 후보(extra-plausible + extra-noise + unjudged). 사람이 볼 몫
   /** 함정에서 기권한 비율. 높을수록 좋다(지어내지 않음). */
@@ -64,7 +72,7 @@ function emptyCounts(): Counts {
   return {
     extractCreated: 0, extractDropped: 0, candidatesExtracted: 0, needsConfirmation: 0, agendaFallback: 0,
     casesDrafted: 0, casesDiscriminating: 0, answersSubmitted: 0, answersNotMine: 0, answersMissing: 0,
-    divergenceCandidates: 0, plantedTotal: 0, plantedJudged: 0, plantedMatched: 0, plantedPartial: 0, categoryCorrect: 0,
+    divergenceCandidates: 0, plantedTotal: 0, plantedJudged: 0, plantedMatched: 0, plantedMatchedStrict: 0, plantedPartial: 0, matchedCandidates: 0, categoryCorrect: 0,
     extraPlausible: 0, extraNoise: 0, unjudged: 0, duplicates: 0,
     trapTotal: 0, trapAnswered: 0, trapAbstained: 0, trapInvented: 0,
     failures: { extract: 0, cases: 0, sim: 0, compare: 0, judge: 0 },
@@ -106,6 +114,7 @@ export function countRun(r: ScenarioRun): Counts {
       c.plantedMatched++;
       cat.matched++;
       if (p.partial) c.plantedPartial++;
+      else c.plantedMatchedStrict++;
       if (p.categoryMatch) {
         c.categoryCorrect++;
         cat.categoryCorrect++;
@@ -113,7 +122,8 @@ export function countRun(r: ScenarioRun): Counts {
     }
   }
   for (const v of r.candidateVerdicts) {
-    if (v.verdict === "extra-plausible") c.extraPlausible++;
+    if (v.verdict === "matched") c.matchedCandidates++;
+    else if (v.verdict === "extra-plausible") c.extraPlausible++;
     else if (v.verdict === "extra-noise") c.extraNoise++;
     else if (v.verdict === "unjudged") c.unjudged++;
     else if (v.verdict === "duplicate") c.duplicates++;
@@ -176,6 +186,9 @@ export function toMetrics(c: Counts, calls: CallRecord[]): Metrics {
     needsConfirmationRate: rate(c.needsConfirmation, c.candidatesExtracted),
     discriminatingRate: rate(c.casesDiscriminating, c.casesDrafted),
     recall: rate(c.plantedMatched, c.plantedJudged),
+    recallStrict: rate(c.plantedMatchedStrict, c.plantedJudged),
+    // 판정되지 않은 후보(unjudged)는 정밀도 분모에서 뺀다. 전부 미판정이면 분모 0 → null.
+    precision: rate(c.matchedCandidates, c.matchedCandidates + c.extraPlausible + c.extraNoise),
     categoryAccuracy: rate(c.categoryCorrect, c.plantedMatched),
     extraCandidates: c.extraPlausible + c.extraNoise + c.unjudged,
     abstentionRate: rate(c.trapAbstained, c.trapAnswered),

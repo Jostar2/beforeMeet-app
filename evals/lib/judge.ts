@@ -5,6 +5,7 @@ import { dataBlock } from "@/ai/prompts/common";
 import type { Planted } from "./scenario";
 
 export const JUDGE_SCHEMA_NAME = "judge";
+// v1과 문구만 달라(제품→평가 대상) 판정 기준은 같다. 봉인 기준선 v0와 비교 가능하도록 v1로 둔다.
 export const JUDGE_PROMPT_VERSION = "judge-v1";
 
 export const MISS_STAGES = ["extract", "cases", "answers", "compare", "unclear"] as const;
@@ -55,7 +56,7 @@ export interface JudgeInput {
 }
 
 const SYSTEM = [
-  "너는 회의 사전 조율 서비스의 평가 판정기다. 합성 회의에 미리 심어 둔 '정답 갈린 지점'과 제품이 낸 '갈린 지점 후보'를 의미로 맞춘다.",
+  "너는 회의 사전 조율 서비스의 평가 판정기다. 합성 회의에 미리 심어 둔 '정답 갈린 지점'과 평가 대상이 낸 '갈린 지점 후보'를 의미로 맞춘다.",
   "",
   "정답(planted)마다:",
   "- candidateKey: 같은 지점을 가리키는 후보 key 하나. 없으면 null. 같은 지점이란 같은 안건(또는 목적)에서, 관련 역할이 겹치고, 갈리는 원인(무엇과 무엇이 부딪히는지)이 같다는 뜻이다.",
@@ -79,7 +80,7 @@ export function judgePrompt(input: JudgeInput): { system: string; user: string }
     dataBlock("안건", input.agenda),
     dataBlock("역할", input.roles),
     dataBlock("정답 갈린 지점(planted)", input.planted),
-    dataBlock("제품이 낸 갈린 지점 후보(candidates)", input.candidates),
+    dataBlock("갈린 지점 후보(candidates)", input.candidates),
     dataBlock("참고: 공유된 입장 카드와 공개된 사례 답", input.evidence),
   ].join("\n\n");
   return { system: SYSTEM, user };
