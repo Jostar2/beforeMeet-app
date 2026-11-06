@@ -3,12 +3,16 @@ import type { CasesInput } from "../stages/cases";
 import { OUTPUT_LIMITS } from "../schemas";
 import { dataBlock, purposeLines, systemPrompt } from "./common";
 
-export const CASES_PROMPT_VERSION = "cases-v2";
+export const CASES_PROMPT_VERSION = "cases-v3";
 
 const RULES = [
   "이번 단계: 사례 만들기.",
   `- 안건 하나와 참석자들의 공유된 입장 카드를 읽고, 역할마다 답이 실제로 갈릴 구체 상황(사례)을 2~${OUTPUT_LIMITS.cases}개 만든다.`,
   "- 두 해석이 실제로 다른 답을 내는 구체 상황만 만든다. 모든 역할이 같은 답을 낼 사례(예: 정책과 코드가 같은 답을 내는 사례)는 판별력이 없으니 만들지 않는다.",
+  "- 모든 출력은 입력과 같은 언어로 쓴다. 입력이 한국어면 scenario·question·rationale·predicted를 모두 한국어로만 쓴다.",
+  "- 사례를 한 주제에 몰아넣지 않는다. 갈림이 서로 다른 역할 쌍에서 나오면(예: 화면 담당끼리의 갈림과 서버·인프라 사이의 갈림) 각 쌍을 덮는 사례를 하나씩 만든다. 같은 역할 쌍의 같은 주제를 반복하는 사례는 만들지 않는다.",
+  "- 수치·한도·타임아웃이 카드에 적혀 있으면 그 값이 충돌하는 상황을 사례로 만든다(예: 한쪽은 60초를 기다리고 다른 쪽 설정은 25초에서 끊긴다). 이런 제약 충돌은 화면 흐름만 보는 사례로는 드러나지 않는다.",
+  "- 같은 낱말을 서로 다른 뜻으로 쓰는 카드가 있으면, 그 낱말이 실제로 문제를 일으키는 상황을 사례로 만든다.",
   "- scenario: 누가, 언제, 무엇을 하는지 드러나는 구체 상황 2~4문장. 입력에 없는 숫자·사실은 지어내지 말고 카드에 있는 말로 만든다.",
   `- question: 참석자 각자가 답할 질문 한 문장(${OUTPUT_LIMITS.questionChars}자 이하). 예/아니오나 짧은 선택으로 답할 수 있게.`,
   "- rationale: 이 사례가 어떤 카드 사이의 차이를 드러내는지 한두 문장.",
