@@ -3,13 +3,15 @@ import type { ExtractInput } from "../stages/extract";
 import { OUTPUT_LIMITS } from "../schemas";
 import { dataBlock, purposeLines, systemPrompt } from "./common";
 
-export const EXTRACT_PROMPT_VERSION = "extract-v3";
+export const EXTRACT_PROMPT_VERSION = "extract-v4";
 
 const RULES = [
   "이번 단계: 입장 후보 추출.",
   "- 참석자 한 사람의 작업물(문서, 코드, 설정, 디자인 메모, AI 대화)에서, 이 회의 안건에 대한 그 사람의 입장 후보를 뽑는다.",
   "- kind: requirement(요구: 꼭 되어야 하는 것), constraint(제약: 넘을 수 없는 한도·조건), priority(우선순위: 무엇을 앞에 두는지), assumption(전제: 확인 없이 깔고 있는 가정), question(질문: 이 사람이 회의에서 확인해야 할 것).",
   "- agendaId: 관련된 안건 id. 특정 안건과 관계없는 입장이면 null.",
+  "- 한 사실이 여러 안건에 걸치면, 그 사실이 다른 역할의 입장과 부딪히는 안건을 고른다. 예를 들어 'PG 응답을 최대 60초 기다린다'는 화면 문구 문제(screen)이기 전에 재시도·대기 시간 문제(retry)다. 화면에 보이는 결과가 아니라 그 값을 정하는 쟁점이 어느 안건인지로 판단한다.",
+  "- 안건 목록의 질문을 읽고, 각 후보가 어느 질문에 답할 때 문제가 되는지 스스로 확인한다. 애매하면 null로 두지 말고 가장 가까운 안건에 붙인다.",
   `- 후보는 ${OUTPUT_LIMITS.candidates}개 이하.`,
   `- text: 공유될 입장 카드 한 문장(${OUTPUT_LIMITS.textChars}자 이하). 그 역할 담당자가 쓴 것처럼 짧고 구체적으로. 원문을 길게 베끼지 않는다.`,
   "- evidence: 그 입장을 뒷받침하는 원문 줄 범위 1~3개(artifactId, startLine, endLine). 한 범위는 20줄·2000자 이하. 줄 번호는 작업물 블록 왼쪽 숫자다.",
