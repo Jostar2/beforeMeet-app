@@ -3,7 +3,7 @@ import type { ExtractInput } from "../stages/extract";
 import { OUTPUT_LIMITS } from "../schemas";
 import { dataBlock, purposeLines, systemPrompt } from "./common";
 
-export const EXTRACT_PROMPT_VERSION = "extract-v4";
+export const EXTRACT_PROMPT_VERSION = "extract-v3";
 
 const RULES = [
   "이번 단계: 입장 후보 추출.",
