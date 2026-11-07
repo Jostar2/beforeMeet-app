@@ -1,0 +1,19 @@
+/* position: relative — 탭 안의 sr-only(절대 위치) 글자가 가로 스크롤 상자를 벗어나 문서 폭을 넓히지 않게 */
+.list {
+  position: relative; display: flex; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: thin;
+  border-bottom: 1px solid var(--line);
+}
+.tab {
+  position: relative; z-index: 0; display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; min-height: 40px; padding: 0 var(--space-2);
+  border: 0; background: transparent; color: var(--muted);
+  font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-regular); white-space: nowrap;
+}
+/* 고른 탭: 아래 2px accent 막대 + 600. hover는 글자 안쪽 옅은 면 */
+.tab::before { content: ""; position: absolute; inset: 6px 0; z-index: -1; border-radius: var(--radius); }
+.tab:hover { color: var(--ink); }
+.tab:hover::before { background: var(--sunken); }
+.tab[aria-selected="true"] { color: var(--ink); font-weight: var(--weight-strong); }
+.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; background: var(--accent); }
+.tab:focus-visible { outline-offset: -4px; }
+.panel { min-width: 0; padding-top: var(--space-4); }
+.panel:focus-visible { outline-offset: 4px; }

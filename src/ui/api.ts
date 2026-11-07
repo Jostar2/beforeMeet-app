@@ -1,0 +1,241 @@
+// 브라우저에서 서버 API를 부르는 fetch 래퍼. 경로·응답 형태: docs/spec/architecture.md "API".
+// 토큰은 Authorization: Bearer 헤더로만 보낸다(쿼리에 넣지 않는다).
+import type { Command, CreateMeetingInput } from "@/domain/commands";
+import type { ErrorCode } from "@/domain/errors";
+import type { DivergenceCategory, PrecedentStatus } from "@/domain/types";
+import type { MeetingView, PrecedentDetail, PrecedentListItem, SettingsView, StageSetting } from "@/domain/view-types";
+
+/** 서버 오류 코드 + 네트워크·응답 해석 실패(클라이언트에서만 생김). */
+export type ApiErrorCode = ErrorCode | "network";
+
+export class ApiError extends Error {
+  constructor(public readonly code: ApiErrorCode, message: string, public readonly status: number) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export const isApiError = (e: unknown): e is ApiError => e instanceof ApiError;
+
+/** 화면에 보일 오류 문장. ApiError는 서버 문장 그대로, 그 밖은 일반 문장. */
+export function errorMessage(e: unknown): string {
+  if (e instanceof ApiError) return e.message;
+  if (e instanceof DOMException && e.name === "AbortError") return "요청이 취소되었습니다.";
+  return "알 수 없는 오류가 났습니다. 잠시 뒤 다시 시도하세요.";
+}
+
+const STATUS_CODE: Record<number, ErrorCode> = {
+  401: "unauthorized", 403: "forbidden", 404: "not_found", 409: "conflict", 422: "invalid", 429: "rate_limited", 502: "ai_failed",
+};
+const KNOWN_CODES = new Set<string>(["unauthorized", "forbidden", "not_found", "conflict", "invalid", "rate_limited", "ai_failed", "internal"]);
+
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+
+// ── 관리자 토큰 ────────────────────────────────────────
+// 서버를 띄운 컴퓨터의 데이터 폴더에 있는 admin-token 파일 값. 회의 만들기·설정 쓰기에 x-admin-token으로 보낸다.
+// 탭을 닫으면 잊도록 sessionStorage에 둔다. 서버가 BM_ADMIN=1로 떠 있으면(adminVia "local") 필요 없다.
+
+export const ADMIN_TOKEN_KEY = "beforemeet.adminToken";
+export const ADMIN_TOKEN_HEADER = "x-admin-token";
+
+function adminStorage(): Storage | null {
+  try { return typeof window === "undefined" ? null : window.sessionStorage; } catch { return null; }
+}
+
+export function getAdminToken(): string | null {
+  try { return adminStorage()?.getItem(ADMIN_TOKEN_KEY)?.trim() || null; } catch { return null; }
+}
+
+/** 값을 저장한다. 빈 값이나 null이면 지운다. */
+export function setAdminToken(value: string | null): void {
+  const s = adminStorage();
+  if (!s) return;
+  try {
+    const v = value?.trim();
+    if (v) s.setItem(ADMIN_TOKEN_KEY, v); else s.removeItem(ADMIN_TOKEN_KEY);
+  } catch {
+    // 저장이 막히면 이번 요청에만 쓰지 못한다.
+  }
+}
+
+interface RequestOptions {
+  method?: "GET" | "POST" | "PUT";
+  token?: string;
+  body?: unknown;
+  signal?: AbortSignal;
+  accept?: "json" | "text";
+  /** 저장된 관리자 토큰이 있으면 x-admin-token으로 보낸다. */
+  admin?: boolean;
+}
+
+async function request(path: string, options: RequestOptions = {}): Promise<unknown> {
+  const headers: Record<string, string> = { Accept: options.accept === "text" ? "text/markdown, text/plain" : "application/json" };
+  if (options.token) headers.Authorization = `Bearer ${options.token}`;
+  if (options.admin) {
+    const adminToken = getAdminToken();
+    if (adminToken) headers[ADMIN_TOKEN_HEADER] = adminToken;
+  }
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: options.method ?? "GET",
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      cache: "no-store",
+      credentials: "same-origin",
+      signal: options.signal,
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new ApiError("network", "서버에 연결하지 못했습니다. 앱이 실행 중인지 확인하세요.", 0);
+  }
+
+  const contentType = res.headers.get("content-type") ?? "";
+  const isJson = contentType.includes("application/json");
+
+  if (!res.ok) {
+    const body: unknown = isJson ? await res.json().catch(() => null) : null;
+    const err = isObject(body) && isObject(body.error) ? body.error : null;
+    const code = typeof err?.code === "string" && KNOWN_CODES.has(err.code) ? (err.code as ErrorCode) : STATUS_CODE[res.status] ?? "internal";
+    const message = typeof err?.message === "string" && err.message ? err.message : `요청이 실패했습니다(HTTP ${res.status}).`;
+    throw new ApiError(code, message, res.status);
+  }
+
+  if (options.accept === "text") return res.text();
+  if (!isJson) throw new ApiError("network", "서버 응답 형식이 맞지 않습니다.", res.status);
+  const body: unknown = await res.json().catch(() => {
+    throw new ApiError("network", "서버 응답을 읽지 못했습니다.", res.status);
+  });
+  // 200인데 {ok:false} 봉투가 오는 경우도 오류로 다룬다.
+  if (isObject(body) && body.ok === false) {
+    const err = isObject(body.error) ? body.error : {};
+    const code = typeof err.code === "string" && KNOWN_CODES.has(err.code) ? (err.code as ErrorCode) : "internal";
+    throw new ApiError(code, typeof err.message === "string" ? err.message : "요청이 실패했습니다.", res.status);
+  }
+  return body;
+}
+
+/**
+ * 성공 응답 `{ok:true, <key>: 값}`에서 값을 꺼낸다(src/server/http.ts의 ok()).
+ * key가 없으면 ok를 뺀 나머지 객체를 돌려준다.
+ */
+function unwrap<T>(body: unknown, key?: string): T {
+  if (!isObject(body)) throw new ApiError("network", "서버 응답 형식이 맞지 않습니다.", 200);
+  if (key) {
+    if (!(key in body)) throw new ApiError("network", "서버 응답 형식이 맞지 않습니다.", 200);
+    return body[key] as T;
+  }
+  const rest: Json = { ...body };
+  delete rest.ok;
+  return rest as T;
+}
+
+// ── 회의 ────────────────────────────────────────────────
+
+export interface CreatedMeetingResponse {
+  meetingId: string;
+  /** 여는 사람 링크 토큰. 이 브라우저에 저장한다. */
+  organizerToken: string | null;
+  /** 참석자별 링크 토큰(여는 사람 포함). 링크는 이 응답에서 한 번만 받는다(뷰에는 없다). */
+  participants: { participantId: string; name: string; roleLabel: string; isOrganizer: boolean; token: string }[];
+}
+
+/** 회의 만들기. 관리자만(BM_ADMIN=1 실행 또는 저장된 관리자 토큰). */
+export async function createMeeting(input: CreateMeetingInput, signal?: AbortSignal): Promise<CreatedMeetingResponse> {
+  return unwrap<CreatedMeetingResponse>(await request("/api/meetings", { method: "POST", body: input, signal, admin: true }));
+}
+
+export async function getView(token: string, signal?: AbortSignal): Promise<MeetingView> {
+  return unwrap<MeetingView>(await request("/api/view", { token, signal }), "view");
+}
+
+export interface CommandResponse<R = unknown> {
+  view: MeetingView;
+  result: R;
+}
+
+/** 명령 하나를 보낸다. 성공하면 서버가 새로 계산한 view와 result. 실패하면 ApiError(code, message). */
+export async function sendCommand<R = unknown>(token: string, command: Command, signal?: AbortSignal): Promise<CommandResponse<R>> {
+  const body = await request("/api/command", { method: "POST", token, body: command, signal });
+  if (!isObject(body) || !isObject(body.view)) throw new ApiError("network", "서버 응답 형식이 맞지 않습니다.", 200);
+  return { view: body.view as unknown as MeetingView, result: (body.result ?? null) as R };
+}
+
+/** AI 명령(run-extraction 등)의 result. */
+export const runIdOf = (result: unknown): string | null =>
+  isObject(result) && typeof result.runId === "string" ? result.runId : null;
+
+// ── 판례집 ──────────────────────────────────────────────
+
+export interface CasebookFilters {
+  status?: PrecedentStatus | "all"; // 서버 기본 "active"(유효)
+  category?: DivergenceCategory;
+  /** 역할. 서버 쿼리에 role이 없어 받은 목록을 여기서 거른다(PrecedentListItem.roles). */
+  role?: string;
+  q?: string;
+}
+
+/** 서버가 받는 쿼리(status, category, q)만 만든다. */
+export function casebookQuery(filters: CasebookFilters = {}): string {
+  const params = new URLSearchParams();
+  if (filters.status) params.set("status", filters.status);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.q?.trim()) params.set("q", filters.q.trim());
+  const s = params.toString();
+  return s ? `?${s}` : "";
+}
+
+/** 역할 필터. 대소문자·앞뒤 공백 무시, 정확히 같은 역할명만. 순수 함수. */
+export function filterByRole(items: PrecedentListItem[], role: string | undefined): PrecedentListItem[] {
+  const r = role?.trim().toLowerCase();
+  if (!r) return items;
+  return items.filter((p) => p.roles.some((x) => x.trim().toLowerCase() === r) || p.owner.roleLabel.trim().toLowerCase() === r);
+}
+
+export async function getCasebook(token: string, filters: CasebookFilters = {}, signal?: AbortSignal): Promise<PrecedentListItem[]> {
+  const items = unwrap<PrecedentListItem[]>(await request(`/api/casebook${casebookQuery(filters)}`, { token, signal }), "items");
+  return filterByRole(items, filters.role);
+}
+
+export async function getPrecedent(token: string, code: string, signal?: AbortSignal): Promise<PrecedentDetail> {
+  return unwrap<PrecedentDetail>(await request(`/api/casebook/${encodeURIComponent(code)}`, { token, signal }), "detail");
+}
+
+/** 판례 Markdown 내보내기. 링크 대신 Bearer로 받아 내려받기를 만든다. */
+export async function getPrecedentMarkdown(token: string, code: string, signal?: AbortSignal): Promise<string> {
+  return (await request(`/api/casebook/${encodeURIComponent(code)}?format=md`, { token, signal, accept: "text" })) as string;
+}
+
+// ── 설정 ────────────────────────────────────────────────
+
+export async function getSettings(signal?: AbortSignal): Promise<SettingsView> {
+  return unwrap<SettingsView>(await request("/api/settings", { signal, admin: true }), "settings");
+}
+
+export async function putSettings(stages: StageSetting[], signal?: AbortSignal): Promise<SettingsView> {
+  return unwrap<SettingsView>(await request("/api/settings", { method: "PUT", body: { stages }, signal, admin: true }), "settings");
+}
+
+/** 게이트웨이 연결 시험 결과(응답의 ping). 키 값은 절대 오지 않는다. 연결 실패도 ok:false로 온다(throw 아님). */
+export interface GatewayTestResult {
+  ok: boolean;
+  latencyMs: number | null;
+  spendUsd: number | null; // 누적 사용액 헤더(x-litellm-key-spend)가 있으면
+  models: string[];
+  error: string | null;
+}
+
+export async function testGateway(signal?: AbortSignal): Promise<GatewayTestResult> {
+  const v = unwrap<unknown>(await request("/api/settings/test", { method: "POST", signal, admin: true }), "ping");
+  const p = isObject(v) ? v : {};
+  return {
+    ok: p.ok === true,
+    latencyMs: typeof p.latencyMs === "number" ? p.latencyMs : null,
+    spendUsd: typeof p.spendUsd === "number" ? p.spendUsd : null,
+    models: Array.isArray(p.models) ? p.models.filter((m): m is string => typeof m === "string") : [],
+    error: typeof p.error === "string" ? p.error : null,
+  };
+}

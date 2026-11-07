@@ -1,0 +1,13 @@
+{
+  "divergences": [
+    {
+      "category": "goal",
+      "summary": "[고정 응답] 참석자들이 회의 목적을 서로 다르게 이해하고 있습니다.",
+      "participantIds": ["$participants[0].id", "$participants[1].id"],
+      "citationIds": ["$participants[0].cards[0].id", "$participants[1].cards[0].id"],
+      "caseIds": [],
+      "route": "clarify-goal",
+      "inform": null
+    }
+  ]
+}

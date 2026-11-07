@@ -1,0 +1,24 @@
+/* 인용: 상자 없는 12px accent 글자. 펼친 문장은 왼쪽 선 하나(상자 아님) */
+.wrap { display: inline-flex; flex-direction: column; align-items: flex-start; max-width: 100%; min-width: 0; vertical-align: top; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 24px; padding: 0 2px; margin: 0 -2px;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--accent-text);
+  font-size: var(--text-meta); line-height: var(--lh-meta); text-align: left;
+}
+.chip:hover:not(:disabled) .who { text-decoration: underline; text-underline-offset: 2px; }
+.who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.label { font-family: var(--font-mono); }
+.flag { white-space: nowrap; color: var(--attention-text); }
+.withdrawn { color: var(--muted); }
+.stale { color: var(--attention-text); }
+.missing { color: var(--muted); cursor: default; }
+.panel {
+  display: grid; gap: 4px; width: min(100%, 560px); margin: 4px 0 0; padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--line); color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body);
+}
+.quote { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.source { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.chevron { color: var(--muted); transition: transform .12s; }
+.chip[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+.list { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 2px 12px; min-width: 0; }

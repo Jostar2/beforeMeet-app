@@ -1,0 +1,24 @@
+{
+  "cases": [
+    {
+      "scenario": "[고정 응답] 출시 하루 전, 한 역할의 조건은 충족됐지만 다른 역할의 조건은 아직 남은 상황입니다.",
+      "question": "[고정 응답] 이 상태로 출시해도 되나요?",
+      "rationale": "[고정 응답] 두 참석자의 카드가 같은 상황에 다른 답을 냅니다.",
+      "predicted": [
+        { "participantId": "$participants[0].id", "answer": "예", "cardIds": ["$participants[0].cards[0].id"] },
+        { "participantId": "$participants[1].id", "answer": "아니오", "cardIds": ["$participants[1].cards[0].id"] }
+      ],
+      "distinctGroups": 2
+    },
+    {
+      "scenario": "[고정 응답] 일정이 하루 밀리면 한 역할의 우선순위가 다른 역할의 우선순위와 부딪히는 상황입니다.",
+      "question": "[고정 응답] 일정을 지키려고 범위를 줄여도 되나요?",
+      "rationale": "[고정 응답] 우선순위 차이를 드러냅니다.",
+      "predicted": [
+        { "participantId": "$participants[0].id", "answer": "예", "cardIds": ["$participants[0].cards[0].id"] },
+        { "participantId": "$participants[1].id", "answer": "예", "cardIds": ["$participants[1].cards[0].id"] }
+      ],
+      "distinctGroups": 1
+    }
+  ]
+}

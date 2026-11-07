@@ -1,0 +1,15 @@
+/* 상자 없는 한 줄 + 세로선(ui-rules 4절, Primer Timeline). 점 지름 8, 선은 점 가운데(x=7) */
+.timeline { position: relative; display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.timeline::before { content: ""; position: absolute; top: 8px; bottom: 8px; left: 7px; width: 2px; background: var(--line); }
+.item { position: relative; display: flex; align-items: flex-start; gap: var(--space-3); min-width: 0; padding: 6px 0; }
+.marker {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 16px;
+  height: 21px; color: var(--muted);
+}
+/* 기본 표식: 바탕색 테두리로 선을 끊어 보이게 하는 점 */
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); box-shadow: 0 0 0 3px var(--surface); }
+.marker > svg { width: 14px; height: 14px; background: var(--surface); }
+.body { flex: 1 1 auto; min-width: 0; color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.actor { color: var(--ink); font-weight: var(--weight-strong); }
+.time { color: var(--muted); font-size: var(--text-meta); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.side { flex: 0 0 auto; }

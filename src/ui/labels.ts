@@ -1,0 +1,203 @@
+// 상태·분류·종류의 한국어 이름. 용어는 docs/spec/product.md, screens.md 표 그대로 쓴다.
+import type {
+  ActionStatus, AiRunStatus, AiStage, AnswerStance, ArtifactKind, CandidateStatus, CardKind, CardOrigin, CardStatus,
+  CaseOutcome, CaseStatus, ConcernStatus, ConcernTarget, DecisionOrigin, DecisionStatus, DivergenceCategory,
+  DivergenceRoute, DivergenceStatus, Effort, Origin, ParaphraseStatus, PrecedentStatus, Reversibility,
+} from "@/domain/types";
+import type { BriefSection, Phase, Todo } from "@/domain/view-types";
+
+/** 갈린 지점 분류 */
+export const CATEGORY_LABEL: Record<DivergenceCategory, string> = {
+  term: "같은 말, 다른 뜻",
+  constraint: "서로 모르는 제약",
+  priority: "우선순위 충돌",
+  goal: "목적 이해 차이",
+  owner: "결정권자 없음",
+};
+
+/** 분류가 풀리는 방법(product.md 표의 마지막 열) */
+export const CATEGORY_RESOLUTION: Record<DivergenceCategory, string> = {
+  term: "각자의 뜻을 적고 확인",
+  constraint: "정보 공유",
+  priority: "목적에 비춰 결정권자가 정함",
+  goal: "목적을 첫 안건으로",
+  owner: "누가 정할지 먼저 정함",
+};
+
+/** 입장 후보·카드 종류. goal은 목적 이해 카드. */
+export const CARD_KIND_LABEL: Record<CardKind, string> = {
+  requirement: "요구",
+  constraint: "제약",
+  priority: "우선순위",
+  assumption: "전제",
+  question: "질문",
+  goal: "목적 이해",
+};
+
+export const ARTIFACT_KIND_LABEL: Record<ArtifactKind, string> = {
+  doc: "문서",
+  code: "코드",
+  config: "설정",
+  "design-note": "디자인 메모",
+  "ai-chat": "AI 대화",
+  other: "기타",
+};
+
+export const CANDIDATE_STATUS_LABEL: Record<CandidateStatus, string> = {
+  pending: "확인 전",
+  included: "포함",
+  excluded: "제외",
+  deferred: "보류",
+};
+
+export const CARD_STATUS_LABEL: Record<CardStatus, string> = {
+  draft: "제출 전",
+  shared: "공유됨",
+  withdrawn: "철회됨",
+};
+
+export const CARD_ORIGIN_LABEL: Record<CardOrigin, string> = {
+  "ai-verbatim": "AI 제안",
+  "ai-edited": "AI 제안 → 본인 수정",
+  manual: "직접 작성",
+};
+
+export const DECISION_ORIGIN_LABEL: Record<DecisionOrigin, string> = {
+  "ai-draft": "AI 초안",
+  "ai-edited": "AI 초안 → 본인 수정",
+  manual: "직접 작성",
+};
+
+export const ORIGIN_LABEL: Record<Origin, string> = {
+  ai: "AI 제안",
+  manual: "직접 작성",
+};
+
+export const PARAPHRASE_STATUS_LABEL: Record<ParaphraseStatus, string> = {
+  pending: "확인 대기",
+  confirmed: "맞다고 확인",
+  rejected: "거절",
+  stale: "카드 바뀜",
+};
+
+export const CASE_STATUS_LABEL: Record<CaseStatus, string> = {
+  draft: "초안",
+  open: "봉인됨",
+  revealed: "공개됨",
+};
+
+export const CASE_OUTCOME_LABEL: Record<Exclude<CaseOutcome, null>, string> = {
+  aligned: "이미 맞음",
+  diverged: "갈림",
+};
+
+export const ANSWER_STANCE_LABEL: Record<AnswerStance, string> = {
+  answer: "답",
+  "not-mine": "내 소관 아님",
+};
+
+export const DIVERGENCE_STATUS_LABEL: Record<DivergenceStatus, string> = {
+  candidate: "후보",
+  accepted: "수락",
+  declined: "기각",
+  merged: "병합",
+  snoozed: "보류",
+};
+
+export const ROUTE_LABEL: Record<DivergenceRoute, string> = {
+  inform: "정보 공유",
+  decide: "회의에서 정함",
+  "clarify-goal": "목적 먼저 정함",
+};
+
+export const CONCERN_STATUS_LABEL: Record<ConcernStatus, string> = {
+  open: "열림",
+  resolved: "해결",
+  dismissed: "기각",
+};
+
+export const CONCERN_TARGET_LABEL: Record<ConcernTarget, string> = {
+  "brief-item": "브리프 항목",
+  decision: "결정",
+  divergence: "갈린 지점",
+};
+
+export const DECISION_STATUS_LABEL: Record<DecisionStatus, string> = {
+  draft: "초안",
+  approved: "승인됨",
+  rejected: "반려",
+  postponed: "미룸",
+};
+
+export const ACTION_STATUS_LABEL: Record<ActionStatus, string> = {
+  proposed: "제안됨",
+  accepted: "수락",
+  reflected: "작업반영",
+};
+
+export const PRECEDENT_STATUS_LABEL: Record<PrecedentStatus, string> = {
+  active: "유효",
+  superseded: "대체됨",
+};
+
+export const REVERSIBILITY_LABEL: Record<Reversibility, string> = {
+  "one-way": "되돌리기 어려움",
+  "two-way": "되돌리기 쉬움",
+  unknown: "모름",
+};
+
+export const STAGE_LABEL: Record<AiStage, string> = {
+  extract: "입장 후보 뽑기",
+  cases: "사례 만들기",
+  compare: "갈린 지점 찾기",
+  "decision-draft": "결정 초안",
+};
+
+export const RUN_STATUS_LABEL: Record<AiRunStatus, string> = {
+  queued: "대기 중",
+  running: "실행 중",
+  succeeded: "완료",
+  failed: "실패",
+};
+
+export const EFFORT_LABEL: Record<Effort, string> = {
+  low: "낮음",
+  medium: "보통",
+  high: "높음",
+  xhigh: "매우 높음",
+};
+
+export const BRIEF_SECTION_LABEL: Record<BriefSection, string> = {
+  goal: "목적",
+  owner: "결정권자 없음",
+  aligned: "이미 맞는 것",
+  inform: "정보 공유로 풀리는 것",
+  decide: "회의에서 정할 것",
+  pending: "아직 안 된 것",
+  precedents: "관련 판례",
+};
+
+export const PHASE_LABEL: Record<Phase, string> = {
+  setup: "준비 중",
+  collecting: "입장 수집 중",
+  comparing: "비교 중",
+  triage: "분류 중",
+  briefed: "브리프 게시",
+  deciding: "결정 중",
+  done: "완료",
+};
+
+export const TAB_LABEL: Record<Todo["tab"], string> = {
+  overview: "개요",
+  stance: "내 입장",
+  cases: "사례",
+  triage: "분류함",
+  brief: "브리프",
+  decisions: "결정",
+};
+
+/** 작업공간 탭 순서(screens.md). 분류함은 여는 사람에게만 보인다. */
+export const TAB_ORDER: readonly Todo["tab"][] = ["overview", "stance", "cases", "triage", "brief", "decisions"];
+
+/** /new 역할 제안 칩. 역할 목록은 고정이 아니며 자유 입력이다. */
+export const ROLE_SUGGESTIONS: readonly string[] = ["디자인", "퍼블리셔", "기획", "백엔드", "프론트", "PM", "PO", "PL", "인프라", "QA"];

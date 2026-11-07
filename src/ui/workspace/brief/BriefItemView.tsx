@@ -1,0 +1,189 @@
+"use client";
+// 브리프 항목 하나: 제목(14/600) + 본문 + 메타 한 줄(결정권자 · 되돌림 · 분류 · 근거 n · 출처). id = item.key. 담당: B3.
+// 상자 없이 구분선으로 나눈다. 인용 칩은 "근거 n"을 펼쳤을 때만, "이의 걸기"는 항목에 올리거나 포커스했을 때만 보인다.
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { useId, useState } from "react";
+import { refKey } from "@/domain/ids";
+import type { BriefItem, CaseView, MeetingView, RefView } from "@/domain/view-types";
+import { casebookPath } from "../../format";
+import { Label } from "../../kit/Label";
+import { Meta } from "../../kit/Meta";
+import { CitationList } from "../../kit/CitationChip";
+import { OriginTag } from "../../kit/OriginTag";
+import { CATEGORY_LABEL, REVERSIBILITY_LABEL } from "../../labels";
+import { CardCitation } from "../CardCitation";
+import { cardConfirmedBy, citedCard, divergenceConfirmedBy } from "../confirm";
+import type { TabProps } from "../types";
+import { ConcernThread, revealScope } from "./ConcernThread";
+import type { People } from "./shared";
+import { TabLink } from "./TabLink";
+import styles from "./brief.module.css";
+
+export interface BriefItemViewProps {
+  item: BriefItem;
+  view: MeetingView;
+  token: string;
+  people: People;
+  send: TabProps["send"];
+  navigate: TabProps["navigate"];
+  /** "나와 관련된 것 먼저"가 켜졌고 이 항목이 나와 관련 있으면 표시 */
+  markRelevant: boolean;
+  /** 제목 수준. 머리 경고(목적·결정권자 없음)는 h2, 섹션 안 항목은 h3 */
+  level?: 2 | 3;
+}
+
+/** 내가 참석자로 들어 있거나 결정권자인 항목 */
+export const isRelevant = (item: BriefItem, meId: string) => item.ownerId === meId || item.participantIds.includes(meId);
+
+export function BriefItemView({ item, view, token, people, send, navigate, markRelevant, level = 3 }: BriefItemViewProps) {
+  const meId = view.me.participantId;
+  const isOrganizer = view.me.isOrganizer;
+  const [showRefs, setShowRefs] = useState(false);
+  const refsId = useId();
+  const concerns = view.concerns.filter((c) =>
+    (c.targetType === "brief-item" && c.targetId === item.key)
+    || (c.targetType === "divergence" && item.divergenceIds.includes(c.targetId)));
+  const refs = item.refs.map((r) => ({ ref: r, view: view.refIndex[refKey(r)] as RefView | undefined }));
+  const goalCards = item.section === "goal" ? refs.filter((r) => r.view?.kind === "goal") : [];
+  const otherRefs = item.section === "goal" ? refs.filter((r) => r.view?.kind !== "goal") : refs;
+  const cases = item.section === "decide"
+    ? item.caseIds.map((id) => view.cases.find((c) => c.id === id)).filter((c): c is CaseView => c !== undefined)
+    : [];
+  // 요지를 만든 갈린 지점(AI 제안이면 여는 사람이 수락해 확정). 수락한 사람과 시각은 view.divergences의 triagedBy/At.
+  const summaries = item.divergenceIds
+    .map((id) => view.divergences.find((d) => d.id === id))
+    .filter((d): d is NonNullable<typeof d> => d !== undefined);
+  // 같은 출처 문장(출처 · 확정한 사람 · 시각)은 한 번만
+  const origins = summaries.filter((d, i) => {
+    const key = (x: typeof d) => `${x.origin}|${x.triagedBy ?? ""}|${divergenceConfirmedBy(view, x)?.at ?? ""}`;
+    return summaries.findIndex((x) => key(x) === key(d)) === i;
+  });
+  const evidenceCount = goalCards.length + otherRefs.length + cases.length;
+  const hasPanel = evidenceCount > 0 || origins.length > 0;
+  const H = `h${level}` as const;
+  const titleId = `${item.key}-title`;
+  const ownerMissing = (item.section === "decide" || item.section === "owner") && !item.ownerId;
+  const warn = item.section === "goal" || item.section === "owner";
+  const who = people.short;
+
+  // 메타 한 줄: 결정권자 · 되돌림 · 분류 · 근거 n. 출처(AI 제안 · 여는 사람 확정 · 시각)는 근거를 펼쳤을 때만.
+  const meta: ReactNode[] = [];
+  const word = (t: string) => <span className={styles.nowrap}>{t}</span>;
+  if ((item.section === "decide" || item.section === "owner") && item.ownerId) meta.push(word(`결정권자 ${who(item.ownerId)}`));
+  if ((item.section === "decide" || item.section === "owner") && item.reversibility) meta.push(word(REVERSIBILITY_LABEL[item.reversibility]));
+  if (item.section !== "owner" && item.section !== "goal") for (const c of item.categories) meta.push(word(CATEGORY_LABEL[c]));
+  if (hasPanel) {
+    meta.push(
+      <button
+        type="button"
+        className={styles.metaButton}
+        aria-expanded={showRefs}
+        aria-controls={refsId}
+        aria-label={`${evidenceCount > 0 ? `근거 ${evidenceCount}` : "출처"}: ${item.title}`}
+        onClick={() => setShowRefs((v) => !v)}
+      >
+        {evidenceCount > 0 ? `근거 ${evidenceCount}` : "출처"}
+      </button>,
+    );
+  }
+
+  // 다른 탭으로 가는 링크는 메타 줄 끝(항목의 보조 동작)
+  const jump = item.section === "decide" && item.agendaId ? (
+    <TabLink token={token} tab="decisions" targetId={item.agendaId} navigate={navigate} label={`결정 탭에서 보기: ${item.title}`}>결정 탭에서 보기</TabLink>
+  ) : item.section === "owner" && isOrganizer && item.agendaId ? (
+    <TabLink token={token} tab="overview" targetId={item.agendaId} navigate={navigate} label={`결정권자 지정하러 가기: ${item.title}`}>결정권자 지정하러 가기</TabLink>
+  ) : null;
+
+  if (jump) meta.push(<span className={styles.nowrap}>{jump}</span>);
+
+  const lead = (
+    <>
+      <Meta items={meta} as="div" />
+      {hasPanel ? (
+        <div id={refsId} hidden={!showRefs} className={styles.refs}>
+          {origins.length > 0 ? (
+            <p className={styles.originLine}>
+              <span className={styles.goalWho}>요지 출처</span>{" "}
+              {origins.map((d, i) => <span key={d.id}>{i > 0 ? " / " : null}<OriginTag origin={d.origin} confirmedBy={divergenceConfirmedBy(view, d)} /></span>)}
+            </p>
+          ) : null}
+          {goalCards.length > 0 ? (
+            <ul className={styles.goalList} aria-label="참석자별 목적 이해">
+              {goalCards.map(({ ref, view: rv }) => {
+                const card = citedCard(view, ref);
+                return (
+                  <li key={refKey(ref)} className={styles.goalRow}>
+                    <p className={styles.goalWho}>{rv!.roleLabel} · {rv!.authorName}</p>
+                    <p className={styles.body}>{rv!.text}</p>
+                    <Meta
+                      items={[
+                        card ? <OriginTag origin={card.origin} confirmedBy={cardConfirmedBy(view, card)} /> : null,
+                        rv!.stale && !rv!.withdrawn ? "인용 뒤 내용 바뀜" : null,
+                      ]}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+          {otherRefs.length > 0 ? (
+            <CitationList label={`${item.title} 근거`}>
+              {otherRefs.map(({ ref }) => <CardCitation key={refKey(ref)} view={view} target={ref} />)}
+            </CitationList>
+          ) : null}
+          {cases.length > 0 ? (
+            <div className={styles.related}>
+              <p className={styles.goalWho}>관련 사례</p>
+              <ul>
+                {cases.map((c) => (
+                  <li key={c.id}>
+                    <button type="button" className={styles.textLink} onClick={() => navigate("cases", c.id)}>{c.question}</button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+
+  return (
+    <article id={item.key} tabIndex={-1} className={[styles.item, warn ? styles.warn : "", revealScope].filter(Boolean).join(" ")} aria-labelledby={titleId}>
+      <div className={styles.itemHead}>
+        <H id={titleId} className={styles.itemTitle}>
+          {item.section === "precedents" ? <Link href={casebookPath(item.title)} className={styles.code}>{item.title}</Link> : item.title}
+        </H>
+        {ownerMissing ? <Label tone="human">결정권자 없음</Label> : null}
+        {markRelevant ? <Label tone="accent">나와 관련</Label> : null}
+      </div>
+
+      {item.section === "inform" && item.inform ? (
+        <>
+          <p className={styles.informWho}>
+            <span>{who(item.inform.fromId)}</span>
+            <ArrowRight size={14} aria-hidden="true" /><span className="sr-only">에게서</span>
+            <span>{item.inform.toIds.map(who).join(", ")}</span>
+          </p>
+          <p className={styles.body}>{item.inform.what}</p>
+        </>
+      ) : item.body ? (
+        <p className={styles.body}>{item.body}</p>
+      ) : null}
+
+      <ConcernThread
+        concerns={concerns}
+        target={{ type: "brief-item", id: item.key }}
+        meId={meId}
+        canDismiss={() => isOrganizer}
+        people={people}
+        send={send}
+        targetLabel={item.title}
+        lead={lead}
+        revealRaise
+      />
+    </article>
+  );
+}

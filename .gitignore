@@ -10,4 +10,11 @@ next-env.d.ts
 playwright-report/
 test-results/
 coverage/
+.data/
+.e2e-data/
+evals/results/
+docs/submissions/
+.private-submissions/
 .vercel
+.next-*/
+ui-audit/

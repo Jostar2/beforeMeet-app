@@ -3,25 +3,33 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=22 <25"
+    "node": ">=24"
   },
   "scripts": {
-    "dev": "next dev --port 3010",
+    "dev": "BM_ADMIN=1 next dev -H 127.0.0.1 --port 3010",
     "build": "next build",
-    "start": "next start --port 3010",
+    "start": "BM_ADMIN=1 next start -H 127.0.0.1 --port 3010",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --test tests/*.test.ts && npm --prefix mcp-server test",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm test",
-    "dev:local": "node scripts/local-app.mjs dev",
-    "start:local": "node scripts/local-app.mjs start"
+    "start:lan": "BM_LAN=1 BM_ADMIN=0 next start -H 0.0.0.0 --port 3010",
+    "verify": "npm run check && npm run build && npm run test:e2e",
+    "eval": "tsx evals/run.ts",
+    "eval:baseline": "tsx evals/baseline-arm.ts",
+    "eval:ablation": "tsx evals/ablation.ts",
+    "eval:judge-reliability": "tsx evals/judge-reliability.ts",
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "ui:audit": "node scripts/ui-audit.mjs",
+    "ui:vision": "node scripts/ui-vision.mjs"
   },
   "dependencies": {
     "lucide-react": "1.17.0",
     "next": "16.3.4",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",

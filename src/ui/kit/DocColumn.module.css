@@ -1,0 +1,1 @@
+.doc { display: grid; gap: var(--space-5); width: 100%; max-width: var(--doc-w); min-width: 0; }
