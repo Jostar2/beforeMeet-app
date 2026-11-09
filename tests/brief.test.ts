@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compileBrief, type BriefInput } from "@/domain/brief";
 import { precedentToMarkdown } from "@/domain/precedent";
-import type { AgendaItem, CaseAnswer, Divergence, Participant, StanceCard } from "@/domain/types";
+import type { AgendaItem, Alignment, CaseAnswer, Divergence, Participant, StanceCard } from "@/domain/types";
 import type { BriefContent, PrecedentDetail } from "@/domain/view-types";
 
 // ── 픽스처(순수 입력) ─────────────────────────────────────
@@ -349,4 +349,79 @@ test("precedentToMarkdown: 사용자 입력의 HTML·Markdown 문법을 무력�
   assert.ok(md.includes("\\*\\*굵게\\*\\*"));
   assert.ok(md.includes("\\# 제목"));
   assert.ok(md.includes("| PM | 가\\|나 | x y | r |"));
+});
+
+// ── 정렬(alignments) 연동 ─────────────────────────────────
+
+const aln = (id: string, over: Partial<Alignment>): Alignment => ({
+  id, meetingId: "mtg_1", agendaId: "agd_1", bucket: "agreed", category: "priority",
+  summary: `${id} 요지`, participantIds: ["par_a", "par_b"],
+  citations: [{ type: "card", id: "card_a1", revision: 1 }],
+  route: null, inform: null, origin: "ai", aiRunId: null, status: "accepted",
+  confidence: "normal", note: null, declineReason: null, evidenceChanged: false,
+  createdAt: T, acceptedBy: "par_a", acceptedAt: T, ...over,
+});
+
+test("정렬 agreed: 수락된 것만 '이미 맞는 것'으로 들어간다", () => {
+  const b = compileBrief(baseInput({
+    alignments: [
+      aln("aln_1", {}),
+      aln("aln_2", { status: "proposed" }),   // 수락 전에는 브리프에 못 들어간다
+      aln("aln_3", { status: "dismissed" }),
+    ],
+  }));
+  assert.deepEqual(keys(b, "aligned"), ["aligned-aln:aln_1"]);
+  assert.deepEqual(b.sections.aligned[0].alignmentIds, ["aln_1"]);
+  assert.equal(b.sections.aligned[0].title, "agd_1 질문?");
+});
+
+test("정렬: 근거가 없는 항목은 공유 산출물에 넣지 않는다", () => {
+  const b = compileBrief(baseInput({
+    alignments: [aln("aln_1", { citations: [] })],
+  }));
+  assert.deepEqual(allKeys(b).filter((k) => k.includes("aln")), []);
+});
+
+test("정렬 share: '정보 공유로 풀리는 것'에 누가 → 누구에게로 들어간다", () => {
+  const b = compileBrief(baseInput({
+    alignments: [aln("aln_s", {
+      bucket: "share", category: "constraint", route: "inform",
+      inform: { fromId: "par_b", toIds: ["par_a"], what: "응답 한도 200ms" },
+    })],
+  }));
+  assert.deepEqual(keys(b, "inform"), ["inform-aln:aln_s"]);
+  assert.equal(b.sections.inform[0].body, "나(백엔드) → 가(PM): 응답 한도 200ms");
+});
+
+test("정렬 decide: 안건별로 묶여 '회의에서 정할 것'에 들어간다", () => {
+  const b = compileBrief(baseInput({
+    alignments: [
+      aln("aln_d1", { bucket: "decide", category: "priority", route: "decide", summary: "일정 우선" }),
+      aln("aln_d2", { bucket: "decide", category: "term", route: "decide", summary: "완료의 뜻" }),
+    ],
+  }));
+  assert.deepEqual(keys(b, "decide"), ["decide-aln:agd_1"]);
+  const d = b.sections.decide[0];
+  assert.equal(d.body, "일정 우선\n완료의 뜻");
+  assert.deepEqual(d.alignmentIds, ["aln_d1", "aln_d2"]);
+  assert.equal(d.ownerId, "par_a");
+});
+
+test("정렬과 갈린 지점이 같이 있으면 둘 다 들어가고 key가 겹치지 않는다", () => {
+  const b = compileBrief(baseInput({
+    divergences: [div("div_1", { route: "decide", category: "priority" })],
+    alignments: [aln("aln_d", { bucket: "decide", route: "decide" })],
+  }));
+  const decide = keys(b, "decide");
+  assert.equal(decide.length, 2);
+  assert.equal(new Set(decide).size, 2, "key가 겹치지 않는다");
+  assert.ok(decide.includes("decide-aln:agd_1"));
+  assert.ok(decide.includes("decide:agd_1"));
+});
+
+test("정렬: 같은 입력이면 같은 결과(결정적)", () => {
+  const input = baseInput({ alignments: [aln("aln_d2", {}), aln("aln_d1", {})] });
+  const a = compileBrief(input);
+  const c = compileBrief(baseInput({ alignments: [aln("aln_d1", {}), aln("aln_d2", {})] }));
+  assert.deepEqual(a.sections.aligned.map((i) => i.key), c.sections.aligned.map((i) => i.key));
 });

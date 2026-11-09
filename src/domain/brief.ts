@@ -2,7 +2,7 @@
 // 시계·난수를 쓰지 않는다. 같은 입력이면 같은 BriefContent와 같은 inputHash를 낸다.
 import { createHash } from "node:crypto";
 import type {
-  AgendaItem, Case, CaseAnswer, Concern, Divergence, DivergenceCategory, Id, Meeting, Paraphrase, Participant, Ref,
+  AgendaItem, Alignment, Case, CaseAnswer, Concern, Divergence, DivergenceCategory, Id, Meeting, Paraphrase, Participant, Ref,
   StanceCard, Submission,
 } from "./types";
 import type { BriefContent, BriefItem, BriefSection } from "./view-types";
@@ -17,6 +17,11 @@ export interface BriefInput {
   cases: (Case & { answerTargets: string[] })[]; // draft 제외(open, revealed)
   answers: CaseAnswer[]; // revealed 사례의 답만
   divergences: Divergence[]; // 전부(조립 때 accepted만 쓴다)
+  /**
+   * 정렬(alignments) 결과. 전부 넘기고 조립 때 accepted만 쓴다.
+   * 정렬이 없는 회의(수집 창을 안 쓴 경우)에서는 비어 있고, 그때는 갈린 지점 경로로만 조립된다.
+   */
+  alignments?: Alignment[];
   concerns: Concern[]; // open만
   precedents: { id: string; code: string; statement: string; status: "active" | "superseded" }[]; // 이 회의에 연결된 것
 }
@@ -153,7 +158,32 @@ export function compileBrief(input: BriefInput): BriefContent {
     }), 1, d.id);
   }
 
-  // 3. 이미 맞는 것: 근거는 공개된 답
+  // 3. 이미 맞는 것: 근거는 공개된 답과 수락된 정렬(agreed)
+  // 정렬(alignments)에서 온 항목을 먼저 넣는다. 수락된 것만 브리프에 들어간다(AI 제안은 사람이 수락해야 한다).
+  const acceptedAlignments = [...(input.alignments ?? [])]
+    .filter((x) => x.status === "accepted")
+    .sort((a, b) => cmp(a.id, b.id));
+
+  for (const aln of acceptedAlignments) {
+    if (aln.bucket !== "agreed") continue;
+    const refs = dedupeRefs(aln.citations);
+    if (refs.length === 0) continue; // 근거 없는 AI 문장은 공유 산출물에 못 들어간다
+    const a = aln.agendaId ? agendaById.get(aln.agendaId) : undefined;
+    push("aligned", item({
+      key: `aligned-aln:${aln.id}`,
+      section: "aligned",
+      title: a?.question ?? "회의 전체",
+      body: aln.summary,
+      agendaId: aln.agendaId,
+      refs,
+      participantIds: peopleSorted(aln.participantIds),
+      caseIds: [],
+      alignmentIds: [aln.id],
+      reversibility: a?.reversibility ?? null,
+      categories: [aln.category],
+    }), 0, aln.id);
+  }
+
   for (const c of input.cases) {
     if (c.status !== "revealed" || c.outcome !== "aligned") continue;
     const caseAnswers = answers.filter((a) => a.caseId === c.id).sort((a, b) => byPerson(a.participantId, b.participantId) || cmp(a.id, b.id));
@@ -172,6 +202,27 @@ export function compileBrief(input: BriefInput): BriefContent {
   }
 
   // 4. 정보 공유로 풀리는 것: 누가 → 누구에게: 무엇
+  // 정렬(share)에서 온 것을 먼저 넣는다.
+  for (const aln of acceptedAlignments) {
+    if (aln.bucket !== "share") continue;
+    const refs = dedupeRefs(aln.citations);
+    if (refs.length === 0) continue;
+    const inform = aln.inform ? { fromId: aln.inform.fromId, toIds: [...aln.inform.toIds], what: aln.inform.what } : null;
+    push("inform", item({
+      key: `inform-aln:${aln.id}`,
+      section: "inform",
+      title: aln.summary,
+      body: inform ? `${who(inform.fromId)} → ${inform.toIds.map(who).join(", ")}: ${inform.what}` : aln.summary,
+      agendaId: aln.agendaId,
+      refs,
+      participantIds: peopleSorted([...aln.participantIds, ...(inform ? [inform.fromId, ...inform.toIds] : [])]),
+      caseIds: [],
+      inform,
+      alignmentIds: [aln.id],
+      categories: [aln.category],
+    }), 0, aln.id);
+  }
+
   for (const d of informDivs) {
     const refs = dedupeRefs(d.citations);
     if (refs.length === 0) continue;
@@ -192,10 +243,36 @@ export function compileBrief(input: BriefInput): BriefContent {
   }
 
   // 5. 회의에서 정할 것: 안건별로 묶는다
+  // 정렬(decide)에서 온 항목을 함께 모아 안건별 한 항목으로 만든다.
   const decideByAgenda = new Map<Id, Divergence[]>();
   for (const d of decideDivs) {
     const k = d.agendaId as Id; // agendaId null인 decide는 목적 블록으로 갔다
     decideByAgenda.set(k, [...(decideByAgenda.get(k) ?? []), d]);
+  }
+  const decideAlnByAgenda = new Map<Id, Alignment[]>();
+  for (const aln of acceptedAlignments) {
+    if (aln.bucket !== "decide" || aln.agendaId === null) continue;
+    decideAlnByAgenda.set(aln.agendaId, [...(decideAlnByAgenda.get(aln.agendaId) ?? []), aln]);
+  }
+  for (const [agendaId, alns] of decideAlnByAgenda) {
+    alns.sort((a, b) => cmp(a.id, b.id));
+    const refs = dedupeRefs(alns.flatMap((x) => x.citations));
+    if (refs.length === 0) continue;
+    const a = agendaById.get(agendaId);
+    push("decide", item({
+      key: `decide-aln:${agendaId}`,
+      section: "decide",
+      title: a?.question ?? "(없는 안건)",
+      body: alns.map((x) => x.summary).join("\n"),
+      agendaId,
+      refs,
+      participantIds: peopleSorted(alns.flatMap((x) => x.participantIds)),
+      caseIds: [],
+      ownerId: a && hasOwner(a) ? a.ownerId : null,
+      reversibility: a?.reversibility ?? null,
+      categories: [...new Set(alns.map((x) => x.category))].sort(cmp),
+      alignmentIds: alns.map((x) => x.id),
+    }), 0, agendaId);
   }
   for (const [agendaId, divs] of decideByAgenda) {
     divs.sort((a, b) => cmp(a.id, b.id));

@@ -1,7 +1,7 @@
 // 서버가 행위자 기준으로 걸러 내려주는 뷰와 브리프의 형태. UI는 이 타입만 안다.
 import type {
-  ActionItem, AgendaItem, AiRun, AiStage, Artifact, Case, CaseAnswer, CardKind, Concern, Decision, Divergence,
-  DivergenceCategory, DivergenceRoute, DomainEvent, Effort, Id, IsoTime, Meeting, Paraphrase, Participant,
+  ActionItem, AgendaItem, AiRun, AiStage, Alignment, AlignState, Artifact, Case, CaseAnswer, CardKind, Concern, Decision,
+  Divergence, DivergenceCategory, DivergenceRoute, DomainEvent, Effort, Id, IsoTime, Meeting, Paraphrase, Participant,
   PrecedentSnapshot, PrecedentStatus, Ref, Reversibility, StanceCandidate, StanceCard,
 } from "./types";
 
@@ -22,7 +22,7 @@ export interface RefView {
 export type BriefSection = "goal" | "owner" | "aligned" | "inform" | "decide" | "pending" | "precedents";
 
 export interface BriefItem {
-  key: string; // 결정적: "goal", "owner:agd_x", "aligned:case_x", "inform:div_x", "decide:agd_x", "pending:..." "precedent:prc_x"
+  key: string; // 결정적: "goal", "owner:agd_x", "aligned:case_x", "aligned:aln_x", "inform:div_x", "decide:agd_x", "pending:..." "precedent:prc_x"
   section: BriefSection;
   title: string;
   body: string;
@@ -35,6 +35,8 @@ export interface BriefItem {
   reversibility: Reversibility | null;
   inform: { fromId: Id; toIds: Id[]; what: string } | null;
   categories: DivergenceCategory[];
+  /** 이 항목을 만든 정렬(alignments) 항목 id. 갈린 지점 경로로 만든 항목이면 빈 배열. */
+  alignmentIds?: Id[];
 }
 
 export interface BriefMetrics {
@@ -101,13 +103,45 @@ export interface Readiness {
 export type TodoKind =
   | "review-candidates" | "submit-stance" | "answer-case" | "respond-paraphrase" | "triage"
   | "publish-brief" | "approve-decision" | "accept-action" | "reflect-action" | "resolve-concern" | "assign-owner"
-  | "generate-cases" | "run-comparison" | "write-decision";
+  | "generate-cases" | "run-comparison" | "run-align" | "write-decision";
 
 export interface Todo {
   kind: TodoKind;
   label: string;
-  tab: "overview" | "stance" | "cases" | "triage" | "brief" | "decisions";
+  tab: "overview" | "stance" | "cases" | "triage" | "brief" | "align" | "decisions";
   targetId: Id | null;
+}
+
+/** 안건별 제출 현황. 제출 전에도 보인다: 누가 냈는지만 알려주고 내용은 안 보인다. */
+export interface CollectionAgendaProgress {
+  agendaId: Id;
+  submitterCount: number;
+  participantCount: number; // 분모(삭제되지 않은 참석자)
+  missingNames: string[]; // 미제출자 이름
+  mode: "full" | "partial" | "insufficient" | "single";
+  canRunAlign: boolean;
+  message: string | null; // 화면에 그대로 쓰는 문장
+}
+
+export interface MyResponseView {
+  agendaId: Id;
+  responseId: Id;
+  thought: string;
+  blocker: string | null;
+  state: "draft" | "submitted";
+  submittedAt: IsoTime | null;
+  revision: number;
+  summary: { text: string; origin: "ai" | "ai-edited" | "manual"; revision: number } | null;
+}
+
+/** 붙여넣은 자료의 목록. **원문(content)은 뷰에 넣지 않는다.** 본인도 서버에서 압축할 때만 쓰고 화면에는 이름·길이만 보인다. */
+export interface MyPasteView {
+  pasteId: Id;
+  agendaId: Id;
+  label: string;
+  charCount: number;
+  /** 제출로 파기되었는지. 파기 뒤에는 content가 없다. */
+  purged: boolean;
 }
 
 export interface MeetingView {
@@ -115,6 +149,19 @@ export interface MeetingView {
   meeting: Meeting;
   participants: ParticipantView[];
   agenda: AgendaItem[];
+  /** 수집 창과 참여율. 참석자·여는 사람 모두 본다. */
+  collection: {
+    alignState: AlignState;
+    opensAt: IsoTime | null;
+    closesAt: IsoTime | null;
+    agendas: CollectionAgendaProgress[];
+  };
+  /** 내 답변·압축문. 본인만. */
+  myResponses: MyResponseView[];
+  /** 내가 붙여넣은 자료 목록(원문 없음). 본인만. */
+  myPastes: MyPasteView[];
+  /** 정렬 결과. 제출 전에는 빈 배열(제출 전 열람 금지). 여는 사람은 proposed 포함 전부, 나머지는 accepted만. */
+  alignments: (Alignment & { agendaQuestion: string })[];
   artifacts: Artifact[]; // 내 것만
   candidates: StanceCandidate[]; // 내 것만
   myCards: StanceCard[];

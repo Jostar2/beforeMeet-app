@@ -4,12 +4,13 @@ import type { Actor, Ctx } from "./context";
 import { get, query, type BriefRow, type CaseRow, type EventRow, type ParticipantRow } from "./repo";
 import { computeDraftBrief } from "./brief-input";
 import { forbidden, notFound } from "@/domain/errors";
+import { alignMode, missingSubmitters } from "@/domain/align-mode";
 import { refKey } from "@/domain/ids";
 import type {
-  ActionItem, AgendaItem, AiRun, CaseAnswer, Concern, Decision, Divergence, DomainEvent, Id, Paraphrase, Ref, StanceCard,
+  ActionItem, AgendaItem, AiRun, Alignment, CaseAnswer, Concern, Decision, Divergence, DomainEvent, Id, Paraphrase, Ref, StanceCard, Summary,
 } from "@/domain/types";
 import type {
-  BriefContent, BriefVersionView, CaseView, MeetingView, ParticipantView, Phase, Readiness, RefView, Todo,
+  BriefContent, BriefVersionView, CaseView, MeetingView, MyPasteView, MyResponseView, ParticipantView, Phase, Readiness, RefView, Todo,
 } from "@/domain/view-types";
 
 const RECENT_RUNS = 20;
@@ -42,11 +43,15 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
   const allCases = query(db, "cases", "meetingId = ?", [mid], "ORDER BY rowid");
   const allAnswers = query(db, "answers", "caseId IN (SELECT id FROM cases WHERE meetingId = ?)", [mid], "ORDER BY rowid");
   const allParaphrases = query(db, "paraphrases", "meetingId = ?", [mid], "ORDER BY rowid");
+  const allPastes = query(db, "pastes", "meetingId = ?", [mid], "ORDER BY rowid");
   const allDivergences = query(db, "divergences", "meetingId = ?", [mid], "ORDER BY rowid");
   const allConcerns = query(db, "concerns", "meetingId = ?", [mid], "ORDER BY rowid");
   const decisions = query(db, "decisions", "meetingId = ?", [mid], "ORDER BY rowid");
   const actions = query(db, "actions", "meetingId = ?", [mid], "ORDER BY rowid");
   const latestBrief = query(db, "briefs", "meetingId = ?", [mid], "ORDER BY version DESC LIMIT 1")[0] ?? null;
+  const allResponses = query(db, "responses", "meetingId = ?", [mid], "ORDER BY rowid");
+  const allSummaries = query(db, "summaries", "responseId IN (SELECT id FROM responses WHERE meetingId = ?)", [mid], "ORDER BY rowid");
+  const allAlignments = query(db, "alignments", "meetingId = ?", [mid], "ORDER BY rowid");
 
   // ---- 본인만 ----
   const artifacts = query(db, "artifacts", "participantId = ?", [meId], "ORDER BY rowid");
@@ -67,6 +72,68 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
   // 남의 입장을 바탕으로 만든 것(사례, 갈린 지점, 브리프, 결정, 공유 실행·이벤트)은 내가 제출한 뒤에만 본다.
   // 여는 사람도 예외가 아니다. 사례를 만들려면 남의 카드를 봐야 하므로 여는 사람도 먼저 제출한다.
   const gate = iSubmitted;
+
+  // ---- 수집 현황(게이트 밖, 항상 노출) ----
+  // 참여율과 미제출자 이름만 내보낸다. 응답 내용·붙여넣은 자료 원문은 절대 넣지 않는다(domain.md "제출 전 열람 금지").
+  const collection: MeetingView["collection"] = {
+    alignState: meeting.alignState ?? "manual",
+    opensAt: meeting.collectionOpensAt ?? null,
+    closesAt: meeting.collectionClosesAt ?? null,
+    agendas: agenda.map((a) => {
+      const respondedIds = new Set(
+        allResponses.filter((r) => r.agendaId === a.id && r.state === "submitted" && activeIds.has(r.participantId)).map((r) => r.participantId),
+      );
+      const result = alignMode({ participantCount: activeParticipants.length, submitterCount: respondedIds.size });
+      return {
+        agendaId: a.id,
+        submitterCount: respondedIds.size,
+        participantCount: activeParticipants.length,
+        missingNames: missingSubmitters(activeParticipants, respondedIds).map((p) => p.name),
+        mode: result.mode,
+        canRunAlign: result.canRun,
+        message: result.message,
+      };
+    }),
+  };
+
+  // ---- 내 답변·압축문(본인만) ----
+  const latestSummaryByResponse = new Map<Id, Summary>();
+  for (const s of allSummaries) {
+    const prev = latestSummaryByResponse.get(s.responseId);
+    if (!prev || s.revision > prev.revision) latestSummaryByResponse.set(s.responseId, s);
+  }
+  const myResponses: MyResponseView[] = allResponses.filter((r) => r.participantId === meId).map((r) => {
+    const summary = latestSummaryByResponse.get(r.id);
+    return {
+      agendaId: r.agendaId,
+      responseId: r.id,
+      thought: r.thought,
+      blocker: r.blocker,
+      state: r.state,
+      submittedAt: r.submittedAt,
+      revision: r.revision,
+      summary: summary ? { text: summary.text, origin: summary.origin, revision: summary.revision } : null,
+    };
+  });
+
+  // ---- 내 붙여넣은 자료 목록(본인만, 원문 제외) ----
+  const myPastes: MyPasteView[] = allPastes
+    .filter((p) => p.participantId === meId)
+    .map((p) => ({
+      pasteId: p.id,
+      agendaId: p.agendaId,
+      label: p.label,
+      charCount: p.charCount,
+      purged: p.content === null,
+    }));
+
+  // ---- 정렬 결과(게이트 안) ----
+  const agendaQuestionById = new Map(agenda.map((a) => [a.id, a.question]));
+  const alignments = gate
+    ? allAlignments
+      .filter((a) => (isOrganizer ? a.status !== "dismissed" : a.status === "accepted"))
+      .map((a) => ({ ...a, agendaQuestion: agendaQuestionById.get(a.agendaId) ?? "" }))
+    : [];
 
   // ---- 사례와 답 ----
   const visibleCases = gate ? allCases.filter((c) => isOrganizer || c.status !== "draft") : [];
@@ -199,6 +266,7 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
     submittedCount: submittedIds.length, sharedCards: gate ? allCards.filter((c) => c.status === "shared") : [],
     allDivergences: gate ? allDivergences : [], published, draft, draftDiffersFromPublished,
     decisions: gate ? decisions : [], actions: gate ? actions : [], concerns, hasActiveOwner,
+    collection, alignments,
   });
 
   return {
@@ -226,6 +294,10 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
     timeline,
     readiness,
     todos,
+    collection,
+    myResponses,
+    myPastes,
+    alignments,
     testMode: ctx.testMode,
   };
 }
@@ -336,6 +408,8 @@ interface TodoInput {
   actions: ActionItem[];
   concerns: Concern[];
   hasActiveOwner(a: AgendaItem): boolean;
+  collection: MeetingView["collection"];
+  alignments: Alignment[]; // 게이트 안(제출 전이면 빈 배열)
 }
 
 function computeTodos(t: TodoInput): Todo[] {
@@ -374,6 +448,16 @@ function computeTodos(t: TodoInput): Todo[] {
       const hasRevealed = agendaCases.some((c) => c.status === "revealed");
       if (hasRevealed && !t.allDivergences.some((d) => d.agendaId === a.id)) {
         todos.push({ kind: "run-comparison", label: `갈린 지점 찾기: ${a.question}`, tab: "cases", targetId: a.id });
+      }
+    }
+    // 정렬: 참여율이 충분한데 아직 제안된 정렬 결과가 없는 안건. run-align도 제출 뒤에만 실행되므로 제출 전에는 띄우지 않는다.
+    if (t.iSubmitted) {
+      for (const p of t.collection.agendas) {
+        if (!p.canRunAlign) continue;
+        if (t.alignments.some((a) => a.agendaId === p.agendaId && a.status === "proposed")) continue;
+        const a = t.agenda.find((x) => x.id === p.agendaId);
+        if (!a) continue;
+        todos.push({ kind: "run-align", label: `정렬을 실행하세요: ${a.question}`, tab: "align", targetId: a.id });
       }
     }
   }

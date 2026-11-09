@@ -26,6 +26,8 @@ export function loadBriefInput(db: Db, meetingId: string): BriefInput {
     .flatMap((c) => list(db, "answers", { caseId: c.id }))
     .filter((a) => active.has(a.participantId));
   const divergences = list(db, "divergences", { meetingId }, "createdAt");
+  // 정렬(alignments). 수락된 것만 브리프에 쓰지만, 조립 규칙상 전부 넘기고 compileBrief가 거른다.
+  const alignments = list(db, "alignments", { meetingId }, "createdAt");
   const concerns = list(db, "concerns", { meetingId, status: "open" }, "createdAt");
 
   const precedents = list(db, "precedentLinks", { meetingId })
@@ -33,7 +35,7 @@ export function loadBriefInput(db: Db, meetingId: string): BriefInput {
     .filter((p) => p !== null)
     .map((p) => ({ id: p.id, code: p.code, statement: p.snapshot.decision.statement, status: p.status }));
 
-  return { meeting, participants, agenda, submissions, cards, paraphrases, cases, answers, divergences, concerns, precedents };
+  return { meeting, participants, agenda, submissions, cards, paraphrases, cases, answers, divergences, alignments, concerns, precedents };
 }
 
 export function computeDraftBrief(db: Db, meetingId: string): BriefContent {
