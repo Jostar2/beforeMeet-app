@@ -239,3 +239,54 @@ export async function testGateway(signal?: AbortSignal): Promise<GatewayTestResu
     error: typeof p.error === "string" ? p.error : null,
   };
 }
+
+/** Slack 연동 상태. 비밀값은 서버가 내려주지 않는다(호스트·존재 여부만). */
+export interface SlackStatusView {
+  configured: boolean;
+  webhookHost: string | null;
+  hasBotToken: boolean;
+  hasSigningSecret: boolean;
+}
+
+export interface SlackTestResult {
+  sent: boolean;
+  error: string | null;
+}
+
+function toSlackStatus(v: unknown): SlackStatusView {
+  const s = isObject(v) ? v : {};
+  return {
+    configured: s.configured === true,
+    webhookHost: typeof s.webhookHost === "string" ? s.webhookHost : null,
+    hasBotToken: s.hasBotToken === true,
+    hasSigningSecret: s.hasSigningSecret === true,
+  };
+}
+
+export async function getSlack(signal?: AbortSignal): Promise<SlackStatusView> {
+  return toSlackStatus(unwrap<unknown>(await request("/api/slack", { signal, admin: true }), "slack"));
+}
+
+export async function putSlack(
+  patch: { webhookUrl?: string | null; botToken?: string | null; signingSecret?: string | null },
+  signal?: AbortSignal,
+): Promise<SlackStatusView> {
+  return toSlackStatus(unwrap<unknown>(await request("/api/slack", { method: "PUT", body: patch, signal, admin: true }), "slack"));
+}
+
+/**
+ * 연결 시험(POST /api/slack). 응답은 `{ slack, sent, error, ok }`이므로
+ * `sent`는 boolean이고 `error`는 최상위에 있다(중첩 객체가 아니다).
+ */
+export async function testSlack(signal?: AbortSignal): Promise<{ slack: SlackStatusView; result: SlackTestResult }> {
+  const body = await request("/api/slack", { method: "POST", signal, admin: true });
+  const slack = toSlackStatus(unwrap<unknown>(body, "slack"));
+  const raw = isObject(body) ? body : {};
+  return {
+    slack,
+    result: {
+      sent: raw.sent === true,
+      error: typeof raw.error === "string" ? raw.error : null,
+    },
+  };
+}
