@@ -127,6 +127,16 @@ export const stanceHandlers: HandlerMap = {
     const runId = createRun(ctx, actor, { stage: "extract", artifactIds });
     return { result: { runId }, afterCommit: [() => ctx.ai.start(runId)] };
   },
+
+  "run-compress": (ctx, actor, cmd) => {
+    const runId = createRun(ctx, actor, { stage: "compress", agendaId: cmd.agendaId });
+    return { result: { runId }, afterCommit: [() => ctx.ai.start(runId)] };
+  },
+
+  "run-align": (ctx, actor, cmd) => {
+    const runId = createRun(ctx, actor, { stage: "align", agendaId: cmd.agendaId });
+    return { result: { runId }, afterCommit: [() => ctx.ai.start(runId)] };
+  },
   "resolve-candidate": (ctx, actor, cmd) => {
     const candidate = get(ctx.db, "candidates", { id: cmd.candidateId });
     if (!candidate || candidate.participantId !== actor.participantId) throw notFound("입장 후보");

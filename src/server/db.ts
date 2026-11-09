@@ -6,12 +6,13 @@ import { dirname } from "node:path";
 
 export type Db = DatabaseSync;
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** 버전 n → n+1 마이그레이션. 새 DB는 SCHEMA로 바로 최신 버전을 만든다. */
 /**
  * v → v+1 단계. 열 추가는 있는지 먼저 보고 더한다(버전 1 안에서 열이 늘었던 개발 DB도 맞추기 위해).
  * 1 → 2: aiRuns.skipped. 2 → 3: aiRuns.request(버전 1 개발 중 추가됐지만 버전을 올리지 않아 빠진 DB가 있다).
+ * 3 → 4: 회의 수집 창·정렬 상태와 안건 기반 수집 테이블(responses·pastes·summaries·alignments).
  */
 const MIGRATIONS: Record<number, (db: Db) => void> = {
   1: (db) => addColumnIfMissing(db, "aiRuns", "skipped", "INTEGER NOT NULL DEFAULT 0"),
@@ -19,15 +20,35 @@ const MIGRATIONS: Record<number, (db: Db) => void> = {
     addColumnIfMissing(db, "aiRuns", "request", "TEXT NOT NULL DEFAULT '{}'");
     addColumnIfMissing(db, "aiRuns", "skipped", "INTEGER NOT NULL DEFAULT 0");
   },
+  3: (db) => {
+    addColumnIfMissing(db, "meetings", "collectionOpensAt", "TEXT");
+    addColumnIfMissing(db, "meetings", "collectionClosesAt", "TEXT");
+    addColumnIfMissing(db, "meetings", "alignState", "TEXT NOT NULL DEFAULT 'manual'");
+    db.exec(COLLECTION_TABLES);
+  },
 };
 
-function addColumnIfMissing(db: Db, table: "aiRuns", column: "request" | "skipped", definition: string): void {
+/** 테이블이 없으면(마이그레이션 테스트가 일부 테이블만 만든 DB) 그대로 둔다. */
+function addColumnIfMissing(db: Db, table: string, column: string, definition: string): void {
+  const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+  if (!exists) return;
   const columns = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
   if (!columns.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
 }
 
+/** 기존 회의·안건·참석자에 붙는 수집 데이터. 새 DB의 SCHEMA와 3 → 4 마이그레이션이 같이 쓴다. */
+const COLLECTION_TABLES = `
+CREATE TABLE IF NOT EXISTS responses (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL REFERENCES meetings(id), agendaId TEXT NOT NULL REFERENCES agenda(id), participantId TEXT NOT NULL REFERENCES participants(id), thought TEXT NOT NULL, blocker TEXT, state TEXT NOT NULL, submittedAt TEXT, revision INTEGER NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL, UNIQUE(agendaId, participantId));
+CREATE INDEX IF NOT EXISTS responses_meeting ON responses(meetingId);
+CREATE TABLE IF NOT EXISTS pastes (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL REFERENCES meetings(id), agendaId TEXT NOT NULL REFERENCES agenda(id), participantId TEXT NOT NULL REFERENCES participants(id), label TEXT NOT NULL, content TEXT, purgedAt TEXT, charCount INTEGER NOT NULL, createdAt TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS pastes_agenda ON pastes(agendaId, participantId);
+CREATE TABLE IF NOT EXISTS summaries (id TEXT PRIMARY KEY, responseId TEXT NOT NULL REFERENCES responses(id), text TEXT NOT NULL, origin TEXT NOT NULL, confirmedAt TEXT, revision INTEGER NOT NULL, aiRunId TEXT, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS alignments (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL REFERENCES meetings(id), agendaId TEXT NOT NULL REFERENCES agenda(id), bucket TEXT NOT NULL, category TEXT NOT NULL, summary TEXT NOT NULL, participantIds TEXT NOT NULL, citations TEXT NOT NULL, route TEXT, inform TEXT, origin TEXT NOT NULL, aiRunId TEXT, status TEXT NOT NULL, confidence TEXT NOT NULL, note TEXT, declineReason TEXT, evidenceChanged INTEGER NOT NULL, createdAt TEXT NOT NULL, acceptedBy TEXT, acceptedAt TEXT);
+CREATE INDEX IF NOT EXISTS alignments_agenda ON alignments(agendaId);
+`;
+
 const SCHEMA = `
-CREATE TABLE meetings (id TEXT PRIMARY KEY, title TEXT NOT NULL, scheduledAt TEXT, goal TEXT, nonGoals TEXT, successCriteria TEXT, createdAt TEXT NOT NULL);
+CREATE TABLE meetings (id TEXT PRIMARY KEY, title TEXT NOT NULL, scheduledAt TEXT, goal TEXT, nonGoals TEXT, successCriteria TEXT, collectionOpensAt TEXT, collectionClosesAt TEXT, alignState TEXT NOT NULL DEFAULT 'manual', createdAt TEXT NOT NULL);
 CREATE TABLE participants (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL REFERENCES meetings(id), name TEXT NOT NULL, roleLabel TEXT NOT NULL, isOrganizer INTEGER NOT NULL, tokenVersion INTEGER NOT NULL, createdAt TEXT NOT NULL, removedAt TEXT);
 CREATE INDEX participants_meeting ON participants(meetingId);
 CREATE TABLE agenda (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL REFERENCES meetings(id), position INTEGER NOT NULL, question TEXT NOT NULL, context TEXT, ownerId TEXT, reversibility TEXT NOT NULL);
@@ -59,6 +80,7 @@ CREATE INDEX aiRuns_meeting ON aiRuns(meetingId);
 CREATE TABLE events (id TEXT PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, meetingId TEXT NOT NULL, actorId TEXT, type TEXT NOT NULL, targetType TEXT NOT NULL, targetId TEXT NOT NULL, revision INTEGER, payload TEXT NOT NULL, privateTo TEXT, at TEXT NOT NULL);
 CREATE INDEX events_meeting ON events(meetingId);
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+${COLLECTION_TABLES}
 `;
 
 /** path가 ":memory:"면 테스트용 메모리 DB. */

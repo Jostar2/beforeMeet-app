@@ -417,10 +417,10 @@ test("#6 공유 실행 실패: aiRuns.error·이벤트에 게이트웨이 본문
   assert.ok((r.error ?? "").includes(LEAK));
 });
 
-test("#28 DB 스키마 1 → 3: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 최신", () => {
-  assert.equal(SCHEMA_VERSION, 3);
+test("#28 DB 스키마 1 → 4: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 최신", () => {
+  assert.equal(SCHEMA_VERSION, 4);
   const fresh = openDb(":memory:");
-  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 3);
+  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 4);
   const freshCols = (fresh.prepare("PRAGMA table_info(aiRuns)").all() as { name: string }[]).map((c) => c.name);
   assert.ok(freshCols.includes("skipped"));
 
@@ -431,7 +431,7 @@ test("#28 DB 스키마 1 → 3: aiRuns.skipped 열을 기본값 0으로 더하�
     PRAGMA user_version = 1;`);
   v1.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 3);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 4);
   const row = get(db, "aiRuns", { id: "run_v1" })!;
   assert.equal(row.skipped, 0);
   assert.equal(row.created, 2);
@@ -450,11 +450,36 @@ test("DB 스키마 2인데 aiRuns.request가 없는 개발 DB(버전 1 중간에
     PRAGMA user_version = 2;`);
   old.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 3);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 4);
   assert.deepEqual(get(db, "aiRuns", { id: "run_old" })!.request, {});
   insert(db, "aiRuns", { ...get(db, "aiRuns", { id: "run_old" })!, id: "run_new", request: { stage: "extract", artifactIds: ["art_1"] } });
   assert.deepEqual(get(db, "aiRuns", { id: "run_new" })!.request, { stage: "extract", artifactIds: ["art_1"] });
   db.close();
+});
+
+test("DB 스키마 3 → 4: meetings에 수집 창·정렬 상태 열을 더하고 수집 테이블 네 개를 만든다", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "bm-mig-")), "v3.sqlite");
+  const v3 = new DatabaseSync(path);
+  v3.exec(`CREATE TABLE meetings (id TEXT PRIMARY KEY, title TEXT NOT NULL, scheduledAt TEXT, goal TEXT, nonGoals TEXT, successCriteria TEXT, createdAt TEXT NOT NULL);
+    INSERT INTO meetings VALUES ('mtg_old', '옛 회의', NULL, NULL, NULL, NULL, '2026-11-01T00:00:00.000Z');
+    PRAGMA user_version = 3;`);
+  v3.close();
+
+  const db = openDb(path);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 4);
+  const cols = (db.prepare("PRAGMA table_info(meetings)").all() as { name: string }[]).map((c) => c.name);
+  assert.ok(cols.includes("collectionOpensAt") && cols.includes("collectionClosesAt") && cols.includes("alignState"));
+  const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
+  for (const t of ["responses", "pastes", "summaries", "alignments"]) assert.ok(tables.includes(t), t);
+  // 기존 행은 기본값 'manual'을 받는다.
+  assert.equal(get(db, "meetings", { id: "mtg_old" })!.alignState, "manual");
+  assert.equal(get(db, "meetings", { id: "mtg_old" })!.title, "옛 회의");
+  db.close();
+
+  // 다시 열어도 그대로.
+  const again = openDb(path);
+  assert.equal(get(again, "meetings", { id: "mtg_old" })!.alignState, "manual");
+  again.close();
 });
 
 test("실패는 aiRuns에 오류 문장과 사용량으로 남고 throw하지 않는다", async () => {

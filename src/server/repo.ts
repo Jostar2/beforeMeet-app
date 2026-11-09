@@ -1,8 +1,8 @@
 // 테이블별 행 읽기·쓰기. 모든 SQL 식별자는 이 파일의 상수에서만 나온다(사용자 입력 금지).
 import type { Db } from "./db";
 import type {
-  ActionItem, AgendaItem, AiRun, Artifact, Case, CaseAnswer, Concern, Decision, Divergence, DomainEvent,
-  Meeting, Paraphrase, Participant, Precedent, StanceCandidate, StanceCard, Submission,
+  ActionItem, AgendaItem, AiRun, Alignment, Artifact, Case, CaseAnswer, Concern, Decision, Divergence, DomainEvent,
+  Meeting, Paraphrase, Participant, Paste, Precedent, Response, StanceCandidate, StanceCard, Submission, Summary,
 } from "@/domain/types";
 import type { BriefContent } from "@/domain/view-types";
 
@@ -37,6 +37,10 @@ export interface Tables {
   precedentLinks: PrecedentLinkRow;
   aiRuns: AiRunRow;
   events: EventRow;
+  responses: Response;
+  pastes: Paste;
+  summaries: Summary;
+  alignments: Alignment;
 }
 export type TableName = keyof Tables;
 
@@ -61,6 +65,10 @@ const SPECS: Record<TableName, Spec> = {
   precedentLinks: { key: ["meetingId", "precedentId"], json: [], bool: [] },
   aiRuns: { key: ["id"], json: ["usage", "request"], bool: ["staleInput"] },
   events: { key: ["id"], json: ["payload"], bool: [] },
+  responses: { key: ["id"], json: [], bool: [] },
+  pastes: { key: ["id"], json: [], bool: [] },
+  summaries: { key: ["id"], json: [], bool: [] },
+  alignments: { key: ["id"], json: ["participantIds", "citations", "inform"], bool: ["evidenceChanged"] },
 };
 
 const IDENT = /^[A-Za-z][A-Za-z0-9]*$/;

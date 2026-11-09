@@ -8,12 +8,14 @@ import { meetingHandlers } from "./meeting";
 import { stanceHandlers } from "./stance";
 import { caseHandlers } from "./cases";
 import { decisionHandlers } from "./decisions";
+import { responseHandlers } from "./response";
 
 export const HANDLERS: HandlerMap = {
   ...meetingHandlers,
   ...stanceHandlers,
   ...caseHandlers,
   ...decisionHandlers,
+  ...responseHandlers,
 };
 
 const organizerOnly = new Set<CommandType>(ORGANIZER_COMMANDS);
@@ -25,6 +27,7 @@ const organizerOnly = new Set<CommandType>(ORGANIZER_COMMANDS);
 const SUBMITTED_ONLY = new Set<CommandType>([
   "generate-cases", "create-case", "update-case", "delete-case", "open-case", "reveal-case", "mark-case", "answer-case",
   "run-comparison", "triage-divergence", "create-divergence", "publish-brief", "link-precedent",
+  "run-align",
   "raise-concern", "resolve-concern", "dismiss-concern",
   "draft-decision", "save-decision", "set-decision-status", "approve-decision",
   "add-action", "remove-action", "accept-action", "reflect-action",
