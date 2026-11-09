@@ -52,6 +52,10 @@ export interface Meeting {
   collectionClosesAt?: IsoTime | null;
   /** 없다고 쓴 행은 DB 기본값 'manual'. */
   alignState?: AlignState;
+  /** D-2 알림을 보낸 시각. 두 번 보내지 않으려고 기록한다. */
+  collectNotifiedAt?: IsoTime | null;
+  /** D-1 리마인더를 보낸 시각. */
+  reminderNotifiedAt?: IsoTime | null;
   createdAt: IsoTime;
 }
 
@@ -62,6 +66,8 @@ export interface Participant {
   roleLabel: string;
   isOrganizer: boolean;
   tokenVersion: number;
+  /** Slack 사용자 id(U...). 연결 전에는 null. */
+  slackUserId?: string | null;
   createdAt: IsoTime;
 }
 

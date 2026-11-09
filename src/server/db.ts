@@ -6,13 +6,14 @@ import { dirname } from "node:path";
 
 export type Db = DatabaseSync;
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /** 버전 n → n+1 마이그레이션. 새 DB는 SCHEMA로 바로 최신 버전을 만든다. */
 /**
  * v → v+1 단계. 열 추가는 있는지 먼저 보고 더한다(버전 1 안에서 열이 늘었던 개발 DB도 맞추기 위해).
  * 1 → 2: aiRuns.skipped. 2 → 3: aiRuns.request(버전 1 개발 중 추가됐지만 버전을 올리지 않아 빠진 DB가 있다).
  * 3 → 4: 회의 수집 창·정렬 상태와 안건 기반 수집 테이블(responses·pastes·summaries·alignments).
+ * 4 → 5: 알림 발송 기록(collectNotifiedAt·reminderNotifiedAt)과 참석자 Slack 사용자 id.
  */
 const MIGRATIONS: Record<number, (db: Db) => void> = {
   1: (db) => addColumnIfMissing(db, "aiRuns", "skipped", "INTEGER NOT NULL DEFAULT 0"),
@@ -25,6 +26,11 @@ const MIGRATIONS: Record<number, (db: Db) => void> = {
     addColumnIfMissing(db, "meetings", "collectionClosesAt", "TEXT");
     addColumnIfMissing(db, "meetings", "alignState", "TEXT NOT NULL DEFAULT 'manual'");
     db.exec(COLLECTION_TABLES);
+  },
+  4: (db) => {
+    addColumnIfMissing(db, "meetings", "collectNotifiedAt", "TEXT");
+    addColumnIfMissing(db, "meetings", "reminderNotifiedAt", "TEXT");
+    addColumnIfMissing(db, "participants", "slackUserId", "TEXT");
   },
 };
 
@@ -48,8 +54,8 @@ CREATE INDEX IF NOT EXISTS alignments_agenda ON alignments(agendaId);
 `;
 
 const SCHEMA = `
-CREATE TABLE meetings (id TEXT PRIMARY KEY, title TEXT NOT NULL, scheduledAt TEXT, goal TEXT, nonGoals TEXT, successCriteria TEXT, collectionOpensAt TEXT, collectionClosesAt TEXT, alignState TEXT NOT NULL DEFAULT 'manual', createdAt TEXT NOT NULL);
-CREATE TABLE participants (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL REFERENCES meetings(id), name TEXT NOT NULL, roleLabel TEXT NOT NULL, isOrganizer INTEGER NOT NULL, tokenVersion INTEGER NOT NULL, createdAt TEXT NOT NULL, removedAt TEXT);
+CREATE TABLE meetings (id TEXT PRIMARY KEY, title TEXT NOT NULL, scheduledAt TEXT, goal TEXT, nonGoals TEXT, successCriteria TEXT, collectionOpensAt TEXT, collectionClosesAt TEXT, alignState TEXT NOT NULL DEFAULT 'manual', collectNotifiedAt TEXT, reminderNotifiedAt TEXT, createdAt TEXT NOT NULL);
+CREATE TABLE participants (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL REFERENCES meetings(id), name TEXT NOT NULL, roleLabel TEXT NOT NULL, isOrganizer INTEGER NOT NULL, tokenVersion INTEGER NOT NULL, slackUserId TEXT, createdAt TEXT NOT NULL, removedAt TEXT);
 CREATE INDEX participants_meeting ON participants(meetingId);
 CREATE TABLE agenda (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL REFERENCES meetings(id), position INTEGER NOT NULL, question TEXT NOT NULL, context TEXT, ownerId TEXT, reversibility TEXT NOT NULL);
 CREATE INDEX agenda_meeting ON agenda(meetingId);
