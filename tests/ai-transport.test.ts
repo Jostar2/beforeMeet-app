@@ -259,6 +259,8 @@ test("단계 설정: 기본값, 부분 저장, 형식 검사", () => {
     { stage: "cases", model: "gpt-6-astra", effort: "medium" },
     { stage: "compare", model: "gpt-6-astra", effort: "high" },
     { stage: "decision-draft", model: "gpt-6-luna", effort: "low" },
+    { stage: "compress", model: "gpt-6-sol", effort: "low" },
+    { stage: "align", model: "gpt-6-astra", effort: "high" },
   ]);
   setStageSettings(ctx.db, [{ stage: "compare", model: "claude-opus-5-5", effort: "xhigh" }]);
   const after = getStageSettings(ctx.db);

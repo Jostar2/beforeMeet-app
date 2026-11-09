@@ -14,10 +14,15 @@ import { extractPrompt, artifactPromptLength } from "./prompts/extract";
 import { casesPrompt } from "./prompts/cases";
 import { comparePrompt } from "./prompts/compare";
 import { decisionDraftPrompt } from "./prompts/decision-draft";
+import { compressPrompt } from "./prompts/compress";
+import { alignPrompt } from "./prompts/align";
 import { buildExtractInput, runExtract, type ExtractInput, type ExtractedCandidate } from "./stages/extract";
 import { buildCasesInput, runCases, type CasesInput, type DraftCase } from "./stages/cases";
 import { buildCompareInput, runCompare, type CompareInput, type DivergenceCandidate } from "./stages/compare";
 import { buildDecisionDraftInput, runDecisionDraft, type DecisionDraftInput, type DraftDecision } from "./stages/decision-draft";
+import { alignMode, missingSubmitters } from "@/domain/align-mode";
+import { runCompress, type CompressInput, type CompressedStance } from "./stages/compress";
+import { buildAlignInput, runAlign, type AlignInput, type Alignment } from "./stages/align";
 import { AiStageError, addUsage, normalizeText, type SharedSnapshot, type StageOptions } from "./stages/shared";
 
 /**
@@ -33,19 +38,25 @@ export type RunRequest =
   | { stage: "extract"; artifactIds: Id[] }
   | { stage: "cases"; agendaId: Id }
   | { stage: "compare"; agendaId: Id | null } // null = 회의 목적 비교
-  | { stage: "decision-draft"; agendaId: Id };
+  | { stage: "decision-draft"; agendaId: Id }
+  | { stage: "compress"; agendaId: Id }
+  | { stage: "align"; agendaId: Id };
 
 export type StageInput =
   | { stage: "extract"; input: ExtractInput }
   | { stage: "cases"; input: CasesInput }
   | { stage: "compare"; input: CompareInput }
-  | { stage: "decision-draft"; input: DecisionDraftInput };
+  | { stage: "decision-draft"; input: DecisionDraftInput }
+  | { stage: "compress"; input: CompressInput }
+  | { stage: "align"; input: AlignInput };
 
 export type StageOutput =
   | { stage: "extract"; output: ExtractedCandidate[] }
   | { stage: "cases"; output: DraftCase[] }
   | { stage: "compare"; output: DivergenceCandidate[] }
-  | { stage: "decision-draft"; output: DraftDecision };
+  | { stage: "decision-draft"; output: DraftDecision }
+  | { stage: "compress"; output: CompressedStance }
+  | { stage: "align"; output: Alignment[] };
 
 const byCreated = <T extends { createdAt: string; id: string }>(a: T, b: T) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 
@@ -114,6 +125,34 @@ export function buildInput(db: Db, meetingId: Id, actorId: Id, request: RunReque
       return { stage: "compare", input: buildCompareInput(loadSharedSnapshot(db, meetingId), request.agendaId) };
     case "decision-draft":
       return { stage: "decision-draft", input: buildDecisionDraftInput(loadSharedSnapshot(db, meetingId), request.agendaId) };
+    case "compress": {
+      const meeting = get(db, "meetings", { id: meetingId });
+      if (!meeting) throw notFound("회의");
+      const me = get(db, "participants", { id: actorId });
+      if (!me || me.removedAt || me.meetingId !== meetingId) throw forbidden("이 링크는 더 이상 유효하지 않습니다.");
+      const agenda = get(db, "agenda", { id: request.agendaId });
+      if (!agenda || agenda.meetingId !== meetingId) throw notFound("안건");
+      // 재료는 그 안건에 이 참석자가 낸 답변과, 아직 파기되지 않은 붙여넣기다.
+      const response = get(db, "responses", { agendaId: request.agendaId, participantId: actorId });
+      const materials: { label: string; content: string }[] = [];
+      if (response) {
+        const content = response.blocker ? `${response.thought}\n\n막히는 점: ${response.blocker}` : response.thought;
+        if (content.trim()) materials.push({ label: "내 답변", content });
+      }
+      const pastes = query(db, "pastes", `"agendaId" = ? AND "participantId" = ? AND "content" IS NOT NULL`, [request.agendaId, actorId], "createdAt");
+      for (const p of pastes) {
+        if (p.content !== null) materials.push({ label: p.label, content: p.content });
+      }
+      const input: CompressInput = {
+        agendaQuestion: agenda.question,
+        purpose: { goal: meeting.goal, nonGoals: meeting.nonGoals, successCriteria: meeting.successCriteria },
+        roleLabel: me.roleLabel,
+        materials,
+      };
+      return { stage: "compress", input };
+    }
+    case "align":
+      return { stage: "align", input: buildAlignInput(loadSharedSnapshot(db, meetingId), request.agendaId) };
   }
 }
 
@@ -127,6 +166,8 @@ export function promptFor(si: StageInput): { system: string; user: string } {
     case "cases": return casesPrompt(si.input);
     case "compare": return comparePrompt(si.input);
     case "decision-draft": return decisionDraftPrompt(si.input);
+    case "compress": return compressPrompt(si.input);
+    case "align": return alignPrompt(si.input);
   }
 }
 
@@ -190,7 +231,29 @@ function authorize(ctx: Ctx, actor: Actor, request: RunRequest): void {
       if (hasOpenDecision(ctx.db, agenda.id)) throw invalid("이미 작성 중이거나 승인된 결정이 있습니다. 그 결정을 고치세요.");
       return;
     }
+    case "compress":
+      // 누구나 자기 안건에 실행 가능. 안건 존재만 확인.
+      loadAgenda(ctx, actor, request.agendaId);
+      return;
+    case "align":
+      // 여는 사람만.
+      if (!actor.isOrganizer) throw forbidden("회의를 연 사람만 할 수 있습니다.");
+      loadAgenda(ctx, actor, request.agendaId);
+      return;
   }
+}
+
+/**
+ * 안건 하나의 참여율을 세어 정렬 모드를 정한다. 아키텍처.md 4.1.
+ * 제출자 수는 responses(state "submitted") 기준. 삭제된 참석자는 분모에서 뺀다.
+ */
+function agendaAlignMode(ctx: Ctx, meetingId: Id, agendaId: Id) {
+  const participants = list(ctx.db, "participants", { meetingId, removedAt: null });
+  const submitted = list(ctx.db, "responses", { agendaId, state: "submitted" });
+  const active = new Set(participants.map((p) => p.id));
+  const submitterIds = submitted.map((r) => r.participantId).filter((id) => active.has(id));
+  const result = alignMode({ participantCount: participants.length, submitterCount: submitterIds.length });
+  return { ...result, missing: missingSubmitters(participants.map((p) => ({ id: p.id, name: p.name })), submitterIds) };
 }
 
 function checkPreconditions(si: StageInput): void {
@@ -207,6 +270,12 @@ function checkPreconditions(si: StageInput): void {
       return;
     case "decision-draft":
       if (si.input.divergences.length === 0) throw invalid("이 안건에 수락된 갈린 지점이 없어 AI 초안을 만들 수 없습니다. 결정문을 직접 쓰세요.");
+      return;
+    case "compress":
+      if (si.input.materials.length === 0) throw invalid("이 안건에 쓴 답변이나 붙여넣은 자료가 없어 압축할 수 없습니다.");
+      return;
+    case "align":
+      if (si.input.participants.length === 0) throw invalid("이 안건에 제출된 답변이 없어 정렬할 수 없습니다.");
       return;
   }
 }
@@ -236,11 +305,21 @@ function checkRateLimit(ctx: Ctx, actor: Actor, now: string): void {
  * aiRuns 행(status "queued", inputHash)을 만든 뒤 runId를 돌려준다. 실패하면 DomainError를 던진다.
  * 처리기는 { result: { runId }, afterCommit: [() => ctx.ai.start(runId)] }를 돌려준다.
  */
-/** 같은 회의·단계·대상(extract는 행위자)의 queued/running 실행이 있으면 새로 만들지 않는다. */
+/** 같은 회의·단계·대상(extract·compress는 행위자)의 queued/running 실행이 있으면 새로 만들지 않는다. */
 function checkDuplicate(ctx: Ctx, actor: Actor, request: RunRequest): void {
-  const same = request.stage === "extract"
-    ? query(ctx.db, "aiRuns", `"meetingId" = ? AND "stage" = ? AND "actorId" = ? AND "status" IN ('queued', 'running')`, [actor.meetingId, request.stage, actor.participantId])
-    : query(ctx.db, "aiRuns", `"meetingId" = ? AND "stage" = ? AND "targetId" IS ? AND "status" IN ('queued', 'running')`, [actor.meetingId, request.stage, request.agendaId]);
+  let same: AiRun[];
+  switch (request.stage) {
+    case "extract":
+      same = query(ctx.db, "aiRuns", `"meetingId" = ? AND "stage" = ? AND "actorId" = ? AND "status" IN ('queued', 'running')`, [actor.meetingId, request.stage, actor.participantId]);
+      break;
+    case "compress":
+      // 본인 전용이면서 안건 하나씩이므로 행위자와 안건을 함께 본다.
+      same = query(ctx.db, "aiRuns", `"meetingId" = ? AND "stage" = ? AND "actorId" = ? AND "targetId" IS ? AND "status" IN ('queued', 'running')`, [actor.meetingId, request.stage, actor.participantId, request.agendaId]);
+      break;
+    default:
+      same = query(ctx.db, "aiRuns", `"meetingId" = ? AND "stage" = ? AND "targetId" IS ? AND "status" IN ('queued', 'running')`, [actor.meetingId, request.stage, request.agendaId]);
+      break;
+  }
   if (same.length > 0) throw invalid("같은 실행이 진행 중입니다. 끝난 뒤 다시 시도하세요.");
 }
 
@@ -249,12 +328,17 @@ export function createRun(ctx: Ctx, actor: Actor, request: RunRequest): Id {
   checkDuplicate(ctx, actor, request);
   const now = ctx.now();
   checkRateLimit(ctx, actor, now);
+  // 정렬은 참여율이 모자라면 실행하지 않는다(아키텍처.md 4.1). 강제 실행은 여는 사람이 forceAlign로 넘긴다.
+  if (request.stage === "align") {
+    const mode = agendaAlignMode(ctx, actor.meetingId, request.agendaId);
+    if (!mode.canRun) throw invalid(mode.message ?? "지금은 정렬할 수 없습니다.");
+  }
   const si = buildInput(ctx.db, actor.meetingId, actor.participantId, request);
   checkPreconditions(si);
   checkSize(si);
   const setting = getStageSetting(ctx.db, request.stage);
   const runId = ctx.newId("run");
-  const privateTo = request.stage === "extract" ? actor.participantId : null;
+  const privateTo = request.stage === "extract" || request.stage === "compress" ? actor.participantId : null;
   insert(ctx.db, "aiRuns", {
     id: runId, meetingId: actor.meetingId, stage: request.stage,
     targetId: request.stage === "extract" ? null : request.agendaId,
@@ -271,8 +355,8 @@ export function createRun(ctx: Ctx, actor: Actor, request: RunRequest): Id {
 
 // ── 실행 ──────────────────────────────────────────────────
 
-export async function runStage(transport: AiTransport, setting: { model: string; effort: AiRun["effort"] }, si: StageInput, options: StageOptions = {}): Promise<{ result: StageOutput; dropped: number; usage: AiUsage | null; model: string; calls: number }> {
-  const meta = (r: { dropped: number; usage: AiUsage | null; model: string; calls: number }) => ({ dropped: r.dropped, usage: r.usage, model: r.model, calls: r.calls });
+export async function runStage(transport: AiTransport, setting: { model: string; effort: AiRun["effort"] }, si: StageInput, options: StageOptions = {}): Promise<{ result: StageOutput; dropped: number; usage: AiUsage | null; model: string; calls: number; note?: string | null }> {
+  const meta = (r: { dropped: number; usage: AiUsage | null; model: string; calls: number; note?: string | null }) => ({ dropped: r.dropped, usage: r.usage, model: r.model, calls: r.calls, note: r.note });
   switch (si.stage) {
     case "extract": {
       const r = await runExtract(transport, setting, si.input, options);
@@ -289,6 +373,14 @@ export async function runStage(transport: AiTransport, setting: { model: string;
     case "decision-draft": {
       const r = await runDecisionDraft(transport, setting, si.input, options);
       return { result: { stage: "decision-draft", output: r.output }, ...meta(r) };
+    }
+    case "compress": {
+      const r = await runCompress(transport, setting, si.input, options);
+      return { result: { stage: "compress", output: r.output }, ...meta(r) };
+    }
+    case "align": {
+      const r = await runAlign(transport, setting, si.input, options);
+      return { result: { stage: "align", output: r.output }, ...meta(r) };
     }
   }
 }
@@ -318,7 +410,7 @@ function citationCurrent(db: Db, meetingId: Id, ref: { type: string; id: Id; rev
 }
 
 /** 결과 행 저장. 저장한 수와 건너뛴 수(같은 문장 후보)를 돌려준다. */
-function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean): { created: number; skipped: number } {
+function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean, note?: string | null): { created: number; skipped: number } {
   const at = ctx.now();
   switch (result.stage) {
     case "extract": {
@@ -377,6 +469,48 @@ function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean
       });
       return { created: 1, skipped: 0 };
     }
+    case "compress": {
+      // 압축 결과를 summaries 테이블에 저장한다. 본인의 해당 안건 response가 있어야 한다.
+      const agendaId = run.targetId;
+      if (!agendaId) throw invalid("compress 실행에 안건 id가 없습니다.");
+      const response = get(ctx.db, "responses", { agendaId, participantId: run.actorId });
+      if (!response) throw invalid("답변을 먼저 저장하세요. 답변이 없으면 압축 결과를 저장할 곳이 없습니다.");
+      // 기존 AI 요약이 있으면 갱신, 없으면 삽입. 사람이 직접 고친 요약(origin "manual")은 덮어쓰지 않는다.
+      const existing = list(ctx.db, "summaries", { responseId: response.id })[0];
+      if (existing && existing.origin === "manual") return { created: 0, skipped: 1 };
+      const text = result.output.summary;
+      if (existing) {
+        update(ctx.db, "summaries", { id: existing.id }, {
+          text, origin: "ai", revision: existing.revision + 1, aiRunId: run.id, updatedAt: at,
+        });
+      } else {
+        insert(ctx.db, "summaries", {
+          id: ctx.newId("summary"), responseId: response.id, text, origin: "ai",
+          confirmedAt: null, revision: 1, aiRunId: run.id, createdAt: at, updatedAt: at,
+        });
+      }
+      return { created: existing ? 0 : 1, skipped: existing ? 1 : 0 };
+    }
+    case "align": {
+      // 정렬 결과를 alignments 테이블에 저장한다. agreed 포함 모든 bucket을 저장한다.
+      const agendaId = run.targetId;
+      if (!agendaId) throw invalid("align 실행에 안건 id가 없습니다.");
+      let created = 0;
+      for (const a of result.output) {
+        const evidenceChanged = a.citations.some((ref) => !citationCurrent(ctx.db, run.meetingId, ref));
+        insert(ctx.db, "alignments", {
+          id: ctx.newId("alignment"), meetingId: run.meetingId, agendaId: a.agendaId,
+          bucket: a.bucket, category: a.category, summary: a.summary,
+          participantIds: a.participantIds, citations: a.citations, route: a.route, inform: a.inform,
+          origin: "ai", aiRunId: run.id, status: "proposed", confidence: staleInput ? "low" : "normal",
+          note: created === 0 ? (note ?? null) : null, // note는 첫 항목에만 붙인다(한 번만)
+          declineReason: null, evidenceChanged,
+          createdAt: at, acceptedBy: null, acceptedAt: null,
+        });
+        created++;
+      }
+      return { created, skipped: 0 };
+    }
   }
 }
 
@@ -425,11 +559,11 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
         throw invalid(`실행 중 입력이 바뀌어 결과를 저장하지 못했습니다: ${why}`);
       }
       const staleInput = staleAtStart || hashInput(latest) !== run.inputHash;
-      const { created, skipped } = saveRows(ctx, run, out.result, staleInput);
+      const { created, skipped } = saveRows(ctx, run, out.result, staleInput, out.note);
       update(ctx.db, "aiRuns", { id: run.id }, { status: "succeeded", error: null, staleInput, created, dropped: out.dropped, skipped, usage, finishedAt: ctx.now() });
       emit(ctx, {
         meetingId: run.meetingId, actorId: null, type: "ai.succeeded", targetType: "aiRun", targetId: run.id,
-        payload: { stage: run.stage, created, dropped: out.dropped, skipped, staleInput, model: out.model, calls: out.calls, promptVersion: PROMPT_VERSION[run.stage as AiStage] },
+        payload: { stage: run.stage, created, dropped: out.dropped, skipped, staleInput, model: out.model, calls: out.calls, note: out.note ?? null, promptVersion: PROMPT_VERSION[run.stage as AiStage] },
         privateTo: run.privateTo,
       });
     });

@@ -4,7 +4,7 @@ import type { AiStage, Effort } from "@/domain/types";
 export type ModelFamily = "openai" | "anthropic" | "gemini";
 
 export const EFFORTS = ["low", "medium", "high", "xhigh"] as const satisfies readonly Effort[];
-export const AI_STAGES = ["extract", "cases", "compare", "decision-draft"] as const satisfies readonly AiStage[];
+export const AI_STAGES = ["extract", "cases", "compare", "decision-draft", "compress", "align"] as const satisfies readonly AiStage[];
 
 /** 게이트웨이 측정(2026-11-01)으로 고정한 단계 기본값. */
 export const STAGE_DEFAULTS: Record<AiStage, { model: string; effort: Effort }> = {
@@ -12,6 +12,8 @@ export const STAGE_DEFAULTS: Record<AiStage, { model: string; effort: Effort }> 
   cases: { model: "gpt-6-astra", effort: "medium" },
   compare: { model: "gpt-6-astra", effort: "high" },
   "decision-draft": { model: "gpt-6-luna", effort: "low" },
+  compress: { model: "gpt-6-sol", effort: "low" },
+  align: { model: "gpt-6-astra", effort: "high" },
 };
 
 /** 모델 이름으로 호출 계열을 고른다. 모르는 이름이면 null(호출하지 않는다). */

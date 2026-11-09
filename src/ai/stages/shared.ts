@@ -15,6 +15,8 @@ export interface StageResult<T> {
   usage: AiUsage | null; // 두 번 불렀으면 합계
   model: string;
   calls: number; // 게이트웨이 호출 수(재시도 포함)
+  /** 결과 전체에 한 번 붙는 문장(예: 정렬이 부분적인 이유). 항목마다 붙이면 중복되므로 여기 둔다. */
+  note?: string | null;
 }
 
 export interface StageOptions {

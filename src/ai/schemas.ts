@@ -25,6 +25,11 @@ export const OUTPUT_LIMITS = {
   cardIds: 20,
   caseIds: 10,
   divergences: 20,
+  alignments: 20, // 정렬 항목(agreed/share/decide)
+  compressSummary: 300, // 압축 요약 2줄 분량
+  compressKeyPoints: 3,
+  compressKeyPoint: 100,
+  compressDropped: 2,
 } as const;
 
 export const ExtractOutputSchema = z.strictObject({
@@ -69,6 +74,29 @@ export const DecisionDraftOutputSchema = z.strictObject({
   confirmation: optTxt(4000),
 });
 
+// 자료 압축. 본인만 보는 단계라 인용 검증이 없다. summary는 결과가 하나뿐이라 버릴 수 없으므로
+// 스키마에서 길이를 잡아 형식 오류로 재시도하게 한다(decision-draft와 같은 이유).
+export const CompressOutputSchema = z.strictObject({
+  summary: txt(OUTPUT_LIMITS.compressSummary), // 안건에 대한 이 참석자의 입장, 2줄 분량
+  keyPoints: z.array(str), // 빠지면 안 되는 판단·조건·수치
+  droppedReasons: z.array(str), // 안건과 무관해 뺀 내용의 종류
+});
+
+// 정렬. route·inform은 agreed면 둘 다 null이고, share면 route가 inform이며 inform이 채워져 있어야 한다(단계가 검사).
+// 결과 전체에 붙는 문장(coverageNote)은 항목마다 중복되지 않도록 StageResult.note로 뺀다.
+export const AlignOutputSchema = z.strictObject({
+  alignments: z.array(z.strictObject({
+    bucket: z.enum(["agreed", "share", "decide"]),
+    category: z.enum(["term", "constraint", "priority", "goal", "owner"]),
+    summary: str,
+    participantIds: z.array(str),
+    citationIds: z.array(str),
+    route: z.enum(["inform", "decide", "clarify-goal"]).nullable(),
+    inform: z.strictObject({ fromId: str, toIds: z.array(str), what: str }).nullable(),
+  })),
+  coverageNote: str.nullable(), // 미제출자가 없으면 null. 있으면 정렬이 부분적인 이유 한 줄
+});
+
 /** 앞뒤 공백을 걷은 문장. 비었거나 max를 넘으면 null(그 항목을 버린다). */
 export function cleanText(value: string, max: number): string | null {
   const t = value.trim();
@@ -79,6 +107,8 @@ export type ExtractOutput = z.infer<typeof ExtractOutputSchema>;
 export type CasesOutput = z.infer<typeof CasesOutputSchema>;
 export type CompareOutput = z.infer<typeof CompareOutputSchema>;
 export type DecisionDraftOutput = z.infer<typeof DecisionDraftOutputSchema>;
+export type CompressOutput = z.infer<typeof CompressOutputSchema>;
+export type AlignOutput = z.infer<typeof AlignOutputSchema>;
 
 // 코드에서만 검사하는 제약 키워드. JSON Schema에서 지운다.
 const CONSTRAINT_KEYS = new Set([
@@ -119,4 +149,6 @@ export const SCHEMAS = {
   cases: spec("cases", CasesOutputSchema, (v) => v.cases.flatMap((c) => [c.scenario, c.question, c.rationale, ...c.predicted.map((p) => p.answer)])),
   compare: spec("compare", CompareOutputSchema, (v) => v.divergences.flatMap((d) => [d.summary, d.inform?.what ?? null])),
   "decision-draft": spec("decision-draft", DecisionDraftOutputSchema, (v) => [v.statement, v.rationale, v.dissent, v.consequences, v.confirmation]),
+  compress: spec("compress", CompressOutputSchema, (v) => [v.summary, ...v.keyPoints]),
+  align: spec("align", AlignOutputSchema, (v) => [...v.alignments.flatMap((a) => [a.summary, a.inform?.what ?? null]), v.coverageNote]),
 } as const satisfies Record<AiStage, StageSchema<unknown>>;

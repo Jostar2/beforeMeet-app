@@ -26,6 +26,8 @@ const STAGE_HINT: Record<AiStage, string> = {
   cases: "공유된 입장 카드로 역할마다 답이 갈릴 사례를 만듭니다.",
   compare: "공개된 답과 입장 카드를 비교해 갈린 지점 후보를 냅니다.",
   "decision-draft": "결정권자가 요청하면 결정문 초안을 씁니다.",
+  compress: "붙여넣은 자료를 안건 기준으로 2줄로 압축합니다.",
+  align: "제출된 답변을 이미 맞음·정보 공유·회의에서 정할 것으로 정렬합니다.",
 };
 
 type Draft = Record<AiStage, { model: string; effort: Effort }>;

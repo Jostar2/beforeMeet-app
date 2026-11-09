@@ -24,7 +24,12 @@ export type DecisionOrigin = "ai-draft" | "ai-edited" | "manual";
 export type DecisionStatus = "draft" | "approved" | "rejected" | "postponed";
 export type ActionStatus = "proposed" | "accepted" | "reflected";
 export type PrecedentStatus = "active" | "superseded";
-export type AiStage = "extract" | "cases" | "compare" | "decision-draft";
+export type AiStage = "extract" | "cases" | "compare" | "decision-draft" | "compress" | "align";
+export type ResponseState = "draft" | "submitted";
+export type AlignState = "manual" | "collecting" | "closed" | "aligned";
+export type SummaryOrigin = "ai" | "ai-edited" | "manual";
+export type AlignmentStatus = "proposed" | "accepted" | "dismissed";
+export type AlignmentConfidence = "normal" | "low";
 export type AiRunStatus = "queued" | "running" | "succeeded" | "failed";
 export type Effort = "low" | "medium" | "high" | "xhigh";
 
@@ -42,6 +47,11 @@ export interface Meeting {
   goal: string | null;
   nonGoals: string | null;
   successCriteria: string | null;
+  /** 수집 창. 둘 다 null이면 기한 없음. */
+  collectionOpensAt?: IsoTime | null;
+  collectionClosesAt?: IsoTime | null;
+  /** 없다고 쓴 행은 DB 기본값 'manual'. */
+  alignState?: AlignState;
   createdAt: IsoTime;
 }
 
@@ -194,8 +204,68 @@ export interface Divergence {
   triagedAt: IsoTime | null;
 }
 
-export interface Concern {
+export interface Response {
   id: Id;
+  meetingId: Id;
+  agendaId: Id;
+  participantId: Id;
+  thought: string;
+  blocker: string | null;
+  state: ResponseState;
+  submittedAt: IsoTime | null;
+  revision: number;
+  createdAt: IsoTime;
+  updatedAt: IsoTime;
+}
+
+export interface Paste {
+  id: Id;
+  meetingId: Id;
+  agendaId: Id;
+  participantId: Id;
+  label: string;
+  content: string | null;
+  purgedAt: IsoTime | null;
+  charCount: number;
+  createdAt: IsoTime;
+}
+
+export interface Summary {
+  id: Id;
+  responseId: Id;
+  text: string;
+  origin: SummaryOrigin;
+  confirmedAt: IsoTime | null;
+  revision: number;
+  aiRunId: Id | null;
+  createdAt: IsoTime;
+  updatedAt: IsoTime;
+}
+
+export interface Alignment {
+  id: Id;
+  meetingId: Id;
+  agendaId: Id;
+  bucket: "agreed" | "share" | "decide";
+  category: DivergenceCategory;
+  summary: string;
+  participantIds: Id[];
+  citations: Ref[];
+  route: DivergenceRoute | null;
+  inform: InformSpec | null;
+  origin: Origin;
+  aiRunId: Id | null;
+  status: AlignmentStatus;
+  confidence: AlignmentConfidence;
+  note: string | null;
+  declineReason: string | null;
+  evidenceChanged: boolean;
+  createdAt: IsoTime;
+  acceptedBy: Id | null;
+  acceptedAt: IsoTime | null;
+}
+
+export interface Concern {  id: Id;
   meetingId: Id;
   targetType: ConcernTarget;
   targetId: Id; // brief-item이면 BriefItem.key

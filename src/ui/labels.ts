@@ -151,6 +151,8 @@ export const STAGE_LABEL: Record<AiStage, string> = {
   cases: "사례 만들기",
   compare: "갈린 지점 찾기",
   "decision-draft": "결정 초안",
+  compress: "자료 압축",
+  align: "정렬",
 };
 
 export const RUN_STATUS_LABEL: Record<AiRunStatus, string> = {
@@ -192,12 +194,13 @@ export const TAB_LABEL: Record<Todo["tab"], string> = {
   stance: "내 입장",
   cases: "사례",
   triage: "분류함",
+  align: "정렬",
   brief: "브리프",
   decisions: "결정",
 };
 
-/** 작업공간 탭 순서(screens.md). 분류함은 여는 사람에게만 보인다. */
-export const TAB_ORDER: readonly Todo["tab"][] = ["overview", "stance", "cases", "triage", "brief", "decisions"];
+/** 작업공간 탭 순서(screens.md). 분류함·정렬은 여는 사람에게만 보인다. */
+export const TAB_ORDER: readonly Todo["tab"][] = ["overview", "stance", "cases", "triage", "align", "brief", "decisions"];
 
 /** /new 역할 제안 칩. 역할 목록은 고정이 아니며 자유 입력이다. */
 export const ROLE_SUGGESTIONS: readonly string[] = ["디자인", "퍼블리셔", "기획", "백엔드", "프론트", "PM", "PO", "PL", "인프라", "QA"];
