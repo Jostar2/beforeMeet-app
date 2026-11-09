@@ -180,8 +180,8 @@ describe("한국어 이름", () => {
   test("작업반영·경로·탭 이름", () => {
     assert.equal(ACTION_STATUS_LABEL.reflected, "작업반영");
     assert.equal(ROUTE_LABEL.inform, "정보 공유");
-    assert.deepEqual(TAB_ORDER.map((t) => TAB_LABEL[t]).join(" · "), "개요 · 내 입장 · 사례 · 분류함 · 브리프 · 결정");
-    assert.ok(screens.includes("개요 · 내 입장 · 사례 · 분류함(여는 사람만) · 브리프 · 결정"));
+    assert.deepEqual(TAB_ORDER.map((t) => TAB_LABEL[t]).join(" · "), "개요 · 내 입장 · 사례 · 분류함 · 정렬 · 브리프 · 결정");
+    assert.ok(screens.includes("개요 · 내 입장 · 사례 · 분류함(여는 사람만) · 정렬 · 브리프 · 결정"));
   });
 });
 
@@ -518,6 +518,8 @@ function miniView(over: Partial<MeetingView> = {}): MeetingView {
     brief: { published: null, draft: null, draftDiffersFromPublished: false },
     precedentLinks: [], runs: [], refIndex: {}, timeline: [],
     readiness: { phase: "setup", submitted: 0, participants: 3, agendas: [] }, todos: [], testMode: true,
+    collection: { alignState: "manual", opensAt: null, closesAt: null, agendas: [] },
+    myResponses: [], myPastes: [], alignments: [],
     ...over,
   };
 }

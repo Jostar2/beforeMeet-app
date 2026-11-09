@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { MeetingView, Todo } from "@/domain/view-types";
 import { formatDateTime, formatRatio, formatRelative } from "../format";
 import { TAB_LABEL } from "../labels";
+import { Alert } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
 import { Collapsible } from "../kit/Collapsible";
@@ -16,6 +17,7 @@ import { AgendaSection } from "./overview/AgendaSection";
 import { MeetingInfo } from "./overview/MeetingInfo";
 import { ParticipantsSection } from "./overview/ParticipantsSection";
 import { SendLinks } from "./overview/SendLinks";
+import { useAction } from "./cases/hooks";
 import { OwnLinkNotice } from "./OwnLink";
 import { useFocusTarget } from "./overview/hooks";
 import { INTENT_ADD_AGENDA, INTENT_ADD_PERSON, INTENT_EDIT_MEETING, isOverviewIntent } from "./overview/intents";
@@ -37,6 +39,7 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
       <div className={styles.cols}>
         <div className={styles.main}>
           <TodoSection view={view} navigate={navigate} />
+          <CollectionSection view={view} send={send} />
           <AgendaSection view={view} send={send} adding={addingAgenda} onAddingChange={setAddingAgenda} />
           <ParticipantsSection view={view} send={send} adding={addingPerson} onAddingChange={setAddingPerson} />
         </div>
@@ -84,6 +87,7 @@ const TODO_ACTION: Record<Todo["kind"], string> = {
   "assign-owner": "결정권자 정하기",
   "generate-cases": "사례 만들기",
   "run-comparison": "갈린 지점 찾기",
+  "run-align": "정렬 실행",
   "write-decision": "결정문 쓰기",
 };
 
@@ -169,6 +173,63 @@ function TimelineSection({ view }: Pick<TabProps, "view">) {
           ) : null}
         </>
       )}
+    </Section>
+  );
+}
+
+/**
+ * 수집 현황. 답변 제출률과 미제출자 이름을 보인다(아키텍처.md 4.1 — 미제출자 명단은 어느 모드에서나 표시).
+ * 여는 사람에게는 정렬 실행 버튼을 준다. 참석자에게는 진행 상황만 보인다.
+ */
+function CollectionSection({ view, send }: Pick<TabProps, "view" | "send">) {
+  const { pending, error, clearError, run } = useAction();
+  const c = view.collection;
+  if (c.agendas.length === 0) return null;
+
+  const totalSubmit = c.agendas.reduce((n, a) => n + a.submitterCount, 0);
+  const totalPeople = c.agendas.reduce((n, a) => n + a.participantCount, 0);
+
+  return (
+    <Section
+      id="overview-collection"
+      title="수집 현황"
+      description={
+        c.closesAt
+          ? `답변 마감 ${formatDateTime(c.closesAt, view.meeting.createdAt)}`
+          : "답변 마감이 정해져 있지 않습니다."
+      }
+    >
+      {error && <Alert tone="error" onDismiss={clearError}>{error}</Alert>}
+      <List label="안건별 답변 제출 현황">
+        {c.agendas.map((a) => {
+          const question = view.agenda.find((x) => x.id === a.agendaId)?.question ?? "";
+          return (
+            <ListRow
+              key={a.agendaId}
+              title={question}
+              meta={[
+                `답변 ${formatRatio(a.submitterCount, a.participantCount)}`,
+                a.missingNames.length > 0 ? `미제출: ${a.missingNames.join(", ")}` : null,
+                a.message,
+              ]}
+              actions={
+                view.me.isOrganizer && a.canRunAlign ? (
+                  <Button
+                    size="sm"
+                    loading={pending}
+                    onClick={() => void run(() => send({ type: "run-align", agendaId: a.agendaId }))}
+                  >
+                    정렬 실행
+                  </Button>
+                ) : undefined
+              }
+            />
+          );
+        })}
+      </List>
+      <p className={styles.muted}>
+        전체 답변 {formatRatio(totalSubmit, totalPeople)} 제출. 정렬은 참여율이 충분해야 실행됩니다.
+      </p>
     </Section>
   );
 }

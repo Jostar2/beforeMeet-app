@@ -19,6 +19,7 @@ import { BriefTab } from "./BriefTab";
 import { CasesTab } from "./CasesTab";
 import { DecisionsTab } from "./DecisionsTab";
 import { OverviewTab } from "./OverviewTab";
+import { AlignTab } from "./AlignTab";
 import { StanceTab } from "./StanceTab";
 import { TriageTab } from "./TriageTab";
 import { WorkspaceHeader } from "./WorkspaceHeader";
@@ -32,6 +33,7 @@ const TAB_COMPONENT: Record<WorkspaceTab, ComponentType<TabProps>> = {
   stance: StanceTab,
   cases: CasesTab,
   triage: TriageTab,
+  align: AlignTab,
   brief: BriefTab,
   decisions: DecisionsTab,
 };

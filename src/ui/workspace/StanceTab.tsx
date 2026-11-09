@@ -12,6 +12,7 @@ import { useFocusTarget } from "./overview/hooks";
 import { useExtraction } from "./stance/ArtifactPanel";
 import { OthersCards, OthersLocked } from "./stance/OthersCards";
 import { PrepSteps, PrivateWork } from "./stance/PrepSteps";
+import { ResponsePanel } from "./stance/ResponsePanel";
 import { SharedStance } from "./stance/SharedStance";
 import { currentStep, type StanceStep } from "./stance/stance";
 import type { TabProps } from "./types";
@@ -37,6 +38,7 @@ export function StanceTab({ view, send, navigate, focusId }: TabProps) {
       <div className={styles.layout}>
         <div className={styles.main}>
           <PreNext view={view} step={step} running={ex.running} />
+          <ResponsePanel view={view} send={send} />
           <PrepSteps view={view} send={send} ex={ex} step={step} onSubmitted={onSubmitted} />
         </div>
         <StanceAside view={view} />
