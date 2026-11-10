@@ -145,6 +145,44 @@ export function responseModal(input: {
   };
 }
 
+/**
+ * 신원 선택 모달. 처음 "답변하기"를 누른 사람이 참석자 목록에서 자기를 고른다.
+ * 선택하면 slackUserId가 저장되고 이후에는 이 모달 없이 바로 답변 모달이 열린다.
+ */
+export function identityModal(input: {
+  meetingId: Id;
+  participants: { id: Id; name: string; roleLabel: string }[];
+}): Record<string, unknown> {
+  return {
+    type: "modal",
+    callback_id: "select_identity",
+    private_metadata: JSON.stringify({ meetingId: input.meetingId }),
+    title: { type: "plain_text", text: "본인 확인" },
+    submit: { type: "plain_text", text: "확인" },
+    close: { type: "plain_text", text: "취소" },
+    blocks: [
+      {
+        type: "section",
+        text: { type: "mrkdwn", text: "처음 답변하기를 누르셨습니다. 목록에서 본인을 선택해 주세요." },
+      },
+      {
+        type: "input",
+        block_id: "participant",
+        label: { type: "plain_text", text: "본인" },
+        element: {
+          type: "static_select",
+          action_id: "value",
+          placeholder: { type: "plain_text", text: "이름을 고르세요" },
+          options: input.participants.map((p) => ({
+            text: { type: "plain_text", text: `${p.name} (${p.roleLabel})` },
+            value: p.id,
+          })),
+        },
+      },
+    ],
+  };
+}
+
 /** 수집 현황을 한 줄로. 정렬 탭·개요 탭이 같은 문장을 쓴다. */
 export function collectionLine(p: CollectionAgendaProgress): string | null {
   if (p.mode === "full") return null;

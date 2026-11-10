@@ -136,6 +136,56 @@ export async function sendWebhook(
 }
 
 /**
+ * Bot Token으로 views.open을 호출한다.
+ * triggerId는 block_actions 페이로드의 trigger_id(3초 유효).
+ */
+export async function openView(
+  settings: Pick<SlackSettings, "botToken">,
+  triggerId: string,
+  view: Record<string, unknown>,
+  fetchImpl: typeof fetch = fetch,
+): Promise<SlackSendResult> {
+  if (!settings.botToken) return { ok: false, error: "Bot Token이 설정되지 않았습니다." };
+  try {
+    const res = await fetchImpl("https://slack.com/api/views.open", {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8", Authorization: `Bearer ${settings.botToken}` },
+      body: JSON.stringify({ trigger_id: triggerId, view }),
+    });
+    const json = await res.json() as { ok: boolean; error?: string };
+    if (!json.ok) return { ok: false, error: `views.open 실패: ${json.error ?? "알 수 없는 오류"}` };
+    return { ok: true, error: null };
+  } catch {
+    return { ok: false, error: "Slack에 연결하지 못했습니다." };
+  }
+}
+
+/**
+ * Bot Token으로 views.update를 호출한다(모달 안 "다음 안건" 흐름).
+ * viewId는 view_submission 페이로드의 view.id.
+ */
+export async function updateView(
+  settings: Pick<SlackSettings, "botToken">,
+  viewId: string,
+  view: Record<string, unknown>,
+  fetchImpl: typeof fetch = fetch,
+): Promise<SlackSendResult> {
+  if (!settings.botToken) return { ok: false, error: "Bot Token이 설정되지 않았습니다." };
+  try {
+    const res = await fetchImpl("https://slack.com/api/views.update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8", Authorization: `Bearer ${settings.botToken}` },
+      body: JSON.stringify({ view_id: viewId, view }),
+    });
+    const json = await res.json() as { ok: boolean; error?: string };
+    if (!json.ok) return { ok: false, error: `views.update 실패: ${json.error ?? "알 수 없는 오류"}` };
+    return { ok: true, error: null };
+  } catch {
+    return { ok: false, error: "Slack에 연결하지 못했습니다." };
+  }
+}
+
+/**
  * Slack 요청 서명 검증(v0). `v0:{timestamp}:{body}`의 HMAC-SHA256을 hex로 비교한다.
  * 재전송 공격을 막으려고 5분이 지난 요청은 거부한다.
  */
