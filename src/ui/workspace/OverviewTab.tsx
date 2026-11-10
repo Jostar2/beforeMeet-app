@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import type { MeetingView, Todo } from "@/domain/view-types";
 import { formatDateTime, formatRatio, formatRelative } from "../format";
+import { sendNowNotify } from "../api";
 import { TAB_LABEL } from "../labels";
 import { Alert } from "../kit/Alert";
 import { Button } from "../kit/Button";
@@ -183,6 +184,7 @@ function TimelineSection({ view }: Pick<TabProps, "view">) {
  */
 function CollectionSection({ view, send }: Pick<TabProps, "view" | "send">) {
   const { pending, error, clearError, run } = useAction();
+  const { pending: notifying, error: notifyError, clearError: clearNotifyError, run: runNotify } = useAction();
   const c = view.collection;
   if (c.agendas.length === 0) return null;
 
@@ -197,6 +199,18 @@ function CollectionSection({ view, send }: Pick<TabProps, "view" | "send">) {
         c.closesAt
           ? `답변 마감 ${formatDateTime(c.closesAt, view.meeting.createdAt)}`
           : "답변 마감이 정해져 있지 않습니다."
+      }
+      actions={
+        view.me.isOrganizer ? (
+          <Button
+            size="sm"
+            loading={notifying}
+            loadingLabel="보내는 중"
+            onClick={() => void runNotify(() => sendNowNotify(view.meeting.id))}
+          >
+            지금 보내기
+          </Button>
+        ) : undefined
       }
     >
       {error && <Alert tone="error" onDismiss={clearError}>{error}</Alert>}
@@ -227,6 +241,7 @@ function CollectionSection({ view, send }: Pick<TabProps, "view" | "send">) {
           );
         })}
       </List>
+      {notifyError ? <Alert tone="error" onDismiss={clearNotifyError}>{notifyError}</Alert> : null}
       <p className={styles.muted}>
         전체 답변 {formatRatio(totalSubmit, totalPeople)} 제출. 정렬은 참여율이 충분해야 실행됩니다.
       </p>

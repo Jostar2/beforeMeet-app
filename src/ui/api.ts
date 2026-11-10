@@ -263,6 +263,16 @@ function toSlackStatus(v: unknown): SlackStatusView {
   };
 }
 
+/** 특정 회의에 수집 창 알림을 지금 바로 보낸다(관리자). */
+export async function sendNowNotify(meetingId: string, signal?: AbortSignal): Promise<{ sent: number; error: string | null }> {
+  const body = await request("/api/notify", { method: "POST", body: { meetingId }, signal, admin: true });
+  const b = isObject(body) ? body : {};
+  return {
+    sent: typeof b.sent === "number" ? b.sent : 0,
+    error: typeof b.error === "string" ? b.error : null,
+  };
+}
+
 export async function getSlack(signal?: AbortSignal): Promise<SlackStatusView> {
   return toSlackStatus(unwrap<unknown>(await request("/api/slack", { signal, admin: true }), "slack"));
 }
