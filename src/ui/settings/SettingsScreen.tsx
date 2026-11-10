@@ -6,12 +6,13 @@ import { PlugZap, Save, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { AiStage, Effort } from "@/domain/types";
 import type { SettingsView, StageSetting } from "@/domain/view-types";
-import { errorMessage, getSettings, isApiError, putSettings, testGateway, type GatewayTestResult } from "../api";
+import { errorMessage, getSettings, getSlack, isApiError, putSettings, putSlack, testGateway, testSlack, type GatewayTestResult, type SlackStatusView } from "../api";
 import { AdminTokenForm, ForgetAdminToken } from "../admin/AdminToken";
 import { formatLatency, formatUsd } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
+import { TextField } from "../kit/Field";
 import { Label } from "../kit/Label";
 import { PageHeader } from "../kit/PageHeader";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
@@ -137,6 +138,7 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
       </Section>
 
       <StageForm settings={settings} models={ping?.ok ? ping.models : []} onSaved={onSaved} onForbidden={setAskToken} />
+      <SlackSection admin={settings.admin} onForbidden={setAskToken} />
     </div>
   );
 }
@@ -266,6 +268,139 @@ function StageRow({ stage, value, savedModel, models, readOnly, sharedInfo, onCh
         </div>
       )}
     </div>
+  );
+}
+
+function SlackSection({ admin, onForbidden }: { admin: boolean; onForbidden: (message: string) => void }) {
+  const [status, setStatus] = useState<SlackStatusView | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ webhookUrl: "", botToken: "", signingSecret: "" });
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [testMessage, setTestMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!admin) return;
+    const ac = new AbortController();
+    getSlack(ac.signal).then(
+      (s) => setStatus(s),
+      (e) => { if (!ac.signal.aborted) setLoadError(errorMessage(e)); },
+    );
+    return () => ac.abort();
+  }, [admin]);
+
+  async function save() {
+    setSaving(true);
+    setSaveMessage(null);
+    try {
+      const patch: { webhookUrl?: string | null; botToken?: string | null; signingSecret?: string | null } = {};
+      if (draft.webhookUrl.trim()) patch.webhookUrl = draft.webhookUrl.trim();
+      if (draft.botToken.trim()) patch.botToken = draft.botToken.trim();
+      if (draft.signingSecret.trim()) patch.signingSecret = draft.signingSecret.trim();
+      const next = await putSlack(patch);
+      setStatus(next);
+      setDraft({ webhookUrl: "", botToken: "", signingSecret: "" });
+      setSaveMessage({ tone: "success", text: "저장했습니다. 다음 발송부터 적용됩니다." });
+    } catch (e) {
+      setSaveMessage({ tone: "error", text: errorMessage(e) });
+      if (isApiError(e) && e.code === "forbidden") onForbidden(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function runTest() {
+    setTesting(true);
+    setTestMessage(null);
+    try {
+      const { slack, result } = await testSlack();
+      setStatus(slack);
+      if (result.sent) {
+        setTestMessage({ tone: "success", text: "테스트 메시지를 보냈습니다." });
+      } else {
+        setTestMessage({ tone: "error", text: result.error ?? "발송 실패. 오류 문장이 없습니다." });
+      }
+    } catch (e) {
+      setTestMessage({ tone: "error", text: errorMessage(e) });
+      if (isApiError(e) && e.code === "forbidden") onForbidden(e.message);
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  const anyDraft = draft.webhookUrl.trim() || draft.botToken.trim() || draft.signingSecret.trim();
+
+  return (
+    <Section title="Slack" description="Incoming Webhook과 Bot Token을 넣으면 알림을 보냅니다.">
+      {loadError ? <Alert tone="error" title="Slack 설정을 불러오지 못했습니다">{loadError}</Alert> : null}
+      {status ? (
+        <PropertyPanel label="현재 상태" className={styles.panel}>
+          <PropertyField name="Webhook">
+            {status.webhookHost ? <code className={styles.code}>{status.webhookHost}</code> : <span className={styles.muted}>없음</span>}
+          </PropertyField>
+          <PropertyField name="Bot Token">{status.hasBotToken ? "있음" : <span className={styles.muted}>없음</span>}</PropertyField>
+          <PropertyField name="Signing Secret">{status.hasSigningSecret ? "있음" : <span className={styles.muted}>없음</span>}</PropertyField>
+        </PropertyPanel>
+      ) : null}
+      {admin ? (
+        <div className={styles.stages}>
+          <TextField
+            label="Incoming Webhook URL"
+            hint="https://hooks.slack.com/ 로 시작해야 합니다."
+            value={draft.webhookUrl}
+            onChange={(e) => { setDraft((d) => ({ ...d, webhookUrl: e.target.value })); setSaveMessage(null); }}
+            placeholder="https://hooks.slack.com/services/…"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <TextField
+            label="Bot Token"
+            hint="xoxb- 로 시작하는 Bot User OAuth Token"
+            value={draft.botToken}
+            onChange={(e) => { setDraft((d) => ({ ...d, botToken: e.target.value })); setSaveMessage(null); }}
+            placeholder="xoxb-…"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <TextField
+            label="Signing Secret"
+            hint="Slack 앱 설정 Basic Information의 32자리 16진수"
+            value={draft.signingSecret}
+            onChange={(e) => { setDraft((d) => ({ ...d, signingSecret: e.target.value })); setSaveMessage(null); }}
+            placeholder="32자리 16진수"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <div className={styles.saveRow}>
+            <Button
+              variant="primary"
+              icon={<Save size={14} aria-hidden="true" />}
+              onClick={save}
+              loading={saving}
+              loadingLabel="저장 중"
+              disabled={!anyDraft}
+            >
+              저장
+            </Button>
+            <Button
+              icon={<PlugZap size={14} aria-hidden="true" />}
+              onClick={runTest}
+              loading={testing}
+              loadingLabel="시험 중"
+              disabled={!status?.configured}
+            >
+              연결 시험
+            </Button>
+            <span className={styles.muted}>{!status?.configured ? "Webhook URL이나 Bot Token을 넣어야 시험할 수 있습니다." : ""}</span>
+          </div>
+          <LiveRegion>
+            {saveMessage ? <Alert tone={saveMessage.tone} announce={false} onDismiss={() => setSaveMessage(null)}>{saveMessage.text}</Alert> : null}
+            {testMessage ? <Alert tone={testMessage.tone} announce={false} onDismiss={() => setTestMessage(null)}>{testMessage.text}</Alert> : null}
+          </LiveRegion>
+        </div>
+      ) : null}
+    </Section>
   );
 }
 
