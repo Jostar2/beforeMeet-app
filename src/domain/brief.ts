@@ -320,9 +320,11 @@ export function compileBrief(input: BriefInput): BriefContent {
     }), 1, c.id);
   }
   for (const a of agenda) {
-    // 비교하지 않은 안건: 이 안건에서 나온 분류 결과(accepted 항목, 결과가 정해진 사례)가 하나도 없다.
+    // 비교하지 않은 안건: 이 안건에서 나온 분류 결과(수락된 divergence·alignment, 결과가 정해진 사례)가 하나도 없다.
     const agendaCases = input.cases.filter((c) => c.agendaId === a.id && c.status === "revealed");
-    const compared = accepted.some((d) => d.agendaId === a.id) || agendaCases.some((c) => c.outcome !== null);
+    const compared = accepted.some((d) => d.agendaId === a.id)
+      || acceptedAlignments.some((aln) => aln.agendaId === a.id)
+      || agendaCases.some((c) => c.outcome !== null);
     if (compared) continue;
     push("pending", item({
       key: `pending:agenda:${a.id}`,
