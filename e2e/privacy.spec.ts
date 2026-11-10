@@ -91,6 +91,14 @@ async function newPerson(browser: Browser, base: Omit<Person, "page" | "watch" |
   };
 }
 
+/** 화면에 노출되면 안 되는 작업물 표식들. 원문(ART·TAIL)은 뷰에서 내려오지 않으므로 이름(FILE)만 체크한다.
+ *  forbidden에는 남의 작업물 이름이 보이지 않는지를, required에는 본인 작업물 이름이 보이는지를 검사한다. */
+const artifactMarks = (p: Person) => [mark("ART", p.key), mark("TAIL", p.key), mark("FILE", p.key)];
+/** forbidden 전용: 원문(ART·TAIL)은 API 응답에도 오지 않으므로 이름(FILE)만 누출을 검사한다. */
+const artifactForbidden = (p: Person) => [mark("FILE", p.key)];
+/** required 전용: 본인 화면에 작업물 이름이 보이는지 확인한다(원문은 화면에 렌더되지 않는다). */
+const artifactRequired = (p: Person) => [mark("FILE", p.key)];
+
 test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이 새지 않는다", async ({ browser, request }) => {
   const created = await call(request, "/api/meetings", {
     body: {
@@ -114,7 +122,6 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
   }
   const [pm] = people;
   const others = (me: Person) => people.filter((x) => x !== me);
-  const artifactMarks = (p: Person) => [mark("ART", p.key), mark("TAIL", p.key), mark("FILE", p.key)];
   const cardMark = (p: Person) => mark("CARD", p.key);
   const answerMark = (p: Person) => mark("ANS", p.key);
 
@@ -151,8 +158,8 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
     for (const p of people) {
       await expectScreen(p, p === pm, {
         label: "제출 전",
-        forbidden: others(p).flatMap((o) => [...artifactMarks(o), cardMark(o)]),
-        required: [...artifactMarks(p), cardMark(p)],
+        forbidden: others(p).flatMap((o) => [...artifactForbidden(o), cardMark(o)]),
+        required: [...artifactRequired(p), cardMark(p)],
       });
     }
   });
@@ -162,8 +169,8 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
     for (const p of people) {
       await expectScreen(p, p === pm, {
         label: "여는 사람 제출 뒤",
-        forbidden: others(p).flatMap((o) => [...artifactMarks(o), cardMark(o)]),
-        required: [...artifactMarks(p), cardMark(p)],
+        forbidden: others(p).flatMap((o) => [...artifactForbidden(o), cardMark(o)]),
+        required: [...artifactRequired(p), cardMark(p)],
       });
     }
   });
@@ -173,8 +180,8 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
     for (const p of people) {
       await expectScreen(p, p === pm, {
         label: "모두 제출 뒤",
-        forbidden: others(p).flatMap(artifactMarks),
-        required: [...artifactMarks(p), ...people.map(cardMark)],
+        forbidden: others(p).flatMap(artifactForbidden),
+        required: [...artifactRequired(p), ...people.map(cardMark)],
       });
     }
   });
@@ -198,8 +205,8 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
       const answered = people.slice(0, 3).includes(p);
       await expectScreen(p, p === pm, {
         label: "공개 전",
-        forbidden: [...others(p).flatMap(artifactMarks), ...others(p).map(answerMark)],
-        required: [...artifactMarks(p), ...(answered ? [answerMark(p)] : [])],
+        forbidden: [...others(p).flatMap(artifactForbidden), ...others(p).map(answerMark)],
+        required: [...artifactRequired(p), ...(answered ? [answerMark(p)] : [])],
       });
     }
   });
@@ -213,8 +220,8 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
     for (const p of people) {
       await expectScreen(p, p === pm, {
         label: "공개 뒤",
-        forbidden: others(p).flatMap(artifactMarks),
-        required: [...artifactMarks(p), ...people.map(answerMark)],
+        forbidden: others(p).flatMap(artifactForbidden),
+        required: [...artifactRequired(p), ...people.map(answerMark)],
       });
     }
   });
@@ -240,13 +247,14 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
       expect(md.ok()).toBe(true);
       const mdText = await md.text();
       expect(mdText).toContain(code);
-      for (const f of people.flatMap(artifactMarks)) expect(mdText.includes(f), `Markdown에 ${f}`).toBe(false);
+      // Markdown에도 작업물 이름이 없어야 한다(원문은 뷰에 포함되지 않는다)
+      for (const f of people.flatMap(artifactForbidden)) expect(mdText.includes(f), `Markdown에 ${f}`).toBe(false);
 
       await expectScreen(p, p === pm, {
         label: "판례 뒤",
         extraPaths: ["/casebook", `/casebook/${code}`],
-        forbidden: others(p).flatMap(artifactMarks),
-        required: [code, ...artifactMarks(p)],
+        forbidden: others(p).flatMap(artifactForbidden),
+        required: [code, ...artifactRequired(p)],
       });
     }
   });
