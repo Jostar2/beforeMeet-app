@@ -23,6 +23,10 @@ export const CreateMeetingSchema = z.strictObject({
   goal: optText(2000),
   nonGoals: optText(2000),
   successCriteria: optText(2000),
+  /** 답변 수집 창 시작. null이면 즉시 열림. */
+  collectionOpensAt: z.string().datetime({ offset: true }).nullable().optional(),
+  /** 답변 수집 창 마감. null이면 기한 없음. */
+  collectionClosesAt: z.string().datetime({ offset: true }).nullable().optional(),
   organizer: person,
   participants: z.array(person).max(LIMITS.participants - 1),
   agenda: z.array(z.strictObject({

@@ -80,6 +80,8 @@ function NewMeetingForm({ onForbidden }: { onForbidden: (message: string) => voi
 
   const [title, setTitle] = useState("");
   const [when, setWhen] = useState("");
+  const [collectionOpens, setCollectionOpens] = useState("");
+  const [collectionCloses, setCollectionCloses] = useState("");
   const [goal, setGoal] = useState("");
   const [nonGoals, setNonGoals] = useState("");
   const [success, setSuccess] = useState("");
@@ -183,6 +185,8 @@ function NewMeetingForm({ onForbidden }: { onForbidden: (message: string) => voi
     const input: CreateMeetingInput = {
       title: title.trim(),
       scheduledAt: localInputToIso(when),
+      collectionOpensAt: localInputToIso(collectionOpens),
+      collectionClosesAt: localInputToIso(collectionCloses),
       goal: goal.trim() || null,
       nonGoals: nonGoals.trim() || null,
       successCriteria: success.trim() || null,
@@ -232,6 +236,20 @@ function NewMeetingForm({ onForbidden }: { onForbidden: (message: string) => voi
           <TextField id="when" label="일시 (서울 시각)" type="datetime-local" optional value={when}
             onChange={(e) => { setWhen(e.target.value); clearError("when"); }} error={errors.when} />
         </div>
+        <Collapsible
+          className={styles.fold}
+          title="답변 수집 창"
+          summary={[collectionOpens.trim() ? "시작 있음" : "", collectionCloses.trim() ? "마감 있음" : ""].filter(Boolean).join(" · ") || "선택"}
+        >
+          <div className={styles.grid2}>
+            <TextField id="collection-opens" label="수집 시작 (서울 시각)" type="datetime-local" optional value={collectionOpens}
+              onChange={(e) => { setCollectionOpens(e.target.value); clearError("collection-opens"); }}
+              hint="비우면 즉시 열립니다." />
+            <TextField id="collection-closes" label="수집 마감 (서울 시각)" type="datetime-local" optional value={collectionCloses}
+              onChange={(e) => { setCollectionCloses(e.target.value); clearError("collection-closes"); }}
+              hint="비우면 기한 없음. 마감이 지나면 답변을 고칠 수 없습니다." />
+          </div>
+        </Collapsible>
       </Section>
 
       <Section title="목적" className={styles.section} description="모두 비워도 됩니다. 참석자는 입장을 낼 때 목적을 자기 말로 한 줄 적습니다.">

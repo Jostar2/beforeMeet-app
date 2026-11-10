@@ -234,6 +234,8 @@ export function createMeeting(ctx: Ctx, input: CreateMeetingInput): CreatedMeeti
       goal: orNull(data.goal),
       nonGoals: orNull(data.nonGoals),
       successCriteria: orNull(data.successCriteria),
+      collectionOpensAt: data.collectionOpensAt ?? null,
+      collectionClosesAt: data.collectionClosesAt ?? null,
       createdAt,
     });
 
