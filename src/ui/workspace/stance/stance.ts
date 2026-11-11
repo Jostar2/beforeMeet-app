@@ -11,7 +11,14 @@ export const TEXT_EXTENSIONS = [
   ".vue", ".svelte", ".graphql", ".gql", ".proto", ".tf", ".dockerfile", ".gradle", ".r", ".scala", ".dart", ".lua",
 ] as const;
 
-export const ACCEPT_ATTR = TEXT_EXTENSIONS.join(",");
+/** 서버 사이드 파싱이 필요한 바이너리 확장자. */
+export const PARSE_EXTENSIONS = [".docx", ".pdf"] as const;
+export type ParseExtension = (typeof PARSE_EXTENSIONS)[number];
+
+export const isParseFileName = (name: string): boolean =>
+  (PARSE_EXTENSIONS as readonly string[]).includes(extensionOf(name));
+
+export const ACCEPT_ATTR = [...TEXT_EXTENSIONS, ...PARSE_EXTENSIONS].join(",");
 
 const CODE = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".sql", ".css", ".scss", ".html", ".htm", ".sh", ".bash", ".zsh", ".go", ".java", ".kt", ".kts", ".swift", ".rb", ".rs", ".php", ".c", ".h", ".cpp", ".hpp", ".cs", ".vue", ".svelte", ".graphql", ".gql", ".proto", ".r", ".scala", ".dart", ".lua"]);
 const CONFIG = new Set([".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties", ".tf", ".dockerfile", ".gradle", ".xml"]);
@@ -33,7 +40,7 @@ export function guessKind(name: string): ArtifactKind {
   if (CODE.has(ext)) return "code";
   if (CONFIG.has(ext) || ext === ".json") return "config";
   if (/(design|디자인|figma)/.test(lower)) return "design-note";
-  if ([".md", ".markdown", ".txt", ".text", ".csv", ".tsv", ".log"].includes(ext)) return "doc";
+  if ([".md", ".markdown", ".txt", ".text", ".csv", ".tsv", ".log", ".docx", ".pdf"].includes(ext)) return "doc";
   return "other";
 }
 

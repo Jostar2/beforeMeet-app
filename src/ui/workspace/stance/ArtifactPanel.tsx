@@ -13,7 +13,7 @@ import { Select, TextArea, TextField } from "../../kit/Field";
 import { List, ListRow } from "../../kit/List";
 import { Overflow } from "../../kit/Overflow";
 import { useAction } from "../overview/hooks";
-import { ACCEPT_ATTR, MAX_FILE_BYTES, byteLength, formatBytes, guessKind, isTextFileName, lineLabel } from "./stance";
+import { ACCEPT_ATTR, MAX_FILE_BYTES, byteLength, formatBytes, guessKind, isParseFileName, isTextFileName, lineLabel } from "./stance";
 import styles from "./Stance.module.css";
 
 const KIND_OPTIONS = (Object.keys(ARTIFACT_KIND_LABEL) as ArtifactKind[]).map((k) => ({ value: k, label: ARTIFACT_KIND_LABEL[k] }));
@@ -156,6 +156,21 @@ function readText(file: File): Promise<string> {
   });
 }
 
+/** DOCX·PDF를 서버에서 텍스트로 바꾼다. 원문 바이너리는 서버에 남지 않는다. */
+async function parseFile(file: File): Promise<string> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch("/api/parse", { method: "POST", body: form });
+  const body: unknown = await res.json().catch(() => null);
+  const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+  if (!res.ok || !isObj(body) || body.ok !== true) {
+    const err = isObj(body) && isObj(body.error) ? body.error : null;
+    throw new Error(typeof err?.message === "string" && err.message ? err.message : `변환에 실패했습니다(HTTP ${res.status}).`);
+  }
+  if (typeof body.text !== "string") throw new Error("서버 응답에 텍스트가 없습니다.");
+  return body.text;
+}
+
 /** 파일 고르기: 버튼(붙여넣기 폼의 올리기 옆)과 고른 파일 목록(폼 아래)을 따로 돌려준다. */
 function useFilePicker(send: TabProps["send"]) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -171,14 +186,27 @@ function useFilePicker(send: TabProps["send"]) {
     const bad: string[] = [];
     const good: PendingFile[] = [];
     for (const f of list) {
-      if (!isTextFileName(f.name)) { bad.push(`${f.name}: 텍스트 파일 형식이 아닙니다.`); continue; }
-      if (f.size > MAX_FILE_BYTES) { bad.push(`${f.name}: 1MB를 넘습니다(${formatBytes(f.size)}).`); continue; }
+      const isText = isTextFileName(f.name);
+      const isParse = isParseFileName(f.name);
+      if (!isText && !isParse) { bad.push(`${f.name}: 지원하지 않는 형식입니다.`); continue; }
+      // DOCX·PDF는 서버 사이드 파싱 (바이너리 원본 10 MiB까지)
+      const sizeLimit = isParse ? 10 * 1024 * 1024 : MAX_FILE_BYTES;
+      if (f.size > sizeLimit) {
+        bad.push(`${f.name}: ${isParse ? "10MB" : "1MB"}를 넘습니다(${formatBytes(f.size)}).`);
+        continue;
+      }
       try {
-        const content = await readText(f);
+        const content = isParse ? await parseFile(f) : await readText(f);
         if (!content.trim()) { bad.push(`${f.name}: 내용이 비어 있습니다.`); continue; }
-        good.push({ key: `${f.name}:${f.size}:${f.lastModified}`, name: f.name, kind: guessKind(f.name), content, bytes: f.size });
-      } catch {
-        bad.push(`${f.name}: 파일을 읽지 못했습니다.`);
+        // 파싱 결과 텍스트 크기가 add-artifact 한도(1 MiB)를 초과하면 거부
+        const bytes = new Blob([content]).size;
+        if (bytes > MAX_FILE_BYTES) {
+          bad.push(`${f.name}: 추출된 텍스트가 1MB를 넘습니다(${formatBytes(bytes)}). 나눠서 올리세요.`);
+          continue;
+        }
+        good.push({ key: `${f.name}:${f.size}:${f.lastModified}`, name: f.name, kind: guessKind(f.name), content, bytes });
+      } catch (err) {
+        bad.push(`${f.name}: ${err instanceof Error ? err.message : "파일을 읽지 못했습니다."}`);
       }
     }
     setRejected(bad);
@@ -206,7 +234,7 @@ function useFilePicker(send: TabProps["send"]) {
     <>
       <input ref={inputRef} id="artifact-file" type="file" multiple accept={ACCEPT_ATTR} className="sr-only" tabIndex={-1} aria-label="올릴 파일 고르기" onChange={(e) => void onPick(e)} />
       <Button variant="ghost" icon={<FileUp size={14} aria-hidden="true" />} onClick={() => inputRef.current?.click()}
-        title="텍스트 파일(.md .txt .json .yaml .ts .py .sql 등), 파일당 1MB까지">파일 고르기</Button>
+        title="텍스트 파일(.md .txt .json .yaml .ts .py .sql 등)은 1MB까지, DOCX·PDF는 10MB까지">파일 고르기</Button>
     </>
   );
   const empty = rejected.length === 0 && files.length === 0 && !results;
