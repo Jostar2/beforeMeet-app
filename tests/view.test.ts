@@ -57,7 +57,7 @@ function divergence(ctx: Ctx, id: string, status: Divergence["status"], extra: P
 function run(ctx: Ctx, id: string, startedAt: string, extra: Partial<AiRun> = {}) {
   insert(ctx.db, "aiRuns", {
     id, meetingId: MID, stage: "cases", targetId: AG1, model: "m", effort: "low", status: "succeeded", error: null, actorId: O, privateTo: null,
-    inputHash: "h", request: {}, staleInput: false, created: 0, dropped: 0, skipped: 0, usage: null, startedAt, finishedAt: startedAt, ...extra,
+    inputHash: "h", request: {}, staleInput: false, created: 0, dropped: 0, skipped: 0, inputChars: 0, usage: null, startedAt, finishedAt: startedAt, ...extra,
   });
 }
 function decision(ctx: Ctx, id: string, status: Decision["status"], agendaId = AG1, ownerId = P) {

@@ -96,7 +96,7 @@ test("extract 흐름: queued → succeeded, 후보 pending·privateTo 본인, �
   const queued = get(ctx.db, "aiRuns", { id: runId })!;
   assert.equal(queued.status, "queued");
   assert.equal(queued.privateTo, "par_be");
-  assert.equal(queued.model, "gpt-6-sol");
+  assert.equal(queued.model, "claude-sonnet-5-5");
   assert.equal(queued.effort, "low");
   assert.match(queued.inputHash, /^[0-9a-f]{64}$/);
   ctx.ai.start(runId);
@@ -184,7 +184,7 @@ test("cases 흐름: 사례 draft(answerTargets [], missingAtReveal [], outcome n
   await ctx.ai.drain();
   const r = get(ctx.db, "aiRuns", { id: runId })!;
   assert.equal(r.status, "succeeded", r.error ?? "");
-  assert.equal(r.model, "gpt-6-astra");
+  assert.equal(r.model, "claude-sonnet-5-5");
   const cases = list(ctx.db, "cases", { aiRunId: runId });
   assert.equal(cases.length, 2);
   for (const c of cases) {
@@ -252,7 +252,7 @@ test("decision-draft 흐름: 결정권자만, draft origin ai-draft, 이미 결�
   await ctx.ai.drain();
   const r = get(ctx.db, "aiRuns", { id: runId })!;
   assert.equal(r.status, "succeeded", r.error ?? "");
-  assert.equal(r.model, "gpt-6-luna");
+  assert.equal(r.model, "claude-sonnet-5-5");
   const decs = list(ctx.db, "decisions", { agendaId: "agd_1" });
   assert.equal(decs.length, 1);
   assert.equal(decs[0].status, "draft");
@@ -417,10 +417,10 @@ test("#6 공유 실행 실패: aiRuns.error·이벤트에 게이트웨이 본문
   assert.ok((r.error ?? "").includes(LEAK));
 });
 
-test("#28 DB 스키마 1 → 5: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 최신", () => {
-  assert.equal(SCHEMA_VERSION, 5);
+test("#28 DB 스키마 1 → 6: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 최신", () => {
+  assert.equal(SCHEMA_VERSION, 6);
   const fresh = openDb(":memory:");
-  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 5);
+  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 6);
   const freshCols = (fresh.prepare("PRAGMA table_info(aiRuns)").all() as { name: string }[]).map((c) => c.name);
   assert.ok(freshCols.includes("skipped"));
 
@@ -431,7 +431,7 @@ test("#28 DB 스키마 1 → 5: aiRuns.skipped 열을 기본값 0으로 더하�
     PRAGMA user_version = 1;`);
   v1.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 5);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 6);
   const row = get(db, "aiRuns", { id: "run_v1" })!;
   assert.equal(row.skipped, 0);
   assert.equal(row.created, 2);
@@ -450,7 +450,7 @@ test("DB 스키마 2인데 aiRuns.request가 없는 개발 DB(버전 1 중간에
     PRAGMA user_version = 2;`);
   old.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 5);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 6);
   assert.deepEqual(get(db, "aiRuns", { id: "run_old" })!.request, {});
   insert(db, "aiRuns", { ...get(db, "aiRuns", { id: "run_old" })!, id: "run_new", request: { stage: "extract", artifactIds: ["art_1"] } });
   assert.deepEqual(get(db, "aiRuns", { id: "run_new" })!.request, { stage: "extract", artifactIds: ["art_1"] });
@@ -466,7 +466,7 @@ test("DB 스키마 3 → 4: meetings에 수집 창·정렬 상태 열을 더하�
   v3.close();
 
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 5);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 6);
   const cols = (db.prepare("PRAGMA table_info(meetings)").all() as { name: string }[]).map((c) => c.name);
   assert.ok(cols.includes("collectionOpensAt") && cols.includes("collectionClosesAt") && cols.includes("alignState"));
   const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
@@ -518,7 +518,7 @@ test("실행 중 입력이 바뀌면 결과는 저장하고 staleInput=true", as
 
 test("호출 한도: 참석자당 최근 1시간 30회, 회의당 queued/running 4개 → rate_limited", () => {
   const { ctx } = setup(() => null);
-  const base = { meetingId: "mtg_1", stage: "extract" as const, targetId: null, model: "m", effort: "low" as const, error: null, privateTo: null, inputHash: "h", request: {}, staleInput: false, created: 0, dropped: 0, skipped: 0, usage: null, finishedAt: null };
+  const base = { meetingId: "mtg_1", stage: "extract" as const, targetId: null, model: "m", effort: "low" as const, error: null, privateTo: null, inputHash: "h", request: {}, staleInput: false, created: 0, dropped: 0, skipped: 0, inputChars: 0, usage: null, finishedAt: null };
   for (let i = 0; i < 30; i++) insert(ctx.db, "aiRuns", { ...base, id: `run_h${i}`, actorId: "par_be", status: "succeeded", startedAt: "2026-11-01T00:00:00.500Z" });
   insert(ctx.db, "aiRuns", { ...base, id: "run_old", actorId: "par_org", status: "succeeded", startedAt: "2026-10-31T22:00:00.000Z" });
   assert.throws(() => run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] }), code("rate_limited"));
@@ -532,7 +532,7 @@ test("호출 한도: 참석자당 최근 1시간 30회, 회의당 queued/running
 });
 
 test("#20 비용 한도: 회의당 최근 1시간 120회, 서버 전체 최근 1시간 400회", () => {
-  const base = { stage: "cases" as const, targetId: "agd_x", model: "m", effort: "low" as const, error: null, privateTo: null, inputHash: "h", request: {}, staleInput: false, created: 0, dropped: 0, skipped: 0, usage: null, finishedAt: null, status: "succeeded" as const };
+  const base = { stage: "cases" as const, targetId: "agd_x", model: "m", effort: "low" as const, error: null, privateTo: null, inputHash: "h", request: {}, staleInput: false, created: 0, dropped: 0, skipped: 0, inputChars: 0, usage: null, finishedAt: null, status: "succeeded" as const };
   const recent = "2026-11-01T00:00:00.500Z";
   const old = "2026-10-31T22:00:00.000Z";
   {
@@ -565,7 +565,7 @@ test("설정을 바꾸면 새 실행은 그 모델·강도를 쓰고, 실행 중
   const { ctx, transport } = setup(() => EXTRACT_OUT);
   setStageSettings(ctx.db, [{ stage: "extract", model: "claude-sonnet-5-5", effort: "medium" }]);
   const runId = run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] });
-  setStageSettings(ctx.db, [{ stage: "extract", model: "gpt-6-luna", effort: "high" }]);
+  setStageSettings(ctx.db, [{ stage: "extract", model: "claude-opus-5-5", effort: "high" }]);
   ctx.ai.start(runId);
   await ctx.ai.drain();
   assert.equal(transport.calls[0].model, "claude-sonnet-5-5");

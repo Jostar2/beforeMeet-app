@@ -6,6 +6,8 @@ import { transaction } from "../db";
 import { get, insert, list, query, remove, update, type ParticipantRow } from "../repo";
 import { emit, type Ctx, type HandlerMap } from "../context";
 import { issueToken } from "../auth";
+import { getPlan } from "../settings";
+import { participantLimitMessage } from "@/domain/plan";
 
 /** 빈 문자열은 값 없음으로 저장한다. */
 const orNull = (value: string | null): string | null => (value === null || value === "" ? null : value);
@@ -124,6 +126,8 @@ export const meetingHandlers: HandlerMap = {
     if (activeParticipants(ctx, actor.meetingId).length >= LIMITS.participants) {
       throw invalid(`참석자는 ${LIMITS.participants}명까지 넣을 수 있습니다.`);
     }
+    const overPlan = participantLimitMessage(getPlan(ctx.db), activeParticipants(ctx, actor.meetingId).length + 1);
+    if (overPlan) throw invalid(overPlan);
     const participant: ParticipantRow = {
       id: ctx.newId("participant"),
       meetingId: actor.meetingId,
@@ -223,6 +227,8 @@ export function createMeeting(ctx: Ctx, input: CreateMeetingInput): CreatedMeeti
       throw invalid("결정권자는 이 회의의 참석자 중에서 골라야 합니다.");
     }
   }
+  const overPlan = participantLimitMessage(getPlan(ctx.db), people.length);
+  if (overPlan) throw invalid(overPlan);
 
   return transaction(ctx.db, () => {
     const createdAt = ctx.now();

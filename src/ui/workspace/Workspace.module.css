@@ -33,3 +33,10 @@
 .noticeError { color: var(--danger-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .noticeActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); flex: 0 0 auto; }
 @media (max-width: 420px) { .notice { padding: var(--space-2) var(--space-3); } }
+
+/* AI 실행 전 확인(AiEstimateGate) */
+.estimate { display: grid; gap: var(--space-1); margin: 0; }
+.estimate > div { display: flex; justify-content: space-between; gap: var(--space-3); }
+.estimate dt { color: var(--muted); }
+.estimate dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: var(--weight-strong); }
+.estimateNote { margin: var(--space-2) 0 0; font-size: var(--text-meta); color: var(--muted); }

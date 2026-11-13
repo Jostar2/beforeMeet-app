@@ -23,6 +23,7 @@ import { AlignTab } from "./AlignTab";
 import { StanceTab } from "./StanceTab";
 import { TriageTab } from "./TriageTab";
 import { WorkspaceHeader } from "./WorkspaceHeader";
+import { useAiEstimateGate } from "./AiEstimateGate";
 import { resolveFocusId } from "./lock";
 import { OwnLinkRotated } from "./OwnLink";
 import type { TabProps } from "./types";
@@ -73,9 +74,11 @@ export function Workspace({ token }: { token: string }) {
   );
 }
 
-function LoadedWorkspace({ view, token, send, reload, error, loadedAt }: {
+function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }: {
   view: MeetingView; token: string; send: TabProps["send"]; reload: () => Promise<void>; error: ApiError | null; loadedAt: number | null;
 }) {
+  // AI 명령은 처리량 예상을 보여 주고 확인을 받은 뒤 보낸다.
+  const { send, dialog: estimateDialog } = useAiEstimateGate(token, rawSend);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -130,6 +133,7 @@ function LoadedWorkspace({ view, token, send, reload, error, loadedAt }: {
           <Content key={`${tab}:${focus.seq}`} view={view} token={token} send={send} navigate={navigate} focusId={focus.id} />
         </Tabs>
       </div>
+      {estimateDialog}
     </>
   );
 }

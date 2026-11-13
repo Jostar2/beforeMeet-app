@@ -6,7 +6,7 @@ import { dirname } from "node:path";
 
 export type Db = DatabaseSync;
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /** 버전 n → n+1 마이그레이션. 새 DB는 SCHEMA로 바로 최신 버전을 만든다. */
 /**
@@ -14,6 +14,7 @@ export const SCHEMA_VERSION = 5;
  * 1 → 2: aiRuns.skipped. 2 → 3: aiRuns.request(버전 1 개발 중 추가됐지만 버전을 올리지 않아 빠진 DB가 있다).
  * 3 → 4: 회의 수집 창·정렬 상태와 안건 기반 수집 테이블(responses·pastes·summaries·alignments).
  * 4 → 5: 알림 발송 기록(collectNotifiedAt·reminderNotifiedAt)과 참석자 Slack 사용자 id.
+ * 5 → 6: aiRuns.inputChars(처리량 = AI에 보낸 입력 글자 수, 요금제 계량).
  */
 const MIGRATIONS: Record<number, (db: Db) => void> = {
   1: (db) => addColumnIfMissing(db, "aiRuns", "skipped", "INTEGER NOT NULL DEFAULT 0"),
@@ -32,6 +33,7 @@ const MIGRATIONS: Record<number, (db: Db) => void> = {
     addColumnIfMissing(db, "meetings", "reminderNotifiedAt", "TEXT");
     addColumnIfMissing(db, "participants", "slackUserId", "TEXT");
   },
+  5: (db) => addColumnIfMissing(db, "aiRuns", "inputChars", "INTEGER NOT NULL DEFAULT 0"),
 };
 
 /** 테이블이 없으면(마이그레이션 테스트가 일부 테이블만 만든 DB) 그대로 둔다. */
@@ -81,8 +83,9 @@ CREATE INDEX decisions_meeting ON decisions(meetingId);
 CREATE TABLE actions (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL, decisionId TEXT NOT NULL REFERENCES decisions(id), assigneeId TEXT NOT NULL, text TEXT NOT NULL, status TEXT NOT NULL, link TEXT, updatedAt TEXT NOT NULL);
 CREATE TABLE precedents (id TEXT PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, code TEXT NOT NULL UNIQUE, decisionId TEXT NOT NULL UNIQUE, meetingId TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL, supersededBy TEXT, supersedes TEXT, evidenceChanged INTEGER NOT NULL, createdAt TEXT NOT NULL);
 CREATE TABLE precedentLinks (meetingId TEXT NOT NULL, precedentId TEXT NOT NULL, linkedBy TEXT NOT NULL, linkedAt TEXT NOT NULL, PRIMARY KEY(meetingId, precedentId));
-CREATE TABLE aiRuns (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL, stage TEXT NOT NULL, targetId TEXT, model TEXT NOT NULL, effort TEXT NOT NULL, status TEXT NOT NULL, error TEXT, actorId TEXT NOT NULL, privateTo TEXT, inputHash TEXT NOT NULL, request TEXT NOT NULL, staleInput INTEGER NOT NULL, created INTEGER NOT NULL, dropped INTEGER NOT NULL, skipped INTEGER NOT NULL DEFAULT 0, usage TEXT, startedAt TEXT NOT NULL, finishedAt TEXT);
+CREATE TABLE aiRuns (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL, stage TEXT NOT NULL, targetId TEXT, model TEXT NOT NULL, effort TEXT NOT NULL, status TEXT NOT NULL, error TEXT, actorId TEXT NOT NULL, privateTo TEXT, inputHash TEXT NOT NULL, request TEXT NOT NULL, staleInput INTEGER NOT NULL, created INTEGER NOT NULL, dropped INTEGER NOT NULL, skipped INTEGER NOT NULL DEFAULT 0, inputChars INTEGER NOT NULL DEFAULT 0, usage TEXT, startedAt TEXT NOT NULL, finishedAt TEXT);
 CREATE INDEX aiRuns_meeting ON aiRuns(meetingId);
+CREATE INDEX aiRuns_started ON aiRuns(startedAt);
 CREATE TABLE events (id TEXT PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, meetingId TEXT NOT NULL, actorId TEXT, type TEXT NOT NULL, targetType TEXT NOT NULL, targetId TEXT NOT NULL, revision INTEGER, payload TEXT NOT NULL, privateTo TEXT, at TEXT NOT NULL);
 CREATE INDEX events_meeting ON events(meetingId);
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);

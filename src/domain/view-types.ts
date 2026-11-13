@@ -4,6 +4,7 @@ import type {
   Divergence, DivergenceCategory, DivergenceRoute, DomainEvent, Effort, Id, IsoTime, Meeting, Paraphrase, Participant,
   PrecedentSnapshot, PrecedentStatus, Ref, Reversibility, StanceCandidate, StanceCard,
 } from "./types";
+import type { Plan, UploadFormat } from "./plan";
 
 /** 인용을 화면에 그릴 때 쓰는 해석된 형태. 원문 근거(작업물)는 절대 들어가지 않는다. */
 export interface RefView {
@@ -181,6 +182,7 @@ export interface MeetingView {
   readiness: Readiness;
   todos: Todo[];
   testMode: boolean;
+  plan: PlanView;
 }
 
 export interface PrecedentListItem {
@@ -206,6 +208,19 @@ export interface PrecedentDetail extends PrecedentListItem {
   actions: { assignee: string; text: string; status: ActionItem["status"]; link: string | null }[];
 }
 
+/** 요금제와 사용량(숫자만). 모든 참석자에게 같다. */
+export interface PlanView extends Omit<Plan, "formats"> {
+  formats: UploadFormat[];
+  month: string; // "2026-11"
+  monthChars: number;
+  monthRemaining: number;
+  monthOverageKRW: number;
+  meetingChars: number;
+  participants: number;
+  extraParticipants: number;
+  extraParticipantFeeKRW: number;
+}
+
 export interface StageSetting {
   stage: AiStage;
   model: string;
@@ -220,6 +235,8 @@ export interface SettingsView {
   lan: boolean; // BM_LAN=1(같은 네트워크 공개 실행)
   testMode: boolean;
   gatewayBaseUrl: string;
+  plan: PlanView;
+  selectableModels: string[];
 }
 
 export type { DivergenceRoute };

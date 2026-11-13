@@ -2,7 +2,7 @@
 // 브라우저 컨텍스트 4개: 여는 사람(PM) + 디자인·백엔드·인프라. API를 직접 부르지 않는다.
 // 합성 자료만 쓴다.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { expectTestModeBanner, openFold, openTab } from "./helpers";
+import { confirmAiRun, expectTestModeBanner, openFold, openTab } from "./helpers";
 
 interface Person { name: string; role: string; artifact: string; page: Page }
 
@@ -77,6 +77,7 @@ async function prepareStance(p: Person) {
   await expect(page.getByText(`"${p.role}-메모.md"을(를) 올렸습니다.`)).toBeVisible();
 
   await page.getByRole("button", { name: /^입장 후보 뽑기/ }).click();
+  await confirmAiRun(page);
   await expect(page.getByText("입장 후보 뽑기 완료")).toBeVisible({ timeout: 20_000 });
   const queue = page.locator("#stance-candidates");
   await expect(queue.getByText("확인 0/3")).toBeVisible();
@@ -262,6 +263,7 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     const panel = pm.page.getByRole("tabpanel");
     await expect(panel.getByText(/^안건 1 · 사례 없음 · 다음: AI로 사례 만들기/)).toBeVisible();
     await panel.getByRole("button", { name: "AI로 사례 만들기" }).first().click();
+    await confirmAiRun(pm.page);
     await expect(board.getByText("사례 만들기 완료")).toBeVisible({ timeout: 20_000 });
     await expect(board.getByRole("list", { name: "안건 1의 사례" }).getByRole("listitem")).toHaveCount(2);
     await expect(board.getByText("판별력 낮음").first()).toBeVisible();
@@ -321,6 +323,7 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     const panel = pm.page.getByRole("tabpanel");
     await expect(panel.getByText(/^안건 1 · 공개된 사례 2개 · 다음: AI로 갈린 지점 찾기/)).toBeVisible();
     await panel.getByRole("button", { name: "AI로 갈린 지점 찾기" }).first().click();
+    await confirmAiRun(pm.page);
     await expect(board.getByText("갈린 지점 찾기 완료")).toBeVisible({ timeout: 20_000 });
     await panel.getByRole("link", { name: "분류함으로 가기" }).first().click();
     await expect(pm.page.getByRole("tab", { name: /^분류함/ })).toHaveAttribute("aria-selected", "true");
@@ -366,6 +369,7 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await openTab(pm.page, "결정");
     const card = decisionCard(pm.page);
     await card.getByRole("button", { name: "AI 초안 받기" }).click();
+    await confirmAiRun(pm.page);
     await expect(card.getByText("결정 초안 완료")).toBeVisible({ timeout: 20_000 });
     await expect(card.getByRole("textbox", { name: "결정", exact: true })).toHaveValue(/\[고정 응답\]/);
     const approve = card.getByRole("button", { name: /^판 \d+ 승인$/ });

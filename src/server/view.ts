@@ -3,6 +3,7 @@
 import type { Actor, Ctx } from "./context";
 import { get, query, type BriefRow, type CaseRow, type EventRow, type ParticipantRow } from "./repo";
 import { computeDraftBrief } from "./brief-input";
+import { planView } from "./usage";
 import { forbidden, notFound } from "@/domain/errors";
 import { alignMode, missingSubmitters } from "@/domain/align-mode";
 import { refKey } from "@/domain/ids";
@@ -299,6 +300,7 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
     myPastes,
     alignments,
     testMode: ctx.testMode,
+    plan: planView(db, mid, ctx.now()),
   };
 }
 

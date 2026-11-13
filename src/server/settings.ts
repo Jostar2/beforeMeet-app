@@ -5,7 +5,8 @@ import type { StageSetting } from "@/domain/view-types";
 import type { AiStage, Effort } from "@/domain/types";
 import { invalid } from "@/domain/errors";
 import { getSetting, setSetting } from "./repo";
-import { AI_STAGES, EFFORTS, STAGE_DEFAULTS, modelFamily } from "@/ai/models";
+import { AI_STAGES, EFFORTS, SELECTABLE_MODELS, STAGE_DEFAULTS, isSelectableModel } from "@/ai/models";
+import { DEFAULT_PLAN, PLANS, isPlanId, type Plan, type PlanId } from "@/domain/plan";
 
 export const GATEWAY_BASE_URL_DEFAULT = "https://gateway.aitestbed.kr";
 
@@ -33,7 +34,8 @@ export function getStageSettings(db: Db): StageSetting[] {
       if (Array.isArray(parsed)) {
         for (const item of parsed as Record<string, unknown>[]) {
           // 저장값이 깨졌으면 그 단계만 기본값으로 돌린다.
-          if (item && isStage(item.stage) && typeof item.model === "string" && MODEL_NAME.test(item.model) && isEffort(item.effort)) {
+          // 고를 수 없는 모델(옛 기본값 gpt-* 등)이 저장돼 있으면 그 단계는 기본값으로 돌린다.
+          if (item && isStage(item.stage) && typeof item.model === "string" && isSelectableModel(item.model) && isEffort(item.effort)) {
             stored.set(item.stage, { stage: item.stage, model: item.model, effort: item.effort });
           }
         }
@@ -62,8 +64,8 @@ export function setStageSettings(db: Db, stages: StageSetting[]): void {
     if (typeof s.model !== "string" || !MODEL_NAME.test(s.model)) {
       throw invalid(`${s.stage} 단계의 모델 이름 형식이 맞지 않습니다. 영문·숫자·._:/- 로 80자 이내여야 합니다.`);
     }
-    if (!modelFamily(s.model)) {
-      throw invalid(`${s.stage} 단계의 모델 "${s.model}"은 호출 방식을 모릅니다. gpt-*, codex, claude-*, anthropic/*, gemini-* 중에서 고르세요.`);
+    if (!isSelectableModel(s.model)) {
+      throw invalid(`${s.stage} 단계의 모델 "${s.model}"은 고를 수 없습니다. ${SELECTABLE_MODELS.join(", ")} 중에서 고르세요.`);
     }
     if (!isEffort(s.effort)) throw invalid(`${s.stage} 단계의 추론 강도는 low, medium, high, xhigh 중 하나여야 합니다.`);
   }
@@ -72,6 +74,23 @@ export function setStageSettings(db: Db, stages: StageSetting[]): void {
     return change ? { stage: current.stage, model: change.model, effort: change.effort } : current;
   });
   setSetting(db, SETTINGS_KEY, JSON.stringify(next));
+}
+
+const PLAN_KEY = "plan";
+
+/** 선택한 요금제. 저장값이 없거나 깨졌으면 기본(team). v0은 결제 없이 설정에서 고른다. */
+export function getPlanId(db: Db): PlanId {
+  const raw = getSetting(db, PLAN_KEY);
+  return isPlanId(raw) ? raw : DEFAULT_PLAN;
+}
+
+export function getPlan(db: Db): Plan {
+  return PLANS[getPlanId(db)];
+}
+
+export function setPlan(db: Db, plan: unknown): void {
+  if (!isPlanId(plan)) throw invalid("요금제는 free 또는 team이어야 합니다.");
+  setSetting(db, PLAN_KEY, plan);
 }
 
 // 키체인 결과 캐시. 실패는 잠깐만 기억해 키를 넣은 뒤 다시 읽을 수 있게 한다.

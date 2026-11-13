@@ -3,7 +3,7 @@
 // 모든 /api/* 응답 본문에 표식이 없는지 본다. 제출 전·후, 공개 전·후, 판례 뒤.
 // 같은 검사에서 본인 화면에는 표식이 있는지도 본다(검사가 헛돌지 않게).
 import { expect, test, type Browser, type Page, type Response } from "@playwright/test";
-import { call, cmd, getView, issuedPeople, waitRun } from "./helpers";
+import { call, cmd, confirmAiRun, getView, issuedPeople, waitRun } from "./helpers";
 
 const RUN = Date.now().toString(36);
 const mark = (kind: string, role: string) => `ZQ${kind}${role}${RUN}`; // ASCII만: JSON·HTML 이스케이프에 안 걸린다
@@ -135,6 +135,7 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
       await paste.getByRole("button", { name: "올리기" }).click();
       await expect(page.getByText(`"${p.file}"을(를) 올렸습니다.`)).toBeVisible();
       await page.getByRole("button", { name: /^입장 후보 뽑기/ }).click();
+      await confirmAiRun(page);
       await expect(page.getByText("입장 후보 뽑기 완료")).toBeVisible({ timeout: 20_000 });
 
       // 고쳐서 포함(E): 카드 문장에 표식

@@ -1,9 +1,11 @@
-// GET /api/settings: 단계별 설정·키 존재·이 요청의 관리자 여부·LAN·테스트 모드. PUT: 관리자만 단계별 모델·강도 저장.
+// GET /api/settings: 단계별 설정·키 존재·이 요청의 관리자 여부·LAN·테스트 모드·요금제와 이번 달 처리량. PUT: 관리자만 단계별 모델·강도·요금제 저장.
 import { z } from "zod";
 import type { SettingsView } from "@/domain/view-types";
 import { adminAccess, handle, ok, parseWith, readJson, requireAdmin, type AdminVia } from "@/server/http";
 import { getRuntime } from "@/server/runtime";
-import { gatewayBaseUrl, getStageSettings, isLan, isTestMode, keyPresent, setStageSettings } from "@/server/settings";
+import { gatewayBaseUrl, getStageSettings, isLan, isTestMode, keyPresent, setPlan, setStageSettings } from "@/server/settings";
+import { planView } from "@/server/usage";
+import { SELECTABLE_MODELS } from "@/ai/models";
 import type { Db } from "@/server/db";
 
 export const runtime = "nodejs";
@@ -14,13 +16,15 @@ const PutSchema = z.strictObject({
     stage: z.enum(["extract", "cases", "compare", "decision-draft"]),
     model: z.string().trim().min(1).max(80),
     effort: z.enum(["low", "medium", "high", "xhigh"]),
-  })).min(1).max(4),
-});
+  })).min(1).max(4).optional(),
+  plan: z.enum(["free", "team"]).optional(),
+}).refine((b) => b.stages !== undefined || b.plan !== undefined, { message: "바꿀 설정이 없습니다." });
 
 function settingsView(db: Db, adminVia: AdminVia | null): SettingsView {
   return {
     stages: getStageSettings(db), keyPresent: keyPresent(), admin: adminVia !== null, adminVia, lan: isLan(),
     testMode: isTestMode(), gatewayBaseUrl: gatewayBaseUrl(),
+    plan: planView(db, null, new Date().toISOString()), selectableModels: [...SELECTABLE_MODELS],
   };
 }
 
@@ -36,7 +40,8 @@ export async function PUT(request: Request) {
     const via = requireAdmin(request);
     const body = parseWith(PutSchema, await readJson(request, 64 * 1024));
     const db = getRuntime().db;
-    setStageSettings(db, body.stages);
+    if (body.stages) setStageSettings(db, body.stages);
+    if (body.plan) setPlan(db, body.plan);
     return ok({ settings: settingsView(db, via) });
   });
 }

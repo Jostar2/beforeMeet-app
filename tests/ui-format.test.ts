@@ -1,3 +1,4 @@
+import { PLANS } from "@/domain/plan";
 // src/ui의 순수 함수: 날짜·시간·경로 표시, 한국어 이름, 링크 저장 목록, API 응답 해석.
 import { test, describe, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -204,7 +205,7 @@ describe("준비도 배지", () => {
 describe("AI 실행", () => {
   const run = (over: Partial<AiRun>): AiRun => ({
     id: "run_1", meetingId: "mtg_1", stage: "extract", targetId: null, model: "gpt-6-sol", effort: "low", status: "succeeded",
-    error: null, actorId: "par_1", privateTo: "par_1", inputHash: "h", staleInput: false, created: 3, dropped: 1, skipped: 0, usage: null,
+    error: null, actorId: "par_1", privateTo: "par_1", inputHash: "h", staleInput: false, created: 3, dropped: 1, skipped: 0, inputChars: 0, usage: null,
     startedAt: "2026-11-01T00:00:00.000Z", finishedAt: "2026-11-01T00:00:10.000Z", ...over,
   });
 
@@ -442,7 +443,7 @@ describe("관리자 토큰(#1·#4): 회의 만들기·설정 요청에 x-admin-t
     const calls = capture({ ok: true, settings: {}, meetingId: "m", organizerToken: null, participants: [], ping: {}, view: {}, result: null });
     await createMeeting({} as CreateMeetingInput);
     await getSettings();
-    await putSettings([]);
+    await putSettings({ stages: [] });
     await testGateway();
     await getView("t.m");
     await sendCommand("t.m", { type: "submit-stance" });
@@ -518,6 +519,7 @@ function miniView(over: Partial<MeetingView> = {}): MeetingView {
     brief: { published: null, draft: null, draftDiffersFromPublished: false },
     precedentLinks: [], runs: [], refIndex: {}, timeline: [],
     readiness: { phase: "setup", submitted: 0, participants: 3, agendas: [] }, todos: [], testMode: true,
+    plan: { ...PLANS.team, formats: [...PLANS.team.formats], month: "2026-11", monthChars: 0, monthRemaining: PLANS.team.monthlyChars, monthOverageKRW: 0, meetingChars: 0, participants: 3, extraParticipants: 0, extraParticipantFeeKRW: 0 },
     collection: { alignState: "manual", opensAt: null, closesAt: null, agendas: [] },
     myResponses: [], myPastes: [], alignments: [],
     ...over,

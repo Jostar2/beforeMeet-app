@@ -6,14 +6,24 @@ export type ModelFamily = "openai" | "anthropic" | "gemini";
 export const EFFORTS = ["low", "medium", "high", "xhigh"] as const satisfies readonly Effort[];
 export const AI_STAGES = ["extract", "cases", "compare", "decision-draft", "compress", "align"] as const satisfies readonly AiStage[];
 
-/** 게이트웨이 측정(2026-11-01)으로 고정한 단계 기본값. */
+/**
+ * 제품 AI는 Claude Sonnet 5.5 이상만 쓴다(2026-11-13 결정). 설정에서 고를 수 있는 모델도 이 둘뿐이다.
+ * 평가(evals/)의 모델은 따로 정한다.
+ */
+export const SELECTABLE_MODELS = ["claude-sonnet-5-5", "claude-opus-5-5"] as const;
+
+export function isSelectableModel(model: string): boolean {
+  return (SELECTABLE_MODELS as readonly string[]).includes(model.trim().toLowerCase());
+}
+
+/** 단계 기본값. 뽑기·압축은 가볍게, 사례는 중간, 비교·정렬은 깊게 본다. */
 export const STAGE_DEFAULTS: Record<AiStage, { model: string; effort: Effort }> = {
-  extract: { model: "gpt-6-sol", effort: "low" },
-  cases: { model: "gpt-6-astra", effort: "medium" },
-  compare: { model: "gpt-6-astra", effort: "high" },
-  "decision-draft": { model: "gpt-6-luna", effort: "low" },
-  compress: { model: "gpt-6-sol", effort: "low" },
-  align: { model: "gpt-6-astra", effort: "high" },
+  extract: { model: "claude-sonnet-5-5", effort: "low" },
+  cases: { model: "claude-sonnet-5-5", effort: "medium" },
+  compare: { model: "claude-sonnet-5-5", effort: "high" },
+  "decision-draft": { model: "claude-sonnet-5-5", effort: "medium" },
+  compress: { model: "claude-sonnet-5-5", effort: "low" },
+  align: { model: "claude-sonnet-5-5", effort: "high" },
 };
 
 /** 모델 이름으로 호출 계열을 고른다. 모르는 이름이면 null(호출하지 않는다). */
@@ -59,6 +69,9 @@ export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
   "gpt-6-luna": { input: 0.1, output: 0.5 },
   "gpt-6-sol": { input: 2, output: 10 },
   "gpt-6-astra": { input: 10, output: 50 },
+  // Claude 단가: Anthropic 공개 단가(1M 토큰당 USD). /v1/messages는 비용 헤더를 주면 그 값을 먼저 쓴다.
+  "claude-sonnet-5-5": { input: 2, output: 10 },
+  "claude-opus-5-5": { input: 4, output: 20 },
 };
 
 /** 토큰 × 단가. 모르는 모델이거나 토큰 수가 없으면 null. */

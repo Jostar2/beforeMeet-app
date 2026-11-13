@@ -374,6 +374,7 @@ export interface AiRun {
   created: number; // 만든 행 수
   dropped: number; // 근거 검증에서 버린 수
   skipped: number; // 이미 있는 것과 같아 만들지 않은 수
+  inputChars: number; // 처리량: AI에 보낸 입력 글자 수(재시도 포함). 대기 중에는 예상값
   usage: { inputTokens: number | null; outputTokens: number | null; costUsd: number | null } | null;
   startedAt: IsoTime;
   finishedAt: IsoTime | null;

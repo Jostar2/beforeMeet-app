@@ -57,7 +57,7 @@ function seed(ctx: Ctx) {
     insert(db, "artifacts", { id: `art_${l}`, participantId: pid(w), kind: "doc", name: `${artName}.md`, content: `첫 줄\n${art}\n${quote}\n`, sha256: "0".repeat(64), lineCount: 3, createdAt: ctx.now() });
     insert(db, "aiRuns", {
       id: `run_${l}`, meetingId: MID, stage: "extract", targetId: null, model: "gpt-6-sol", effort: "low", status: "failed", error: run,
-      actorId: pid(w), privateTo: pid(w), inputHash: `hash-${l}`, request: {}, staleInput: false, created: 2, dropped: 0, skipped: 0, usage: null, startedAt: ctx.now(), finishedAt: ctx.now(),
+      actorId: pid(w), privateTo: pid(w), inputHash: `hash-${l}`, request: {}, staleInput: false, created: 2, dropped: 0, skipped: 0, inputChars: 0, usage: null, startedAt: ctx.now(), finishedAt: ctx.now(),
     });
     insert(db, "candidates", { id: `cand_${l}1`, participantId: pid(w), agendaId: AGD, kind: "constraint", text: cand, evidence: [{ artifactId: `art_${l}`, startLine: 3, endLine: 3, quote }], needsConfirmation: false, status: "pending", aiRunId: `run_${l}`, createdAt: ctx.now() });
     insert(db, "candidates", { id: `cand_${l}2`, participantId: pid(w), agendaId: AGD, kind: "priority", text: candEx, evidence: [{ artifactId: `art_${l}`, startLine: 2, endLine: 2, quote: art }], needsConfirmation: false, status: "excluded", aiRunId: `run_${l}`, createdAt: ctx.now() });

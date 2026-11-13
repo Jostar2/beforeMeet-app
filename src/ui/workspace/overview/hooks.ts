@@ -17,7 +17,8 @@ export function useAction() {
       await fn();
       return true;
     } catch (e) {
-      setError(errorMessage(e));
+      // 사용자가 확인 창에서 취소한 것(AI 실행 전 확인)은 오류로 보이지 않는다.
+      setError(e instanceof DOMException && e.name === "AbortError" ? null : errorMessage(e));
       return false;
     } finally {
       setPending(false);

@@ -23,6 +23,7 @@ import { absoluteUrl, useAction, useCopy } from "./hooks";
 import { INTENT_ADD_PERSON } from "./intents";
 import { RotateLinkDialog } from "./RotateLink";
 import { LINK_ONCE_NOTICE, useIssuedUrl } from "./SendLinks";
+import { formatKRW } from "@/domain/plan";
 import styles from "./Overview.module.css";
 
 /** 새로 받은 링크(추가·재발급 뒤). 이 화면에서만 들고 있다. */
@@ -31,6 +32,13 @@ interface FreshLink { participantId: string; name: string; url: string; kind: "a
 const focusRowAction = (participantId: string) => requestAnimationFrame(() => {
   document.getElementById(participantId)?.querySelector<HTMLButtonElement>("button[aria-haspopup='menu']")?.focus();
 });
+
+/** 요금제 기본 인원과 추가 요금(표시만). */
+function participantPlanLine(plan: TabProps["view"]["plan"]): string {
+  const base = `${plan.label} 요금제 기본 ${plan.includedParticipants}명(여는 사람 포함)`;
+  if (plan.extraParticipants === 0) return plan.extraParticipantKRW === null ? `${base}까지 넣을 수 있습니다.` : `${base}, 넘으면 1명당 ${formatKRW(plan.extraParticipantKRW)}입니다.`;
+  return `${base}을 ${plan.extraParticipants}명 넘었습니다. 추가 요금 ${formatKRW(plan.extraParticipantFeeKRW)}(v0은 표시만 합니다).`;
+}
 
 export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick<TabProps, "view" | "send"> & {
   /** 추가 양식 열림(머리 ⋯ 메뉴 "참석자 추가"로 연다) */
@@ -125,6 +133,7 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
           );
         })}
       </List>
+      {isOrganizer ? <p className={styles.muted}>{participantPlanLine(view.plan)}</p> : null}
       <LiveRegion>
         {copied && copied !== "all" && !copied.startsWith("fresh-") ? <p className={styles.muted}>{copiedName ?? "참석자"} 링크를 복사했습니다.</p> : null}
         {copied?.startsWith("fresh-") ? <span className="sr-only">링크를 복사했습니다.</span> : null}

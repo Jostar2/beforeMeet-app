@@ -2,11 +2,14 @@
 import { createHash } from "node:crypto";
 import { emit, type Actor, type AiRunner, type Ctx } from "@/server/context";
 import type { AiRun, AiStage, Id } from "@/domain/types";
+import type { Command } from "@/domain/commands";
 import { DomainError, forbidden, invalid, notFound } from "@/domain/errors";
 import type { Db } from "@/server/db";
 import { transaction } from "@/server/db";
 import { get, insert, list, query, update } from "@/server/repo";
-import { getStageSetting } from "@/server/settings";
+import { getPlan, getStageSetting } from "@/server/settings";
+import { meetingChars, monthChars } from "@/server/usage";
+import { judgeUsage, type UsageEstimate } from "@/domain/plan";
 import { AI_LIMITS } from "@/server/limits";
 import { createDefaultTransport, redact, type AiTransport, type AiUsage } from "./transport";
 import { PROMPT_VERSION } from "./prompts";
@@ -173,24 +176,36 @@ export function promptFor(si: StageInput): { system: string; user: string } {
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-/** 넘으면 조용히 자르지 않고 invalid. extract면 뺄 작업물을 큰 것부터 알려 준다. */
-function checkSize(si: StageInput): void {
+/** 처리량: 한 번 호출할 때 AI에 보내는 입력 글자 수(시스템 지시 + 사용자 입력). */
+export function promptChars(si: StageInput): number {
   const p = promptFor(si);
-  const total = p.system.length + p.user.length;
+  return p.system.length + p.user.length;
+}
+
+/** over자 이상을 줄이려면 뺄 작업물(큰 것부터). extract가 아니면 null. */
+function removeHint(si: StageInput, over: number): string | null {
+  if (si.stage !== "extract") return null;
+  const sorted = [...si.input.artifacts].map((a) => ({ a, len: artifactPromptLength(a) })).sort((x, y) => y.len - x.len);
+  const remove: string[] = [];
+  for (const { a, len } of sorted) {
+    if (over <= 0) break;
+    remove.push(`${a.name}(${fmt(len)}자)`);
+    over -= len;
+  }
+  return `다음 작업물을 빼고 다시 시도하세요: ${remove.join(", ")}`;
+}
+
+/** 넘으면 조용히 자르지 않고 invalid. extract면 뺄 작업물을 큰 것부터 알려 준다. */
+function checkSize(si: StageInput, total: number): void {
   const limit = AI_LIMITS.extractMaxChars;
   if (total <= limit) return;
-  if (si.stage === "extract") {
-    const sorted = [...si.input.artifacts].map((a) => ({ a, len: artifactPromptLength(a) })).sort((x, y) => y.len - x.len);
-    let over = total - limit;
-    const remove: string[] = [];
-    for (const { a, len } of sorted) {
-      if (over <= 0) break;
-      remove.push(`${a.name}(${fmt(len)}자)`);
-      over -= len;
-    }
-    throw invalid(`AI 입력이 ${fmt(limit)}자를 넘습니다(${fmt(total)}자). 다음 작업물을 빼고 다시 시도하세요: ${remove.join(", ")}`);
-  }
-  throw invalid(`AI 입력이 ${fmt(limit)}자를 넘습니다(${fmt(total)}자). 이 단계에 들어갈 공유 카드·답이 너무 많습니다.`);
+  const hint = removeHint(si, total - limit) ?? "이 단계에 들어갈 공유 카드·답이 너무 많습니다.";
+  throw invalid(`AI 입력이 ${fmt(limit)}자를 넘습니다(${fmt(total)}자). ${hint}`);
+}
+
+/** 요금제 처리량 판정(회의당 한도, free 월 한도). */
+function judge(ctx: Ctx, meetingId: Id, si: StageInput, runChars: number): UsageEstimate {
+  return judgeUsage(getPlan(ctx.db), { runChars, meetingChars: meetingChars(ctx.db, meetingId), monthChars: monthChars(ctx.db, ctx.now()) }, (over) => removeHint(si, over));
 }
 
 // ── 권한·조건 ──────────────────────────────────────────────
@@ -323,11 +338,11 @@ function checkDuplicate(ctx: Ctx, actor: Actor, request: RunRequest): void {
   if (same.length > 0) throw invalid("같은 실행이 진행 중입니다. 끝난 뒤 다시 시도하세요.");
 }
 
-export function createRun(ctx: Ctx, actor: Actor, request: RunRequest): Id {
+/** 실행 전 검사 공통(createRun·estimateRun). 입력과 처리량 판정을 돌려준다. */
+function prepare(ctx: Ctx, actor: Actor, request: RunRequest): { si: StageInput; estimate: UsageEstimate } {
   authorize(ctx, actor, request);
   checkDuplicate(ctx, actor, request);
-  const now = ctx.now();
-  checkRateLimit(ctx, actor, now);
+  checkRateLimit(ctx, actor, ctx.now());
   // 정렬은 참여율이 모자라면 실행하지 않는다(아키텍처.md 4.1). 강제 실행은 여는 사람이 forceAlign로 넘긴다.
   if (request.stage === "align") {
     const mode = agendaAlignMode(ctx, actor.meetingId, request.agendaId);
@@ -335,7 +350,24 @@ export function createRun(ctx: Ctx, actor: Actor, request: RunRequest): Id {
   }
   const si = buildInput(ctx.db, actor.meetingId, actor.participantId, request);
   checkPreconditions(si);
-  checkSize(si);
+  const chars = promptChars(si);
+  checkSize(si, chars);
+  return { si, estimate: judge(ctx, actor.meetingId, si, chars) };
+}
+
+/**
+ * 실행 전 예상(POST /api/estimate). 실행하지 않고 처리량·남은 월 처리량·초과 요금을 계산한다.
+ * 한도에 막히면 blocked에 실행 명령과 같은 문장을 담아 돌려준다(던지지 않는다). 다른 검사 실패는 던진다.
+ * 재시도(형식 오류 때 1회)는 처리량을 더 쓸 수 있으므로 예상은 첫 호출 기준이다.
+ */
+export function estimateRun(ctx: Ctx, actor: Actor, request: RunRequest): UsageEstimate {
+  return prepare(ctx, actor, request).estimate;
+}
+
+export function createRun(ctx: Ctx, actor: Actor, request: RunRequest): Id {
+  const now = ctx.now();
+  const { si, estimate } = prepare(ctx, actor, request);
+  if (estimate.blocked) throw new DomainError(estimate.blocked.code, estimate.blocked.message);
   const setting = getStageSetting(ctx.db, request.stage);
   const runId = ctx.newId("run");
   const privateTo = request.stage === "extract" || request.stage === "compress" ? actor.participantId : null;
@@ -344,7 +376,7 @@ export function createRun(ctx: Ctx, actor: Actor, request: RunRequest): Id {
     targetId: request.stage === "extract" ? null : request.agendaId,
     model: setting.model, effort: setting.effort, status: "queued", error: null,
     actorId: actor.participantId, privateTo, inputHash: hashInput(si), request: { ...request }, staleInput: false,
-    created: 0, dropped: 0, skipped: 0, usage: null, startedAt: now, finishedAt: null,
+    created: 0, dropped: 0, skipped: 0, inputChars: estimate.runChars, usage: null, startedAt: now, finishedAt: null,
   });
   emit(ctx, {
     meetingId: actor.meetingId, actorId: actor.participantId, type: "ai.queued", targetType: "aiRun", targetId: runId,
@@ -542,11 +574,19 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
   });
   if (!run) return;
   let usage: AiUsage | null = null;
+  // 처리량은 실제로 보낸 입력(재시도 포함)으로 고쳐 적는다. 보내기 전에 실패하면 0.
+  let sentChars = 0;
+  const counted: AiTransport = {
+    callStructured(req) {
+      sentChars += req.system.length + req.user.length;
+      return transport.callStructured(req);
+    },
+  };
   try {
     const request = loadRequest(ctx.db, run);
     const si = buildInput(ctx.db, run.meetingId, run.actorId, request);
     const staleAtStart = hashInput(si) !== run.inputHash;
-    const out = await runStage(transport, { model: run.model, effort: run.effort }, si);
+    const out = await runStage(counted, { model: run.model, effort: run.effort }, si);
     usage = out.usage;
     transaction(ctx.db, () => {
       const me = get(ctx.db, "participants", { id: run.actorId });
@@ -560,10 +600,10 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
       }
       const staleInput = staleAtStart || hashInput(latest) !== run.inputHash;
       const { created, skipped } = saveRows(ctx, run, out.result, staleInput, out.note);
-      update(ctx.db, "aiRuns", { id: run.id }, { status: "succeeded", error: null, staleInput, created, dropped: out.dropped, skipped, usage, finishedAt: ctx.now() });
+      update(ctx.db, "aiRuns", { id: run.id }, { status: "succeeded", error: null, staleInput, created, dropped: out.dropped, skipped, usage, inputChars: sentChars, finishedAt: ctx.now() });
       emit(ctx, {
         meetingId: run.meetingId, actorId: null, type: "ai.succeeded", targetType: "aiRun", targetId: run.id,
-        payload: { stage: run.stage, created, dropped: out.dropped, skipped, staleInput, model: out.model, calls: out.calls, note: out.note ?? null, promptVersion: PROMPT_VERSION[run.stage as AiStage] },
+        payload: { stage: run.stage, created, dropped: out.dropped, skipped, staleInput, model: out.model, calls: out.calls, inputChars: sentChars, note: out.note ?? null, promptVersion: PROMPT_VERSION[run.stage as AiStage] },
         privateTo: run.privateTo,
       });
     });
@@ -578,7 +618,7 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
     const calls = error instanceof AiStageError ? error.calls : null;
     try {
       transaction(ctx.db, () => {
-        update(ctx.db, "aiRuns", { id: run.id }, { status: "failed", error: message, usage, finishedAt: ctx.now() });
+        update(ctx.db, "aiRuns", { id: run.id }, { status: "failed", error: message, usage, inputChars: sentChars, finishedAt: ctx.now() });
         emit(ctx, {
           meetingId: run.meetingId, actorId: null, type: "ai.failed", targetType: "aiRun", targetId: run.id,
           payload: { stage: run.stage, error: message, calls }, privateTo: run.privateTo,
@@ -606,4 +646,17 @@ export function createAiRunner(deps: { getCtx: () => Ctx; transport?: AiTranspor
       while (pending.size) await Promise.all([...pending]);
     },
   };
+}
+
+/** AI 명령 → 실행 요청(예상 계산용). AI 명령이 아니면 null. */
+export function runRequestOf(command: Command): RunRequest | null {
+  switch (command.type) {
+    case "run-extraction": return { stage: "extract", artifactIds: [...new Set(command.artifactIds)] };
+    case "run-compress": return { stage: "compress", agendaId: command.agendaId };
+    case "run-align": return { stage: "align", agendaId: command.agendaId };
+    case "generate-cases": return { stage: "cases", agendaId: command.agendaId };
+    case "run-comparison": return { stage: "compare", agendaId: command.agendaId };
+    case "draft-decision": return { stage: "decision-draft", agendaId: command.agendaId };
+    default: return null;
+  }
 }

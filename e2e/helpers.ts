@@ -199,3 +199,12 @@ export async function openFold(page: Page, title: string, scope: Page | Locator 
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
+
+/** AI 실행 전 확인 창(처리량 예상)이 뜨면 숫자를 보고 실행을 누른다. */
+export async function confirmAiRun(page: Page): Promise<void> {
+  const dlg = page.locator("dialog[open]").filter({ hasText: "AI 실행 전 확인" });
+  await expect(dlg).toBeVisible();
+  await expect(dlg.getByText("이번 실행 처리량(예상)")).toBeVisible();
+  await dlg.getByRole("button", { name: "실행", exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+}

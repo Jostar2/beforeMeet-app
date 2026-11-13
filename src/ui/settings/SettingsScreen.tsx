@@ -6,6 +6,7 @@ import { PlugZap, Save, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { AiStage, Effort } from "@/domain/types";
 import type { SettingsView, StageSetting } from "@/domain/view-types";
+import { PLANS, formatChars, formatKRW, type PlanId } from "@/domain/plan";
 import { errorMessage, getSettings, getSlack, isApiError, putSettings, putSlack, testGateway, testSlack, type GatewayTestResult, type SlackStatusView } from "../api";
 import { AdminTokenForm, ForgetAdminToken } from "../admin/AdminToken";
 import { formatLatency, formatUsd } from "../format";
@@ -137,9 +138,69 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
         </PropertyPanel>
       </Section>
 
-      <StageForm settings={settings} models={ping?.ok ? ping.models : []} onSaved={onSaved} onForbidden={setAskToken} />
+      <PlanSection settings={settings} onSaved={onSaved} onForbidden={setAskToken} />
+      <StageForm settings={settings} models={settings.selectableModels} onSaved={onSaved} onForbidden={setAskToken} />
       <SlackSection admin={settings.admin} onForbidden={setAskToken} />
     </div>
+  );
+}
+
+const PLAN_OPTIONS: PlanId[] = ["free", "team"];
+
+/** 요금제 고르기(v0: 결제 없음)와 이번 달 처리량. 값은 src/domain/plan.ts. */
+function PlanSection({ settings, onSaved, onForbidden }: { settings: SettingsView; onSaved: (s: SettingsView) => void; onForbidden: (message: string) => void }) {
+  const id = useId();
+  const plan = settings.plan;
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+
+  async function choose(next: PlanId) {
+    if (next === plan.id) return;
+    setSaving(true);
+    setMessage(null);
+    try {
+      const saved = await putSettings({ plan: next });
+      onSaved(saved);
+      setMessage({ tone: "success", text: `${PLANS[next].label} 요금제로 바꿨습니다.` });
+    } catch (e) {
+      setMessage({ tone: "error", text: errorMessage(e) });
+      if (isApiError(e) && e.code === "forbidden") onForbidden(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Section title="요금제" description="v0은 결제 없이 여기서 고릅니다. 처리량은 AI에 보낸 입력 글자 수입니다.">
+      <fieldset className={styles.planGroup} disabled={!settings.admin || saving}>
+        <legend className="sr-only">요금제</legend>
+        {PLAN_OPTIONS.map((p) => {
+          const v = PLANS[p];
+          return (
+            <label key={p} className={styles.planOption} htmlFor={`${id}-${p}`}>
+              <input type="radio" id={`${id}-${p}`} name={`${id}-plan`} value={p} checked={plan.id === p} onChange={() => void choose(p)} />
+              <span>
+                <strong>{v.label}</strong> {v.priceKRW ? `월 ${formatKRW(v.priceKRW)}` : "0원"}
+                <span className={styles.muted}>
+                  {" · "}참석자 {v.includedParticipants}명{v.extraParticipantKRW !== null ? `(추가 1명 ${formatKRW(v.extraParticipantKRW)})` : "까지"}
+                  {" · "}월 {formatChars(v.monthlyChars)}{v.overagePer10kCharsKRW !== null ? `(초과 1만 자당 ${formatKRW(v.overagePer10kCharsKRW)})` : "까지"}
+                  {" · "}회의당 {formatChars(v.perMeetingChars)}
+                  {" · "}{v.formats.includes("docx") ? "텍스트·DOCX·PDF·AI 대화 JSON" : "텍스트 파일만"}, 파일당 {v.fileMaxBytes / 1024 / 1024}MB
+                </span>
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
+      <PropertyPanel label="이번 달 처리량" className={styles.panel}>
+        <PropertyField name={`${plan.month} 사용`}>{formatChars(plan.monthChars)} / {formatChars(plan.monthlyChars)}</PropertyField>
+        <PropertyField name="남은 처리량">{formatChars(plan.monthRemaining)}</PropertyField>
+        {plan.overagePer10kCharsKRW !== null ? <PropertyField name="초과 요금(표시만)">{formatKRW(plan.monthOverageKRW)}</PropertyField> : null}
+      </PropertyPanel>
+      <LiveRegion>
+        {message ? <Alert tone={message.tone} announce={false} onDismiss={() => setMessage(null)}>{message.text}</Alert> : null}
+      </LiveRegion>
+    </Section>
   );
 }
 
@@ -164,7 +225,7 @@ function StageForm({ settings, models, onSaved, onForbidden }: { settings: Setti
     setSaving(true);
     setMessage(null);
     try {
-      const next = await putSettings(changed.map((s) => ({ stage: s.stage, model: draft[s.stage].model.trim(), effort: draft[s.stage].effort })));
+      const next = await putSettings({ stages: changed.map((s) => ({ stage: s.stage, model: draft[s.stage].model.trim(), effort: draft[s.stage].effort })) });
       onSaved(next);
       setDraft(toDraft(next.stages));
       setMessage({ tone: "success", text: `${changed.length}개 단계를 저장했습니다. 다음 AI 실행부터 적용됩니다.` });
@@ -179,7 +240,7 @@ function StageForm({ settings, models, onSaved, onForbidden }: { settings: Setti
   return (
     <Section
       title="단계별 모델"
-      description={models.length > 0 ? "연결 시험으로 받은 모델 목록에서 고릅니다." : "연결 시험 전에는 모델 이름을 직접 적습니다."}
+      description={`제품 AI는 Claude Sonnet 5.5 이상만 씁니다. 고를 수 있는 모델: ${models.join(", ")}.`}
     >
       <div className={styles.stages} role="group" aria-label="단계별 모델과 추론 강도">
         <div className={styles.stageHeader} aria-hidden="true">

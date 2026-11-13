@@ -66,7 +66,7 @@ after(() => {
 const createReq = (headers: Record<string, string> = {}) =>
   new Request(`${BASE}/api/meetings`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(INPUT) });
 const putReq = (headers: Record<string, string> = {}) =>
-  new Request(`${BASE}/api/settings`, { method: "PUT", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ stages: [{ stage: "extract", model: "gpt-6-luna", effort: "low" }] }) });
+  new Request(`${BASE}/api/settings`, { method: "PUT", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ stages: [{ stage: "extract", model: "claude-opus-5-5", effort: "low" }] }) });
 const getSettings = async (headers: Record<string, string> = {}) =>
   ((await (await r.settings.GET(new Request(`${BASE}/api/settings`, { headers }))).json()) as { settings: SettingsView }).settings;
 const codeOf = async (res: Response) => ((await res.json()) as { error?: { code: string } }).error?.code;
@@ -146,7 +146,7 @@ test("설정: PUT·연결 시험은 관리자만. GET은 요청 기준 admin·ad
   const put = await r.settings.PUT(putReq({ "x-admin-token": token }));
   assert.equal(put.status, 200, await put.clone().text());
   const saved = ((await put.json()) as { settings: SettingsView }).settings;
-  assert.equal(saved.stages.find((s) => s.stage === "extract")?.model, "gpt-6-luna");
+  assert.equal(saved.stages.find((s) => s.stage === "extract")?.model, "claude-opus-5-5");
   assert.deepEqual([saved.admin, saved.adminVia, saved.lan], [true, "token", true]);
 
   const anon = await getSettings({ host: "127.0.0.1:3010" });

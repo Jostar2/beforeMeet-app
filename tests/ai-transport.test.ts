@@ -118,7 +118,7 @@ test("claude 계열: /v1/messages 스트림, x-api-key, tool_choice emit, output
   const t = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch });
   const res = await t.callStructured(req("claude-sonnet-5-5", { effort: "medium" }));
   assert.deepEqual(res.output, OUT);
-  assert.deepEqual(res.usage, { inputTokens: 800, outputTokens: 57, costUsd: null });
+  assert.deepEqual(res.usage, { inputTokens: 800, outputTokens: 57, costUsd: 0.00217 });
   assert.equal(calls[0].url, "https://gw.test/v1/messages");
   const headers = calls[0].init.headers as Record<string, string>;
   assert.equal(headers["x-api-key"], KEY);
@@ -255,24 +255,26 @@ test("listModels·pingGateway: 정렬된 목록, 누적 사용액 헤더, 실패
 test("단계 설정: 기본값, 부분 저장, 형식 검사", () => {
   const ctx = makeTestCtx();
   assert.deepEqual(getStageSettings(ctx.db), [
-    { stage: "extract", model: "gpt-6-sol", effort: "low" },
-    { stage: "cases", model: "gpt-6-astra", effort: "medium" },
-    { stage: "compare", model: "gpt-6-astra", effort: "high" },
-    { stage: "decision-draft", model: "gpt-6-luna", effort: "low" },
-    { stage: "compress", model: "gpt-6-sol", effort: "low" },
-    { stage: "align", model: "gpt-6-astra", effort: "high" },
+    { stage: "extract", model: "claude-sonnet-5-5", effort: "low" },
+    { stage: "cases", model: "claude-sonnet-5-5", effort: "medium" },
+    { stage: "compare", model: "claude-sonnet-5-5", effort: "high" },
+    { stage: "decision-draft", model: "claude-sonnet-5-5", effort: "medium" },
+    { stage: "compress", model: "claude-sonnet-5-5", effort: "low" },
+    { stage: "align", model: "claude-sonnet-5-5", effort: "high" },
   ]);
   setStageSettings(ctx.db, [{ stage: "compare", model: "claude-opus-5-5", effort: "xhigh" }]);
   const after = getStageSettings(ctx.db);
   assert.deepEqual(after[2], { stage: "compare", model: "claude-opus-5-5", effort: "xhigh" });
-  assert.deepEqual(after[0], { stage: "extract", model: "gpt-6-sol", effort: "low" });
+  assert.deepEqual(after[0], { stage: "extract", model: "claude-sonnet-5-5", effort: "low" });
   const bad = (s: unknown) => assert.throws(() => setStageSettings(ctx.db, [s as never]), (e: unknown) => e instanceof DomainError && e.code === "invalid");
   bad({ stage: "cases", model: "gpt 6; rm -rf", effort: "low" });
   bad({ stage: "cases", model: "x".repeat(81), effort: "low" });
   bad({ stage: "cases", model: "llama-3", effort: "low" });
-  bad({ stage: "cases", model: "gpt-6-sol", effort: "max" });
-  bad({ stage: "nope", model: "gpt-6-sol", effort: "low" });
-  assert.throws(() => setStageSettings(ctx.db, [{ stage: "cases", model: "gpt-6-sol", effort: "low" }, { stage: "cases", model: "gpt-6-sol", effort: "low" }]), DomainError);
+  bad({ stage: "cases", model: "gpt-6-sol", effort: "low" }); // Sonnet 5.5 미만·다른 계열은 고를 수 없다
+  bad({ stage: "cases", model: "claude-haiku-4-5", effort: "low" });
+  bad({ stage: "cases", model: "claude-sonnet-5-5", effort: "max" });
+  bad({ stage: "nope", model: "claude-sonnet-5-5", effort: "low" });
+  assert.throws(() => setStageSettings(ctx.db, [{ stage: "cases", model: "claude-sonnet-5-5", effort: "low" }, { stage: "cases", model: "claude-sonnet-5-5", effort: "low" }]), DomainError);
   assert.deepEqual(getStageSettings(ctx.db), after, "실패한 저장은 아무것도 바꾸지 않는다");
 });
 
@@ -337,7 +339,10 @@ test("#20 비용 헤더가 없으면 토큰 × 단가로 costUsd를 채우고, �
   assert.deepEqual(MODEL_PRICES["gpt-6-sol"], { input: 2, output: 10 });
   assert.deepEqual(MODEL_PRICES["gpt-6-astra"], { input: 10, output: 50 });
   assert.equal(estimateCostUsd("gpt-6-astra", { inputTokens: 1_000_000, outputTokens: 0 }), 10);
-  assert.equal(estimateCostUsd("claude-opus-5-5", { inputTokens: 10, outputTokens: 10 }), null);
+  assert.deepEqual(MODEL_PRICES["claude-sonnet-5-5"], { input: 2, output: 10 });
+  assert.deepEqual(MODEL_PRICES["claude-opus-5-5"], { input: 4, output: 20 });
+  assert.equal(estimateCostUsd("claude-opus-5-5", { inputTokens: 1_000_000, outputTokens: 1_000_000 }), 24);
+  assert.equal(estimateCostUsd("claude-fable-5-1", { inputTokens: 10, outputTokens: 10 }), null);
   assert.equal(estimateCostUsd("gpt-6-sol", { inputTokens: null, outputTokens: 10 }), null);
   const body = (model: string) => sse([
     { type: "response.output_text.delta", delta: JSON.stringify(OUT) },

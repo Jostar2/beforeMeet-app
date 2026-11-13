@@ -18,10 +18,12 @@
 ## 단계
 | 단계 | 기본 모델 / 강도 | 입력 (이것만) | 출력 | 결과 상태 |
 |---|---|---|---|---|
-| `extract` | gpt-6-sol / low | 회의 목적, 안건 목록, 본인 역할, **본인** 작업물(줄 번호 붙임) | 입장 후보[]: agendaId?, kind, text, evidence[{artifactId,startLine,endLine}], needsConfirmation | StanceCandidate `pending`, privateTo 본인 |
-| `cases` | gpt-6-astra / medium | 목적, 안건 1개, 그 안건의 shared 카드(역할·카드 id·문장) | 사례 2~4개(넘치면 앞 4개): scenario, question, rationale, predicted[{participantId, answer, cardIds}], distinctGroups | Case `draft`, discriminating = 남은 예상 답의 answer를 정규화해 센 서로 다른 답 수 ≥ 2 그리고 distinctGroups ≥ 2 |
-| `compare` | gpt-6-astra / high | 목적, 안건 1개(또는 목적 비교), 공개된 사례와 답, shared 카드, 거절된 바꿔 말하기 | Divergence 후보[]: category, summary, participantIds, citations[Ref], route, inform? | Divergence `candidate`. 저장할 때 인용이 지금 DB와 다르면(카드 revision 불일치·shared 아님, 답 revision 불일치) evidenceChanged=true |
-| `decision-draft` | gpt-6-luna / low | 안건, accepted Divergence, 인용된 카드·답 | statement, rationale, dissent?, consequences?, confirmation? | Decision `draft`, origin `ai-draft`. 실행 중 입력이 바뀌었거나(staleInput) 연결한 Divergence가 evidenceChanged면 evidenceChanged=true |
+| `extract` | claude-sonnet-5-5 / low | 회의 목적, 안건 목록, 본인 역할, **본인** 작업물(줄 번호 붙임) | 입장 후보[]: agendaId?, kind, text, evidence[{artifactId,startLine,endLine}], needsConfirmation | StanceCandidate `pending`, privateTo 본인 |
+| `cases` | claude-sonnet-5-5 / medium | 목적, 안건 1개, 그 안건의 shared 카드(역할·카드 id·문장) | 사례 2~4개(넘치면 앞 4개): scenario, question, rationale, predicted[{participantId, answer, cardIds}], distinctGroups | Case `draft`, discriminating = 남은 예상 답의 answer를 정규화해 센 서로 다른 답 수 ≥ 2 그리고 distinctGroups ≥ 2 |
+| `compare` | claude-sonnet-5-5 / high | 목적, 안건 1개(또는 목적 비교), 공개된 사례와 답, shared 카드, 거절된 바꿔 말하기 | Divergence 후보[]: category, summary, participantIds, citations[Ref], route, inform? | Divergence `candidate`. 저장할 때 인용이 지금 DB와 다르면(카드 revision 불일치·shared 아님, 답 revision 불일치) evidenceChanged=true |
+| `decision-draft` | claude-sonnet-5-5 / medium | 안건, accepted Divergence, 인용된 카드·답 | statement, rationale, dissent?, consequences?, confirmation? | Decision `draft`, origin `ai-draft`. 실행 중 입력이 바뀌었거나(staleInput) 연결한 Divergence가 evidenceChanged면 evidenceChanged=true |
+
+`compress`는 claude-sonnet-5-5 / low, `align`은 claude-sonnet-5-5 / high. 제품 AI는 Claude Sonnet 5.5 이상만 쓴다: 설정에서 고를 수 있는 모델은 `claude-sonnet-5-5`, `claude-opus-5-5`뿐이고(`src/ai/models.ts` SELECTABLE_MODELS), 다른 이름은 저장을 거부하며 예전에 저장된 다른 모델은 그 단계 기본값으로 읽는다. 호출은 `/v1/messages` + `tool_choice` emit 강제(thinking 없음). 평가(`evals/`)의 모델은 따로 정한다.
 
 단계별 모델·강도는 설정(settings 테이블)에서 바꾼다. 설정 화면은 모델 목록과 계열별 구조화 방식, "effort 적용 확인 불가" 경고를 보여 준다.
 
@@ -43,7 +45,8 @@
 ## 실행 제한과 비용
 - 같은 회의·단계·대상(안건, 목적 비교는 null, `extract`는 행위자)의 `queued`/`running` 실행이 있으면 새 실행을 `invalid`("같은 실행이 진행 중입니다")로 막는다.
 - 호출 한도(aiRuns 행, 최근 1시간): 참석자당 30회, 회의당 120회, 서버 전체 400회. 회의당 동시 실행 4개. 넘으면 `rate_limited`. 한 실행은 재시도까지 최대 2번 호출한다. 실제 호출 수(재시도 포함)는 `ai.succeeded`/`ai.failed` 이벤트 payload의 `calls`에 남긴다.
-- 비용: 응답 헤더 `x-litellm-response-cost`가 있으면 그 값, 없으면(`/v1/responses` 스트림) 토큰 × 단가로 `usage.costUsd`를 채운다. 그래서 gpt 계열의 costUsd는 추정값이다(캐시 입력 할인 미반영, 과대 추정 쪽). 단가표는 `src/ai/models.ts` MODEL_PRICES(1M 토큰당 USD, 2026-11-01 측정: gpt-6-luna 0.1/0.5, gpt-6-sol 2/10, gpt-6-astra 10/50). 단가표에 없는 모델은 null.
+- 비용: 응답 헤더 `x-litellm-response-cost`가 있으면 그 값, 없으면(`/v1/responses` 스트림) 토큰 × 단가로 `usage.costUsd`를 채운다. 그래서 gpt 계열의 costUsd는 추정값이다(캐시 입력 할인 미반영, 과대 추정 쪽). 단가표는 `src/ai/models.ts` MODEL_PRICES(1M 토큰당 USD, 2026-11-01 측정: gpt-6-luna 0.1/0.5, gpt-6-sol 2/10, gpt-6-astra 10/50; Claude: claude-sonnet-5-5 2/10, claude-opus-5-5 4/20). 단가표에 없는 모델은 null.
+- 처리량(요금제 계량): 실행마다 AI에 보낸 입력 글자 수를 `aiRuns.inputChars`에 남기고 `ai.succeeded` payload에도 넣는다. 한도는 architecture.md "제한".
 
 ## 전송 계층 (테스트 경계)
 - `AiTransport` 인터페이스 하나. 실제 구현 `LabGatewayTransport`. 테스트 구현 `FixtureTransport`는 `BM_TEST_MODE=1`이고 `BM_AI_TRANSPORT=fixture`일 때만 서버가 고른다. 이때 모든 화면 상단에 "테스트 모드: 고정 AI 응답" 띠가 보인다.

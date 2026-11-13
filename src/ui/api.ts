@@ -3,6 +3,7 @@
 import type { Command, CreateMeetingInput } from "@/domain/commands";
 import type { ErrorCode } from "@/domain/errors";
 import type { DivergenceCategory, PrecedentStatus } from "@/domain/types";
+import type { PlanId, UsageEstimate } from "@/domain/plan";
 import type { MeetingView, PrecedentDetail, PrecedentListItem, SettingsView, StageSetting } from "@/domain/view-types";
 
 /** 서버 오류 코드 + 네트워크·응답 해석 실패(클라이언트에서만 생김). */
@@ -164,6 +165,11 @@ export async function sendCommand<R = unknown>(token: string, command: Command, 
   return { view: body.view as unknown as MeetingView, result: (body.result ?? null) as R };
 }
 
+/** AI 명령을 실행하지 않고 처리량 예상을 받는다(POST /api/estimate). 한도에 막히면 blocked에 이유가 온다. */
+export async function estimateCommand(token: string, command: Command, signal?: AbortSignal): Promise<UsageEstimate> {
+  return unwrap<UsageEstimate>(await request("/api/estimate", { method: "POST", token, body: command, signal }), "estimate");
+}
+
 /** AI 명령(run-extraction 등)의 result. */
 export const runIdOf = (result: unknown): string | null =>
   isObject(result) && typeof result.runId === "string" ? result.runId : null;
@@ -215,8 +221,8 @@ export async function getSettings(signal?: AbortSignal): Promise<SettingsView> {
   return unwrap<SettingsView>(await request("/api/settings", { signal, admin: true }), "settings");
 }
 
-export async function putSettings(stages: StageSetting[], signal?: AbortSignal): Promise<SettingsView> {
-  return unwrap<SettingsView>(await request("/api/settings", { method: "PUT", body: { stages }, signal, admin: true }), "settings");
+export async function putSettings(change: { stages?: StageSetting[]; plan?: PlanId }, signal?: AbortSignal): Promise<SettingsView> {
+  return unwrap<SettingsView>(await request("/api/settings", { method: "PUT", body: change, signal, admin: true }), "settings");
 }
 
 /** 게이트웨이 연결 시험 결과(응답의 ping). 키 값은 절대 오지 않는다. 연결 실패도 ok:false로 온다(throw 아님). */
