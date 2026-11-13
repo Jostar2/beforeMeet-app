@@ -19,6 +19,8 @@ src/domain/      순수 로직. DB·네트워크·Next를 모른다.
   brief.ts       compileBrief (순수, 결정적)
   readiness.ts   준비도 계산 (순수)
   precedent.ts   판례 스냅샷 만들기, Markdown 내보내기 (순수)
+  plan.ts        요금제 값(PLANS)·처리량 판정·초과 요금 계산 (순수, 가설 값은 여기 한 곳)
+  sensitive.ts   민감 파일 이름 판정 (서버 검사와 화면 자동 제외가 같이 씀)
 src/server/      서버 전용. UI에서 import 금지(eslint로 막음).
   db.ts          node:sqlite 열기, 스키마 마이그레이션, 트랜잭션
   auth.ts        링크 토큰 발급·검증(HMAC), 행위자 해석
@@ -29,6 +31,8 @@ src/server/      서버 전용. UI에서 import 금지(eslint로 막음).
   settings.ts    단계별 모델 설정, 실행 모드(BM_ADMIN·BM_LAN), 테스트 모드
   http.ts        route 공용: 응답·오류, 본문 읽기, 행위자 해석, 관리자 판정(adminAccess)
   limits.ts      작업물 크기·형식·민감 경로 검사, AI 호출 한도
+  usage.ts       처리량 집계(회의별·달력 월별), 화면용 요금제·사용량(PlanView)
+  chat-export.ts AI 대화 내보내기 JSON → 대화 텍스트
 src/ai/          서버 전용.
   transport.ts   AiTransport 인터페이스, LabGatewayTransport, FixtureTransport
   models.ts      모델 계열 판정, 단계 기본값
@@ -51,8 +55,10 @@ evals/           합성 시나리오, 평가 실행기
 | `POST /api/command` | Bearer | 본문 `Command`(zod 검증). 응답 `{ok:true, result, view}` 또는 `{ok:false, error:{code, message}}` |
 | `GET /api/casebook` | Bearer(아무 회의든 유효 링크) | 판례 목록(쿼리 status: active/superseded/all, category, q). 역할 필터는 화면에서. 범위는 domain.md "판례집 열람 범위" |
 | `GET /api/casebook/[code]` | Bearer | 판례 상세. `?format=md`면 Markdown. 범위 밖이면 `not_found` |
-| `GET /api/settings` | 없음 | 단계별 설정, 키 존재 여부, 이 요청의 관리자 여부(`admin`, `adminVia`), `lan`, 테스트 모드 |
-| `PUT /api/settings` | 관리자 | 단계별 모델·강도 저장 |
+| `POST /api/estimate` | Bearer | 본문 AI 명령. 실행하지 않고 처리량 예상 `estimate`(이번 처리량, 회의·월 누적, 실행 뒤 남는 월 처리량, team 초과 요금, 막히면 `blocked{code,message}`) |
+| `POST /api/parse` | 없음 | multipart `file`. DOCX·PDF·AI 대화 JSON → 텍스트. team 요금제만. 원본은 저장하지 않는다 |
+| `GET /api/settings` | 없음 | 단계별 설정, 키 존재 여부, 이 요청의 관리자 여부(`admin`, `adminVia`), `lan`, 테스트 모드, 요금제·이번 달 처리량(`plan`), 고를 수 있는 모델 |
+| `PUT /api/settings` | 관리자 | 단계별 모델·강도(`stages`), 요금제(`plan`: free/team) 저장 |
 | `POST /api/settings/test` | 관리자 | 게이트웨이 연결 시험, 모델 목록 |
 
 오류 코드: `unauthorized`(401), `forbidden`(403), `not_found`(404), `conflict`(409, revision 불일치), `invalid`(422, 검증·불변 조건 위반), `rate_limited`(429), `ai_failed`(502), `internal`(500). 메시지는 한국어 사용자 문장.
@@ -71,6 +77,10 @@ AI 명령(`run-extraction`, `generate-cases`, `run-comparison`, `draft-decision`
 - AI 작업 결과 저장은 별도 트랜잭션. 실행 시작 때 계산한 입력 해시와 저장 직전 해시가 다르면 결과는 저장하되 AiRun에 `staleInput=true`, 화면에 "실행 중 입력이 바뀌었습니다" 표시.
 
 ## 제한
-- 작업물: 텍스트만(UTF-8, NUL 바이트 거부), 파일당 1 MiB, 참석자당 합계 5 MiB, 파일 200개. `.env*`, `*.pem`, `id_rsa*`, `*.key`, `.npmrc`, `.netrc`, `*.tfvars`, `secrets*` 이름은 거부(옛 `import.ts` 규칙 확장). 이름 필터는 내용 속 비밀을 보장하지 않으므로 업로드 화면에 그렇게 적는다.
-- AI 입력: 단계별 최대 입력 글자 수(extract 120k자). 넘으면 조용히 자르지 않고 `invalid`로 거부하며 어떤 작업물을 빼야 하는지 알린다.
+요금제 값은 `src/domain/plan.ts`, 작업물 텍스트 한도는 `src/server/limits.ts`.
+- 작업물(저장하는 텍스트, 요금제 공통): UTF-8, NUL 바이트 거부, 파일당 2 MiB, 참석자당 합계 10 MiB, 파일 2,000개. 원본 파일 크기·형식은 요금제(free 5 MiB 텍스트만, team 20 MiB + DOCX·PDF·AI 대화 JSON 변환). 변환 텍스트가 2 MiB를 넘으면 앞부분만 받고 끝에 잘림 안내를 붙인다. 명령 본문은 5 MiB까지.
+- 폴더·ZIP 올리기(화면): 한 번에 2,000개, ZIP 200 MB. 자동 제외: `.git`, `node_modules`, `dist`, `build`, `.next`, `out`, `coverage`, `vendor`, `__pycache__`, `.venv` 폴더, 잠금 파일(`package-lock.json`, `yarn.lock`, `*.lock` 등), 바이너리·이미지 확장자, UTF-8로 읽히지 않는 파일, 민감 이름, 같은 내용(sha256, 이미 올린 것 포함). 뺀 파일과 이유를 목록으로 보인다. `add-artifacts`로 200개·2.5 MB씩 나눠 보내고, 한 묶음은 한 트랜잭션(하나라도 거부되면 그 묶음 전체를 올리지 않고 파일 이름을 알린다). `.env*`, `*.pem`, `id_rsa*`, `*.key`, `.npmrc`, `.netrc`, `*.tfvars`, `secrets*` 이름은 거부(옛 `import.ts` 규칙 확장). 이름 필터는 내용 속 비밀을 보장하지 않으므로 업로드 화면에 그렇게 적는다.
+- AI 입력: 한 번 호출의 최대 입력 120k자. 넘으면 조용히 자르지 않고 `invalid`로 거부하며 어떤 작업물을 빼야 하는지 알린다.
+- 처리량: `aiRuns.inputChars`(만들 때 예상값, 실행 뒤 재시도까지 실제로 보낸 글자 수로 고침, 대기·실행 중도 센다). 회의당 합이 `perMeetingChars`를 넘으면 `invalid`, free는 이번 달(서울 달력 월, 서버 전체) 합이 `monthlyChars`를 넘으면 `rate_limited`. 문장은 이미 쓴 양·이번 양·뺄 작업물(extract, 큰 것부터)을 알린다. team은 월 한도를 넘어도 실행하고 초과 요금만 계산해 보인다.
+- 참석자: free는 3명을 넘기는 회의 생성·참석자 추가를 `invalid`로 거부. team은 허용하고 뷰 `plan.extraParticipantFeeKRW`에 추가 요금을 보인다.
 - AI 호출 한도: 참석자당 최근 1시간 30회, 회의당 최근 1시간 120회, 서버 전체 최근 1시간 400회, 회의당 동시 4개. 넘으면 `rate_limited`. 같은 회의·단계·대상(extract는 행위자)의 실행이 queued/running이면 `invalid`.

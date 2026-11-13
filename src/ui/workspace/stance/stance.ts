@@ -1,8 +1,6 @@
 // 내 입장 탭의 순수 도우미: 파일 종류 추정, 후보 묶기, 제출 잠금 이유, 상대이해 요약.
 import type { AgendaItem, ArtifactKind, Paraphrase, ParaphraseStatus, StanceCandidate, StanceCard } from "@/domain/types";
 
-export const MAX_FILE_BYTES = 1024 * 1024;
-
 /** 올릴 수 있는 텍스트 확장자(소문자, 점 포함). 바이너리는 v0 범위 밖. */
 export const TEXT_EXTENSIONS = [
   ".md", ".markdown", ".txt", ".text", ".log", ".json", ".jsonl", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties",
@@ -13,6 +11,8 @@ export const TEXT_EXTENSIONS = [
 
 /** 서버 사이드 파싱이 필요한 바이너리 확장자. */
 export const PARSE_EXTENSIONS = [".docx", ".pdf"] as const;
+/** 무료 요금제(텍스트만)의 파일 고르기 accept. */
+export const TEXT_ACCEPT_ATTR = TEXT_EXTENSIONS.join(",");
 export type ParseExtension = (typeof PARSE_EXTENSIONS)[number];
 
 export const isParseFileName = (name: string): boolean =>

@@ -122,10 +122,10 @@ test("add-artifact: 민감 이름·NUL·잘못된 UTF-16·크기·개수·중복
   assertDomainError(() => addArtifact(ctx, design, "Credentials.JSON", "{}"), "invalid", /파일 이름/);
   assertDomainError(() => addArtifact(ctx, design, "bin.txt", "a\u0000b"), "invalid", /NUL/);
   assertDomainError(() => addArtifact(ctx, design, "broken.txt", "a\uD800b"), "invalid", /UTF-8/);
-  // 파일당 1 MiB: 한글 1자 = 3바이트이므로 글자 수가 아니라 바이트로 잰다.
+  // 파일당 2 MiB: 한글 1자 = 3바이트이므로 글자 수가 아니라 바이트로 잰다.
   const overByBytes = "가".repeat(Math.floor(ARTIFACT_LIMITS.fileBytes / 3) + 1);
   assert.ok(overByBytes.length < ARTIFACT_LIMITS.fileBytes);
-  assertDomainError(() => addArtifact(ctx, design, "big.md", overByBytes), "invalid", /1 MiB/);
+  assertDomainError(() => addArtifact(ctx, design, "big.md", overByBytes), "invalid", /2 MiB/);
   addArtifact(ctx, design, "exact.md", "a".repeat(ARTIFACT_LIMITS.fileBytes));
   // 같은 이름 + 같은 내용
   addArtifact(ctx, design, "notes.md", "내용");
@@ -136,18 +136,18 @@ test("add-artifact: 민감 이름·NUL·잘못된 UTF-16·크기·개수·중복
   addArtifact(ctx, front, "notes.md", "내용");
 });
 
-test("add-artifact: 참석자 합계 5 MiB를 넘으면 거부하고 다른 참석자는 따로 센다", () => {
+test("add-artifact: 참석자 합계 10 MiB를 넘으면 거부하고 다른 참석자는 따로 센다", () => {
   const { ctx, design, front } = setup();
   const oneMiB = (i: number) => String(i).padEnd(ARTIFACT_LIMITS.fileBytes, "a");
   for (let i = 0; i < 5; i++) addArtifact(ctx, design, `f${i}.txt`, oneMiB(i));
-  assertDomainError(() => addArtifact(ctx, design, "f5.txt", "x"), "invalid", /5 MiB/);
+  assertDomainError(() => addArtifact(ctx, design, "f5.txt", "x"), "invalid", /10 MiB/);
   addArtifact(ctx, front, "f0.txt", oneMiB(0));
 });
 
-test("add-artifact: 200개를 넘으면 거부한다", () => {
+test("add-artifact: 2,000개를 넘으면 거부한다", () => {
   const { ctx, design } = setup();
   for (let i = 0; i < ARTIFACT_LIMITS.files; i++) addArtifact(ctx, design, `f${i}.txt`, `내용 ${i}`);
-  assertDomainError(() => addArtifact(ctx, design, "f200.txt", "넘침"), "invalid", /200개/);
+  assertDomainError(() => addArtifact(ctx, design, "f2000.txt", "넘침"), "invalid", /2,000개/);
 });
 
 test("remove-artifact: 본인 것만 지우고 후보의 근거 인용은 남는다", () => {

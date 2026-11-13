@@ -55,6 +55,8 @@ export const CommandSchema = z.discriminatedUnion("type", [
 
   // 내 작업물과 입장 (본인)
   z.strictObject({ type: z.literal("add-artifact"), name: text(200), kind: z.enum(["doc", "code", "config", "design-note", "ai-chat", "other"]), content: z.string().min(1) }),
+  // add-artifacts: 폴더·ZIP 올리기. 한 번에 200개까지(화면이 본문 크기에 맞춰 나눠 보낸다). 이미 올린 같은 이름·내용은 건너뛴다.
+  z.strictObject({ type: z.literal("add-artifacts"), items: z.array(z.strictObject({ name: text(200), kind: z.enum(["doc", "code", "config", "design-note", "ai-chat", "other"]), content: z.string().min(1) })).min(1).max(200) }),
   z.strictObject({ type: z.literal("remove-artifact"), artifactId: id }),
   z.strictObject({ type: z.literal("run-extraction"), artifactIds: z.array(id).min(1).max(200) }),
   // run-compress: 참석자 본인이 붙여넣은 자료를 압축한다. 안건 하나씩.

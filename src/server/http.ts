@@ -14,7 +14,8 @@ const BASE_HEADERS: Record<string, string> = {
 };
 
 /** 본문 상한. 작업물 1 MiB가 JSON 이스케이프로 늘어나는 것을 감안했다. */
-export const MAX_BODY_BYTES = 3 * 1024 * 1024;
+/** 명령 본문 상한. 작업물 텍스트 2 MiB(JSON 이스케이프로 늘어나는 몫 포함)와 add-artifacts 묶음이 들어가게 잡았다. */
+export const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
 export function jsonResponse(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: BASE_HEADERS });

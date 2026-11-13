@@ -1,9 +1,9 @@
 // 작업물·입장 후보·입장 카드·제출·바꿔 말하기 명령. 담당: A1. 명세: docs/spec/domain.md
-import { conflict, forbidden, invalid, notFound } from "@/domain/errors";
+import { DomainError, conflict, forbidden, invalid, notFound } from "@/domain/errors";
 import type { Artifact, CardKind, Id, StanceCard } from "@/domain/types";
 import { get, insert, list, query, remove, update } from "../repo";
 import { emit, type Actor, type Ctx, type HandlerMap } from "../context";
-import { checkArtifact } from "../limits";
+import { checkArtifact, type ExistingArtifacts } from "../limits";
 import { createRun } from "@/ai/jobs";
 
 function requireAgenda(ctx: Ctx, meetingId: Id, agendaId: Id): void {
@@ -80,28 +80,52 @@ function cascadeCardChange(ctx: Ctx, card: StanceCard) {
   return { staleParaphrases: paraphrases.length, divergences: divergences.length, decisions, precedents };
 }
 
+/** 작업물 한 행을 검사해 넣는다. 같은 이름·내용이 이미 있으면 null. */
+function addArtifactRow(ctx: Ctx, actor: Actor, item: { name: string; kind: Artifact["kind"]; content: string }, existing: ExistingArtifacts, mine: Artifact[]): Artifact | null {
+  const checked = checkArtifact({ name: item.name, content: item.content }, existing);
+  if (mine.some((a) => a.name === item.name && a.sha256 === checked.sha256)) return null;
+  const artifact: Artifact = {
+    id: ctx.newId("artifact"), participantId: actor.participantId, kind: item.kind, name: item.name, content: item.content,
+    sha256: checked.sha256, lineCount: checked.lineCount, createdAt: ctx.now(),
+  };
+  insert(ctx.db, "artifacts", artifact);
+  emit(ctx, {
+    meetingId: actor.meetingId, actorId: actor.participantId, type: "artifact.added", targetType: "artifact", targetId: artifact.id,
+    payload: { name: artifact.name, kind: artifact.kind, lineCount: artifact.lineCount }, privateTo: actor.participantId,
+  });
+  return artifact;
+}
+
 export const stanceHandlers: HandlerMap = {
   "add-artifact": (ctx, actor, cmd) => {
     const mine = list(ctx.db, "artifacts", { participantId: actor.participantId });
     const totalBytes = mine.reduce((sum, a) => sum + Buffer.byteLength(a.content, "utf8"), 0);
-    const checked = checkArtifact({ name: cmd.name, content: cmd.content }, { count: mine.length, totalBytes });
-    if (mine.some((a) => a.name === cmd.name && a.sha256 === checked.sha256)) throw invalid("이미 올린 작업물입니다.");
-    const artifact: Artifact = {
-      id: ctx.newId("artifact"),
-      participantId: actor.participantId,
-      kind: cmd.kind,
-      name: cmd.name,
-      content: cmd.content,
-      sha256: checked.sha256,
-      lineCount: checked.lineCount,
-      createdAt: ctx.now(),
-    };
-    insert(ctx.db, "artifacts", artifact);
-    emit(ctx, {
-      meetingId: actor.meetingId, actorId: actor.participantId, type: "artifact.added", targetType: "artifact", targetId: artifact.id,
-      payload: { name: artifact.name, kind: artifact.kind, lineCount: artifact.lineCount }, privateTo: actor.participantId,
-    });
-    return { result: { artifactId: artifact.id } };
+    const added = addArtifactRow(ctx, actor, cmd, { count: mine.length, totalBytes }, mine);
+    if (!added) throw invalid("이미 올린 작업물입니다.");
+    return { result: { artifactId: added.id } };
+  },
+
+  "add-artifacts": (ctx, actor, cmd) => {
+    // 한 트랜잭션: 하나라도 거부되면 묶음 전체를 올리지 않고 그 파일 이름을 알린다.
+    const mine = list(ctx.db, "artifacts", { participantId: actor.participantId });
+    const existing = { count: mine.length, totalBytes: mine.reduce((sum, a) => sum + Buffer.byteLength(a.content, "utf8"), 0) };
+    const artifactIds: string[] = [];
+    const skipped: string[] = [];
+    for (const item of cmd.items) {
+      let added: Artifact | null;
+      try {
+        added = addArtifactRow(ctx, actor, item, existing, mine);
+      } catch (error) {
+        if (error instanceof DomainError) throw invalid(`${item.name}: ${error.message}`);
+        throw error;
+      }
+      if (!added) { skipped.push(item.name); continue; }
+      mine.push(added);
+      existing.count++;
+      existing.totalBytes += Buffer.byteLength(added.content, "utf8");
+      artifactIds.push(added.id);
+    }
+    return { result: { artifactIds, skipped } };
   },
 
   "remove-artifact": (ctx, actor, cmd) => {

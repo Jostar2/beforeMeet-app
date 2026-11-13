@@ -3,7 +3,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import JSZip from "jszip";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { POST } from "@/app/api/parse/route";
+import { getRuntime } from "@/server/runtime";
+import { setPlan } from "@/server/settings";
+import { ARTIFACT_LIMITS } from "@/server/limits";
+
+// 요금제를 읽으려 런타임을 연다. 임시 데이터 폴더(이 파일은 따로 된 프로세스에서 돈다).
+process.env.BM_DATA_DIR = mkdtempSync(join(tmpdir(), "bm-parse-"));
 
 // ── fixture 만들기 ────────────────────────────────────────
 
@@ -114,17 +123,42 @@ test("POST /api/parse: file 필드가 없으면 invalid", async () => {
   assertInvalid(body, /file 필드/);
 });
 
-test("POST /api/parse: 10MB를 넘는 파일은 invalid", async () => {
-  const big = new Uint8Array(10 * 1024 * 1024 + 1);
+test("POST /api/parse: 팀 요금제 원본 20MB를 넘는 파일은 invalid", async () => {
+  const big = new Uint8Array(20 * 1024 * 1024 + 1);
   const { status, body } = await post(fileRequest("big.docx", big));
   assert.equal(status, 422);
-  assertInvalid(body, /10MB를 넘습니다/);
+  assertInvalid(body, /20MB를 넘습니다/);
 });
 
-test("POST /api/parse: DOCX·PDF가 아닌 확장자는 invalid", async () => {
+test("POST /api/parse: 변환 대상이 아닌 확장자는 invalid", async () => {
   const { status, body } = await post(fileRequest("memo.txt", Buffer.from("안녕")));
   assert.equal(status, 422);
-  assertInvalid(body, /DOCX 또는 PDF 파일만/);
+  assertInvalid(body, /DOCX, PDF, AI 대화 내보내기 JSON만/);
+});
+
+test("POST /api/parse: 무료 요금제는 DOCX·PDF 변환을 거부한다", async () => {
+  setPlan(getRuntime().db, "free");
+  try {
+    const { status, body } = await post(fileRequest("memo.docx", await buildDocx("문장")));
+    assert.equal(status, 422);
+    assertInvalid(body, /텍스트 파일.*만 올릴 수 있습니다/);
+  } finally {
+    setPlan(getRuntime().db, "team");
+  }
+});
+
+test("POST /api/parse: AI 대화 내보내기 JSON을 대화 텍스트로 바꾸고, 알아보지 못하면 invalid", async () => {
+  const claude = [{ name: "결제 논의", chat_messages: [{ sender: "human", text: "재시도는 몇 번?" }, { sender: "assistant", text: "세 번을 권합니다." }] }];
+  const { status, body } = await post(fileRequest("conversations.json", Buffer.from(JSON.stringify(claude))));
+  assert.equal(status, 200);
+  const ok = body as unknown as OkBody;
+  assert.match(ok.text, /# 결제 논의/);
+  assert.match(ok.text, /human: 재시도는 몇 번\?\n\nassistant: 세 번을 권합니다\./);
+  const gpt = [{ title: "t", mapping: { a: { message: { author: { role: "user" }, content: { parts: ["첫 질문"] }, create_time: 1 } }, b: { message: { author: { role: "assistant" }, content: { parts: ["답"] }, create_time: 2 } } } }];
+  const r2 = await post(fileRequest("c.json", Buffer.from(JSON.stringify(gpt))));
+  assert.match((r2.body as unknown as OkBody).text, /user: 첫 질문\n\nassistant: 답/);
+  const plain = await post(fileRequest("pkg.json", Buffer.from(JSON.stringify({ name: "x", version: "1" }))));
+  assertInvalid(plain.body, /AI 대화 내보내기 형식/);
 });
 
 test("POST /api/parse: 내용이 빈 DOCX는 invalid", async () => {
@@ -169,16 +203,16 @@ test("POST /api/parse: 원문 바이너리는 응답에 담기지 않는다 (추
   assert.ok(!/[A-Za-z0-9+/]{200,}={0,2}/.test(ok.text), "base64 덩이가 없다");
 });
 
-test("POST /api/parse: 긴 텍스트는 900KB에서 잘리고 경고가 붙는다", async () => {
+test("POST /api/parse: 긴 텍스트는 작업물 텍스트 한도 직전에서 잘리고 경고가 붙는다", async () => {
   // 줄바꿈이 있는 큰 본문. 잘림은 마지막 완전한 줄에서 끊는다.
   const line = "가".repeat(99); // 297 bytes/줄
-  const lines = Array.from({ length: 4000 }, (_, i) => `${i} ${line}`); // ≈1.2MB
+  const lines = Array.from({ length: 8000 }, (_, i) => `${i} ${line}`); // ≈2.4MB
   const docx = await buildDocx(lines.join("\n"));
   const { status, body } = await post(fileRequest("long.docx", docx));
   assert.equal(status, 200);
   const ok = body as unknown as OkBody;
   assert.equal(ok.ok, true);
   assert.match(ok.text, /\[자동 잘림: 원본 \d+KB → \d+KB만 가져왔습니다\. 나눠서 올리세요\.\]$/);
-  assert.ok(ok.bytes <= 900 * 1024 + 200, `잘린 크기: ${ok.bytes}`);
+  assert.ok(ok.bytes <= ARTIFACT_LIMITS.fileBytes, `잘린 크기: ${ok.bytes}`);
   assert.ok(ok.text.startsWith("0 "), "앞부분은 보존한다");
 });
