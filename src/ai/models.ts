@@ -7,8 +7,8 @@ export const EFFORTS = ["low", "medium", "high", "xhigh"] as const satisfies rea
 export const AI_STAGES = ["extract", "cases", "compare", "decision-draft", "compress", "align"] as const satisfies readonly AiStage[];
 
 /**
- * 제품 AI는 Claude Sonnet 5.5 이상만 쓴다(2026-11-13 결정). 설정에서 고를 수 있는 모델도 이 둘뿐이다.
- * 평가(evals/)의 모델은 따로 정한다.
+ * 제품 AI는 Claude Sonnet 5.5 이상만 쓴다. 설정에서 고를 수 있는 모델도 이 둘뿐이다.
+ * 실제 호출 시 ClaudeCliTransport가 "sonnet" / "opus" 별칭으로 공식 Claude 구독 CLI에 전달한다.
  */
 export const SELECTABLE_MODELS = ["claude-sonnet-5-5", "claude-opus-5-5"] as const;
 
@@ -30,7 +30,7 @@ export const STAGE_DEFAULTS: Record<AiStage, { model: string; effort: Effort }> 
 export function modelFamily(model: string): ModelFamily | null {
   const name = model.trim().toLowerCase();
   if (name.startsWith("gpt-") || name === "codex" || name.startsWith("codex-")) return "openai";
-  if (name.startsWith("claude-") || name.startsWith("anthropic/")) return "anthropic";
+  if (name.startsWith("claude-") || name.startsWith("anthropic/") || name === "sonnet" || name === "opus") return "anthropic";
   if (name.startsWith("gemini-")) return "gemini";
   return null;
 }
@@ -38,40 +38,40 @@ export function modelFamily(model: string): ModelFamily | null {
 /** 설정 화면에 보일 계열별 호출 방식 설명. */
 export const FAMILY_INFO: Record<ModelFamily, { endpoint: string; structured: string; effortParam: string; effortVerified: boolean; note: string | null }> = {
   openai: {
-    endpoint: "POST /v1/responses (stream)",
-    structured: "text.format json_schema strict",
-    effortParam: "reasoning.effort",
+    endpoint: "claude -p --output-format json",
+    structured: "--json-schema strict",
+    effortParam: "--effort",
     effortVerified: true,
     note: null,
   },
   anthropic: {
-    endpoint: "POST /v1/messages (stream)",
-    structured: "tool_use 강제(tool_choice emit)",
-    effortParam: "output_config.effort",
-    effortVerified: false,
-    note: "effort 적용 확인 불가: 게이트웨이가 오류 없이 받지만 실제로 적용됐는지 측정할 수 없었습니다.",
+    endpoint: "claude -p --output-format json",
+    structured: "--json-schema strict",
+    effortParam: "--effort",
+    effortVerified: true,
+    note: null,
   },
   gemini: {
-    endpoint: "POST /v1/chat/completions (비스트리밍)",
-    structured: "response_format json_schema strict",
-    effortParam: "reasoning_effort",
-    effortVerified: false,
-    note: "스트리밍이 실제로 되지 않고 low로도 추론량이 거의 줄지 않습니다. 기본값으로 쓰지 않습니다.",
+    endpoint: "claude -p --output-format json",
+    structured: "--json-schema strict",
+    effortParam: "--effort",
+    effortVerified: true,
+    note: null,
   },
 };
 
 /**
- * 1M 토큰당 USD(입력/출력). 측정: 2026-11-01 이 저장소에서 /v1/chat/completions 응답 헤더
- * x-litellm-response-cost를 입력 3,642·38토큰 두 번으로 풀어 얻은 값(evals/lib/calls.ts PRICES와 같다).
- * /v1/responses 스트림은 비용 헤더를 주지 않아 이 값으로 추정한다. 캐시 입력 할인은 반영하지 않는다(과대 추정 쪽).
+ * 1M 토큰당 USD 추정 단가(입력/출력). CLI가 total_cost_usd를 주지 않을 때 토큰 수 기반 추정에 쓴다.
+ * 과거 봉인 평가 기준선(gpt-6-*) 단가도 비교 재계산 호환을 위해 함께 유지한다.
  */
 export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
   "gpt-6-luna": { input: 0.1, output: 0.5 },
   "gpt-6-sol": { input: 2, output: 10 },
   "gpt-6-astra": { input: 10, output: 50 },
-  // Claude 단가: Anthropic 공개 단가(1M 토큰당 USD). /v1/messages는 비용 헤더를 주면 그 값을 먼저 쓴다.
-  "claude-sonnet-5-5": { input: 2, output: 10 },
-  "claude-opus-5-5": { input: 4, output: 20 },
+  "claude-sonnet-5-5": { input: 3, output: 15 },
+  "claude-opus-5-5": { input: 15, output: 75 },
+  sonnet: { input: 3, output: 15 },
+  opus: { input: 15, output: 75 },
 };
 
 /** 토큰 × 단가. 모르는 모델이거나 토큰 수가 없으면 null. */

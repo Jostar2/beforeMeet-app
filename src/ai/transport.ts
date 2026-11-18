@@ -1,11 +1,16 @@
-// AI 전송 계층. 명세: docs/spec/ai.md "경로", "모델 계열별 호출 방식", "전송 계층"
-// 키는 이 파일 안의 요청 헤더에만 들어간다. 오류 메시지·로그에 키와 Authorization 헤더를 넣지 않는다.
+// AI 전송 계층: 공식 Claude Code 구독 CLI(`claude -p`) 헤드리스 호출 및 테스트 고정 응답.
+// 상용 API 키나 외부 중계 게이트웨이는 사용하지 않으며, 자식 프로세스 환경에서 API 키 변수를 제거해
+// 로컬에 로그인된 Claude 구독(claude.ai)으로만 실행한다.
+import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DomainError } from "@/domain/errors";
 import type { Effort } from "@/domain/types";
-import { gatewayBaseUrl, isTestMode, readApiKey } from "@/server/settings";
-import { estimateCostUsd, modelFamily } from "./models";
+import type { ClaudeAuthStatus } from "@/domain/view-types";
+import { isTestMode, resolveClaudeBin } from "@/server/settings";
+import { estimateCostUsd } from "./models";
+
+export type { ClaudeAuthStatus };
 
 export interface AiUsage {
   inputTokens: number | null;
@@ -37,13 +42,13 @@ export interface AiTransport {
 }
 
 /**
- * 실패 분류. 공유 실행(privateTo null)의 오류 문장은 이 분류로만 만든다(원응답·게이트웨이 본문을 넣지 않음).
- * format: 모델 응답 형식 오류, http: 게이트웨이 HTTP 오류, timeout: 시간 초과, stream: 스트림 끊김,
- * model: 게이트웨이가 스트림 안에서 보낸 실패, network: 연결 실패, cancel: 취소, config: 키·모델 설정.
+ * 실패 분류. 공유 실행(privateTo null)의 오류 문장은 이 분류로만 만든다(원응답을 넣지 않음).
+ * format: 모델 응답 형식 오류, http: 원격 HTTP 오류, timeout: 시간 초과, stream: 출력 끊김,
+ * model: CLI/모델 실행 실패, network: 프로세스 기동·연결 실패, cancel: 취소, config: CLI 설치·구독 로그인·모델 설정.
  */
 export type AiFailureKind = "format" | "http" | "timeout" | "stream" | "model" | "network" | "cancel" | "config";
 
-/** 모델 출력이 JSON이 아니거나 중간에 끊김. 단계 검증이 재시도 대상으로 본다. */
+/** 모델 출력이 JSON이 아니거나 스키마 재시도 한도를 넘김. 단계 검증이 재시도 대상으로 본다. */
 export class AiOutputError extends Error {
   constructor(message: string, public readonly usage: AiUsage | null = null, public readonly kind: "format" | "stream" = "format") {
     super(message);
@@ -63,7 +68,7 @@ const aiFailed = (message: string, kind: AiFailureKind = "config") => new AiCall
 
 // ── 공용 도우미 ────────────────────────────────────────────
 
-/** 키처럼 보이는 문자열을 가린다. 응답 본문을 오류에 넣기 전에 쓴다. */
+/** 키·토큰처럼 보이는 문자열을 가린다. 응답·오류 문장을 남기기 전에 쓴다. */
 export function redact(text: string, secrets: (string | null | undefined)[] = []): string {
   let out = text;
   for (const s of secrets) if (s && s.length >= 4) out = out.split(s).join("***");
@@ -72,330 +77,297 @@ export function redact(text: string, secrets: (string | null | undefined)[] = []
     .replace(/\bsk-[A-Za-z0-9._-]{6,}/g, "sk-***");
 }
 
-function httpError(status: number, body: string, key: string | null): AiCallError {
-  const head = redact(body, [key]).replace(/\s+/g, " ").trim().slice(0, 300);
-  return new AiCallError(`게이트웨이가 HTTP ${status}로 응답했습니다${head ? `: ${head}` : "."}`, "http", status);
+/** claude CLI stdout 끝에 붙을 수 있는 `\x1b(B` 등 ANSI 시퀀스를 제거한다. */
+export const ANSI_ESCAPE_RE = /\x1b(?:\[[0-9;]*[A-Za-z]|\([A-Za-z])/g;
+
+export function stripAnsi(text: string): string {
+  return text.replace(ANSI_ESCAPE_RE, "");
 }
 
 function num(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-/** 헤더 비용이 없으면 토큰 × 단가(src/ai/models.ts MODEL_PRICES)로 채운다. 모르는 모델이면 null 그대로. */
+/** CLI 비용 값이 없으면 토큰 × 단가(src/ai/models.ts MODEL_PRICES)로 채운다. */
 export function fillCost(usage: AiUsage | null, model: string): AiUsage | null {
   if (!usage || usage.costUsd !== null) return usage;
   return { ...usage, costUsd: estimateCostUsd(model, usage) };
 }
 
-function costFrom(headers: Headers): number | null {
-  const raw = headers.get("x-litellm-response-cost");
-  if (raw === null || raw.trim() === "") return null;
-  const n = Number(raw);
-  return Number.isFinite(n) ? n : null;
-}
-
-function parseJsonText(text: string, usage: AiUsage | null): unknown {
-  let raw = text.trim();
-  // 코드 펜스만 걷어 낸다. 그 밖의 복구는 하지 않는다.
+export function parseJsonText(text: string, usage: AiUsage | null): unknown {
+  let raw = stripAnsi(text).trim();
   const fence = /^```(?:json)?\s*\n([\s\S]*?)\n```$/.exec(raw);
   if (fence) raw = fence[1].trim();
   if (!raw) throw new AiOutputError("모델이 빈 응답을 보냈습니다.", usage);
   try {
     return JSON.parse(raw);
   } catch {
-    throw new AiOutputError(`모델 응답이 JSON이 아닙니다: ${raw.slice(0, 120)}`, usage);
+    throw new AiOutputError(`모델 응답이 JSON이 아닙니다: ${redact(raw).slice(0, 120)}`, usage);
   }
 }
 
-/** SSE 본문에서 data 값을 하나씩 꺼낸다. 여러 줄 data는 \n으로 잇는다. */
-export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let data: string[] = [];
-  const flushLine = function* (rawLine: string): Generator<string> {
-    const lineText = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-    if (lineText === "") {
-      if (data.length) yield data.join("\n");
-      data = [];
-      return;
+/** 도메인 모델 ID를 공식 claude CLI 별칭으로 매핑한다. */
+export function toCliModel(model: string): "opus" | "sonnet" {
+  const normalized = model.trim().toLowerCase();
+  if (!normalized) throw aiFailed("모델 이름이 비어 있습니다.", "config");
+  return normalized.includes("opus") ? "opus" : "sonnet";
+}
+
+/** claude -p 구조화 호출 인자 배열. 사용자 입력(req.user)은 길이 제한을 피하기 위해 stdin으로 전달한다. */
+export function buildCliArgs(req: AiCallRequest): string[] {
+  return [
+    "-p",
+    "--output-format", "json",
+    "--json-schema", JSON.stringify(req.jsonSchema),
+    "--system-prompt", req.system,
+    "--model", toCliModel(req.model),
+    "--effort", req.effort,
+    "--tools", "",
+    "--no-session-persistence",
+    "--safe-mode",
+  ];
+}
+
+/** 자식 프로세스에서 제거할 환경변수 목록. 오직 로컬 Claude 구독(claude.ai)으로만 실행되게 보장한다. */
+export const STRIPPED_SUBPROCESS_ENV_KEYS = [
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_BASE_URL",
+  "LAB_API_KEY",
+  "LAB_GATEWAY_URL",
+  "OPENAI_API_KEY",
+  "CLAUDECODE",
+] as const;
+
+export function claudeSubprocessEnv(baseEnv: Record<string, string | undefined> = process.env): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...(baseEnv as NodeJS.ProcessEnv) };
+  for (const key of STRIPPED_SUBPROCESS_ENV_KEYS) {
+    delete env[key];
+  }
+  return env;
+}
+
+export function extractCliUsage(parsed: Record<string, unknown>, requestedModel: string): AiUsage | null {
+  const u = parsed.usage && typeof parsed.usage === "object" ? (parsed.usage as Record<string, unknown>) : null;
+  const inBase = u ? num(u.input_tokens) : null;
+  const cacheCreate = u ? num(u.cache_creation_input_tokens) : null;
+  const cacheRead = u ? num(u.cache_read_input_tokens) : null;
+  const hasAnyIn = inBase !== null || cacheCreate !== null || cacheRead !== null;
+  const inputTokens = hasAnyIn ? (inBase ?? 0) + (cacheCreate ?? 0) + (cacheRead ?? 0) : null;
+  const outputTokens = u ? num(u.output_tokens) : null;
+  const totalCost = num(parsed.total_cost_usd);
+  if (inputTokens === null && outputTokens === null && totalCost === null) return null;
+  return fillCost({ inputTokens, outputTokens, costUsd: totalCost }, requestedModel);
+}
+
+// ── 공식 Claude 구독 CLI transport ────────────────────────
+
+export type ClaudeSpawnFn = (
+  command: string,
+  args: readonly string[],
+  options: SpawnOptionsWithoutStdio,
+) => Pick<ChildProcessWithoutNullStreams, "stdin" | "stdout" | "stderr" | "kill" | "on" | "exitCode" | "signalCode">;
+
+export interface ClaudeCliOptions {
+  bin?: string;
+  env?: Record<string, string | undefined>;
+  spawn?: ClaudeSpawnFn;
+  /** SIGTERM 이후 프로세스가 종료되지 않을 때 SIGKILL을 보내기까지 기다리는 시간(ms). */
+  killGraceMs?: number;
+}
+
+function terminateChild(
+  child: Pick<ChildProcessWithoutNullStreams, "kill" | "exitCode" | "signalCode">,
+  graceMs: number,
+): ReturnType<typeof setTimeout> | null {
+  if (child.exitCode !== null || child.signalCode !== null) return null;
+  try { child.kill("SIGTERM"); } catch { /* 이미 종료됨 */ }
+  const killTimer = setTimeout(() => {
+    if (child.exitCode === null && child.signalCode === null) {
+      try { child.kill("SIGKILL"); } catch { /* 이미 종료됨 */ }
     }
-    if (lineText.startsWith(":")) return;
-    if (lineText.startsWith("data:")) data.push(lineText.slice(5).replace(/^ /, ""));
-  };
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
-      let idx: number;
-      while ((idx = buffer.indexOf("\n")) >= 0) {
-        const lineText = buffer.slice(0, idx);
-        buffer = buffer.slice(idx + 1);
-        yield* flushLine(lineText);
-      }
-      if (done) break;
-    }
-    if (buffer) yield* flushLine(buffer);
-    if (data.length) yield data.join("\n");
-  } finally {
-    reader.releaseLock();
-  }
+  }, graceMs);
+  killTimer.unref?.();
+  return killTimer;
 }
 
-function parseEvent(data: string): Record<string, unknown> | null {
-  if (data === "[DONE]") return null;
-  try {
-    const v = JSON.parse(data) as unknown;
-    return v && typeof v === "object" ? (v as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
+export class ClaudeCliTransport implements AiTransport {
+  private readonly bin: string;
+  private readonly baseEnv: Record<string, string | undefined>;
+  private readonly spawnImpl: ClaudeSpawnFn;
+  private readonly killGraceMs: number;
 
-function errorText(value: unknown): string {
-  if (!value || typeof value !== "object") return "";
-  const v = value as Record<string, unknown>;
-  const msg = typeof v.message === "string" ? v.message : typeof v.error === "object" ? errorText(v.error) : "";
-  return msg.slice(0, 300);
-}
-
-// ── 계열별 요청 본문 ───────────────────────────────────────
-
-export const ANTHROPIC_MAX_TOKENS = 16000;
-
-export function buildRequest(req: AiCallRequest, baseUrl: string): { url: string; body: Record<string, unknown>; stream: boolean; family: "openai" | "anthropic" | "gemini" } {
-  const family = modelFamily(req.model);
-  const base = baseUrl.replace(/\/+$/, "");
-  if (family === "openai") {
-    return {
-      family, stream: true, url: `${base}/v1/responses`,
-      body: {
-        model: req.model,
-        stream: true,
-        instructions: req.system,
-        input: [{ role: "user", content: req.user }],
-        text: { format: { type: "json_schema", name: req.schemaName, schema: req.jsonSchema, strict: true } },
-        reasoning: { effort: req.effort },
-      },
-    };
-  }
-  if (family === "anthropic") {
-    return {
-      family, stream: true, url: `${base}/v1/messages`,
-      body: {
-        model: req.model,
-        max_tokens: ANTHROPIC_MAX_TOKENS,
-        stream: true,
-        system: req.system,
-        messages: [{ role: "user", content: req.user }],
-        tools: [{ name: "emit", description: `${req.schemaName} 단계 결과를 이 도구 하나로 낸다. 입력은 스키마를 정확히 따른다.`, input_schema: req.jsonSchema }],
-        tool_choice: { type: "tool", name: "emit" },
-        output_config: { effort: req.effort },
-      },
-    };
-  }
-  if (family === "gemini") {
-    return {
-      family, stream: false, url: `${base}/v1/chat/completions`,
-      body: {
-        model: req.model,
-        messages: [{ role: "system", content: req.system }, { role: "user", content: req.user }],
-        response_format: { type: "json_schema", json_schema: { name: req.schemaName, schema: req.jsonSchema, strict: true } },
-        reasoning_effort: req.effort,
-      },
-    };
-  }
-  throw aiFailed(`모델 "${req.model}"의 호출 방식을 모릅니다. gpt-*, codex, claude-*, anthropic/*, gemini-* 중에서 고르세요.`);
-}
-
-function authHeaders(family: "openai" | "anthropic" | "gemini", key: string): Record<string, string> {
-  if (family === "anthropic") return { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" };
-  return { authorization: `Bearer ${key}`, "content-type": "application/json" };
-}
-
-// ── 응답 해석 ──────────────────────────────────────────────
-
-async function readResponsesStream(res: Response, cost: number | null): Promise<{ output: unknown; usage: AiUsage; model: string | null }> {
-  let text = "";
-  let usage: AiUsage = { inputTokens: null, outputTokens: null, costUsd: cost };
-  let model: string | null = null;
-  let completed = false;
-  let finalText: string | null = null;
-  for await (const data of readSse(res.body!)) {
-    const ev = parseEvent(data);
-    if (!ev) continue;
-    const type = ev.type;
-    if (type === "response.output_text.delta" && typeof ev.delta === "string") text += ev.delta;
-    else if (type === "response.completed") {
-      completed = true;
-      const r = (ev.response ?? {}) as Record<string, unknown>;
-      const u = (r.usage ?? {}) as Record<string, unknown>;
-      usage = { inputTokens: num(u.input_tokens), outputTokens: num(u.output_tokens), costUsd: cost };
-      if (typeof r.model === "string") model = r.model;
-      // 델타가 하나도 없었을 때를 위해 최종 응답의 본문도 모아 둔다.
-      const outputs = Array.isArray(r.output) ? r.output : [];
-      const parts: string[] = [];
-      for (const o of outputs as Record<string, unknown>[]) {
-        if (o?.type !== "message" || !Array.isArray(o.content)) continue;
-        for (const c of o.content as Record<string, unknown>[]) if (c?.type === "output_text" && typeof c.text === "string") parts.push(c.text);
-      }
-      if (parts.length) finalText = parts.join("");
-    } else if (type === "response.incomplete") {
-      throw new AiOutputError("모델 응답이 중간에 끊겼습니다(response.incomplete).", usage);
-    } else if (type === "response.failed" || type === "error") {
-      const detail = errorText((ev.response as Record<string, unknown> | undefined)?.error ?? ev.error ?? ev);
-      throw aiFailed(`모델 호출이 실패했습니다${detail ? `: ${detail}` : "."}`, "model");
-    }
-  }
-  if (!completed) throw new AiOutputError("모델 응답 스트림이 완료 신호 없이 끝났습니다.", usage, "stream");
-  return { output: parseJsonText(text || finalText || "", usage), usage, model };
-}
-
-async function readMessagesStream(res: Response, cost: number | null): Promise<{ output: unknown; usage: AiUsage; model: string | null }> {
-  let json = "";
-  let sawTool = false;
-  let stopReason: string | null = null;
-  let model: string | null = null;
-  let inputTokens: number | null = null;
-  let outputTokens: number | null = null;
-  let toolIndex: number | null = null;
-  let fromStart = false; // 시작 블록의 input을 임시로 쓰는 중인지
-  for await (const data of readSse(res.body!)) {
-    const ev = parseEvent(data);
-    if (!ev) continue;
-    const type = ev.type;
-    if (type === "message_start") {
-      const m = (ev.message ?? {}) as Record<string, unknown>;
-      if (typeof m.model === "string") model = m.model;
-      const u = (m.usage ?? {}) as Record<string, unknown>;
-      inputTokens = num(u.input_tokens) ?? inputTokens;
-      outputTokens = num(u.output_tokens) ?? outputTokens;
-    } else if (type === "content_block_start") {
-      const block = (ev.content_block ?? {}) as Record<string, unknown>;
-      if (block.type === "tool_use" && toolIndex === null) {
-        sawTool = true;
-        toolIndex = num(ev.index);
-        // 일부 중계는 input을 시작 블록에 통째로 싣는다.
-        if (block.input && typeof block.input === "object" && Object.keys(block.input).length) {
-          json = JSON.stringify(block.input);
-          fromStart = true;
-        }
-      }
-    } else if (type === "content_block_delta") {
-      const delta = (ev.delta ?? {}) as Record<string, unknown>;
-      if (delta.type === "input_json_delta" && typeof delta.partial_json === "string" && (toolIndex === null || num(ev.index) === toolIndex)) {
-        if (fromStart) {
-          json = "";
-          fromStart = false;
-        }
-        json += delta.partial_json;
-        sawTool = true;
-      }
-    } else if (type === "message_delta") {
-      const d = (ev.delta ?? {}) as Record<string, unknown>;
-      if (typeof d.stop_reason === "string") stopReason = d.stop_reason;
-      const u = (ev.usage ?? {}) as Record<string, unknown>;
-      inputTokens = num(u.input_tokens) ?? inputTokens;
-      outputTokens = num(u.output_tokens) ?? outputTokens;
-    } else if (type === "error") {
-      const detail = errorText(ev.error ?? ev);
-      throw aiFailed(`모델 호출이 실패했습니다${detail ? `: ${detail}` : "."}`, "model");
-    }
-  }
-  const usage: AiUsage = { inputTokens, outputTokens, costUsd: cost };
-  if (stopReason === "max_tokens") throw new AiOutputError(`모델 응답이 최대 길이(${ANTHROPIC_MAX_TOKENS} 토큰)에서 끊겼습니다.`, usage);
-  if (!sawTool) throw new AiOutputError("모델이 emit 도구로 답하지 않았습니다.", usage);
-  return { output: parseJsonText(json, usage), usage, model };
-}
-
-async function readChatResponse(res: Response, cost: number | null): Promise<{ output: unknown; usage: AiUsage; model: string | null }> {
-  const raw = await res.text();
-  let body: Record<string, unknown>;
-  try {
-    body = JSON.parse(raw) as Record<string, unknown>;
-  } catch {
-    throw new AiOutputError("게이트웨이 응답이 JSON이 아닙니다.");
-  }
-  const u = (body.usage ?? {}) as Record<string, unknown>;
-  const usage: AiUsage = { inputTokens: num(u.prompt_tokens), outputTokens: num(u.completion_tokens), costUsd: cost };
-  const choice = (Array.isArray(body.choices) ? body.choices[0] : null) as Record<string, unknown> | null;
-  const message = (choice?.message ?? {}) as Record<string, unknown>;
-  if (choice?.finish_reason === "length") throw new AiOutputError("모델 응답이 최대 길이에서 끊겼습니다.", usage);
-  const content = typeof message.content === "string" ? message.content : "";
-  return { output: parseJsonText(content, usage), usage, model: typeof body.model === "string" ? body.model : null };
-}
-
-// ── 실제 transport ────────────────────────────────────────
-
-export interface LabGatewayOptions {
-  baseUrl?: string;
-  /** 키를 주는 함수. 기본은 settings.readApiKey. */
-  apiKey?: () => string | null;
-  fetch?: typeof fetch;
-}
-
-const NO_KEY = "실험실 게이트웨이 키가 없습니다. LAB_API_KEY 환경변수나 macOS 키체인(aitestbed-team-key)에 키를 넣은 뒤 서버를 다시 시작하세요.";
-
-function combinedSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(timeoutMs);
-  return signal ? AbortSignal.any([timeout, signal]) : timeout;
-}
-
-function networkError(error: unknown, timeoutMs: number): DomainError {
-  const name = error instanceof Error ? error.name : "";
-  if (name === "TimeoutError") return aiFailed(`모델 응답이 ${Math.round(timeoutMs / 1000)}초 안에 끝나지 않았습니다.`, "timeout");
-  if (name === "AbortError") return aiFailed("모델 호출이 취소되었습니다.", "cancel");
-  return aiFailed("게이트웨이에 연결하지 못했습니다. 네트워크와 게이트웨이 주소를 확인하세요.", "network");
-}
-
-export class LabGatewayTransport implements AiTransport {
-  private readonly baseUrl: string;
-  private readonly apiKey: () => string | null;
-  private readonly fetchImpl: typeof fetch;
-
-  constructor(options: LabGatewayOptions = {}) {
-    this.baseUrl = options.baseUrl ?? gatewayBaseUrl();
-    this.apiKey = options.apiKey ?? readApiKey;
-    this.fetchImpl = options.fetch ?? ((...args) => fetch(...args));
+  constructor(options: ClaudeCliOptions = {}) {
+    this.bin = options.bin ?? resolveClaudeBin();
+    this.baseEnv = options.env ?? process.env;
+    this.spawnImpl = options.spawn ?? ((cmd, args, opts) => spawn(cmd, args, opts));
+    this.killGraceMs = options.killGraceMs ?? 2_000;
   }
 
   async callStructured(req: AiCallRequest): Promise<AiCallResult> {
-    const built = buildRequest(req, this.baseUrl);
-    const key = this.apiKey();
-    if (!key) throw aiFailed(NO_KEY);
-    const signal = combinedSignal(req.timeoutMs, req.signal);
-    const t0 = Date.now();
-    let res: Response;
-    try {
-      res = await this.fetchImpl(built.url, {
-        method: "POST",
-        headers: { ...authHeaders(built.family, key), accept: built.stream ? "text/event-stream" : "application/json" },
-        body: JSON.stringify(built.body),
-        signal,
+    const args = buildCliArgs(req);
+    if (req.signal?.aborted) {
+      throw aiFailed("모델 호출이 취소되었습니다.", "cancel");
+    }
+
+    const env = claudeSubprocessEnv(this.baseEnv);
+    return new Promise<AiCallResult>((resolvePromise, rejectPromise) => {
+      let settled = false;
+      let killTimer: ReturnType<typeof setTimeout> | null = null;
+      let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+      let child: ReturnType<ClaudeSpawnFn>;
+
+      const cleanup = () => {
+        if (timeoutTimer) { clearTimeout(timeoutTimer); timeoutTimer = null; }
+        if (killTimer) { clearTimeout(killTimer); killTimer = null; }
+        if (req.signal) req.signal.removeEventListener("abort", onAbort);
+      };
+
+      const finishReject = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        rejectPromise(err);
+      };
+
+      const finishResolve = (res: AiCallResult) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolvePromise(res);
+      };
+
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        if (timeoutTimer) { clearTimeout(timeoutTimer); timeoutTimer = null; }
+        if (req.signal) req.signal.removeEventListener("abort", onAbort);
+        if (child) killTimer = terminateChild(child, this.killGraceMs);
+        rejectPromise(aiFailed("모델 호출이 취소되었습니다.", "cancel"));
+      };
+
+      try {
+        child = this.spawnImpl(this.bin, args, {
+          env,
+          stdio: ["pipe", "pipe", "pipe"],
+        });
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code === "ENOENT") {
+          finishReject(aiFailed(`Claude CLI 실행 파일을 찾지 못했습니다(${this.bin}). Claude Code를 설치하고 'claude auth login'으로 로그인하세요.`, "config"));
+          return;
+        }
+        finishReject(aiFailed(`Claude CLI 실행에 실패했습니다: ${redact(err instanceof Error ? err.message : String(err))}`, "network"));
+        return;
+      }
+
+      if (req.signal) {
+        req.signal.addEventListener("abort", onAbort, { once: true });
+      }
+      if (req.timeoutMs > 0) {
+        timeoutTimer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          if (req.signal) req.signal.removeEventListener("abort", onAbort);
+          killTimer = terminateChild(child, this.killGraceMs);
+          rejectPromise(aiFailed(`모델 응답이 ${Math.max(1, Math.round(req.timeoutMs / 1000))}초 안에 끝나지 않았습니다.`, "timeout"));
+        }, req.timeoutMs);
+        timeoutTimer.unref?.();
+      }
+
+      const outChunks: Buffer[] = [];
+      const errChunks: Buffer[] = [];
+      child.stdout.on("data", (chunk: Buffer | string) => {
+        outChunks.push(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk);
       });
-    } catch (error) {
-      throw networkError(error, req.timeoutMs);
-    }
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      throw httpError(res.status, body, key);
-    }
-    const cost = costFrom(res.headers);
-    try {
-      if (built.stream && !res.body) throw new AiOutputError("게이트웨이가 빈 스트림을 보냈습니다.");
-      const read = built.family === "openai" ? await readResponsesStream(res, cost)
-        : built.family === "anthropic" ? await readMessagesStream(res, cost)
-          : await readChatResponse(res, cost);
-      return { output: read.output, usage: fillCost(read.usage, req.model), model: read.model ?? req.model };
-    } catch (error) {
-      if (error instanceof AiOutputError) throw new AiOutputError(error.message, fillCost(error.usage, req.model), error.kind);
-      if (error instanceof DomainError) throw error;
-      const name = error instanceof Error ? error.name : "";
-      if (name === "TimeoutError" || name === "AbortError") throw networkError(error, req.timeoutMs);
-      // 응답 헤더를 받은 뒤 본문이 끊겼다(연결 종료 등). 재시도 대상.
-      const sec = Math.round((Date.now() - t0) / 1000);
-      throw new AiOutputError(`모델 응답 스트림이 ${sec}초 뒤 끊겼습니다.`, null, "stream");
-    }
+      child.stderr.on("data", (chunk: Buffer | string) => {
+        errChunks.push(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk);
+      });
+
+      child.on("error", (err: NodeJS.ErrnoException) => {
+        if (err.code === "ENOENT") {
+          finishReject(aiFailed(`Claude CLI 실행 파일을 찾지 못했습니다(${this.bin}). Claude Code를 설치하고 'claude auth login'으로 로그인하세요.`, "config"));
+          return;
+        }
+        finishReject(aiFailed(`Claude CLI 실행에 실패했습니다: ${redact(err.message)}`, "network"));
+      });
+
+      child.stdin.on("error", () => { /* 조기 종료 시 EPIPE 무시 */ });
+      child.stdin.end(req.user, "utf8");
+
+      child.on("close", (code) => {
+        if (settled) return;
+        const cleanOut = stripAnsi(Buffer.concat(outChunks).toString("utf8")).trim();
+        const cleanErr = stripAnsi(Buffer.concat(errChunks).toString("utf8")).trim();
+
+        if (!cleanOut) {
+          if (/not logged in|auth login|unauthorized|authentication/i.test(cleanErr)) {
+            finishReject(aiFailed(`Claude 구독 로그인이 필요합니다. 터미널에서 'claude auth login'을 실행하세요.`, "config"));
+            return;
+          }
+          if (code !== 0) {
+            const detail = redact(cleanErr).replace(/\s+/g, " ").trim().slice(0, 240);
+            finishReject(aiFailed(`Claude CLI가 종료 코드 ${String(code)}로 실패했습니다${detail ? `: ${detail}` : "."}`, "model"));
+            return;
+          }
+          finishReject(new AiOutputError("모델이 빈 응답을 보냈습니다.", null));
+          return;
+        }
+
+        let parsed: Record<string, unknown>;
+        try {
+          const v = JSON.parse(cleanOut) as unknown;
+          if (!v || typeof v !== "object" || Array.isArray(v)) {
+            finishReject(new AiOutputError("Claude CLI JSON 응답 형식이 객체가 아닙니다."));
+            return;
+          }
+          parsed = v as Record<string, unknown>;
+        } catch {
+          if (code !== 0) {
+            const detail = redact(cleanErr || cleanOut).replace(/\s+/g, " ").trim().slice(0, 240);
+            finishReject(aiFailed(`Claude CLI가 종료 코드 ${String(code)}로 실패했습니다${detail ? `: ${detail}` : "."}`, "model"));
+            return;
+          }
+          finishReject(new AiOutputError(`Claude CLI 응답이 JSON이 아닙니다: ${redact(cleanOut).slice(0, 120)}`));
+          return;
+        }
+
+        const usage = extractCliUsage(parsed, req.model);
+
+        if (parsed.subtype === "error_max_structured_output_retries") {
+          finishReject(new AiOutputError("모델이 지정된 JSON 스키마에 맞는 응답을 생성하지 못했습니다(error_max_structured_output_retries).", usage, "format"));
+          return;
+        }
+
+        if (parsed.is_error === true) {
+          const rawMsg = typeof parsed.result === "string" && parsed.result.trim()
+            ? parsed.result
+            : typeof parsed.error === "string" && parsed.error.trim()
+              ? parsed.error
+              : cleanErr;
+          const detail = redact(rawMsg).replace(/\s+/g, " ").trim().slice(0, 240);
+          const kind: AiFailureKind = /not logged in|auth login|unauthorized|authentication/i.test(detail) ? "config" : "model";
+          finishReject(aiFailed(`Claude CLI 호출이 실패했습니다${detail ? `: ${detail}` : "."}`, kind));
+          return;
+        }
+
+        if (code !== 0 && parsed.structured_output === undefined && parsed.result === undefined) {
+          const detail = redact(cleanErr).replace(/\s+/g, " ").trim().slice(0, 240);
+          finishReject(aiFailed(`Claude CLI가 종료 코드 ${String(code)}로 실패했습니다${detail ? `: ${detail}` : "."}`, "model"));
+          return;
+        }
+
+        try {
+          const output = parsed.structured_output !== undefined
+            ? parsed.structured_output
+            : parseJsonText(String(parsed.result ?? ""), usage);
+          const resolvedModel = typeof parsed.model === "string" && parsed.model.trim() ? parsed.model : req.model;
+          finishResolve({ output, usage, model: resolvedModel });
+        } catch (err) {
+          finishReject(err instanceof Error ? err : new AiOutputError(String(err), usage));
+        }
+      });
+    });
   }
 }
 
@@ -443,7 +415,6 @@ export class FixtureTransport implements AiTransport {
 
   async callStructured(req: AiCallRequest): Promise<AiCallResult> {
     if (!/^[a-z][a-z0-9-]{0,40}$/.test(req.schemaName)) throw aiFailed("고정 응답 이름이 올바르지 않습니다.");
-    // 목적 비교는 사례가 없어 따로 둔다: compare.goal.json이 있으면 그것을 쓴다.
     const scope = (req.input as { scope?: unknown } | null)?.scope;
     const candidates = scope === "goal" ? [`${req.schemaName}.goal.json`, `${req.schemaName}.json`] : [`${req.schemaName}.json`];
     const dir = resolve(this.dir);
@@ -469,61 +440,129 @@ export class FixtureTransport implements AiTransport {
   }
 }
 
-/** 서버가 쓸 transport를 고르는 유일한 곳. 테스트 모드면 고정 응답, 아니면 실험실 게이트웨이. */
+/** 서버가 쓸 transport를 고르는 유일한 곳. 테스트 모드면 고정 응답, 아니면 공식 Claude 구독 CLI. */
 export function createDefaultTransport(): AiTransport {
-  return isTestMode() ? new FixtureTransport() : new LabGatewayTransport();
+  return isTestMode() ? new FixtureTransport() : new ClaudeCliTransport();
 }
 
-// ── 설정 화면용 ──────────────────────────────────────────
+// ── 설정 화면용 Claude 구독 연결 상태 점검 ────────────────
 
-export interface GatewayPing {
-  ok: boolean;
-  latencyMs: number;
-  spendUsd: number | null;
-  models: string[];
-  error: string | null;
+export interface AuthCheckOptions extends ClaudeCliOptions {
+  timeoutMs?: number;
 }
 
-async function getModels(options: LabGatewayOptions, timeoutMs: number): Promise<{ res: Response; models: string[]; latencyMs: number }> {
-  const key = (options.apiKey ?? readApiKey)();
-  if (!key) throw aiFailed(NO_KEY);
-  const base = (options.baseUrl ?? gatewayBaseUrl()).replace(/\/+$/, "");
-  const fetchImpl = options.fetch ?? fetch;
+/**
+ * `claude auth status`를 비동기로 실행해 로컬 Claude 구독 로그인 상태를 점검한다.
+ * 실패해도 throw하지 않고 ok: false와 안내 문장을 반환한다.
+ */
+export async function checkClaudeAuthStatus(options: AuthCheckOptions = {}): Promise<ClaudeAuthStatus> {
+  const bin = options.bin ?? resolveClaudeBin();
+  const spawnImpl: ClaudeSpawnFn = options.spawn ?? ((cmd, args, opts) => spawn(cmd, args, opts));
+  const env = claudeSubprocessEnv(options.env ?? process.env);
+  const timeoutMs = options.timeoutMs ?? 10_000;
+  const graceMs = options.killGraceMs ?? 1_000;
   const t0 = Date.now();
-  let res: Response;
-  try {
-    res = await fetchImpl(`${base}/v1/models`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(timeoutMs) });
-  } catch (error) {
-    throw networkError(error, timeoutMs);
-  }
-  const latencyMs = Date.now() - t0;
-  const raw = await res.text().catch(() => "");
-  if (!res.ok) throw httpError(res.status, raw, key);
-  let models: string[] = [];
-  try {
-    const body = JSON.parse(raw) as { data?: { id?: unknown }[] };
-    models = (body.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === "string").sort();
-  } catch {
-    throw aiFailed("모델 목록 응답이 JSON이 아닙니다.");
-  }
-  return { res, models, latencyMs };
-}
 
-/** GET /v1/models. 정렬된 모델 id 목록. */
-export async function listModels(options: LabGatewayOptions = {}): Promise<string[]> {
-  return (await getModels(options, 15_000)).models;
-}
+  const fail = (error: string): ClaudeAuthStatus => ({
+    ok: false,
+    loggedIn: false,
+    authMethod: null,
+    subscriptionType: null,
+    planTier: null,
+    email: null,
+    latencyMs: Date.now() - t0,
+    error,
+  });
 
-/** 연결 시험. 실패해도 throw하지 않고 ok:false와 오류 문장을 돌려준다. */
-export async function pingGateway(options: LabGatewayOptions = {}): Promise<GatewayPing> {
-  const t0 = Date.now();
-  try {
-    const { res, models, latencyMs } = await getModels(options, 15_000);
-    const spendRaw = res.headers.get("x-litellm-key-spend");
-    const spend = spendRaw === null || spendRaw.trim() === "" ? null : Number(spendRaw);
-    return { ok: true, latencyMs, spendUsd: spend !== null && Number.isFinite(spend) ? spend : null, models, error: null };
-  } catch (error) {
-    const message = error instanceof DomainError ? error.message : "게이트웨이 연결 시험 중 알 수 없는 오류가 났습니다.";
-    return { ok: false, latencyMs: Date.now() - t0, spendUsd: null, models: [], error: message };
-  }
+  return new Promise<ClaudeAuthStatus>((resolvePromise) => {
+    let settled = false;
+    let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+    let killTimer: ReturnType<typeof setTimeout> | null = null;
+    let child: ReturnType<ClaudeSpawnFn>;
+
+    const finish = (status: ClaudeAuthStatus) => {
+      if (settled) return;
+      settled = true;
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      if (killTimer) clearTimeout(killTimer);
+      resolvePromise(status);
+    };
+
+    try {
+      child = spawnImpl(bin, ["auth", "status"], { env, stdio: ["pipe", "pipe", "pipe"] });
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      finish(fail(code === "ENOENT"
+        ? `Claude CLI 실행 파일을 찾지 못했습니다(${bin}). Claude Code를 설치해 주세요.`
+        : `Claude CLI 상태 확인 실행에 실패했습니다: ${redact(err instanceof Error ? err.message : String(err))}`));
+      return;
+    }
+
+    child.stdin.on("error", () => {});
+    child.stdin.end();
+
+    timeoutTimer = setTimeout(() => {
+      if (settled) return;
+      killTimer = terminateChild(child, graceMs);
+      finish(fail(`Claude CLI 상태 확인이 ${Math.max(1, Math.round(timeoutMs / 1000))}초 안에 끝나지 않았습니다.`));
+    }, timeoutMs);
+    timeoutTimer.unref?.();
+
+    const outChunks: Buffer[] = [];
+    const errChunks: Buffer[] = [];
+    child.stdout.on("data", (c: Buffer | string) => outChunks.push(typeof c === "string" ? Buffer.from(c, "utf8") : c));
+    child.stderr.on("data", (c: Buffer | string) => errChunks.push(typeof c === "string" ? Buffer.from(c, "utf8") : c));
+
+    child.on("error", (err: NodeJS.ErrnoException) => {
+      finish(fail(err.code === "ENOENT"
+        ? `Claude CLI 실행 파일을 찾지 못했습니다(${bin}). Claude Code를 설치해 주세요.`
+        : `Claude CLI 상태 확인 실행에 실패했습니다: ${redact(err.message)}`));
+    });
+
+    child.on("close", (code) => {
+      if (settled) return;
+      const latencyMs = Date.now() - t0;
+      const cleanOut = stripAnsi(Buffer.concat(outChunks).toString("utf8")).trim();
+      const cleanErr = stripAnsi(Buffer.concat(errChunks).toString("utf8")).trim();
+
+      if (!cleanOut) {
+        finish(fail(cleanErr ? redact(cleanErr).slice(0, 240) : `Claude CLI가 빈 출력을 반환했습니다(종료 코드 ${String(code)}).`));
+        return;
+      }
+
+      try {
+        const parsed = JSON.parse(cleanOut) as Record<string, unknown>;
+        const loggedIn = parsed.loggedIn === true;
+        const authMethod = typeof parsed.authMethod === "string" ? parsed.authMethod : null;
+        const subscriptionType = typeof parsed.subscriptionType === "string" ? parsed.subscriptionType : null;
+        const planTier = typeof parsed.planTier === "string" ? parsed.planTier : null;
+        const email = typeof parsed.email === "string" ? parsed.email : null;
+        if (!loggedIn) {
+          finish({
+            ok: false,
+            loggedIn: false,
+            authMethod,
+            subscriptionType,
+            planTier,
+            email,
+            latencyMs,
+            error: "Claude 구독에 로그인되어 있지 않습니다. 터미널에서 'claude auth login'을 실행하세요.",
+          });
+          return;
+        }
+        finish({
+          ok: true,
+          loggedIn: true,
+          authMethod,
+          subscriptionType,
+          planTier,
+          email,
+          latencyMs,
+          error: null,
+        });
+      } catch {
+        finish(fail(`Claude CLI 상태 응답을 해석하지 못했습니다: ${redact(cleanOut).slice(0, 120)}`));
+      }
+    });
+  });
 }

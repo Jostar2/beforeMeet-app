@@ -227,14 +227,24 @@ export interface StageSetting {
   effort: Effort;
 }
 
+export interface ClaudeAuthStatus {
+  ok: boolean;
+  loggedIn: boolean;
+  authMethod: string | null;
+  subscriptionType: string | null;
+  planTier: string | null;
+  email: string | null;
+  latencyMs: number | null;
+  error: string | null;
+}
+
 export interface SettingsView {
   stages: StageSetting[];
-  keyPresent: boolean;
+  cliPresent: boolean;
   admin: boolean; // 이 요청이 설정 쓰기·회의 만들기를 할 수 있는지
   adminVia: "local" | "token" | null; // local: BM_ADMIN=1(루프백 바인딩 실행), token: x-admin-token 헤더
   lan: boolean; // BM_LAN=1(같은 네트워크 공개 실행)
   testMode: boolean;
-  gatewayBaseUrl: string;
   plan: PlanView;
   selectableModels: string[];
 }

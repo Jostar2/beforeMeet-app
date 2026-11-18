@@ -1,17 +1,20 @@
-// 호출 기록, 비용 추정, 예산 상한. 모든 게이트웨이 호출은 RecordingTransport를 지난다.
-// 키·Authorization 헤더는 이 파일에 들어오지 않는다(안쪽 transport가 다룬다). 오류 문장은 redact 후 저장한다.
+// 호출 기록, 비용 추정, 예산 상한. 모든 평가 호출은 RecordingTransport를 지난다.
+// 오류 문장은 redact 후 저장한다.
 import { DomainError } from "@/domain/errors";
 import { redact, type AiCallRequest, type AiCallResult, type AiTransport, type AiUsage } from "@/ai/transport";
 
 /**
- * 1M 토큰당 USD. 2026-11-01 이 저장소에서 /v1/chat/completions 응답 헤더 x-litellm-response-cost를
- * 입력 3,642·38토큰 두 번으로 풀어 얻었다. /v1/responses 스트림은 비용 헤더를 주지 않아 이 값으로 추정한다.
- * 캐시된 입력 할인은 반영하지 않는다(과대 추정 쪽).
+ * 1M 토큰당 USD 추정 단가. CLI가 total_cost_usd를 주지 않을 때 토큰 수 기반 추정에 쓴다.
+ * 과거 봉인 기준선(gpt-6-*) 단가도 비교 재계산 호환을 위해 함께 둔다.
  */
 export const PRICES: Record<string, { input: number; output: number }> = {
   "gpt-6-luna": { input: 0.1, output: 0.5 },
   "gpt-6-sol": { input: 2, output: 10 },
   "gpt-6-astra": { input: 10, output: 50 },
+  "claude-sonnet-5-5": { input: 3, output: 15 },
+  "claude-opus-5-5": { input: 15, output: 75 },
+  sonnet: { input: 3, output: 15 },
+  opus: { input: 15, output: 75 },
 };
 
 export function estimateCostUsd(model: string, usage: AiUsage | null): number | null {

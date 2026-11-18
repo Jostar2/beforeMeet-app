@@ -1,62 +1,151 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeTestCtx } from "./helpers";
 import {
-  AiCallError, AiOutputError, FixtureTransport, LabGatewayTransport, createDefaultTransport, fillTemplate, listModels, pingGateway, readSse,
+  AiCallError,
+  AiOutputError,
+  ClaudeCliTransport,
+  FixtureTransport,
+  STRIPPED_SUBPROCESS_ENV_KEYS,
+  buildCliArgs,
+  checkClaudeAuthStatus,
+  claudeSubprocessEnv,
+  createDefaultTransport,
+  fillTemplate,
+  stripAnsi,
+  toCliModel,
   type AiCallRequest,
+  type ClaudeSpawnFn,
 } from "@/ai/transport";
 import { SCHEMAS } from "@/ai/schemas";
 import { MODEL_PRICES, estimateCostUsd, modelFamily } from "@/ai/models";
 import { DomainError } from "@/domain/errors";
-import { getStageSettings, readApiKey, setStageSettings } from "@/server/settings";
+import { claudeCliPresent, getStageSettings, resolveClaudeBin, setStageSettings } from "@/server/settings";
 
-const KEY = "sk-test-SECRETKEY-1234567890";
+const SECRET = "sk-ant-SECRETKEY-1234567890";
 
-interface Captured { url: string; init: RequestInit }
-
-function sseBody(text: string, splitEvery = 7): ReadableStream<Uint8Array> {
-  // 바이트 단위로 쪼개 줄·UTF-8 문자 중간에서 끊기게 한다.
-  const bytes = new TextEncoder().encode(text);
-  return new ReadableStream({
-    start(c) {
-      for (let i = 0; i < bytes.length; i += splitEvery) c.enqueue(bytes.slice(i, i + splitEvery));
-      c.close();
-    },
-  });
+interface SpawnRecord {
+  command: string;
+  args: readonly string[];
+  env: NodeJS.ProcessEnv | undefined;
+  stdinText: string;
+  signals: (NodeJS.Signals | number | undefined)[];
 }
 
-function sse(events: unknown[]): string {
-  return events.map((e) => `event: x\ndata: ${typeof e === "string" ? e : JSON.stringify(e)}\n\n`).join("");
+interface FakeProcessSpec {
+  stdout?: string;
+  stderr?: string;
+  exitCode?: number | null;
+  hang?: boolean;
+  ignoreSigterm?: boolean;
+  spawnErrorCode?: string;
 }
 
-function fakeFetch(respond: (url: string) => Response): { fetch: typeof fetch; calls: Captured[] } {
-  const calls: Captured[] = [];
-  const f = (async (url: string | URL | Request, init?: RequestInit) => {
-    calls.push({ url: String(url), init: init ?? {} });
-    return respond(String(url));
-  }) as typeof fetch;
-  return { fetch: f, calls };
+function makeFakeSpawner(spec: FakeProcessSpec | ((callIndex: number) => FakeProcessSpec)): {
+  spawn: ClaudeSpawnFn;
+  calls: SpawnRecord[];
+} {
+  const calls: SpawnRecord[] = [];
+  const spawn: ClaudeSpawnFn = (command, args, options) => {
+    const s = typeof spec === "function" ? spec(calls.length) : spec;
+    const record: SpawnRecord = { command, args, env: options.env, stdinText: "", signals: [] };
+    calls.push(record);
+    if (s.spawnErrorCode) {
+      const err = Object.assign(new Error(`spawn ${command} ${s.spawnErrorCode}`), { code: s.spawnErrorCode });
+      throw err;
+    }
+
+    const emitter = new EventEmitter();
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    let exitCode: number | null = null;
+    let signalCode: NodeJS.Signals | null = null;
+
+    stdin.on("data", (chunk: Buffer) => {
+      record.stdinText += chunk.toString("utf8");
+    });
+
+    const closeWith = (code: number | null, sig: NodeJS.Signals | null = null) => {
+      if (exitCode !== null || signalCode !== null) return;
+      exitCode = code;
+      signalCode = sig;
+      stdout.end();
+      stderr.end();
+      queueMicrotask(() => emitter.emit("close", code, sig));
+    };
+
+    stdin.on("finish", () => {
+      if (s.hang) return;
+      queueMicrotask(() => {
+        if (s.stdout) stdout.write(s.stdout);
+        if (s.stderr) stderr.write(s.stderr);
+        closeWith(s.exitCode ?? 0);
+      });
+    });
+
+    const proc = Object.assign(emitter, {
+      stdin,
+      stdout,
+      stderr,
+      get exitCode() { return exitCode; },
+      get signalCode() { return signalCode; },
+      kill(signal?: NodeJS.Signals | number) {
+        record.signals.push(signal);
+        if (signal === "SIGTERM" && s.ignoreSigterm) return true;
+        closeWith(null, typeof signal === "string" ? signal : "SIGKILL");
+        return true;
+      },
+    });
+    return proc as unknown as ReturnType<ClaudeSpawnFn>;
+  };
+
+  return { spawn, calls };
 }
 
 function req(model: string, over: Partial<AiCallRequest> = {}): AiCallRequest {
   return {
-    model, effort: "high", system: "시스템", user: "사용자", schemaName: SCHEMAS.extract.name,
-    jsonSchema: SCHEMAS.extract.jsonSchema, input: {}, timeoutMs: 5000, ...over,
+    model,
+    effort: "high",
+    system: "시스템 지시",
+    user: "사용자 프롬프트 본문",
+    schemaName: SCHEMAS.extract.name,
+    jsonSchema: SCHEMAS.extract.jsonSchema,
+    input: {},
+    timeoutMs: 5_000,
+    ...over,
   };
 }
 
 const OUT = { candidates: [{ agendaId: null, kind: "question", text: "질문입니다", evidence: [], needsConfirmation: true }] };
 
-test("모델 이름으로 계열을 고른다", () => {
+test("모델 계열 판정과 CLI 별칭 매핑(toCliModel)", () => {
   assert.equal(modelFamily("gpt-6-sol"), "openai");
   assert.equal(modelFamily("codex"), "openai");
   assert.equal(modelFamily("claude-opus-5-5"), "anthropic");
+  assert.equal(modelFamily("claude-sonnet-5-5"), "anthropic");
+  assert.equal(modelFamily("sonnet"), "anthropic");
+  assert.equal(modelFamily("opus"), "anthropic");
   assert.equal(modelFamily("anthropic/claude-x"), "anthropic");
   assert.equal(modelFamily("gemini-3.8-flash"), "gemini");
   assert.equal(modelFamily("llama-3"), null);
+
+  assert.equal(toCliModel("claude-opus-5-5"), "opus");
+  assert.equal(toCliModel("anthropic/claude-opus-4-6"), "opus");
+  assert.equal(toCliModel("claude-sonnet-5-5"), "sonnet");
+  assert.equal(toCliModel("sonnet"), "sonnet");
+  assert.throws(() => toCliModel("   "), (e: unknown) => e instanceof AiCallError && e.kind === "config");
+});
+
+test("stripAnsi: claude CLI stdout 끝의 \\x1b(B 및 CSI 색상 시퀀스를 정확히 제거한다", () => {
+  const dirty = `{\r\n"loggedIn":true,\r\n"subscriptionType":"max"\r\n}\r\n\x1b(B `;
+  assert.deepEqual(JSON.parse(stripAnsi(dirty).trim()), { loggedIn: true, subscriptionType: "max" });
+  assert.equal(stripAnsi("\x1b[32mok\x1b[0m\x1b(B"), "ok");
 });
 
 test("JSON Schema: $schema·제약 키워드가 없고 모든 객체는 모든 키가 required, additionalProperties false", () => {
@@ -75,129 +164,190 @@ test("JSON Schema: $schema·제약 키워드가 없고 모든 객체는 모든 �
   for (const [stage, s] of Object.entries(SCHEMAS)) walk(s.jsonSchema, stage);
 });
 
-test("gpt 계열: /v1/responses 스트림, strict json_schema, reasoning.effort, SSE 델타를 모은다", async () => {
-  const text = JSON.stringify(OUT);
-  const body = sse([
-    { type: "response.created", response: { id: "r1" } },
-    { type: "response.output_text.delta", delta: text.slice(0, 20) },
-    { type: "response.output_text.delta", delta: text.slice(20) },
-    { type: "response.completed", response: { model: "gpt-6-sol-2026", usage: { input_tokens: 120, output_tokens: 33 } } },
-  ]);
-  const { fetch, calls } = fakeFetch(() => new Response(sseBody(body), { status: 200, headers: { "content-type": "text/event-stream", "x-litellm-response-cost": "0.0014" } }));
-  const t = new LabGatewayTransport({ baseUrl: "https://gw.test/", apiKey: () => KEY, fetch });
-  const res = await t.callStructured(req("gpt-6-sol", { effort: "low" }));
+test("ClaudeCliTransport: 필수 플래그·stdin 전달·환경변수 격리·ANSI 제거·structured_output 및 캐시 토큰 합산", async () => {
+  const cliEnvelope = JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    structured_output: OUT,
+    model: "claude-opus-4-7",
+    total_cost_usd: 0.0425,
+    usage: {
+      input_tokens: 120,
+      cache_creation_input_tokens: 300,
+      cache_read_input_tokens: 80,
+      output_tokens: 45,
+    },
+  }) + "\r\n\x1b(B ";
+
+  const { spawn, calls } = makeFakeSpawner({ stdout: cliEnvelope });
+  const dirtyEnv: Record<string, string | undefined> = {
+    PATH: "/usr/bin:/bin",
+    HOME: "/Users/tester",
+    ANTHROPIC_API_KEY: SECRET,
+    ANTHROPIC_AUTH_TOKEN: "tok-123",
+    ANTHROPIC_BASE_URL: "https://custom.invalid",
+    OPENAI_API_KEY: "sk-openai-123456",
+    CLAUDECODE: "1",
+  };
+
+  const t = new ClaudeCliTransport({ bin: "/opt/bin/claude", env: dirtyEnv, spawn });
+  const r = req("claude-opus-5-5", { effort: "medium", user: "매우 긴 사용자 입력 원문" });
+  const res = await t.callStructured(r);
+
   assert.deepEqual(res.output, OUT);
-  assert.deepEqual(res.usage, { inputTokens: 120, outputTokens: 33, costUsd: 0.0014 });
-  assert.equal(res.model, "gpt-6-sol-2026");
+  assert.deepEqual(res.usage, { inputTokens: 500, outputTokens: 45, costUsd: 0.0425 });
+  assert.equal(res.model, "claude-opus-4-7");
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, "https://gw.test/v1/responses");
-  const headers = calls[0].init.headers as Record<string, string>;
-  assert.equal(headers.authorization, `Bearer ${KEY}`);
-  const sent = JSON.parse(String(calls[0].init.body));
-  assert.equal(sent.stream, true);
-  assert.equal(sent.model, "gpt-6-sol");
-  assert.deepEqual(sent.reasoning, { effort: "low" });
-  assert.equal(sent.instructions, "시스템");
-  assert.deepEqual(sent.input, [{ role: "user", content: "사용자" }]);
-  assert.deepEqual(sent.text.format, { type: "json_schema", name: "extract", schema: SCHEMAS.extract.jsonSchema, strict: true });
-  assert.ok(!("$schema" in sent.text.format.schema));
-});
-
-test("claude 계열: /v1/messages 스트림, x-api-key, tool_choice emit, output_config.effort, partial_json을 모은다", async () => {
-  const json = JSON.stringify(OUT);
-  const body = sse([
-    { type: "message_start", message: { model: "claude-sonnet-5-5", usage: { input_tokens: 800, output_tokens: 1 } } },
-    { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t1", name: "emit", input: {} } },
-    { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(0, 11) } },
-    { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(11) } },
-    { type: "content_block_stop", index: 0 },
-    { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 57 } },
-    { type: "message_stop" },
+  assert.equal(calls[0].command, "/opt/bin/claude");
+  assert.deepEqual(calls[0].args, buildCliArgs(r));
+  assert.deepEqual(calls[0].args, [
+    "-p",
+    "--output-format", "json",
+    "--json-schema", JSON.stringify(SCHEMAS.extract.jsonSchema),
+    "--system-prompt", "시스템 지시",
+    "--model", "opus",
+    "--effort", "medium",
+    "--tools", "",
+    "--no-session-persistence",
+    "--safe-mode",
   ]);
-  const { fetch, calls } = fakeFetch(() => new Response(sseBody(body, 5), { status: 200 }));
-  const t = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch });
-  const res = await t.callStructured(req("claude-sonnet-5-5", { effort: "medium" }));
-  assert.deepEqual(res.output, OUT);
-  assert.deepEqual(res.usage, { inputTokens: 800, outputTokens: 57, costUsd: 0.00217 });
-  assert.equal(calls[0].url, "https://gw.test/v1/messages");
-  const headers = calls[0].init.headers as Record<string, string>;
-  assert.equal(headers["x-api-key"], KEY);
-  assert.equal(headers["anthropic-version"], "2023-06-01");
-  assert.ok(!("authorization" in headers));
-  const sent = JSON.parse(String(calls[0].init.body));
-  assert.equal(sent.stream, true);
-  assert.equal(sent.max_tokens, 16000);
-  assert.equal(sent.system, "시스템");
-  assert.deepEqual(sent.tool_choice, { type: "tool", name: "emit" });
-  assert.equal(sent.tools.length, 1);
-  assert.equal(sent.tools[0].name, "emit");
-  assert.equal(typeof sent.tools[0].description, "string");
-  assert.deepEqual(sent.tools[0].input_schema, SCHEMAS.extract.jsonSchema);
-  assert.deepEqual(sent.output_config, { effort: "medium" });
-  assert.ok(!("thinking" in sent), "thinking과 tool_choice 강제를 같이 쓰지 않는다");
+  assert.equal(calls[0].stdinText, "매우 긴 사용자 입력 원문", "프롬프트는 인자가 아닌 stdin으로 전달된다");
+
+  for (const key of STRIPPED_SUBPROCESS_ENV_KEYS) {
+    assert.equal(calls[0].env?.[key], undefined, `${key}가 자식 프로세스 환경에서 제거되어야 한다`);
+  }
+  assert.equal(calls[0].env?.HOME, "/Users/tester");
 });
 
-test("gemini 계열: /v1/chat/completions 비스트리밍, response_format strict, reasoning_effort", async () => {
-  const { fetch, calls } = fakeFetch(() => new Response(JSON.stringify({
-    model: "gemini-3.8-flash", choices: [{ message: { content: JSON.stringify(OUT) }, finish_reason: "stop" }], usage: { prompt_tokens: 94, completion_tokens: 20 },
-  }), { status: 200, headers: { "x-litellm-response-cost": "0.0051" } }));
-  const t = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch });
-  const res = await t.callStructured(req("gemini-3.8-flash", { effort: "low" }));
+test("ClaudeCliTransport: structured_output이 없으면 result JSON 문자열을 파싱하고, total_cost_usd가 없으면 단가표로 추정한다", async () => {
+  const { spawn } = makeFakeSpawner({
+    stdout: JSON.stringify({
+      type: "result",
+      is_error: false,
+      result: "```json\n" + JSON.stringify(OUT) + "\n```",
+      usage: { input_tokens: 1_000, output_tokens: 200 },
+    }),
+  });
+  const t = new ClaudeCliTransport({ bin: "claude", spawn });
+  const res = await t.callStructured(req("claude-sonnet-5-5"));
   assert.deepEqual(res.output, OUT);
-  assert.deepEqual(res.usage, { inputTokens: 94, outputTokens: 20, costUsd: 0.0051 });
-  assert.equal(calls[0].url, "https://gw.test/v1/chat/completions");
-  const sent = JSON.parse(String(calls[0].init.body));
-  assert.ok(!sent.stream);
-  assert.equal(sent.reasoning_effort, "low");
-  assert.deepEqual(sent.response_format, { type: "json_schema", json_schema: { name: "extract", schema: SCHEMAS.extract.jsonSchema, strict: true } });
-  assert.deepEqual(sent.messages, [{ role: "system", content: "시스템" }, { role: "user", content: "사용자" }]);
+  assert.equal(res.model, "claude-sonnet-5-5");
+  assert.deepEqual(res.usage, {
+    inputTokens: 1_000,
+    outputTokens: 200,
+    costUsd: estimateCostUsd("claude-sonnet-5-5", { inputTokens: 1_000, outputTokens: 200 }),
+  });
 });
 
-test("HTTP 오류: 상태 코드와 본문 앞 300자만, 키는 가린다", async () => {
-  const long = `{"error":"bad key ${KEY} Authorization: Bearer ${KEY}"} ${"x".repeat(1000)}`;
-  const { fetch } = fakeFetch(() => new Response(long, { status: 401 }));
-  const t = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch });
-  await assert.rejects(t.callStructured(req("gpt-6-sol")), (e: unknown) => {
-    assert.ok(e instanceof DomainError);
-    assert.equal(e.code, "ai_failed");
-    assert.match(e.message, /HTTP 401/);
-    assert.ok(!e.message.includes(KEY), "키가 오류 문장에 들어감");
+test("ClaudeCliTransport: 스키마 재시도 초과(error_max_structured_output_retries)는 AiOutputError, is_error=true는 민감정보 마스킹된 AiCallError", async () => {
+  const retryFail = makeFakeSpawner({
+    stdout: JSON.stringify({
+      type: "result",
+      subtype: "error_max_structured_output_retries",
+      is_error: true,
+      usage: { input_tokens: 200, output_tokens: 50 },
+    }),
+  });
+  const t1 = new ClaudeCliTransport({ bin: "claude", spawn: retryFail.spawn });
+  await assert.rejects(t1.callStructured(req("claude-sonnet-5-5")), (e: unknown) => {
+    assert.ok(e instanceof AiOutputError);
+    assert.equal(e.kind, "format");
+    assert.equal(e.usage?.inputTokens, 200);
+    return true;
+  });
+
+  const apiFail = makeFakeSpawner({
+    stdout: JSON.stringify({
+      type: "result",
+      is_error: true,
+      result: `Authentication failed: not logged in (${SECRET})`,
+    }),
+  });
+  const t2 = new ClaudeCliTransport({ bin: "claude", spawn: apiFail.spawn });
+  await assert.rejects(t2.callStructured(req("claude-sonnet-5-5")), (e: unknown) => {
+    assert.ok(e instanceof AiCallError);
+    assert.equal(e.kind, "config");
+    assert.ok(!e.message.includes(SECRET));
     assert.ok(!e.message.includes("SECRETKEY"));
-    const head = e.message.split(": ").slice(1).join(": ");
-    assert.ok(head.length <= 300, `본문 ${head.length}자`);
     return true;
   });
 });
 
-test("키가 없거나 모르는 모델이면 호출하지 않고 ai_failed", async () => {
-  const { fetch, calls } = fakeFetch(() => new Response("{}"));
-  const noKey = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => null, fetch });
-  await assert.rejects(noKey.callStructured(req("gpt-6-sol")), (e: unknown) => e instanceof DomainError && e.code === "ai_failed" && /LAB_API_KEY/.test(e.message));
-  const t = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch });
-  await assert.rejects(t.callStructured(req("llama-3")), (e: unknown) => e instanceof DomainError && e.code === "ai_failed");
-  assert.equal(calls.length, 0);
+test("ClaudeCliTransport: 타임아웃 및 AbortSignal 취소 시 SIGTERM 후 미종료 프로세스에 SIGKILL까지 보낸다", async () => {
+  const hungTimeout = makeFakeSpawner({ hang: true, ignoreSigterm: true });
+  const tTimeout = new ClaudeCliTransport({ bin: "claude", spawn: hungTimeout.spawn, killGraceMs: 15 });
+  await assert.rejects(tTimeout.callStructured(req("claude-sonnet-5-5", { timeoutMs: 20 })), (e: unknown) => {
+    return e instanceof AiCallError && e.kind === "timeout";
+  });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(hungTimeout.calls[0].signals, ["SIGTERM", "SIGKILL"]);
+
+  const hungCancel = makeFakeSpawner({ hang: true, ignoreSigterm: true });
+  const ac = new AbortController();
+  const tCancel = new ClaudeCliTransport({ bin: "claude", spawn: hungCancel.spawn, killGraceMs: 15 });
+  const pending = tCancel.callStructured(req("claude-sonnet-5-5", { timeoutMs: 10_000, signal: ac.signal }));
+  setTimeout(() => ac.abort(), 10);
+  await assert.rejects(pending, (e: unknown) => e instanceof AiCallError && e.kind === "cancel");
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(hungCancel.calls[0].signals, ["SIGTERM", "SIGKILL"]);
 });
 
-test("응답이 끊기거나 JSON이 아니면 AiOutputError(재시도 대상)", async () => {
-  const cases: [string, string][] = [
-    ["gpt-6-sol", sse([{ type: "response.output_text.delta", delta: "{\"a\":" }, { type: "response.incomplete", response: {} }])],
-    ["gpt-6-sol", sse([{ type: "response.output_text.delta", delta: "{\"a\":" }])], // 완료 신호 없음
-    ["gpt-6-sol", sse([{ type: "response.output_text.delta", delta: "마크다운 답" }, { type: "response.completed", response: { usage: {} } }])],
-    ["claude-opus-5-5", sse([{ type: "content_block_start", index: 0, content_block: { type: "tool_use", input: {} } }, { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: "{\"a\"" } }, { type: "message_delta", delta: { stop_reason: "max_tokens" }, usage: { output_tokens: 16000 } }])],
-    ["claude-opus-5-5", sse([{ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "그냥 글" } }, { type: "message_delta", delta: { stop_reason: "end_turn" } }])],
-  ];
-  for (const [model, body] of cases) {
-    const { fetch } = fakeFetch(() => new Response(sseBody(body), { status: 200 }));
-    const t = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch });
-    await assert.rejects(t.callStructured(req(model)), (e: unknown) => e instanceof AiOutputError, model);
+test("ClaudeCliTransport: 실행 파일 미설치(ENOENT)는 config 분류 AiCallError", async () => {
+  const missing = makeFakeSpawner({ spawnErrorCode: "ENOENT" });
+  const t = new ClaudeCliTransport({ bin: "/missing/claude", spawn: missing.spawn });
+  await assert.rejects(t.callStructured(req("claude-sonnet-5-5")), (e: unknown) => {
+    return e instanceof AiCallError && e.kind === "config" && e.message.includes("/missing/claude");
+  });
+});
+
+test("checkClaudeAuthStatus: ANSI 시퀀스가 섞인 구독 상태 JSON을 파싱하고 미로그인·미설치도 안전하게 반환한다", async () => {
+  const okSpawn = makeFakeSpawner({
+    stdout: `{\r\n"loggedIn":true,\r\n"authMethod":"claude.ai",\r\n"subscriptionType":"max",\r\n"planTier":"max_20x",\r\n"email":"user@example.com"\r\n}\r\n\x1b(B `,
+  });
+  const okRes = await checkClaudeAuthStatus({ bin: "/opt/bin/claude", spawn: okSpawn.spawn });
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.loggedIn, true);
+  assert.equal(okRes.authMethod, "claude.ai");
+  assert.equal(okRes.subscriptionType, "max");
+  assert.equal(okRes.planTier, "max_20x");
+  assert.equal(okRes.email, "user@example.com");
+  assert.equal(okRes.error, null);
+  assert.deepEqual(okSpawn.calls[0].args, ["auth", "status"]);
+
+  const loggedOut = makeFakeSpawner({
+    stdout: JSON.stringify({ loggedIn: false, authMethod: "none" }),
+  });
+  const outRes = await checkClaudeAuthStatus({ bin: "claude", spawn: loggedOut.spawn });
+  assert.equal(outRes.ok, false);
+  assert.equal(outRes.loggedIn, false);
+  assert.match(outRes.error ?? "", /claude auth login/);
+
+  const missing = makeFakeSpawner({ spawnErrorCode: "ENOENT" });
+  const missRes = await checkClaudeAuthStatus({ bin: "/missing/claude", spawn: missing.spawn });
+  assert.equal(missRes.ok, false);
+  assert.match(missRes.error ?? "", /찾지 못했습니다/);
+});
+
+test("resolveClaudeBin · claudeCliPresent · claudeSubprocessEnv 동작 확인", () => {
+  const saved = process.env.BM_CLAUDE_BIN;
+  try {
+    process.env.BM_CLAUDE_BIN = "/custom/claude";
+    assert.equal(resolveClaudeBin(() => false), "/custom/claude");
+    assert.equal(claudeCliPresent((p) => p === "/custom/claude"), true);
+    assert.equal(claudeCliPresent(() => false), false);
+    delete process.env.BM_CLAUDE_BIN;
+    assert.equal(resolveClaudeBin((p) => p === "/Users/jostar2/.local/bin/claude"), "/Users/jostar2/.local/bin/claude");
+    assert.equal(resolveClaudeBin(() => false), "claude");
+    assert.equal(claudeCliPresent((p) => p === "/usr/local/bin/claude", "/bin:/usr/local/bin"), true);
+  } finally {
+    if (saved === undefined) delete process.env.BM_CLAUDE_BIN; else process.env.BM_CLAUDE_BIN = saved;
   }
-});
 
-test("readSse: CRLF, 주석, 여러 줄 data, 끝 빈 줄 없음", async () => {
-  const text = ": ping\r\ndata: a\r\ndata: b\r\n\r\ndata: 한글\n\ndata: tail";
-  const out: string[] = [];
-  for await (const d of readSse(sseBody(text, 3))) out.push(d);
-  assert.deepEqual(out, ["a\nb", "한글", "tail"]);
+  const cleaned = claudeSubprocessEnv({ ANTHROPIC_API_KEY: "x", CLAUDECODE: "1", KEEP_ME: "yes" });
+  assert.equal(cleaned.ANTHROPIC_API_KEY, undefined);
+  assert.equal(cleaned.CLAUDECODE, undefined);
+  assert.equal(cleaned.KEEP_ME, "yes");
 });
 
 test("FixtureTransport: 자리표시자를 입력 값으로 바꾸고, 없는 경로는 ai_failed", async () => {
@@ -207,49 +357,31 @@ test("FixtureTransport: 자리표시자를 입력 값으로 바꾸고, 없는 �
   writeFileSync(join(dir, "compare.goal.json"), JSON.stringify({ x: "$participants[0].id" }));
   const t = new FixtureTransport(dir);
   const input = { agenda: [{ id: "agd_1" }, { id: "agd_2" }], artifacts: [{ lines: ["l1", "l2"] }] };
-  const res = await t.callStructured(req("gpt-6-sol", { input }));
+  const res = await t.callStructured(req("claude-sonnet-5-5", { input }));
   assert.deepEqual(res.output, { a: "agd_2", list: [["l1", "l2"]], keep: "가격 $5", n: 3 });
   assert.equal(res.usage, null);
-  const goal = await t.callStructured(req("x", { schemaName: "compare", input: { scope: "goal", participants: [{ id: "par_9" }] } }));
+  const goal = await t.callStructured(req("claude-sonnet-5-5", { schemaName: "compare", input: { scope: "goal", participants: [{ id: "par_9" }] } }));
   assert.deepEqual(goal.output, { x: "par_9" });
-  await assert.rejects(t.callStructured(req("x", { schemaName: "compare", input: { scope: "agenda", cases: [] } })), (e: unknown) => e instanceof DomainError && e.code === "ai_failed" && e.message.includes("$cases[0].id"));
-  await assert.rejects(t.callStructured(req("x", { schemaName: "../etc" })), (e: unknown) => e instanceof DomainError);
+  await assert.rejects(t.callStructured(req("claude-sonnet-5-5", { schemaName: "compare", input: { scope: "agenda", cases: [] } })), (e: unknown) => e instanceof DomainError && e.code === "ai_failed" && e.message.includes("$cases[0].id"));
+  await assert.rejects(t.callStructured(req("claude-sonnet-5-5", { schemaName: "../etc" })), (e: unknown) => e instanceof DomainError);
   assert.throws(() => fillTemplate("$nope", {}, "f.json"), DomainError);
 });
 
-test("transport 선택: BM_TEST_MODE=1 + BM_AI_TRANSPORT=fixture일 때만 고정 응답", () => {
+test("transport 선택: BM_TEST_MODE=1 + BM_AI_TRANSPORT=fixture일 때만 고정 응답, 그 외는 ClaudeCliTransport", () => {
   const saved = { mode: process.env.BM_TEST_MODE, tr: process.env.BM_AI_TRANSPORT };
   try {
     process.env.BM_TEST_MODE = "1";
     process.env.BM_AI_TRANSPORT = "fixture";
     assert.ok(createDefaultTransport() instanceof FixtureTransport);
     delete process.env.BM_AI_TRANSPORT;
-    assert.ok(createDefaultTransport() instanceof LabGatewayTransport);
+    assert.ok(createDefaultTransport() instanceof ClaudeCliTransport);
     process.env.BM_AI_TRANSPORT = "fixture";
     delete process.env.BM_TEST_MODE;
-    assert.ok(createDefaultTransport() instanceof LabGatewayTransport);
+    assert.ok(createDefaultTransport() instanceof ClaudeCliTransport);
   } finally {
     if (saved.mode === undefined) delete process.env.BM_TEST_MODE; else process.env.BM_TEST_MODE = saved.mode;
     if (saved.tr === undefined) delete process.env.BM_AI_TRANSPORT; else process.env.BM_AI_TRANSPORT = saved.tr;
   }
-});
-
-test("listModels·pingGateway: 정렬된 목록, 누적 사용액 헤더, 실패는 ok:false", async () => {
-  const { fetch, calls } = fakeFetch(() => new Response(JSON.stringify({ data: [{ id: "gpt-6-sol" }, { id: "claude-opus-5-5" }] }), { status: 200, headers: { "x-litellm-key-spend": "21.0495" } }));
-  assert.deepEqual(await listModels({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch }), ["claude-opus-5-5", "gpt-6-sol"]);
-  assert.equal(calls[0].url, "https://gw.test/v1/models");
-  const ping = await pingGateway({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch });
-  assert.equal(ping.ok, true);
-  assert.equal(ping.spendUsd, 21.0495);
-  assert.deepEqual(ping.models, ["claude-opus-5-5", "gpt-6-sol"]);
-  const bad = fakeFetch(() => new Response(`denied ${KEY}`, { status: 403 }));
-  const failed = await pingGateway({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch: bad.fetch });
-  assert.equal(failed.ok, false);
-  assert.match(failed.error ?? "", /HTTP 403/);
-  assert.ok(!(failed.error ?? "").includes(KEY));
-  const none = await pingGateway({ apiKey: () => null, fetch: bad.fetch });
-  assert.equal(none.ok, false);
-  assert.match(none.error ?? "", /키가 없습니다/);
 });
 
 test("단계 설정: 기본값, 부분 저장, 형식 검사", () => {
@@ -270,7 +402,7 @@ test("단계 설정: 기본값, 부분 저장, 형식 검사", () => {
   bad({ stage: "cases", model: "gpt 6; rm -rf", effort: "low" });
   bad({ stage: "cases", model: "x".repeat(81), effort: "low" });
   bad({ stage: "cases", model: "llama-3", effort: "low" });
-  bad({ stage: "cases", model: "gpt-6-sol", effort: "low" }); // Sonnet 5.5 미만·다른 계열은 고를 수 없다
+  bad({ stage: "cases", model: "gpt-6-sol", effort: "low" });
   bad({ stage: "cases", model: "claude-haiku-4-5", effort: "low" });
   bad({ stage: "cases", model: "claude-sonnet-5-5", effort: "max" });
   bad({ stage: "nope", model: "claude-sonnet-5-5", effort: "low" });
@@ -278,87 +410,10 @@ test("단계 설정: 기본값, 부분 저장, 형식 검사", () => {
   assert.deepEqual(getStageSettings(ctx.db), after, "실패한 저장은 아무것도 바꾸지 않는다");
 });
 
-test("readApiKey: LAB_API_KEY가 있으면 그 값", () => {
-  const saved = process.env.LAB_API_KEY;
-  try {
-    process.env.LAB_API_KEY = "  env-key-value  ";
-    assert.equal(readApiKey(), "env-key-value");
-  } finally {
-    if (saved === undefined) delete process.env.LAB_API_KEY; else process.env.LAB_API_KEY = saved;
-  }
-});
-
-test("readApiKey: 게이트웨이 단일이므로 OPENAI_API_KEY·ANTHROPIC_API_KEY는 집지 않는다", () => {
-  const saved = { lab: process.env.LAB_API_KEY, openai: process.env.OPENAI_API_KEY, anthropic: process.env.ANTHROPIC_API_KEY };
-  try {
-    delete process.env.LAB_API_KEY;
-    process.env.OPENAI_API_KEY = "sk-openai-personal";
-    process.env.ANTHROPIC_API_KEY = "sk-ant-personal";
-    const key = readApiKey();
-    // 키체인에 팀 키가 있으면 그것, 없으면 null. 어느 쪽이든 개인 키가 나오면 안 된다.
-    assert.notEqual(key, "sk-openai-personal");
-    assert.notEqual(key, "sk-ant-personal");
-  } finally {
-    const restore = (name: string, value: string | undefined) => { if (value === undefined) delete process.env[name]; else process.env[name] = value; };
-    restore("LAB_API_KEY", saved.lab);
-    restore("OPENAI_API_KEY", saved.openai);
-    restore("ANTHROPIC_API_KEY", saved.anthropic);
-  }
-});
-
-// ── 검토 발견 회귀 ─────────────────────────────────────────
-
-test("#26 응답 헤더를 받은 뒤 본문 스트림이 끊기면 경과 초를 넣은 AiOutputError(stream, 재시도 대상)", async () => {
-  const head = new TextEncoder().encode(sse([{ type: "response.output_text.delta", delta: "{\"candidates\":" }]));
-  const { fetch } = fakeFetch(() => new Response(new ReadableStream<Uint8Array>({
-    start(c) {
-      c.enqueue(head);
-      c.error(new TypeError("terminated"));
-    },
-  }), { status: 200 }));
-  const t = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch });
-  await assert.rejects(t.callStructured(req("gpt-6-sol")), (e: unknown) => {
-    assert.ok(e instanceof AiOutputError, `AiOutputError가 아님: ${String(e)}`);
-    assert.equal(e.kind, "stream");
-    assert.match(e.message, /^모델 응답 스트림이 \d+초 뒤 끊겼습니다\.$/);
-    return true;
-  });
-  // 연결 자체가 안 되면 재시도하지 않는 전송 오류(network)
-  const down = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch: (async () => { throw new TypeError("fetch failed"); }) as typeof fetch });
-  await assert.rejects(down.callStructured(req("gpt-6-sol")), (e: unknown) => e instanceof AiCallError && e.kind === "network");
-});
-
-test("#6 전송 오류는 분류(kind)와 상태 코드를 들고 있다", async () => {
-  const { fetch } = fakeFetch(() => new Response("upstream body", { status: 503 }));
-  const t = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch });
-  await assert.rejects(t.callStructured(req("gpt-6-sol")), (e: unknown) => e instanceof AiCallError && e.kind === "http" && e.status === 503);
-});
-
-test("#20 비용 헤더가 없으면 토큰 × 단가로 costUsd를 채우고, 모르는 모델은 null", async () => {
-  assert.deepEqual(MODEL_PRICES["gpt-6-luna"], { input: 0.1, output: 0.5 });
-  assert.deepEqual(MODEL_PRICES["gpt-6-sol"], { input: 2, output: 10 });
-  assert.deepEqual(MODEL_PRICES["gpt-6-astra"], { input: 10, output: 50 });
-  assert.equal(estimateCostUsd("gpt-6-astra", { inputTokens: 1_000_000, outputTokens: 0 }), 10);
-  assert.deepEqual(MODEL_PRICES["claude-sonnet-5-5"], { input: 2, output: 10 });
-  assert.deepEqual(MODEL_PRICES["claude-opus-5-5"], { input: 4, output: 20 });
-  assert.equal(estimateCostUsd("claude-opus-5-5", { inputTokens: 1_000_000, outputTokens: 1_000_000 }), 24);
+test("단가표 추정: MODEL_PRICES가 있는 모델은 토큰 × 단가로 계산하고 모르는 모델은 null", () => {
+  assert.deepEqual(MODEL_PRICES["claude-sonnet-5-5"], { input: 3, output: 15 });
+  assert.deepEqual(MODEL_PRICES["claude-opus-5-5"], { input: 15, output: 75 });
+  assert.equal(estimateCostUsd("claude-opus-5-5", { inputTokens: 1_000_000, outputTokens: 1_000_000 }), 90);
   assert.equal(estimateCostUsd("claude-fable-5-1", { inputTokens: 10, outputTokens: 10 }), null);
-  assert.equal(estimateCostUsd("gpt-6-sol", { inputTokens: null, outputTokens: 10 }), null);
-  const body = (model: string) => sse([
-    { type: "response.output_text.delta", delta: JSON.stringify(OUT) },
-    { type: "response.completed", response: { model, usage: { input_tokens: 1000, output_tokens: 200 } } },
-  ]);
-  const noHeader = fakeFetch(() => new Response(sseBody(body("gpt-6-sol-2026")), { status: 200 }));
-  const t = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch: noHeader.fetch });
-  const res = await t.callStructured(req("gpt-6-sol"));
-  assert.ok(res.usage);
-  assert.ok(Math.abs((res.usage.costUsd ?? -1) - (1000 * 2 + 200 * 10) / 1_000_000) < 1e-12, String(res.usage.costUsd));
-  // 헤더 비용이 있으면 그 값
-  const withHeader = fakeFetch(() => new Response(sseBody(body("gpt-6-sol")), { status: 200, headers: { "x-litellm-response-cost": "0.5" } }));
-  const t2 = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch: withHeader.fetch });
-  assert.equal((await t2.callStructured(req("gpt-6-sol"))).usage?.costUsd, 0.5);
-  // 모르는 모델(단가표에 없음)은 null
-  const unknown = fakeFetch(() => new Response(sseBody(body("gpt-x")), { status: 200 }));
-  const t3 = new LabGatewayTransport({ baseUrl: "https://gw.test", apiKey: () => KEY, fetch: unknown.fetch });
-  assert.equal((await t3.callStructured(req("gpt-x"))).usage?.costUsd, null);
+  assert.equal(estimateCostUsd("claude-sonnet-5-5", { inputTokens: null, outputTokens: 10 }), null);
 });

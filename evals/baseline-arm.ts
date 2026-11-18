@@ -14,9 +14,8 @@ import { OUTPUT_LIMITS, toStrictJsonSchema, type StageSchema } from "@/ai/schema
 import { BASELINE_OUTPUT_RULES, dataBlock, systemPrompt } from "@/ai/prompts/common";
 import { STAGE_DEFAULTS } from "@/ai/models";
 import { callValidated } from "@/ai/stages/shared";
-import { LabGatewayTransport, type AiCallRequest, type AiCallResult, type AiTransport } from "@/ai/transport";
+import { checkClaudeAuthStatus, ClaudeCliTransport, type AiCallRequest, type AiCallResult, type AiTransport } from "@/ai/transport";
 import type { Effort } from "@/domain/types";
-import { gatewayBaseUrl, readApiKey, keySource, IGNORED_PERSONAL_KEY_ENVS } from "@/server/settings";
 import { Budget, PRICES, RecordingTransport, type CallRecord } from "./lib/calls";
 import { stampOf } from "./lib/evaluate";
 import { dryJudge } from "./lib/dry";
@@ -543,7 +542,7 @@ function armSection(r: ArmRun): string[] {
 export interface ArmResult {
   startedAt: string;
   finishedAt: string;
-  mode: "gateway" | "dry";
+  mode: "claude-cli" | "gateway" | "dry";
   arm: "baseline";
   gitHead: string | null;
   promptVersion: string;
@@ -605,22 +604,22 @@ async function main() {
   const all = loadScenarios(resolve("evals/scenarios"));
   const scenarios = args.scenario ? all.filter((s) => s.id === args.scenario) : all;
   if (scenarios.length === 0) throw new Error(`시나리오 ${args.scenario}가 없습니다. 있는 것: ${all.map((s) => s.id).join(", ")}`);
-  if (!args.dry && !readApiKey()) {
-    console.error("실험실 게이트웨이 키가 없습니다. LAB_API_KEY 또는 macOS 키체인(aitestbed-team-key)을 확인하세요.");
-    process.exit(2);
-  }
   if (!args.dry) {
-    for (const k of IGNORED_PERSONAL_KEY_ENVS.filter((k) => process.env[k])) console.error(`⚠ ${k} 무시됨(게이트웨이 단일 원칙)`);
+    const auth = await checkClaudeAuthStatus();
+    if (!auth.ok) {
+      console.error(auth.error ?? "Claude 구독 CLI 연결 상태를 확인하지 못했습니다.");
+      process.exit(2);
+    }
   }
   if (!args.dry && args.runs < MIN_RUNS_FOR_COMPARISON) {
     console.error(`⚠ 실행 ${args.runs}회: 제품 결과(3회 편차)와 비교하려면 --runs ${MIN_RUNS_FOR_COMPARISON} 이상이 필요합니다. 이 결과는 점 추정으로만 읽으세요.`);
   }
   const startedAt = new Date().toISOString();
   const budget = new Budget(args.budgetUsd);
-  const inner: AiTransport = args.dry ? new DryArmTransport() : new LabGatewayTransport();
+  const inner: AiTransport = args.dry ? new DryArmTransport() : new ClaudeCliTransport();
   const total = scenarios.length * args.runs;
   console.error(
-    `기준선 팔 시작: ${args.dry ? "dry(게이트웨이 안 부름)" : `${gatewayBaseUrl()} (키: ${keySource() ?? "(키 없음)"})`} · ` +
+    `기준선 팔 시작: ${args.dry ? "dry(CLI 안 부름)" : "Claude 구독 CLI"} · ` +
     `시나리오 ${scenarios.map((s) => s.id).join(", ")} × ${args.runs}회 = ${total}실행 · 모델 ${ARM_MODEL.model}/${ARM_MODEL.effort} · 예산 ${args.budgetUsd === null ? "없음" : `$${args.budgetUsd}`}`,
   );
   const t0 = Date.now();
@@ -640,7 +639,7 @@ async function main() {
   const result: ArmResult = {
     startedAt,
     finishedAt: new Date().toISOString(),
-    mode: args.dry ? "dry" : "gateway",
+    mode: args.dry ? "dry" : "claude-cli",
     arm: "baseline",
     gitHead: gitHead(),
     promptVersion: ARM_PROMPT_VERSION,

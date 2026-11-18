@@ -1,5 +1,7 @@
-// AI 단계 설정, 키, 실행 모드(관리자 실행·LAN)·테스트 모드. 담당: A4. 명세: docs/spec/ai.md
-import { execFileSync } from "node:child_process";
+// AI 단계 설정, Claude CLI 경로 확인, 실행 모드(관리자 실행·LAN)·테스트 모드. 명세: docs/spec/ai.md
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { delimiter, isAbsolute, join } from "node:path";
 import type { Db } from "./db";
 import type { StageSetting } from "@/domain/view-types";
 import type { AiStage, Effort } from "@/domain/types";
@@ -8,10 +10,27 @@ import { getSetting, setSetting } from "./repo";
 import { AI_STAGES, EFFORTS, SELECTABLE_MODELS, STAGE_DEFAULTS, isSelectableModel } from "@/ai/models";
 import { DEFAULT_PLAN, PLANS, isPlanId, type Plan, type PlanId } from "@/domain/plan";
 
-export const GATEWAY_BASE_URL_DEFAULT = "https://gateway.aitestbed.kr";
+export const DEFAULT_LOCAL_CLAUDE_BIN = "/Users/jostar2/.local/bin/claude";
 
-export function gatewayBaseUrl(): string {
-  return process.env.LAB_GATEWAY_URL || GATEWAY_BASE_URL_DEFAULT;
+/** 공식 Claude Code CLI 실행 경로. BM_CLAUDE_BIN → 로컬 기본 설치 경로 → PATH의 "claude" 순서로 고른다. */
+export function resolveClaudeBin(exists: (path: string) => boolean = existsSync): string {
+  const custom = process.env.BM_CLAUDE_BIN?.trim();
+  if (custom) return custom;
+  if (exists(DEFAULT_LOCAL_CLAUDE_BIN)) return DEFAULT_LOCAL_CLAUDE_BIN;
+  const homeBin = join(homedir(), ".local/bin/claude");
+  if (homeBin !== DEFAULT_LOCAL_CLAUDE_BIN && exists(homeBin)) return homeBin;
+  return "claude";
+}
+
+/** 서버에서 claude 실행 파일을 찾을 수 있는지 빠르게 확인한다(서브프로세스 미실행). */
+export function claudeCliPresent(
+  exists: (path: string) => boolean = existsSync,
+  pathEnv: string | undefined = process.env.PATH,
+): boolean {
+  const bin = resolveClaudeBin(exists);
+  if (isAbsolute(bin) || bin.includes("/")) return exists(bin);
+  const dirs = (pathEnv ?? "").split(delimiter).filter(Boolean);
+  return dirs.some((dir) => exists(join(dir, bin)));
 }
 
 const SETTINGS_KEY = "stages";
@@ -24,7 +43,7 @@ function isEffort(value: unknown): value is Effort {
   return typeof value === "string" && (EFFORTS as readonly string[]).includes(value);
 }
 
-/** settings 테이블 값, 없으면 docs/spec/ai.md 기본값. 4단계 모두 돌려준다. */
+/** settings 테이블 값, 없으면 docs/spec/ai.md 기본값. 모든 AI 단계를 돌려준다. */
 export function getStageSettings(db: Db): StageSetting[] {
   const stored = new Map<AiStage, StageSetting>();
   const raw = getSetting(db, SETTINGS_KEY);
@@ -33,8 +52,6 @@ export function getStageSettings(db: Db): StageSetting[] {
       const parsed = JSON.parse(raw) as unknown;
       if (Array.isArray(parsed)) {
         for (const item of parsed as Record<string, unknown>[]) {
-          // 저장값이 깨졌으면 그 단계만 기본값으로 돌린다.
-          // 고를 수 없는 모델(옛 기본값 gpt-* 등)이 저장돼 있으면 그 단계는 기본값으로 돌린다.
           if (item && isStage(item.stage) && typeof item.model === "string" && isSelectableModel(item.model) && isEffort(item.effort)) {
             stored.set(item.stage, { stage: item.stage, model: item.model, effort: item.effort });
           }
@@ -93,53 +110,6 @@ export function setPlan(db: Db, plan: unknown): void {
   setSetting(db, PLAN_KEY, plan);
 }
 
-// 키체인 결과 캐시. 실패는 잠깐만 기억해 키를 넣은 뒤 다시 읽을 수 있게 한다.
-let keychainCache: { value: string | null; at: number } | null = null;
-const KEYCHAIN_MISS_TTL_MS = 60_000;
-
-function readKeychain(): string | null {
-  if (process.platform !== "darwin") return null;
-  if (keychainCache && (keychainCache.value !== null || Date.now() - keychainCache.at < KEYCHAIN_MISS_TTL_MS)) return keychainCache.value;
-  let value: string | null = null;
-  try {
-    const out = execFileSync("/usr/bin/security", ["find-generic-password", "-a", "jostar2", "-s", "aitestbed-team-key", "-w"], {
-      timeout: 5000,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    value = out || null;
-  } catch {
-    value = null; // 오류 내용(stderr)은 버린다
-  }
-  keychainCache = { value, at: Date.now() };
-  return value;
-}
-
-/**
- * LAB_API_KEY → macOS 키체인 순서로 찾는다. 게이트웨이 단일이므로 OPENAI_API_KEY·ANTHROPIC_API_KEY는
- * 읽지 않는다(2026-11-01 결정). 전송 주소가 항상 게이트웨이 하나뿐이라, 개인 키를 집으면 그 키를
- * 게이트웨이 Bearer로 보내 401이 나고 키체인의 팀 키를 가로챈다.
- * 값은 이 모듈 밖으로 로그·응답에 내보내지 않는다. 없으면 null.
- */
-export function readApiKey(): string | null {
-  const lab = process.env.LAB_API_KEY?.trim();
-  if (lab) return lab;
-  return readKeychain();
-}
-
-export function keyPresent(): boolean {
-  return readApiKey() !== null;
-}
-
-/** 읽은 키 출처 라벨(값 아님). 시작 로그에 쓴다. 게이트웨이 단일 원칙. */
-export function keySource(): string | null {
-  if (process.env.LAB_API_KEY?.trim()) return "LAB_API_KEY";
-  return readKeychain() ? "keychain(aitestbed-team-key)" : null;
-}
-
-/** 게이트웨이 단일 원칙에 따라 절대 읽지 않는 개인 구독 키 환경변수 이름. 시작 로그에서 무시 대상으로 표시한다. */
-export const IGNORED_PERSONAL_KEY_ENVS = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"] as const;
-
 /** 같은 네트워크에 공개한 실행(npm run start:lan). 관리자 판정에는 쓰지 않는다(src/server/http.ts adminAccess). */
 export function isLan(): boolean {
   return process.env.BM_LAN === "1";
@@ -147,7 +117,6 @@ export function isLan(): boolean {
 
 /** 이 컴퓨터에서 루프백 주소로 띄운 실행(npm run dev, npm run start가 BM_ADMIN=1을 넣는다). */
 export function isLocalAdminRun(): boolean {
-  // LAN 공개 실행에서는 BM_ADMIN을 함께 줘도 관리자 모드로 보지 않는다(네트워크 전체가 관리자가 되지 않게). 관리자 토큰을 쓴다.
   return process.env.BM_ADMIN === "1" && !isLan();
 }
 

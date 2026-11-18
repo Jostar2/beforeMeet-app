@@ -6,8 +6,7 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import { callValidated } from "@/ai/stages/shared";
 import type { Effort } from "@/domain/types";
-import { LabGatewayTransport, type AiTransport } from "@/ai/transport";
-import { gatewayBaseUrl, IGNORED_PERSONAL_KEY_ENVS, keySource, readApiKey } from "@/server/settings";
+import { checkClaudeAuthStatus, ClaudeCliTransport, type AiTransport } from "@/ai/transport";
 import { Budget, estimateCostUsd, mapPool, PRICES, RecordingTransport, roughInputCostUsd, type CallRecord } from "./lib/calls";
 import { DryTransport } from "./lib/dry";
 import { stampOf } from "./lib/evaluate";
@@ -334,7 +333,7 @@ async function main() {
     `판정기 신뢰도: ${inputPath}`,
     `  저장 파일 ${file.startedAt} · ${file.mode} · 실행 ${runCount}개 · 재판정 대상 ${targets.length}개${skipped.length ? ` (건너뜀 ${skipped.length})` : ""}`,
     `  판정기 ${judgeSetting.model}/${judgeSetting.effort} · 프롬프트 ${JUDGE_PROMPT_VERSION}${file.promptVersions?.judge ? ` (저장 당시 ${file.promptVersions.judge})` : ""}`,
-    `  표본 판정 호출 ${picks.length}회 · 비용 어림 $${expectedUsd.toFixed(2)} · ${args.dry ? "dry(게이트웨이 안 부름)" : `${gatewayBaseUrl()} (키: ${keySource() ?? "없음"})`}`,
+    `  표본 판정 호출 ${picks.length}회 · 비용 어림 $${expectedUsd.toFixed(2)} · ${args.dry ? "dry(CLI 안 부름)" : "Claude 구독 CLI"}`,
     ...(missingBaseline.length ? [`  ⚠ 저장 판정이 실패해 비교 불가 ${missingBaseline.length}개: ${missingBaseline.map((t) => `${t.scenarioId}#${t.run}`).join(", ")}`] : []),
     ...(promptDrift.length ? [`  ⚠ 프롬프트 글자 수가 저장 당시와 다름 ${promptDrift.length}개`] : []),
   ].join("\n"));
@@ -353,19 +352,19 @@ async function main() {
     process.exit(2);
   }
 
-  if (!args.dry && !readApiKey()) {
-    console.error("실험실 게이트웨이 키가 없습니다. LAB_API_KEY 또는 macOS 키체인(aitestbed-team-key)을 확인하세요.");
-    process.exit(2);
-  }
   if (!args.dry) {
-    IGNORED_PERSONAL_KEY_ENVS.filter((k) => process.env[k]).forEach((k) => console.error(`⚠ ${k} 무시됨(게이트웨이 단일 원칙)`));
+    const auth = await checkClaudeAuthStatus();
+    if (!auth.ok) {
+      console.error(auth.error ?? "Claude 구독 CLI 연결 상태를 확인하지 못했습니다.");
+      process.exit(2);
+    }
     if (args.budgetUsd !== null && expectedUsd > args.budgetUsd) {
       console.error(`예상 비용 $${expectedUsd.toFixed(2)}가 예산 $${args.budgetUsd.toFixed(2)}를 넘습니다. --n을 줄이거나 --budget을 올리세요. 호출 없이 멈춥니다.`);
       process.exit(2);
     }
   }
 
-  const transport: AiTransport = args.dry ? new DryTransport() : new LabGatewayTransport();
+  const transport: AiTransport = args.dry ? new DryTransport() : new ClaudeCliTransport();
   const budget = new Budget(args.dry ? null : args.budgetUsd, args.concurrency);
   const startedAt = new Date().toISOString();
   const passCount = new Map<string, number>();

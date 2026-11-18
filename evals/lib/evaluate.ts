@@ -17,7 +17,7 @@ export interface EvaluateOptions {
   dry: boolean;
   budgetUsd: number | null;
   scenarioFilter: string | null;
-  transport: AiTransport; // 감싸기 전 transport(LabGatewayTransport 또는 DryTransport)
+  transport: AiTransport; // 감싸기 전 transport(ClaudeCliTransport 또는 DryTransport)
   log?: (line: string) => void;
 }
 
@@ -42,7 +42,7 @@ export async function evaluate(opts: EvaluateOptions): Promise<EvalResult> {
   return {
     startedAt,
     finishedAt: new Date().toISOString(),
-    mode: opts.dry ? "dry" : "gateway",
+    mode: opts.dry ? "dry" : "claude-cli",
     gitHead: gitHead(),
     promptVersions: { ...PROMPT_VERSION, sim: SIM_PROMPT_VERSION, judge: JUDGE_PROMPT_VERSION },
     stageSettings: runs[0]?.stageSettings ?? Object.entries(STAGE_DEFAULTS).map(([stage, v]) => ({ stage: stage as keyof typeof STAGE_DEFAULTS, ...v })),

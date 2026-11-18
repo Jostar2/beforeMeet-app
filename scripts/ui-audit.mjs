@@ -284,9 +284,9 @@ async function build() {
 async function startServer(port, dataDir) {
   if (!(await portFree(port))) throw new Error(`포트 ${port}가 이미 쓰이고 있습니다. --port로 다른 포트를 고르세요(떠 있는 서버에 붙지 않습니다).`);
   const env = { BM_DIST_DIR: DIST, BM_ADMIN: "1", BM_TEST_MODE: "1", BM_AI_TRANSPORT: "fixture", BM_DATA_DIR: dataDir, NEXT_TELEMETRY_DISABLED: "1", BM_LAN: "" };
-  // 고정 응답만 쓰므로 게이트웨이 키·주소를 서버에 넘기지 않는다.
+  // 고정 응답만 쓰므로 외부 토큰 변수를 서버에 넘기지 않는다.
   const serverEnv = { ...process.env, ...env };
-  for (const k of ["LAB_API_KEY", "LAB_GATEWAY_URL", "BM_ADMIN_TOKEN"]) delete serverEnv[k];
+  for (const k of ["BM_ADMIN_TOKEN"]) delete serverEnv[k];
   const child = spawn("npx", ["next", "start", "-H", "127.0.0.1", "--port", String(port)], { cwd: ROOT, env: serverEnv, stdio: ["ignore", "pipe", "pipe"], detached: true });
   let log = "";
   child.stdout.on("data", (d) => { log += d; });

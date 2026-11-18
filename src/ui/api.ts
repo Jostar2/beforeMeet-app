@@ -5,7 +5,7 @@ import type { ErrorCode } from "@/domain/errors";
 import type { DivergenceCategory, PrecedentStatus } from "@/domain/types";
 import type { PlanId, UsageEstimate } from "@/domain/plan";
 import type { MeetingDraft, MeetingDraftInput, MeetingDraftEstimate } from "@/domain/meeting-draft";
-import type { MeetingView, PrecedentDetail, PrecedentListItem, SettingsView, StageSetting } from "@/domain/view-types";
+import type { ClaudeAuthStatus, MeetingView, PrecedentDetail, PrecedentListItem, SettingsView, StageSetting } from "@/domain/view-types";
 
 /** 서버 오류 코드 + 네트워크·응답 해석 실패(클라이언트에서만 생김). */
 export type ApiErrorCode = ErrorCode | "network";
@@ -235,23 +235,20 @@ export async function putSettings(change: { stages?: StageSetting[]; plan?: Plan
   return unwrap<SettingsView>(await request("/api/settings", { method: "PUT", body: change, signal, admin: true }), "settings");
 }
 
-/** 게이트웨이 연결 시험 결과(응답의 ping). 키 값은 절대 오지 않는다. 연결 실패도 ok:false로 온다(throw 아님). */
-export interface GatewayTestResult {
-  ok: boolean;
-  latencyMs: number | null;
-  spendUsd: number | null; // 누적 사용액 헤더(x-litellm-key-spend)가 있으면
-  models: string[];
-  error: string | null;
-}
+export type { ClaudeAuthStatus };
 
-export async function testGateway(signal?: AbortSignal): Promise<GatewayTestResult> {
-  const v = unwrap<unknown>(await request("/api/settings/test", { method: "POST", signal, admin: true }), "ping");
+/** Claude 구독 CLI 연결 상태 확인(POST /api/settings/test 응답의 status). 연결 실패도 ok:false로 온다. */
+export async function testClaudeAuth(signal?: AbortSignal): Promise<ClaudeAuthStatus> {
+  const v = unwrap<unknown>(await request("/api/settings/test", { method: "POST", signal, admin: true }), "status");
   const p = isObject(v) ? v : {};
   return {
     ok: p.ok === true,
+    loggedIn: p.loggedIn === true,
+    authMethod: typeof p.authMethod === "string" ? p.authMethod : null,
+    subscriptionType: typeof p.subscriptionType === "string" ? p.subscriptionType : null,
+    planTier: typeof p.planTier === "string" ? p.planTier : null,
+    email: typeof p.email === "string" ? p.email : null,
     latencyMs: typeof p.latencyMs === "number" ? p.latencyMs : null,
-    spendUsd: typeof p.spendUsd === "number" ? p.spendUsd : null,
-    models: Array.isArray(p.models) ? p.models.filter((m): m is string => typeof m === "string") : [],
     error: typeof p.error === "string" ? p.error : null,
   };
 }

@@ -17,7 +17,7 @@ import {
 } from "@/ui/store";
 import {
   ADMIN_TOKEN_KEY, ApiError, casebookQuery, createMeeting, filterByRole, getCasebook, getPrecedent, getSettings, getView, putSettings, sendCommand,
-  setAdminToken, testGateway,
+  setAdminToken, testClaudeAuth,
 } from "@/ui/api";
 import type { CreateMeetingInput } from "@/domain/commands";
 import type { MeetingView, ParticipantView, PrecedentListItem, Readiness } from "@/domain/view-types";
@@ -342,11 +342,21 @@ describe("API 래퍼", () => {
     await assert.rejects(getView("t.m"), (e: unknown) => e instanceof ApiError && e.code === "network");
   });
 
-  test("게이트웨이 시험: ping에서 알려진 값만 꺼내고, 연결 실패도 결과로 받는다", async () => {
-    stubFetch(200, { ok: true, ping: { ok: true, latencyMs: 420, models: ["gpt-6-sol", 3], spendUsd: 1.5, error: null } });
-    assert.deepEqual(await testGateway(), { ok: true, latencyMs: 420, spendUsd: 1.5, models: ["gpt-6-sol"], error: null });
-    stubFetch(200, { ok: true, ping: { ok: false, latencyMs: 15000, spendUsd: null, models: [], error: "키가 없습니다." } });
-    assert.deepEqual(await testGateway(), { ok: false, latencyMs: 15000, spendUsd: null, models: [], error: "키가 없습니다." });
+  test("Claude 구독 상태 확인: status에서 알려진 값만 꺼내고, 연결 실패도 결과로 받는다", async () => {
+    stubFetch(200, {
+      ok: true,
+      status: { ok: true, loggedIn: true, authMethod: "claude.ai", subscriptionType: "max", planTier: "max_20x", email: "a@b.c", latencyMs: 120, error: null },
+    });
+    assert.deepEqual(await testClaudeAuth(), {
+      ok: true, loggedIn: true, authMethod: "claude.ai", subscriptionType: "max", planTier: "max_20x", email: "a@b.c", latencyMs: 120, error: null,
+    });
+    stubFetch(200, {
+      ok: true,
+      status: { ok: false, loggedIn: false, authMethod: null, subscriptionType: null, planTier: null, email: null, latencyMs: 50, error: "로그인 필요" },
+    });
+    assert.deepEqual(await testClaudeAuth(), {
+      ok: false, loggedIn: false, authMethod: null, subscriptionType: null, planTier: null, email: null, latencyMs: 50, error: "로그인 필요",
+    });
   });
 });
 
@@ -440,15 +450,15 @@ describe("관리자 토큰(#1·#4): 회의 만들기·설정 요청에 x-admin-t
     return calls;
   };
 
-  test("저장된 토큰을 createMeeting·getSettings·putSettings·testGateway에 붙이고, 명령·뷰에는 붙이지 않는다", async () => {
+  test("저장된 토큰을 createMeeting·getSettings·putSettings·testClaudeAuth에 붙이고, 명령·뷰에는 붙이지 않는다", async () => {
     const w = withWindow();
     setAdminToken("  adm-123  ");
     assert.equal(w.sessionStorage.getItem(ADMIN_TOKEN_KEY), "adm-123");
-    const calls = capture({ ok: true, settings: {}, meetingId: "m", organizerToken: null, participants: [], ping: {}, view: {}, result: null });
+    const calls = capture({ ok: true, settings: {}, meetingId: "m", organizerToken: null, participants: [], status: {}, view: {}, result: null });
     await createMeeting({} as CreateMeetingInput);
     await getSettings();
     await putSettings({ stages: [] });
-    await testGateway();
+    await testClaudeAuth();
     await getView("t.m");
     await sendCommand("t.m", { type: "submit-stance" });
     assert.deepEqual(calls.map((c) => c.headers["x-admin-token"] ?? null), ["adm-123", "adm-123", "adm-123", "adm-123", null, null]);

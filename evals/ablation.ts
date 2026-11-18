@@ -7,9 +7,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PROMPT_VERSION } from "@/ai/prompts";
 import { STAGE_DEFAULTS } from "@/ai/models";
-import { LabGatewayTransport, redact, type AiCallRequest, type AiCallResult, type AiTransport } from "@/ai/transport";
+import { checkClaudeAuthStatus, ClaudeCliTransport, redact, type AiCallRequest, type AiCallResult, type AiTransport } from "@/ai/transport";
 import type { StageSetting } from "@/domain/view-types";
-import { gatewayBaseUrl, IGNORED_PERSONAL_KEY_ENVS, keySource, readApiKey } from "@/server/settings";
 import { runArm, ARM_PROMPT_VERSION, ARM_SCHEMA_NAME, dryArm, type ArmRun } from "./baseline-arm";
 import { Budget, PRICES, RecordingTransport, type CallRecord } from "./lib/calls";
 import { DryTransport, dryJudge } from "./lib/dry";
@@ -25,7 +24,7 @@ import { ABLATION_ARMS, armById, type ArmDefinition, type ArmId } from "./lib/ar
 const pct = (x: number | null) => (x === null ? "-" : `${(x * 100).toFixed(0)}%`);
 const usd = (x: number) => `$${x.toFixed(3)}`;
 /** 예산 표기. dry는 비용을 재지 않으므로 예산이 걸리지 않는다. */
-const budgetLabel = (mode: "gateway" | "dry", budgetUsd: number | null) =>
+const budgetLabel = (mode: "claude-cli" | "gateway" | "dry", budgetUsd: number | null) =>
   mode === "dry" ? "없음(dry)" : budgetUsd === null ? "없음" : `$${budgetUsd}`;
 
 // ── dry transport ────────────────────────────────────────
@@ -63,18 +62,18 @@ export function armRunToScenarioRun(r: ArmRun, stageSettings: StageSetting[]): S
   };
 }
 
-// ── 게이트웨이 호출 실측 ─────────────────────────────────
+// ── 외부 AI 호출 실측 ────────────────────────────────────
 /**
- * 게이트웨이로 실제 나간 호출을 센다. 결과를 상수로 두지 않는다.
- * 1) transport 계층: LabGatewayTransport.prototype.callStructured를 실행 동안만 감싼다. 어느 깊이에서 만들어졌든 잡힌다.
- * 2) 네트워크 계층: 전역 fetch를 감시한다. 게이트웨이 transport를 거치지 않은 직접 요청도 잡는다.
+ * 실제 외부 AI transport로 나간 호출을 센다.
+ * 1) transport 계층: ClaudeCliTransport.prototype.callStructured를 실행 동안만 감싼다.
+ * 2) 네트워크 계층: 전역 fetch를 감시한다.
  * dry에서는 둘 다 0이어야 한다.
  */
-function watchGateway(): { readonly calls: number; restore: () => void } {
-  const proto = LabGatewayTransport.prototype;
+function watchTransport(): { readonly calls: number; restore: () => void } {
+  const proto = ClaudeCliTransport.prototype;
   const original = proto.callStructured;
   let n = 0;
-  proto.callStructured = function (this: LabGatewayTransport, req: AiCallRequest) {
+  proto.callStructured = function (this: ClaudeCliTransport, req: AiCallRequest) {
     n++;
     return original.call(this, req);
   };
@@ -123,7 +122,7 @@ export interface AblationOptions {
 export interface AblationResult {
   startedAt: string;
   finishedAt: string;
-  mode: "gateway" | "dry";
+  mode: "claude-cli" | "gateway" | "dry";
   arm: ArmId;
   armName: string;
   whatItTests: string;
@@ -154,17 +153,14 @@ function gitHead(): string | null {
 }
 
 export async function runAblation(opts: AblationOptions): Promise<AblationResult> {
-  // dry는 게이트웨이 transport를 절대 들고 오지 않는다. 들고 오면 조용히 과금되므로 여기서 막는다.
-  if (opts.dry && opts.transport instanceof LabGatewayTransport) {
-    throw new Error("dry 실행에 LabGatewayTransport가 넘어왔습니다. 게이트웨이 호출 0회 원칙 위반.");
+  if (opts.dry && opts.transport instanceof ClaudeCliTransport) {
+    throw new Error("dry 실행에 ClaudeCliTransport가 넘어왔습니다. 실제 AI 호출 0회 원칙 위반.");
   }
   const startedAt = (opts.now ?? (() => new Date().toISOString()))();
   const budget = new Budget(opts.budgetUsd);
-  // 단일 호출 팔은 제품 DB를 열지 않으므로 단계 설정을 기본값에서 만든다(빈 배열로 두면 리포트가 원인을 감춘다).
   const stageSettings: StageSetting[] = Object.entries(STAGE_DEFAULTS).map(([stage, v]) => ({ stage: stage as keyof typeof STAGE_DEFAULTS, ...v }));
   const out: ScenarioRun[] = [];
-  // 실제 게이트웨이 이동을 실측한다. dry는 transport 계층(gateway)과 네트워크 계층(fetch) 둘 다 0이어야 한다.
-  const gw = watchGateway();
+  const gw = watchTransport();
   const net = watchFetch();
 
   try {
@@ -183,7 +179,6 @@ export async function runAblation(opts: AblationOptions): Promise<AblationResult
     gw.restore();
     net.restore();
   }
-  // transport를 거치지 않은 직접 fetch는 dry에서만 더한다(게이트웨이 모드에서는 게이트웨이 호출과 겹친다).
   const gatewayCalls = gw.calls + (opts.dry ? net.calls : 0);
 
   const calls = [...budget.calls].sort((a, b) => a.seq - b.seq);
@@ -191,7 +186,7 @@ export async function runAblation(opts: AblationOptions): Promise<AblationResult
   return {
     startedAt,
     finishedAt: new Date().toISOString(),
-    mode: opts.dry ? "dry" : "gateway",
+    mode: opts.dry ? "dry" : "claude-cli",
     arm: opts.arm.id,
     armName: opts.arm.name,
     whatItTests: opts.arm.whatItTests,
@@ -322,16 +317,18 @@ async function main() {
   const all = loadScenarios(resolve("evals/scenarios"));
   const scenarios = args.scenario ? all.filter((s) => s.id === args.scenario) : all;
   if (scenarios.length === 0) throw new Error(`시나리오 ${args.scenario}가 없습니다. 있는 것: ${all.map((s) => s.id).join(", ")}`);
-  if (!args.dry && !readApiKey()) {
-    console.error("실험실 게이트웨이 키가 없습니다. LAB_API_KEY 또는 macOS 키체인(aitestbed-team-key)을 확인하세요.");
-    process.exit(2);
+  if (!args.dry) {
+    const auth = await checkClaudeAuthStatus();
+    if (!auth.ok) {
+      console.error(auth.error ?? "Claude 구독 CLI 연결 상태를 확인하지 못했습니다.");
+      process.exit(2);
+    }
   }
-  if (!args.dry) for (const k of IGNORED_PERSONAL_KEY_ENVS.filter((k) => process.env[k])) console.error(`⚠ ${k} 무시됨(게이트웨이 단일 원칙)`);
 
-  const inner: AiTransport = args.dry ? new DryAblationTransport() : new LabGatewayTransport();
+  const inner: AiTransport = args.dry ? new DryAblationTransport() : new ClaudeCliTransport();
   console.error(
-    `ablation ${arm.id} 시작: ${args.dry ? "dry(게이트웨이 안 부름)" : `${gatewayBaseUrl()} (키: ${keySource() ?? "(키 없음)"})`} · ` +
-    `시나리오 ${scenarios.map((s) => s.id).join(", ")} · ${args.runs}회 · 사례 ${arm.plan.runCases ? "O" : "X"}/답 ${arm.plan.runSim ? "O" : "X"}/compare ${arm.plan.runCompare ? "O" : "X"} · 예산 ${budgetLabel(args.dry ? "dry" : "gateway", args.budgetUsd)}`,
+    `ablation ${arm.id} 시작: ${args.dry ? "dry(CLI 안 부름)" : "Claude 구독 CLI"} · ` +
+    `시나리오 ${scenarios.map((s) => s.id).join(", ")} · ${args.runs}회 · 사례 ${arm.plan.runCases ? "O" : "X"}/답 ${arm.plan.runSim ? "O" : "X"}/compare ${arm.plan.runCompare ? "O" : "X"} · 예산 ${budgetLabel(args.dry ? "dry" : "claude-cli", args.budgetUsd)}`,
   );
   const t0 = Date.now();
   const result = await runAblation({
@@ -359,14 +356,7 @@ async function main() {
 // tsx로 직접 실행할 때만 돈다(테스트에서 import할 수 있게).
 if (process.argv[1] && /ablation\.ts$/.test(process.argv[1])) {
   main().catch((e) => {
-    // 스택을 남긴다. 키·토큰은 지운다(URL 쿼리·자격증명, 알려진 키 값).
-    let key: string | null = null;
-    try {
-      key = readApiKey();
-    } catch {
-      key = null;
-    }
-    console.error(errorForLog(e, [key, process.env.LAB_API_KEY]));
+    console.error(errorForLog(e));
     process.exit(1);
   });
 }

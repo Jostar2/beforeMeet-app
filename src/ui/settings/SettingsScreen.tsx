@@ -1,15 +1,15 @@
 "use client";
 // /settings 화면. 명세: docs/spec/screens.md "/settings", docs/spec/ai.md. 규칙: docs/spec/ui-rules.md 8절(칸 목록, 카드 없음).
-// 키 값은 서버가 내려주지 않는다(keyPresent만). 저장 가능 여부는 서버가 정하고, 거부 문장은 그대로 보인다.
+// 상용 API 키나 외부 게이트웨이 없이 공식 Claude 구독 CLI 연결 상태를 확인한다.
 // 관리자가 아니면(BM_ADMIN=1 실행이 아님) 관리자 토큰을 넣고 다시 확인할 수 있다. 토큰은 api.ts가 x-admin-token으로 보낸다.
 import { CircleCheck, KeyRound, PlugZap, Save, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { AiStage, Effort } from "@/domain/types";
 import type { SettingsView, StageSetting } from "@/domain/view-types";
 import { PLANS, formatChars, formatKRW, type PlanId } from "@/domain/plan";
-import { errorMessage, getSettings, getSlack, isApiError, putSettings, putSlack, testGateway, testSlack, type GatewayTestResult, type SlackStatusView } from "../api";
+import { errorMessage, getSettings, getSlack, isApiError, putSettings, putSlack, testClaudeAuth, testSlack, type ClaudeAuthStatus, type SlackStatusView } from "../api";
 import { AdminTokenForm, ForgetAdminToken } from "../admin/AdminToken";
-import { formatLatency, formatUsd } from "../format";
+import { formatLatency } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
@@ -72,30 +72,30 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
   const reload = async () => {
     try { onSaved(await getSettings()); } catch { /* 화면은 그대로 */ }
   };
-  const [ping, setPing] = useState<GatewayTestResult | null>(null);
-  const [pinging, setPinging] = useState(false);
-  const [pingError, setPingError] = useState<string | null>(null);
+  const [authStatus, setAuthStatus] = useState<ClaudeAuthStatus | null>(null);
+  const [checkingAuth, setCheckingAuth] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   async function runTest() {
-    setPinging(true);
-    setPingError(null);
+    setCheckingAuth(true);
+    setAuthError(null);
     try {
-      setPing(await testGateway());
+      setAuthStatus(await testClaudeAuth());
     } catch (e) {
-      setPing(null);
-      setPingError(errorMessage(e));
+      setAuthStatus(null);
+      setAuthError(errorMessage(e));
       if (isApiError(e) && e.code === "forbidden") setAskToken(e.message);
     } finally {
-      setPinging(false);
+      setCheckingAuth(false);
     }
   }
 
   return (
     <div className={styles.body}>
       <div className={styles.overview} aria-label="현재 설정 요약">
-        <div><span className={styles.overviewName}>실행 모드</span><strong>{settings.testMode ? "테스트 모드" : "실제 AI 사용"}</strong><span className={styles.muted}>{settings.testMode ? "고정 응답으로 흐름을 확인합니다" : "실험실 게이트웨이로 처리합니다"}</span></div>
+        <div><span className={styles.overviewName}>실행 모드</span><strong>{settings.testMode ? "테스트 모드" : "Claude 구독 CLI"}</strong><span className={styles.muted}>{settings.testMode ? "고정 응답으로 흐름을 확인합니다" : "공식 Claude Code 구독으로 처리합니다"}</span></div>
         <div><span className={styles.overviewName}>현재 요금제</span><strong>{PLANS[settings.plan.id].label}</strong><span className={styles.muted}>이번 달 {formatChars(settings.plan.monthChars)} 사용</span></div>
-        <div><span className={styles.overviewName}>설정 권한</span><strong>{settings.admin ? "관리자" : "읽기 전용"}</strong><span className={styles.muted}>{settings.keyPresent ? "AI 키 등록됨" : "AI 키 등록 필요"}</span></div>
+        <div><span className={styles.overviewName}>설정 권한</span><strong>{settings.admin ? "관리자" : "읽기 전용"}</strong><span className={styles.muted}>{settings.cliPresent ? "Claude CLI 설치됨" : "Claude CLI 확인 필요"}</span></div>
       </div>
       <nav className={styles.sectionNav} aria-label="설정 항목">
         <a href="#settings-plan">요금제와 사용량</a>
@@ -114,11 +114,13 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
       <PlanSection settings={settings} onSaved={onSaved} onForbidden={setAskToken} />
       <StageForm settings={settings} models={settings.selectableModels} onSaved={onSaved} onForbidden={setAskToken} />
 
-      <Section id="settings-connection" className={styles.settingSection} title="연결과 권한" description="AI 연결 상태를 확인하고, 이 서버의 관리 권한을 확인합니다.">
-        <PropertyPanel label="게이트웨이 상태" className={styles.panel}>
-          <PropertyField name="AI 연결 주소"><code className={styles.code}>{settings.gatewayBaseUrl}</code></PropertyField>
-          <PropertyField name="키">
-            {settings.keyPresent ? <span className={styles.inlineStatus}><CircleCheck size={16} aria-hidden="true" />등록됨 · 키 값은 표시하지 않습니다</span> : <span className={styles.warn}><TriangleAlert size={16} aria-hidden="true" />AI를 사용하려면 키를 등록해 주세요. 서버의 LAB_API_KEY 또는 macOS 키체인 aitestbed-team-key에서 읽습니다.</span>}
+      <Section id="settings-connection" className={styles.settingSection} title="연결과 권한" description="공식 Claude 구독 CLI 연결 상태와 이 서버의 관리 권한을 확인합니다.">
+        <PropertyPanel label="Claude 구독 CLI 연결 상태" className={styles.panel}>
+          <PropertyField name="호출 방식"><code className={styles.code}>claude -p --output-format json</code></PropertyField>
+          <PropertyField name="CLI 상태">
+            {settings.cliPresent
+              ? <span className={styles.inlineStatus}><CircleCheck size={16} aria-hidden="true" />설치 확인됨 · 로컬 Claude 구독(claude.ai) 전용</span>
+              : <span className={styles.warn}><TriangleAlert size={16} aria-hidden="true" />Claude Code CLI를 찾지 못했습니다. 설치 뒤 <code className={styles.code}>claude auth login</code>으로 로그인하세요.</span>}
           </PropertyField>
           <PropertyField
             name="권한"
@@ -130,22 +132,24 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
           {settings.admin ? (
             <PropertyField name="연결 시험">
               <span className={styles.testRow}>
-                <Button size="sm" icon={<PlugZap size={14} aria-hidden="true" />} onClick={runTest} loading={pinging} loadingLabel="시험 중">연결 시험</Button>
-                <span className={styles.muted}>게이트웨이의 응답 시간과 사용액을 확인합니다.</span>
+                <Button size="sm" icon={<PlugZap size={14} aria-hidden="true" />} onClick={runTest} loading={checkingAuth} loadingLabel="확인 중">구독 상태 확인</Button>
+                <span className={styles.muted}>로컬 <code className={styles.code}>claude auth status</code>로 구독 로그인과 플랜을 확인합니다.</span>
               </span>
               <LiveRegion>
-                {pingError ? <Alert tone="error" announce={false} title="연결 시험을 보내지 못했습니다">{pingError}</Alert> : null}
-                {ping && !ping.ok ? (
-                  <Alert tone="error" announce={false} title="게이트웨이에 연결하지 못했습니다">
-                    {ping.error ?? "오류 문장이 없습니다."}
-                    {ping.latencyMs !== null ? ` (${formatLatency(ping.latencyMs)} 걸림)` : ""}
+                {authError ? <Alert tone="error" announce={false} title="구독 상태 확인을 실행하지 못했습니다">{authError}</Alert> : null}
+                {authStatus && !authStatus.ok ? (
+                  <Alert tone="error" announce={false} title="Claude 구독 연결을 확인하지 못했습니다">
+                    {authStatus.error ?? "로그인 상태를 확인해 주세요."}
+                    {authStatus.latencyMs !== null ? ` (${formatLatency(authStatus.latencyMs)} 걸림)` : ""}
                   </Alert>
                 ) : null}
-                {ping?.ok ? (
-                  <Alert tone="success" announce={false} title="연결됨">
-                    지연 {ping.latencyMs !== null ? formatLatency(ping.latencyMs) : "모름"}
-                    {" · "}누적 사용액 {ping.spendUsd !== null ? formatUsd(ping.spendUsd) : "헤더 없음"}
-                    {" · "}모델 {ping.models.length}개
+                {authStatus?.ok ? (
+                  <Alert tone="success" announce={false} title="Claude 구독 연결됨">
+                    인증 {authStatus.authMethod ?? "claude.ai"}
+                    {authStatus.subscriptionType ? ` · 구독 ${authStatus.subscriptionType}` : ""}
+                    {authStatus.planTier ? ` (${authStatus.planTier})` : ""}
+                    {authStatus.email ? ` · ${authStatus.email}` : ""}
+                    {authStatus.latencyMs !== null ? ` · 지연 ${formatLatency(authStatus.latencyMs)}` : ""}
                   </Alert>
                 ) : null}
               </LiveRegion>
@@ -157,7 +161,7 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
       <Section id="settings-privacy" className={styles.settingSection} title="자료와 공유" description="내 자료와 팀에 공유하는 내용은 구분됩니다.">
         <div className={styles.privacyRows}>
           <div><ShieldCheck size={20} aria-hidden="true" /><div><h3>원문과 입장 후보는 본인만</h3><p className={styles.muted}>팀에 공유되는 것은 직접 제출한 입장입니다. AI가 만든 제안은 본인이 확인한 뒤 제출합니다.</p></div></div>
-          <div><KeyRound size={20} aria-hidden="true" /><div><h3>AI 처리에는 외부 연결을 사용</h3><p className={styles.muted}>처리에 필요한 자료는 실험실 게이트웨이로 전송됩니다. 비밀값이나 공유할 수 없는 자료는 입력하지 마세요.</p></div></div>
+          <div><KeyRound size={20} aria-hidden="true" /><div><h3>공식 Claude 구독 CLI로 처리</h3><p className={styles.muted}>외부 중계 게이트웨이나 상용 API 키 없이 로컬 Claude 구독으로 처리합니다. 비밀값이나 공유할 수 없는 자료는 입력하지 마세요.</p></div></div>
         </div>
       </Section>
       <Collapsible title="Slack 연결" summary="알림 채널과 연결 정보" level={2} className={styles.advanced}>

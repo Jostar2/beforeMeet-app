@@ -7,7 +7,7 @@ import type { StageSetting } from "@/domain/view-types";
 export interface EvalResult {
   startedAt: string;
   finishedAt: string;
-  mode: "gateway" | "dry";
+  mode: "claude-cli" | "gateway" | "dry";
   gitHead: string | null;
   promptVersions: Record<string, string>;
   stageSettings: StageSetting[];

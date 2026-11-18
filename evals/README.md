@@ -83,7 +83,7 @@ npm run eval:judge-reliability -- --input evals/results/<ts>.json --n 20
 - 예상 비용은 저장된 판정 호출의 실제 비용 평균으로 낸다(astra/high, 입력 약 2만 자 → 호출당 약 $0.25). 예산(`--budget`, 기본 $6)을 넘으면 호출 없이 멈춘다.
 
 ## 비용
-`/v1/responses` 스트림은 비용 헤더를 주지 않는다. 그래서 토큰 × 단가로 추정한다(`lib/calls.ts` `PRICES`, 2026-11-01 chat 경로 비용 헤더로 역산: 1M 토큰당 입력/출력 luna $0.1/$0.5, sol $2/$10, astra $10/$50). 출력 토큰에는 추론 토큰이 들어 있다. 예산 상한(`--budget`)을 넘을 호출은 보내지 않고 실패로 기록한다(결과의 `budgetRefused`).
+`claude -p --output-format json` 출력의 `total_cost_usd`가 있으면 그 값을 쓰고, 없으면 토큰 × 단가로 추정한다(`lib/calls.ts` `PRICES`). 예산 상한(`--budget`)을 넘을 호출은 보내지 않고 실패로 기록한다(결과의 `budgetRefused`).
 
 ## 보안
-키는 `src/server/settings.ts readApiKey`가 읽고 `LabGatewayTransport` 안에서만 쓴다. 평가 코드는 키·헤더를 다루지 않고, 오류 문장은 `redact`를 거쳐 저장한다. 결과에는 원문 대신 입력 요약(역할·작업물 이름·줄 수·개수)을 남긴다. 단, 추출 후보 문장·공유 카드·사례·답은 결과 JSON에 들어간다(전부 합성 자료).
+실제 AI 호출은 공식 Claude 구독 CLI(`ClaudeCliTransport`)로만 수행하며, 상용 API 키나 외부 중계 게이트웨이는 사용하지 않는다. 오류 문장은 `redact`를 거쳐 저장한다. 결과에는 원문 대신 입력 요약(역할·작업물 이름·줄 수·개수)을 남긴다. 단, 추출 후보 문장·공유 카드·사례·답은 결과 JSON에 들어간다(전부 합성 자료).

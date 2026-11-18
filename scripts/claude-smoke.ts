@@ -1,13 +1,11 @@
-// 실험실 게이트웨이 수동 점검. 단계 기본 모델 4개에 합성 입력을 1번씩 보내 검증 통과·지연·비용을 출력한다.
-// 사용: npx tsx scripts/gateway-smoke.ts   (비용이 든다. 실제 사람·회사 자료를 넣지 않는다. 키는 출력하지 않는다.)
-import { LabGatewayTransport } from "@/ai/transport";
+// 공식 Claude 구독 CLI 수동 점검. 단계 기본 모델로 합성 입력 4종을 1번씩 보내 검증 통과·지연·토큰을 출력한다.
+// 사용: npx tsx scripts/claude-smoke.ts   (합성 자료만 사용)
+import { checkClaudeAuthStatus, ClaudeCliTransport } from "@/ai/transport";
 import { STAGE_DEFAULTS } from "@/ai/models";
 import { runStage, type StageInput } from "@/ai/jobs";
 import { buildExtractInput } from "@/ai/stages/extract";
 import { DomainError } from "@/domain/errors";
-import { gatewayBaseUrl, readApiKey } from "@/server/settings";
 
-// 전부 지어낸 문장이다(가짜 안건: 결제 중 네트워크가 끊기면?).
 const purpose = { goal: "결제 중 네트워크가 끊겼을 때 보여 줄 화면을 정한다", nonGoals: "결제사 교체", successCriteria: "역할별 조건이 모두 적힌 화면 규칙" };
 const agenda = { id: "agd_s1", question: "결제 중 네트워크가 끊기면 무엇을 보여 줄까?", context: null };
 const people = [
@@ -66,12 +64,13 @@ function count(si: StageInput["stage"], output: unknown): string {
 }
 
 async function main() {
-  if (!readApiKey()) {
-    console.error("키가 없습니다. LAB_API_KEY 또는 macOS 키체인(aitestbed-team-key)을 확인하세요.");
+  const auth = await checkClaudeAuthStatus();
+  if (!auth.ok) {
+    console.error(auth.error ?? "Claude 구독 CLI 연결 상태를 확인하지 못했습니다.");
     process.exit(2);
   }
-  console.log(`게이트웨이: ${gatewayBaseUrl()}`);
-  const transport = new LabGatewayTransport();
+  console.log(`Claude 구독 CLI: ${auth.authMethod ?? "claude.ai"} (${auth.subscriptionType ?? "-"})`);
+  const transport = new ClaudeCliTransport();
   let failed = 0;
   for (const si of inputs) {
     const setting = STAGE_DEFAULTS[si.stage];
@@ -79,7 +78,7 @@ async function main() {
     try {
       const r = await runStage(transport, setting, si, { timeoutMs: 3 * 60 * 1000 });
       const s = ((Date.now() - t0) / 1000).toFixed(1);
-      const cost = r.usage?.costUsd != null ? `$${r.usage.costUsd.toFixed(4)}` : "헤더 없음";
+      const cost = r.usage?.costUsd != null ? `$${r.usage.costUsd.toFixed(4)}` : "추정 없음";
       console.log(`통과  ${si.stage.padEnd(15)} ${setting.model}/${setting.effort}  ${s}초  비용 ${cost}  토큰 ${r.usage?.inputTokens ?? "?"}→${r.usage?.outputTokens ?? "?"}  결과 ${count(si.stage, r.result.output)}  버린 근거 ${r.dropped}`);
     } catch (error) {
       failed++;
@@ -91,4 +90,4 @@ async function main() {
   process.exit(failed ? 1 : 0);
 }
 
-void main();
+main();
