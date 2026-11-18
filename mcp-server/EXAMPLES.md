@@ -30,7 +30,7 @@ Open in browser: http://127.0.0.1:3010/p/par_a8f47c1a2d744911b13552101631a699._Y
 
 ## Example 2: Submitting Stance from RFC Comments
 
-**User**: Submit my stance to beforeMeet. Token: par_3079ff821efd408a86a7a4168bb0a57c.Z4_0fTXawkxqLACFOGOixHpwKXl9g2WcGnPjWa9SJbA. Use files from ./rfc-comments
+**User**: Submit my stance to beforeMeet. Token: par_3079ff821efd408a86a7a4168bb0a57c.Z4_0fTXawkxqLACFOGOixHpwKXl9g2WcGnPjWa9SJbA. Read the files in ./rfc-comments and submit them.
 
 **Directory structure**:
 ```
@@ -40,15 +40,37 @@ rfc-comments/
   comment-3.md
 ```
 
+**What the agent does** (this is the part that changed):
+
+1. Reads each `.md` with its own Read tool. The host asks you to allow access — that approval is the point.
+2. Calls `submit_stance` with `artifacts: [{name, content}, ...]`, one entry per file:
+
+```json
+{
+  "token": "par_3079ff...",
+  "artifacts": [
+    { "name": "comment-1.md", "content": "# I/O safety\n\n..." },
+    { "name": "comment-2.md", "content": "..." },
+    { "name": "comment-3.md", "content": "..." }
+  ],
+  "message": ""
+}
+```
+
 **MCP Response**:
 ```
 ✓ Stance submitted successfully
 
-File: ./rfc-comments
+Files: comment-1.md, comment-2.md, comment-3.md
 Size: 1,247 characters
 
-View your submission: http://127.0.0.1:3010/p/par_3079ff821efd408a86a7a4168bb0a57c.Z4_0fTXawkxqLACFOGOixHpwKXl9g2WcGnPjWa9SJbA
+The beforeMeet server keeps only your submitted cards and the quoted evidence lines. File contents are deleted on the server when you submit.
+
+View your submission: http://127.0.0.1:3010/p/par_3079ff...
 ```
+
+Files are sent **separately**, not glued into one document, so beforeMeet can cite the right file
+and line for each candidate.
 
 **What happens next**:
 1. BeforeMeet extracts stance candidates from your comments
@@ -77,7 +99,7 @@ After submitting the RFC 3128 data, here's what was extracted:
 
 ## Example 4: Multi-File Submission
 
-**User**: Submit my stance to beforeMeet. Token: par_a8f47c1a2d744911b13552101631a699._Y6eV1Nj2Uz2Q_hLkCTmIuOjFahXzJF0x5a9X8zv1MY. Use ./design-docs. Message: "Initial API design based on team discussion"
+**User**: Submit my stance to beforeMeet. Token: par_a8f47c1a2d744911b13552101631a699._Y6eV1Nj2Uz2Q_hLkCTmIuOjFahXzJF0x5a9X8zv1MY. Read the files in ./design-docs and submit them. Message: "Initial API design based on team discussion"
 
 **Directory structure**:
 ```
@@ -89,10 +111,13 @@ design-docs/
 ```
 
 **What happens**:
-1. MCP reads all 4 files (up to 20 files, 100KB total)
-2. Combines them into a single artifact
-3. Submits to BeforeMeet with your message
-4. BeforeMeet extracts 8-12 stance candidates from your design docs
+1. The agent reads the 4 files with its Read tool (you approve access; up to 20 files, 1 MiB each)
+2. It passes their contents to `submit_stance` — one artifact per file
+3. BeforeMeet extracts 8-12 stance candidates from your design docs
+4. When you submit, the server deletes the file contents it received and keeps only the quoted evidence lines
+
+If a folder holds more than the tool accepts, ask for a subset ("only the .md files") or add
+only the files that matter — the agent decides what to read, the server no longer walks folders.
 
 **Typical extraction** from design documents:
 - **requirements**: "Must implement X API"
@@ -141,7 +166,8 @@ Instead of one large document, split into:
 - `design.md` - proposed approach
 - `questions.md` - open issues
 
-This helps AI extract more precise stance candidates.
+This helps AI extract more precise stance candidates. Keep them text files: PDF, images and
+archives are rejected by both the tool and the server.
 
 ### 2. Be explicit
 Write statements like:

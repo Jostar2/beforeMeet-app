@@ -1,13 +1,65 @@
 // Slack 연동 설정·전송·요청 검증. 담당: 알림. 명세: 재설계/설계/아키텍처.md 5.1, 화면설계.md "Slack 화면".
 // 원칙: 무료 플랜에서 동작해야 하므로 Workflow Builder를 쓰지 않는다(Block Kit + Webhook + Interactions만).
 // 비밀값(Webhook URL·Bot Token·Signing Secret)은 뷰·로그·오류 문장에 절대 내보내지 않는다.
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Db } from "./db";
 import { invalid } from "@/domain/errors";
 import { getSetting, setSetting } from "./repo";
 import type { SlackMessage } from "@/domain/slack-blocks";
 
 const SLACK_KEY = "slack";
+const ENC_PREFIX = "enc:v1:";
+const RUNTIME_KEY = Symbol.for("beforemeet.runtime");
+const FALLBACK_TEST_SECRET = Buffer.alloc(32, 7);
+
+function resolveSlackSecret(explicit?: Buffer): Buffer {
+  if (explicit && explicit.length >= 32) return explicit;
+  const rt = (globalThis as Record<symbol, { secret?: Buffer } | undefined>)[RUNTIME_KEY];
+  if (rt?.secret && rt.secret.length >= 32) return rt.secret;
+  const secretPath = join(process.env.BM_DATA_DIR || ".data", "secret");
+  if (existsSync(secretPath)) {
+    try {
+      const fileSecret = readFileSync(secretPath);
+      if (fileSecret.length >= 32) return fileSecret;
+    } catch { /* ignore */ }
+  }
+  return FALLBACK_TEST_SECRET;
+}
+
+function deriveAesKey(secret: Buffer): Buffer {
+  return Buffer.from(hkdfSync("sha256", secret, "beforemeet-slack-salt-v1", "beforemeet-slack-settings-aes256gcm", 32));
+}
+
+export function encryptSlackField(plain: string, secret?: Buffer): string {
+  const key = deriveAesKey(resolveSlackSecret(secret));
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${ENC_PREFIX}${iv.toString("hex")}:${tag.toString("hex")}:${encrypted.toString("hex")}`;
+}
+
+export function decryptSlackField(stored: unknown, secret?: Buffer): string | null {
+  if (typeof stored !== "string" || !stored) return null;
+  // 레거시 평문 호환 복호화
+  if (!stored.startsWith(ENC_PREFIX)) return stored;
+  const parts = stored.slice(ENC_PREFIX.length).split(":");
+  if (parts.length !== 3) return null;
+  const [ivHex, tagHex, dataHex] = parts;
+  try {
+    const iv = Buffer.from(ivHex, "hex");
+    const tag = Buffer.from(tagHex, "hex");
+    const data = Buffer.from(dataHex, "hex");
+    if (iv.length !== 12 || tag.length !== 16) return null;
+    const decipher = createDecipheriv("aes-256-gcm", deriveAesKey(resolveSlackSecret(secret)), iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
+  } catch {
+    return null;
+  }
+}
 
 export interface SlackSettings {
   /** Incoming Webhook URL. 없으면 null. */
@@ -24,16 +76,19 @@ const WEBHOOK_PREFIX = "https://hooks.slack.com/";
 const BOT_TOKEN_PREFIX = "xoxb-";
 const SIGNING_SECRET = /^[0-9a-f]{32}$/;
 
-/** 저장된 설정. 값이 깨졌으면 그 항목만 null로 본다. */
-export function getSlackSettings(db: Db): SlackSettings {
+/** 저장된 설정. 암호문(enc:v1:...)은 복호화하고 레거시 평문도 호환해 읽는다. 값이 깨졌으면 그 항목만 null로 본다. */
+export function getSlackSettings(db: Db, secret?: Buffer): SlackSettings {
   const raw = getSetting(db, SLACK_KEY);
   if (!raw) return EMPTY;
   try {
     const parsed = JSON.parse(raw) as Partial<Record<keyof SlackSettings, unknown>>;
+    const webhookUrl = decryptSlackField(parsed.webhookUrl, secret);
+    const botToken = decryptSlackField(parsed.botToken, secret);
+    const signingSecret = decryptSlackField(parsed.signingSecret, secret);
     return {
-      webhookUrl: typeof parsed.webhookUrl === "string" && parsed.webhookUrl.startsWith(WEBHOOK_PREFIX) ? parsed.webhookUrl : null,
-      botToken: typeof parsed.botToken === "string" && parsed.botToken.startsWith(BOT_TOKEN_PREFIX) ? parsed.botToken : null,
-      signingSecret: typeof parsed.signingSecret === "string" && SIGNING_SECRET.test(parsed.signingSecret) ? parsed.signingSecret : null,
+      webhookUrl: webhookUrl && webhookUrl.startsWith(WEBHOOK_PREFIX) ? webhookUrl : null,
+      botToken: botToken && botToken.startsWith(BOT_TOKEN_PREFIX) ? botToken : null,
+      signingSecret: signingSecret && SIGNING_SECRET.test(signingSecret) ? signingSecret : null,
     };
   } catch {
     return EMPTY;
@@ -67,8 +122,8 @@ export function slackStatus(db: Db): SlackStatus {
  * 설정 저장. 넘긴 항목만 바꾸고 나머지는 그대로 둔다.
  * `null`을 명시적으로 넘기면 그 값을 지운다(연동 해제). 넘기지 않은 항목은 건드리지 않는다.
  */
-export function setSlackSettings(db: Db, patch: Partial<SlackSettings>): void {
-  const current = getSlackSettings(db);
+export function setSlackSettings(db: Db, patch: Partial<SlackSettings>, secret?: Buffer): void {
+  const current = getSlackSettings(db, secret);
   const next: SlackSettings = { ...current };
 
   if ("webhookUrl" in patch) {
@@ -93,7 +148,12 @@ export function setSlackSettings(db: Db, patch: Partial<SlackSettings>): void {
     next.signingSecret = v;
   }
 
-  setSetting(db, SLACK_KEY, JSON.stringify(next));
+  const stored = {
+    webhookUrl: next.webhookUrl ? encryptSlackField(next.webhookUrl, secret) : null,
+    botToken: next.botToken ? encryptSlackField(next.botToken, secret) : null,
+    signingSecret: next.signingSecret ? encryptSlackField(next.signingSecret, secret) : null,
+  };
+  setSetting(db, SLACK_KEY, JSON.stringify(stored));
 }
 
 /** Slack 전송 실패. 메시지에 URL·토큰을 넣지 않는다. */

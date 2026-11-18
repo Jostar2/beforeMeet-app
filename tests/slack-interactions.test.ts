@@ -90,3 +90,62 @@ test("Slack: 모달을 연 뒤 웹에서 답변을 고쳤으면 덮어쓰기와 
   assert.equal(response.state, "draft");
   assert.equal(list(ctx.db, "cards", { participantId: actor.participantId }).length, 0);
 });
+
+test("Slack 보안: signingSecret 미설정 시 401 거부, 연결된 참석자 탈취 차단, 초기 연결 시 기존 thought 비노출 및 /m/ 제거", async (t) => {
+  const { ctx, actor, agendas, meetingId } = setup(t);
+
+  // 1) signingSecret이 비어 있으면 서명 없는 요청을 즉시 401로 거부한다.
+  setSlackSettings(ctx.db, { signingSecret: null }, ctx.secret);
+  const unauth = await POST(new Request("http://localhost/api/slack/interactions", {
+    method: "POST",
+    body: new URLSearchParams({ payload: JSON.stringify({ type: "block_actions" }) }).toString(),
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+  }));
+  assert.equal(unauth.status, 401);
+
+  // 다시 signingSecret 설정
+  setSlackSettings(ctx.db, { signingSecret: SIGNING_SECRET, botToken: "xoxb-test-token" }, ctx.secret);
+
+  // 2) 이미 U_REVIEW로 연결된 참석자(actor)를 다른 Slack 사용자(U_ATTACKER)가 select_identity로 가로채려 하면 거부한다.
+  const hijackRes = await post({
+    type: "view_submission",
+    user: { id: "U_ATTACKER" },
+    view: {
+      id: "V_HIJACK",
+      callback_id: "select_identity",
+      private_metadata: JSON.stringify({ meetingId }),
+      state: { values: { participant: { value: { selected_option: { value: actor.participantId } } } } },
+    },
+  });
+  const hijackJson = await hijackRes.json() as { response_action: string; errors: Record<string, string> };
+  assert.equal(hijackJson.response_action, "errors");
+  assert.match(hijackJson.errors.participant, /이미 다른 Slack 계정/);
+  assert.equal(get(ctx.db, "participants", { id: actor.participantId })?.slackUserId, "U_REVIEW");
+
+  // 3) 아직 미연결인 여는 사람(organizer)이 웹에 초안을 적어 뒀더라도, select_identity 직후 모달에 thought 초기값이나 깨진 /m/ 링크를 노출하지 않는다.
+  const orgRow = list(ctx.db, "participants", { meetingId }).find((p) => p.isOrganizer)!;
+  dispatch(ctx, { participantId: orgRow.id, meetingId, isOrganizer: true }, parseCommand({
+    type: "save-response", agendaId: agendas[0].id, thought: "PRIVATE_WEB_ORGANIZER_THOUGHT", blocker: "PRIVATE_WEB_BLOCKER", expectedRevision: null,
+  }));
+
+  let capturedModalBody = "";
+  t.mock.method(globalThis, "fetch", async (_url: string | URL | Request, init?: RequestInit) => {
+    capturedModalBody = String(init?.body ?? "");
+    return Response.json({ ok: true });
+  });
+
+  const claimRes = await post({
+    type: "view_submission",
+    user: { id: "U_ORG" },
+    view: {
+      id: "V_CLAIM",
+      callback_id: "select_identity",
+      private_metadata: JSON.stringify({ meetingId }),
+      state: { values: { participant: { value: { selected_option: { value: orgRow.id } } } } },
+    },
+  });
+  assert.equal(claimRes.status, 200);
+  assert.equal(capturedModalBody.includes("PRIVATE_WEB_ORGANIZER_THOUGHT"), false, "초기 신원 연결 시 웹 초안 thought를 모달에 노출하면 안 된다");
+  assert.equal(capturedModalBody.includes("PRIVATE_WEB_BLOCKER"), false, "초기 신원 연결 시 웹 초안 blocker를 모달에 노출하면 안 된다");
+  assert.equal(capturedModalBody.includes("/m/"), false, "존재하지 않는 /m/<participantId> 링크를 만들지 않는다");
+});

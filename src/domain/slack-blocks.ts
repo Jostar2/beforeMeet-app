@@ -117,8 +117,29 @@ export function responseModal(input: {
   thought: string;
   blocker: string;
   responseRevision: number | null;
-  webUrl: string;
+  webUrl?: string | null;
 }): Record<string, unknown> {
+  const cleanWebUrl = input.webUrl?.trim() || null;
+  const blocks: Record<string, unknown>[] = [
+    { type: "section", text: { type: "mrkdwn", text: escapeMrkdwn(input.question) } },
+    { type: "context", elements: [{ type: "mrkdwn", text: "공유하면 아래 답변만 같은 회의 참석자에게 공개되고 수정할 수 없습니다. 이 안건에 붙여넣은 원문은 삭제되며, 웹의 압축문은 공유하지 않습니다." }] },
+    {
+      type: "input",
+      block_id: "thought",
+      label: { type: "plain_text", text: "현재 생각" },
+      element: { type: "plain_text_input", action_id: "value", multiline: true, max_length: 1000, initial_value: input.thought || undefined },
+    },
+    {
+      type: "input",
+      block_id: "blocker",
+      optional: true,
+      label: { type: "plain_text", text: "결정 필요한 것 (선택)" },
+      element: { type: "plain_text_input", action_id: "value", max_length: 200, initial_value: input.blocker || undefined },
+    },
+  ];
+  if (cleanWebUrl) {
+    blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `<${cleanWebUrl}|웹에서 자료 붙여넣기 →>` }] });
+  }
   return {
     type: "modal",
     callback_id: "submit_response",
@@ -126,24 +147,7 @@ export function responseModal(input: {
     title: { type: "plain_text", text: `안건 ${input.index} / ${input.total}` },
     submit: { type: "plain_text", text: input.index >= input.total ? "확인하고 공유" : "공유하고 다음" },
     close: { type: "plain_text", text: "취소" },
-    blocks: [
-      { type: "section", text: { type: "mrkdwn", text: escapeMrkdwn(input.question) } },
-      { type: "context", elements: [{ type: "mrkdwn", text: "공유하면 아래 답변만 같은 회의 참석자에게 공개되고 수정할 수 없습니다. 이 안건에 붙여넣은 원문은 삭제되며, 웹의 압축문은 공유하지 않습니다." }] },
-      {
-        type: "input",
-        block_id: "thought",
-        label: { type: "plain_text", text: "현재 생각" },
-        element: { type: "plain_text_input", action_id: "value", multiline: true, max_length: 1000, initial_value: input.thought || undefined },
-      },
-      {
-        type: "input",
-        block_id: "blocker",
-        optional: true,
-        label: { type: "plain_text", text: "결정 필요한 것 (선택)" },
-        element: { type: "plain_text_input", action_id: "value", max_length: 200, initial_value: input.blocker || undefined },
-      },
-      { type: "context", elements: [{ type: "mrkdwn", text: `<${input.webUrl}|웹에서 자료 붙여넣기 →>` }] },
-    ],
+    blocks,
   };
 }
 

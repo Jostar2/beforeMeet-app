@@ -177,62 +177,80 @@ function seedScope(ctx: Ctx) {
     snapshot: snapshot({ statement: "팀 결정", scenario: "다른 회의 상황", categories: ["term"] }) });
 }
 
-test("열람 범위: 내 회의 판례는 내가 제출한 뒤에만, 다른 회의 판례는 팀 공용. 범위 밖 판례의 코드는 대체 관계로도 나오지 않는다", () => {
+test("열람 범위: 참석자는 본인 회의(제출 후) 및 연결된(precedentLinks) 판례만 보고, 관리자는 전체 열람한다", () => {
   const ctx = makeTestCtx();
   seedScope(ctx);
   const actor = (participantId: string, meetingId: string) => ({ participantId, meetingId, isOrganizer: true });
-  const before = casebookScope(ctx.db, actor("par_c", "mtg_c")); // mtg_c, 제출 전
-  assert.deepEqual(before, { hiddenMeetingId: "mtg_c" });
-  assert.deepEqual(listPrecedents(ctx.db, { status: "all" }, before).map((p) => p.code), ["BM-0004"]);
-  for (const code of ["BM-0001", "BM-0002", "BM-0003"]) {
+
+  // 1) mtg_c 미제출 참석자: 내 회의 판례도 숨기고, 연결되지 않은 다른 회의(mtg_t)의 BM-0004도 보이지 않는다.
+  const before = casebookScope(ctx.db, actor("par_c", "mtg_c"));
+  assert.equal(before.allMeetings, false);
+  assert.equal(before.hiddenMeetingId, "mtg_c");
+  assert.deepEqual(listPrecedents(ctx.db, { status: "all" }, before).map((p) => p.code), []);
+  for (const code of ["BM-0001", "BM-0002", "BM-0003", "BM-0004"]) {
     assert.throws(() => getPrecedent(ctx.db, code, before), (e: unknown) => e instanceof DomainError && e.code === "not_found", code);
   }
-  const team = getPrecedent(ctx.db, "BM-0004", before);
-  assert.equal(team.supersedesCode, null, "숨은 판례(BM-0002)의 코드를 대체 관계로 드러내지 않는다");
-  assert.ok(!JSON.stringify(listPrecedents(ctx.db, { status: "all" }, before)).includes("BM-0002"));
 
-  // 같은 회의라도 제출한 사람은 본다.
+  // 2) mtg_c 제출 완료 참석자(par_c2): 자기 회의 판례(BM-0001..0003)만 보이고, 연결 안 된 BM-0004는 보이지 않는다.
   const submitted = casebookScope(ctx.db, actor("par_c2", "mtg_c"));
-  assert.deepEqual(submitted, { hiddenMeetingId: null });
+  assert.deepEqual(listPrecedents(ctx.db, { status: "all" }, submitted).map((p) => p.code), ["BM-0003", "BM-0002", "BM-0001"]);
+  assert.throws(() => getPrecedent(ctx.db, "BM-0004", submitted), (e: unknown) => e instanceof DomainError && e.code === "not_found");
+  assert.equal(getPrecedent(ctx.db, "BM-0002", submitted).supersededByCode, null, "범위 밖 BM-0004 코드는 대체 관계로도 노출되지 않는다");
+
+  // 3) precedentLinks로 BM-0004를 mtg_c에 연결하면 mtg_c 참석자에게도 보인다.
+  insert(ctx.db, "precedentLinks", { meetingId: "mtg_c", precedentId: "prc_t", linkedBy: "par_c", linkedAt: ctx.now() });
   assert.deepEqual(listPrecedents(ctx.db, { status: "all" }, submitted).map((p) => p.code), ["BM-0004", "BM-0003", "BM-0002", "BM-0001"]);
   assert.equal(getPrecedent(ctx.db, "BM-0004", submitted).supersedesCode, "BM-0002");
 
-  // 다른 회의 사람(제출 전)은 mtg_c 판례를 팀 공용으로 보고, 자기 회의 판례(BM-0004)는 못 본다.
+  // 4) mtg_t(연결 없음, 미제출) 참석자는 아무 판례도 볼 수 없고, 관리자(isAdmin: true)는 미제출 회의 외 전체를 본다.
   const other = casebookScope(ctx.db, actor("par_t", "mtg_t"));
-  assert.deepEqual(listPrecedents(ctx.db, { status: "all" }, other).map((p) => p.code), ["BM-0003", "BM-0002", "BM-0001"]);
-  assert.equal(getPrecedent(ctx.db, "BM-0002", other).supersededByCode, null, "BM-0002를 대체한 판례가 숨은 BM-0004여도 코드는 없다");
-  assert.equal(getPrecedent(ctx.db, "BM-0002", other).supersedesCode, "BM-0001");
+  assert.deepEqual(listPrecedents(ctx.db, { status: "all" }, other).map((p) => p.code), []);
+  const admin = casebookScope(ctx.db, actor("par_c2", "mtg_c"), { isAdmin: true });
+  assert.deepEqual(listPrecedents(ctx.db, { status: "all" }, admin).map((p) => p.code), ["BM-0004", "BM-0003", "BM-0002", "BM-0001"]);
 });
 
-test("route 열람 범위: 제출 전 링크로는 내 회의 판례가 목록·상세(md 포함)에 나오지 않는다", async () => {
+test("route 열람 범위: 비관리자 참석자 토큰은 소속 회의(제출 후)·연결 판례만 보고, 관리자 토큰은 전체를 본다", async () => {
   const dir = mkdtempSync(join(tmpdir(), "bm-casebook-scope-"));
   const prev = process.env.BM_DATA_DIR;
+  const prevAdmin = process.env.BM_ADMIN;
   process.env.BM_DATA_DIR = dir;
+  process.env.BM_ADMIN = "0";
   const runtimeKey = Symbol.for("beforemeet.runtime");
   const g = globalThis as Record<symbol, unknown>;
   delete g[runtimeKey]; // 앞 테스트가 닫은 런타임을 버린다
   try {
-    const { getRuntime } = await import("@/server/runtime");
+    const { getRuntime, getAdminToken } = await import("@/server/runtime");
     const listRoute = await import("@/app/api/casebook/route");
     const detailRoute = await import("@/app/api/casebook/[code]/route");
     const ctx = getRuntime();
     seedScope(ctx);
     const auth = (pid: string) => ({ authorization: `Bearer ${issueToken(ctx.secret, pid, 1)}` });
     const params = (code: string) => ({ params: Promise.resolve({ code }) });
-    const listCodes = async (pid: string) => ((await (await listRoute.GET(new Request("http://127.0.0.1/api/casebook?status=all", { headers: auth(pid) }))).json()) as { items: { code: string }[] }).items.map((i) => i.code);
+    const listCodes = async (headers: Record<string, string>) =>
+      ((await (await listRoute.GET(new Request("http://127.0.0.1/api/casebook?status=all", { headers }))).json()) as { items: { code: string }[] }).items.map((i) => i.code);
 
-    assert.deepEqual(await listCodes("par_c"), ["BM-0004"]);
+    // 미제출 par_c: 아무것도 못 봄
+    assert.deepEqual(await listCodes(auth("par_c")), []);
     assert.equal((await detailRoute.GET(new Request("http://127.0.0.1/api/casebook/BM-0002", { headers: auth("par_c") }), params("BM-0002"))).status, 404);
     const md = await detailRoute.GET(new Request("http://127.0.0.1/api/casebook/BM-0002?format=md", { headers: auth("par_c") }), params("BM-0002"));
     assert.equal(md.status, 404);
     assert.ok(!(await md.text()).includes("출시 기준"));
-    assert.deepEqual(await listCodes("par_c2"), ["BM-0004", "BM-0003", "BM-0002", "BM-0001"]);
+
+    // 제출한 par_c2: 자기 회의 판례만 보고, 다른 회의 BM-0004는 404
+    assert.deepEqual(await listCodes(auth("par_c2")), ["BM-0003", "BM-0002", "BM-0001"]);
     assert.equal((await detailRoute.GET(new Request("http://127.0.0.1/api/casebook/BM-0002", { headers: auth("par_c2") }), params("BM-0002"))).status, 200);
-    assert.deepEqual(await listCodes("par_t"), ["BM-0003", "BM-0002", "BM-0001"]);
+    assert.equal((await detailRoute.GET(new Request("http://127.0.0.1/api/casebook/BM-0004", { headers: auth("par_c2") }), params("BM-0004"))).status, 404);
+
+    // 다른 회의 미제출 par_t: []
+    assert.deepEqual(await listCodes(auth("par_t")), []);
+
+    // 관리자 헤더(x-admin-token): 서버 전체 열람 유지
+    assert.deepEqual(await listCodes({ "x-admin-token": getAdminToken() }), ["BM-0004", "BM-0003", "BM-0002", "BM-0001"]);
     ctx.db.close();
   } finally {
     delete g[runtimeKey];
     if (prev === undefined) delete process.env.BM_DATA_DIR; else process.env.BM_DATA_DIR = prev;
+    if (prevAdmin === undefined) delete process.env.BM_ADMIN; else process.env.BM_ADMIN = prevAdmin;
     rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -93,6 +93,7 @@ export function HomePage() {
         )}
         {hydrated ? <OpenByLink folded={links.length > 0} /> : null}
         {hydrated ? <RestoreMeetingJson /> : null}
+        <p className={styles.aiLawNotice}>생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>
       </div>
 
       <Dialog

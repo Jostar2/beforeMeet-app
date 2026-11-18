@@ -123,4 +123,5 @@
   .openForm > button { width: 100%; margin-top: 0; }
 }
 
+.aiLawNotice { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 @media (prefers-reduced-motion: reduce) { .meetingCard { transition: none; } }

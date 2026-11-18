@@ -61,7 +61,7 @@ function Align({ view, send, navigate }: TabProps) {
 
       <header className={styles.header}>
         <div><span className={styles.eyebrow}>02 · 입장 비교</span><h2>무엇을 함께 정해야 할까요?</h2>
-          <p>{view.alignments.length === 0 ? "직접 답변을 정렬하고, 입장 카드는 사례를 통해 비교합니다." : isOrganizer ? "AI가 찾은 공통점과 차이를 근거와 함께 확인하세요. 수락한 항목만 브리프에 담깁니다." : "여는 사람이 확인한 공통점과 차이입니다. 회의에서 정할 것을 먼저 살펴보세요."}</p></div>
+          <p>{view.alignments.length === 0 ? "기본은 직접 답변 정렬로 공통점과 차이를 찾고, 판단 기준을 더 좁혀야 할 때 사례 질문(심화)으로 비교합니다." : isOrganizer ? "AI가 찾은 공통점과 차이를 근거와 함께 확인하세요. 수락한 항목만 브리프에 담깁니다." : "여는 사람이 확인한 공통점과 차이입니다. 회의에서 정할 것을 먼저 살펴보세요."}</p></div>
         {view.alignments.some((a) => a.status === "accepted") ? <Button icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate("brief")}>브리프 보기</Button> : null}
       </header>
 

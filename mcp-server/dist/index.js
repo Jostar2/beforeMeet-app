@@ -2,18 +2,20 @@
 /**
  * BeforeMeet MCP Server
  *
- * AI 에이전트(Claude, Codex, Cursor, ChatGPT)에서 beforeMeet에 입장을 제출합니다.
+ * AI 에이전트(Claude, Codex, Cursor, ChatGPT)에서 beforeMeet에 입장을 제출하고 브리프를 읽습니다.
  *
  * 도구:
- * - list_meetings: 내 회의 목록
- * - submit_stance: 폴더 또는 파일에서 입장 추출 후 제출
- * - get_brief: 브리프 받기
+ * - list_meetings: 내 회의 및 안건 목록 조회
+ * - submit_stance: 호스트가 읽어 넘긴 파일 내용 및 안건별 답변/카드로 입장 제출
+ * - get_brief: 게시된 사전 브리프 조회
+ *
+ * 이 서버는 파일 시스템을 읽지 않는다. 파일을 고르고 읽는 일은 호스트 에이전트의 Read 도구가 하며,
+ * 그때 호스트의 파일 읽기 권한 확인이 개입한다.
  */
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, } from '@modelcontextprotocol/sdk/types.js';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { buildStancePayload, formatBriefMarkdown, } from './payload.js';
 const server = new Server({
     name: 'beforemeet-mcp-server',
     version: '0.1.0',
@@ -22,17 +24,13 @@ const server = new Server({
         tools: {},
     },
 });
-// BeforeMeet 서버 URL (환경변수 또는 기본값)
-const BM_URL = process.env.BM_SERVER_URL || 'http://127.0.0.1:3010';
-/**
- * 도구 목록
- */
+const BM_URL = (process.env.BM_SERVER_URL || 'http://127.0.0.1:3010').replace(/\/+$/, '');
 server.setRequestHandler(ListToolsRequestSchema, async () => {
     return {
         tools: [
             {
                 name: 'list_meetings',
-                description: 'List my meetings (requires participant link token)',
+                description: 'List my meeting status and agenda items (requires participant link token)',
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -46,7 +44,8 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
             {
                 name: 'submit_stance',
-                description: 'Submit stance from folder or file. Reads files, extracts stance, and submits to beforeMeet.',
+                description: 'Submit your stance with agenda responses and/or text artifacts you have already read. ' +
+                    'This server does not read the file system; use your Read tool first and pass text content only (no secrets or PII).',
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -54,21 +53,64 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
                             type: 'string',
                             description: 'Participant link token',
                         },
-                        path: {
+                        artifacts: {
+                            type: 'array',
+                            description: 'Optional text files to attach (max 20 files, 1 MiB each). Raw contents are purged upon submission.',
+                            items: {
+                                type: 'object',
+                                properties: {
+                                    name: { type: 'string', description: 'File name, e.g. "api-proposal.md"' },
+                                    content: { type: 'string', description: 'Full UTF-8 text content of the file' },
+                                    kind: {
+                                        type: 'string',
+                                        enum: ['doc', 'code', 'config', 'design-note', 'ai-chat', 'other'],
+                                        description: 'Optional. Guessed from the extension when omitted.',
+                                    },
+                                },
+                                required: ['name', 'content'],
+                            },
+                        },
+                        responses: {
+                            type: 'array',
+                            description: 'Recommended: Direct answers per agenda item (use agenda IDs from list_meetings).',
+                            items: {
+                                type: 'object',
+                                properties: {
+                                    agendaId: { type: 'string', description: 'Agenda ID (e.g. agd_...)' },
+                                    thought: { type: 'string', description: 'Current thought on this agenda (1-1000 chars)' },
+                                    blocker: { type: 'string', description: 'Optional decision needed / blocker (max 200 chars)' },
+                                },
+                                required: ['agendaId', 'thought'],
+                            },
+                        },
+                        goal: {
                             type: 'string',
-                            description: 'Folder or file path to submit as stance material',
+                            description: 'Your understanding of the meeting goal (used when submitting stance cards without agenda responses).',
+                        },
+                        cards: {
+                            type: 'array',
+                            description: 'Optional explicit stance cards.',
+                            items: {
+                                type: 'object',
+                                properties: {
+                                    agendaId: { type: ['string', 'null'] },
+                                    kind: { type: 'string', enum: ['requirement', 'constraint', 'priority', 'assumption', 'question', 'goal'] },
+                                    text: { type: 'string' },
+                                },
+                                required: ['agendaId', 'kind', 'text'],
+                            },
                         },
                         message: {
                             type: 'string',
-                            description: 'Optional message to include with submission',
+                            description: 'Optional summary message to include with submission',
                         },
                     },
-                    required: ['token', 'path'],
+                    required: ['token'],
                 },
             },
             {
                 name: 'get_brief',
-                description: 'Get brief from meeting (after cases are triaged)',
+                description: 'Get the published pre-meeting brief (sections: goal, owner, decide, inform, aligned, pending, precedents)',
                 inputSchema: {
                     type: 'object',
                     properties: {
@@ -83,44 +125,13 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         ],
     };
 });
-/**
- * 폴더 또는 파일을 읽어서 내용 반환
- */
-function readPath(path, maxFiles = 20, maxSize = 100_000) {
-    const stat = statSync(path);
-    if (stat.isFile()) {
-        const content = readFileSync(path, 'utf8');
-        if (content.length > maxSize) {
-            return content.slice(0, maxSize) + `\n... (truncated, total ${content.length} chars)`;
-        }
-        return content;
-    }
-    if (stat.isDirectory()) {
-        const files = readdirSync(path, { recursive: false, withFileTypes: true })
-            .filter(f => f.isFile() && !f.name.startsWith('.'))
-            .slice(0, maxFiles)
-            .map(f => {
-            const fullPath = join(path, f.name);
-            const rel = relative(path, fullPath);
-            const content = readFileSync(fullPath, 'utf8').slice(0, 10_000);
-            return `=== ${rel} ===\n${content}`;
-        });
-        return files.join('\n\n');
-    }
-    throw new Error('Path must be a file or directory');
-}
-/**
- * 도구 실행
- */
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
     try {
         if (name === 'list_meetings') {
             const { token } = args;
             const response = await fetch(`${BM_URL}/api/participant`, {
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                },
+                headers: { Authorization: `Bearer ${token}` },
             });
             if (!response.ok) {
                 throw new Error(`API error: ${response.status} ${await response.text()}`);
@@ -128,78 +139,47 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             const data = await response.json();
             if (!data.meetings || data.meetings.length === 0) {
                 return {
-                    content: [
-                        {
-                            type: 'text',
-                            text: '✓ Connected to beforeMeet\n\nNo meetings found.',
-                        },
-                    ],
+                    content: [{ type: 'text', text: '✓ Connected to beforeMeet\n\nNo meetings found.' }],
                 };
             }
             const meeting = data.meetings[0];
-            // view API로 상세 정보 가져오기
             const viewResponse = await fetch(`${BM_URL}/api/view`, {
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                },
+                headers: { Authorization: `Bearer ${token}` },
             });
             let statusText = `✓ Connected to beforeMeet\n\nMeeting: ${meeting.title}\nMeeting ID: ${meeting.meetingId}\nParticipant ID: ${meeting.participantId}`;
             if (viewResponse.ok) {
                 const viewData = await viewResponse.json();
-                const { readiness, me } = viewData.view;
+                const { readiness, me, agenda } = viewData.view;
                 if (readiness) {
                     const { phase, submitted, participants } = readiness;
                     statusText += `\n\n📊 Status: ${phase}`;
                     statusText += `\n• Submitted: ${submitted}/${participants} participants`;
                     statusText += `\n• You: ${me.submitted ? '✅ Submitted' : '⏳ Not submitted yet'}`;
-                    // 안건별 진행 상황
-                    if (readiness.agendas && readiness.agendas.length > 0) {
-                        const totalSharedCards = readiness.agendas.reduce((sum, a) => sum + a.sharedCards, 0);
-                        const totalCasesOpen = readiness.agendas.reduce((sum, a) => sum + a.casesOpen, 0);
-                        const totalCasesRevealed = readiness.agendas.reduce((sum, a) => sum + a.casesRevealed, 0);
-                        if (totalSharedCards > 0) {
-                            statusText += `\n• Shared cards: ${totalSharedCards}`;
-                        }
-                        if (totalCasesOpen > 0) {
-                            statusText += `\n• Open cases: ${totalCasesOpen}`;
-                        }
-                        if (totalCasesRevealed > 0) {
-                            statusText += `\n• Revealed cases: ${totalCasesRevealed}`;
-                        }
+                }
+                if (Array.isArray(agenda) && agenda.length > 0) {
+                    statusText += `\n\n📋 Agenda:`;
+                    for (const item of agenda) {
+                        statusText += `\n• [${item.id}] ${item.question}`;
                     }
                 }
             }
             statusText += `\n\nOpen in browser: ${BM_URL}/p/${token}`;
-            return {
-                content: [
-                    {
-                        type: 'text',
-                        text: statusText,
-                    },
-                ],
-            };
+            return { content: [{ type: 'text', text: statusText }] };
         }
         if (name === 'submit_stance') {
-            const { token, path, message } = args;
-            // 파일/폴더 읽기
-            const content = readPath(path);
-            // API 호출로 입장 제출
+            const { token, artifacts: inputs, message, goal, cards, responses } = args;
+            const payload = buildStancePayload({ artifacts: inputs, message, goal, cards, responses });
+            // responses 없이 파일·카드만 제출할 때 목적 이해 카드가 빠지지 않도록 goal 기본값을 채운다.
+            const requestBody = !payload.responses && !payload.goal
+                ? { ...payload, goal: payload.message.trim() || '회의 목적 확인 및 입장 공유' }
+                : payload;
             const response = await fetch(`${BM_URL}/api/participant/stance`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`,
+                    Authorization: `Bearer ${token}`,
                 },
-                body: JSON.stringify({
-                    artifacts: [
-                        {
-                            name: path.split('/').pop() || 'artifact',
-                            kind: 'doc',
-                            content,
-                        },
-                    ],
-                    message: message || '',
-                }),
+                body: JSON.stringify(requestBody),
             });
             if (!response.ok) {
                 const text = await response.text();
@@ -210,14 +190,23 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 catch {
                     throw new Error(`Failed to submit stance: ${response.status} ${text}`);
                 }
-                throw new Error(`Failed to submit stance: ${errorData.error?.message || errorData.error || response.statusText}`);
+                const errMsg = typeof errorData?.error === 'object' ? errorData.error?.message : errorData?.error;
+                throw new Error(`Failed to submit stance: ${errMsg || response.statusText}`);
             }
             await response.json();
+            const names = payload.artifacts.map((a) => a.name).join(', ') || '(none)';
+            const chars = payload.artifacts.reduce((sum, a) => sum + a.content.length, 0);
             return {
                 content: [
                     {
                         type: 'text',
-                        text: `✓ Stance submitted successfully\n\nFile: ${path}\nSize: ${content.length} characters\n\nView your submission: ${BM_URL}/p/${token}`,
+                        text: `✓ Stance submitted successfully\n\n` +
+                            `Files: ${names}\n` +
+                            `Size: ${chars} characters\n` +
+                            (payload.responses ? `Agenda responses: ${payload.responses.length}\n\n` : '\n') +
+                            `The beforeMeet server keeps only your submitted cards and the quoted evidence lines. ` +
+                            `File contents are deleted on the server when you submit.\n\n` +
+                            `View your submission: ${BM_URL}/p/${token}`,
                     },
                 ],
             };
@@ -225,9 +214,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (name === 'get_brief') {
             const { token } = args;
             const response = await fetch(`${BM_URL}/api/participant/brief`, {
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                },
+                headers: { Authorization: `Bearer ${token}` },
             });
             if (!response.ok) {
                 if (response.status === 404) {
@@ -242,35 +229,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 }
                 throw new Error(`API error: ${response.status} ${await response.text()}`);
             }
-            const data = await response.json();
-            const brief = data.brief;
-            // Format brief content
-            let briefText = `# Meeting Brief\n\n`;
-            if (brief.current) {
-                briefText += `## Summary\n${brief.current.summary || '(No summary)'}\n\n`;
-                if (brief.current.items && brief.current.items.length > 0) {
-                    briefText += `## Items\n`;
-                    brief.current.items.forEach((item, i) => {
-                        briefText += `\n### ${i + 1}. ${item.title}\n`;
-                        if (item.description)
-                            briefText += `${item.description}\n`;
-                        if (item.positions && item.positions.length > 0) {
-                            briefText += `\n**Positions:**\n`;
-                            item.positions.forEach((pos) => {
-                                briefText += `- ${pos.participant}: ${pos.stance}\n`;
-                            });
-                        }
-                    });
-                }
-            }
-            briefText += `\n\nFull view: ${BM_URL}/p/${token}`;
+            const data = (await response.json());
+            const briefText = formatBriefMarkdown(data.brief, `${BM_URL}/p/${token}`);
             return {
-                content: [
-                    {
-                        type: 'text',
-                        text: briefText,
-                    },
-                ],
+                content: [{ type: 'text', text: briefText }],
             };
         }
         throw new Error(`Unknown tool: ${name}`);

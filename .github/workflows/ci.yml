@@ -16,9 +16,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm --prefix mcp-server ci
       # node:sqlite는 node 24에서 플래그 없이 열린다(실험 기능 경고가 나와도 실패가 아니다). 여기서 먼저 확인한다.
       - name: node:sqlite 확인
         run: node -e 'const { DatabaseSync } = require("node:sqlite"); new DatabaseSync(":memory:").exec("select 1"); console.log("node", process.version, "node:sqlite ok")'
+      - run: npm --prefix mcp-server run build && npm --prefix mcp-server run typecheck
       - run: npm run check
       - run: npm run build
       - run: npx playwright install --with-deps chromium

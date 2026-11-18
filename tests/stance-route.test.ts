@@ -120,3 +120,29 @@ test("텍스트 이름은 통과한다. 내용과 이름이 그대로 저장된�
   assert.deepEqual(view.view.artifacts.map((a) => a.name), ["design/api-proposal.md"]);
   assert.equal(view.view.artifacts[0].content, "# 제안\nA안을 고른다.\n");
 });
+
+test("본문 민감정보(주민등록번호·API 키)가 든 파일은 거부하고, 안건별 responses와 함께 보내면 제출·원문 파기까지 성공한다", async () => {
+  const sensitiveRes = await r.stance.POST(post({
+    artifacts: [{ name: "leak.md", kind: "doc", content: "담당자 주민번호: 920315-1234567" }],
+  }));
+  assert.equal(sensitiveRes.status, 422);
+  const sensitiveBody = (await sensitiveRes.json()) as { ok: boolean; error: { message: string } };
+  assert.match(sensitiveBody.error.message, /주민등록번호/);
+
+  const beforeView = (await (await r.view.GET(new Request(`${BASE}/api/view`, { headers: { authorization: `Bearer ${token}` } }))).json()) as { view: MeetingView };
+  const agendaId = beforeView.view.agenda[0].id;
+
+  const okRes = await r.stance.POST(post({
+    artifacts: [{ name: "notes/context.md", kind: "doc", content: "PRIVATE_MCP_RAW_ARTIFACT" }],
+    responses: [{ agendaId, thought: "A안으로 진행합시다.", blocker: null }],
+  }));
+  assert.equal(okRes.status, 200);
+
+  const afterView = (await (await r.view.GET(new Request(`${BASE}/api/view`, { headers: { authorization: `Bearer ${token}` } }))).json()) as { view: MeetingView };
+  assert.equal(afterView.view.me.submitted, true);
+  assert.equal(afterView.view.myCards.some((c) => c.text === "A안으로 진행합시다." && c.status === "shared"), true);
+  for (const art of afterView.view.artifacts) {
+    assert.equal(art.content, "", "제출 완료 후 작업물 원문은 파기된다");
+    assert.notEqual(art.purgedAt, null);
+  }
+});

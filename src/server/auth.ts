@@ -41,9 +41,36 @@ export function resolveActor(ctx: Ctx, token: string): Actor {
   return { participantId: participant.id, meetingId: participant.meetingId, isOrganizer: participant.isOrganizer };
 }
 
-/** Authorization: Bearer <token> 에서 토큰을 꺼낸다. 없으면 null. */
+export const SESSION_COOKIE_NAME = "bm_session";
+
+function cookieToken(request: Request): string | null {
+  const cookieHeader = request.headers.get("cookie");
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    const name = part.slice(0, eq).trim();
+    if (name !== SESSION_COOKIE_NAME) continue;
+    const raw = part.slice(eq + 1).trim();
+    if (!raw) return null;
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return null;
+}
+
+export function sessionCookieHeader(token: string, requestUrl?: string): string {
+  const secure = requestUrl ? requestUrl.startsWith("https://") : process.env.NODE_ENV === "production" && process.env.BM_HTTPS === "1";
+  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secure ? "; Secure" : ""}`;
+}
+
+/** Authorization: Bearer <token> 우선, 없으면 HttpOnly 세션 쿠키(bm_session)에서 토큰을 꺼낸다. */
 export function bearerToken(request: Request): string | null {
   const header = request.headers.get("authorization") ?? "";
   const match = /^Bearer\s+(\S+)$/i.exec(header);
-  return match ? match[1] : null;
+  if (match) return match[1];
+  return cookieToken(request);
 }

@@ -4,6 +4,7 @@
 .fatalActions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 .tabs { min-width: 0; }
+.aiLawNotice { margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .meetingHeader > div:first-child { flex-wrap: nowrap; }
 .meetingHeader > div:first-child > div:first-child { flex: 1 1 0; }
 .meetingHeader > div:first-child > div:last-child { flex-shrink: 0; }

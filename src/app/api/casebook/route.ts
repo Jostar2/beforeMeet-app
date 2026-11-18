@@ -1,8 +1,9 @@
-// GET /api/casebook?status=&category=&q= : 판례 목록. 아무 회의든 유효한 링크면 된다.
-// 범위: 내 회의의 판례는 내가 입장을 제출한 뒤에만, 다른 회의의 판례는 팀 공용으로 보인다(casebookScope).
+// GET /api/casebook?status=&category=&q= : 판례 목록.
+// 참석자 토큰은 소속 회의(제출 후) 및 연결된(precedentLinks) 판례만 조회하며, 관리자는 전체 열람한다.
 import { z } from "zod";
-import { casebookScope, listPrecedents } from "@/server/casebook";
-import { handle, ok, parseWith, requireActor } from "@/server/http";
+import { bearerToken } from "@/server/auth";
+import { casebookScope, listPrecedents, type CasebookScope } from "@/server/casebook";
+import { adminAccess, handle, ok, parseWith, requireActor } from "@/server/http";
 import { getRuntime } from "@/server/runtime";
 
 export const runtime = "nodejs";
@@ -17,11 +18,19 @@ const QuerySchema = z.strictObject({
 export async function GET(request: Request) {
   return handle(() => {
     const ctx = getRuntime();
-    const actor = requireActor(ctx, request);
+    const via = adminAccess(request);
+    const hasExplicitAdminHeader = via === "token";
+    let scope: CasebookScope;
+    if (!bearerToken(request) && hasExplicitAdminHeader) {
+      scope = { allMeetings: true, hiddenMeetingId: null };
+    } else {
+      const actor = requireActor(ctx, request);
+      scope = casebookScope(ctx.db, actor, { isAdmin: via !== null });
+    }
     const params = new URL(request.url).searchParams;
     const raw: Record<string, string> = {};
     for (const [key, value] of params) if (value !== "") raw[key] = value;
     const filter = parseWith(QuerySchema, raw);
-    return ok({ items: listPrecedents(ctx.db, filter, casebookScope(ctx.db, actor)) });
+    return ok({ items: listPrecedents(ctx.db, filter, scope) });
   });
 }

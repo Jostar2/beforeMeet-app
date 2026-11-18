@@ -1,9 +1,10 @@
 // POST /api/slack/interactions: Slack Block Kit 액션·모달 제출 처리.
 // 흐름:
 //   open_response_modal(block_actions) → slackUserId 매핑 확인
-//     → 없으면 identityModal(신원 선택) → views.open
+//     → 없으면 아직 연결되지 않은 참석자만 담아 identityModal(신원 선택) → views.open
 //     → 있으면 첫 안건 responseModal → views.open
-//   select_identity(view_submission) → slackUserId 저장 → 첫 안건 responseModal → views.update
+//   select_identity(view_submission) → 이미 다른 Slack 사용자에 연결된 참석자 거부 → slackUserId 저장
+//     → 첫 안건 responseModal(초기 연결 시 웹 기존 초안을 노출하지 않음) → views.update
 //   submit_response(view_submission) → save+submit → 다음 안건이면 views.update, 없으면 close
 // 명세: 재설계/설계/아키텍처.md 5.2
 import { identityModal, responseModal } from "@/domain/slack-blocks";
@@ -28,32 +29,34 @@ function errorModal(text: string, blockId = "participant"): Response {
   });
 }
 
+function resolveWebHomeUrl(): string | null {
+  const raw = process.env.BM_URL?.trim();
+  if (!raw) return null;
+  return `${raw.replace(/\/+$/, "")}/`;
+}
+
 export async function POST(request: Request): Promise<Response> {
   const ctx = getRuntime();
-  const settings = getSlackSettings(ctx.db);
+  const settings = getSlackSettings(ctx.db, ctx.secret);
 
-  // 서명 검증: Signing Secret이 없으면 로컬 개발 환경에서만 허용
-  if (settings.signingSecret) {
-    const timestamp = request.headers.get("x-slack-request-timestamp") ?? "";
-    const signature = request.headers.get("x-slack-signature") ?? "";
-    const rawBody = await request.text();
-    const valid = verifySlackSignature({
-      signingSecret: settings.signingSecret,
-      timestamp,
-      signature,
-      body: rawBody,
-      nowSeconds: Math.floor(Date.now() / 1000),
-    });
-    if (!valid) return new Response("Unauthorized", { status: 401 });
-    // 검증 후 body를 다시 파싱
-    return handlePayload(ctx, settings, rawBody);
+  // Signing Secret이 설정되지 않은 경우 서명을 검증할 수 없으므로 즉시 401로 거부한다.
+  if (!settings.signingSecret) {
+    return new Response("Unauthorized", { status: 401 });
   }
 
-  // Signing Secret 없음: URLSearchParams로 직접 읽기
-  const formData = await request.formData();
-  const rawPayload = formData.get("payload");
-  if (typeof rawPayload !== "string") return ok();
-  return handlePayload(ctx, settings, `payload=${encodeURIComponent(rawPayload)}`);
+  const timestamp = request.headers.get("x-slack-request-timestamp") ?? "";
+  const signature = request.headers.get("x-slack-signature") ?? "";
+  const rawBody = await request.text();
+  const valid = verifySlackSignature({
+    signingSecret: settings.signingSecret,
+    timestamp,
+    signature,
+    body: rawBody,
+    nowSeconds: Math.floor(Date.now() / 1000),
+  });
+  if (!valid) return new Response("Unauthorized", { status: 401 });
+
+  return handlePayload(ctx, settings, rawBody);
 }
 
 async function handlePayload(
@@ -78,6 +81,7 @@ async function handlePayload(
   }
 
   const type = payload.type;
+  const webUrl = resolveWebHomeUrl();
 
   // ── block_actions: 버튼 클릭 ────────────────────────────────
   if (type === "block_actions") {
@@ -106,10 +110,12 @@ async function handlePayload(
     const matched = participants.find((p) => p.slackUserId === slackUserId);
 
     if (!matched) {
-      // 신원 선택 모달
+      // 아직 어떤 Slack 계정에도 연결되지 않은 참석자만 선택 목록에 노출한다.
+      const unclaimed = participants.filter((p) => !p.slackUserId);
+      if (unclaimed.length === 0) return ok();
       const modal = identityModal({
         meetingId,
-        participants: participants.map((p) => ({ id: p.id, name: p.name, roleLabel: p.roleLabel })),
+        participants: unclaimed.map((p) => ({ id: p.id, name: p.name, roleLabel: p.roleLabel })),
       });
       await openView(settings, triggerId, modal);
       return ok();
@@ -120,7 +126,6 @@ async function handlePayload(
     const first = agendas.find((a) => get(ctx.db, "responses", { agendaId: a.id, participantId: matched.id })?.state !== "submitted");
     if (!first) return ok();
     const existing = get(ctx.db, "responses", { agendaId: first.id, participantId: matched.id });
-    const appUrl = process.env.BM_URL ?? "";
     const modal = responseModal({
       meetingId,
       agendaId: first.id,
@@ -130,7 +135,7 @@ async function handlePayload(
       thought: existing?.thought ?? "",
       blocker: existing?.blocker ?? "",
       responseRevision: existing?.revision ?? null,
-      webUrl: `${appUrl}/m/${matched.id}`,
+      webUrl,
     });
     await openView(settings, triggerId, modal);
     return ok();
@@ -160,9 +165,16 @@ async function handlePayload(
       if (!participantId) return errorModal("참석자를 선택해 주세요.");
 
       const participant = get(ctx.db, "participants", { id: participantId });
-      if (!participant || participant.meetingId !== meetingId) return errorModal("참석자를 찾을 수 없습니다.");
+      if (!participant || participant.removedAt !== null || participant.meetingId !== meetingId) {
+        return errorModal("참석자를 찾을 수 없습니다.");
+      }
 
-      // slackUserId 저장 (이미 다른 사람이 쓰고 있으면 거부)
+      // 이미 다른 Slack 사용자가 연결해 둔 참석자를 가로채지 못하게 막는다.
+      if (participant.slackUserId && participant.slackUserId !== slackUserId) {
+        return errorModal("이미 다른 Slack 계정에 연결된 참석자입니다.");
+      }
+
+      // 호출자 본인의 Slack 계정이 이미 다른 참석자에 연결되어 있는지도 확인한다.
       const conflict = list(ctx.db, "participants", { meetingId, removedAt: null }).find(
         (p) => p.slackUserId === slackUserId && p.id !== participantId,
       );
@@ -170,22 +182,22 @@ async function handlePayload(
 
       update(ctx.db, "participants", { id: participantId }, { slackUserId });
 
-      // 첫 안건 답변 모달로 전환
+      // 첫 안건 답변 모달로 전환.
+      // 중요: 방금 자가 선택한 초기 연결 응답에서는 웹에 저장되어 있던 기존 thought·blocker를 모달 초기값으로 절대 노출하지 않는다.
       const agendas = list(ctx.db, "agenda", { meetingId }, "position");
       const first = agendas.find((a) => get(ctx.db, "responses", { agendaId: a.id, participantId })?.state !== "submitted");
       if (!first) return ok();
       const existing = get(ctx.db, "responses", { agendaId: first.id, participantId });
-      const appUrl = process.env.BM_URL ?? "";
       const nextModal = responseModal({
         meetingId,
         agendaId: first.id,
         question: first.question,
         index: agendas.indexOf(first) + 1,
         total: agendas.length,
-        thought: existing?.thought ?? "",
-        blocker: existing?.blocker ?? "",
+        thought: "",
+        blocker: "",
         responseRevision: existing?.revision ?? null,
-        webUrl: `${appUrl}/m/${participantId}`,
+        webUrl,
       });
       await updateView(settings, viewId, nextModal);
       return ok();
@@ -240,7 +252,6 @@ async function handlePayload(
 
         // view_submission의 응답으로 다음 화면을 바꾼다(별도 Slack API 호출은 필요 없다).
         const nextExisting = get(ctx.db, "responses", { agendaId: next.id, participantId: participant.id });
-        const appUrl = process.env.BM_URL ?? "";
         const nextModal = responseModal({
           meetingId,
           agendaId: next.id,
@@ -250,7 +261,7 @@ async function handlePayload(
           thought: nextExisting?.thought ?? "",
           blocker: nextExisting?.blocker ?? "",
           responseRevision: nextExisting?.revision ?? null,
-          webUrl: `${appUrl}/m/${participant.id}`,
+          webUrl,
         });
         return Response.json({ response_action: "update", view: nextModal });
       } catch (e) {

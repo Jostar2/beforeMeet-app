@@ -18,7 +18,8 @@ import { useAction } from "../overview/hooks";
 import { UPLOAD_LIMITS } from "@/domain/plan";
 import type { PlanView } from "@/domain/view-types";
 import { ACCEPT_ATTR, TEXT_ACCEPT_ATTR, byteLength, formatBytes, lineLabel } from "./stance";
-import { TEXT_MAX_BYTES, batches, intake, pathExcludeReason, type IntakeEntry, type IntakeItem } from "./intake";
+import { TEXT_MAX_BYTES, batches, intake, type IntakeEntry, type IntakeItem } from "./intake";
+import { extractZipBytes } from "./zip";
 import styles from "./Stance.module.css";
 
 const KIND_OPTIONS = (Object.keys(ARTIFACT_KIND_LABEL) as ArtifactKind[]).map((k) => ({ value: k, label: ARTIFACT_KIND_LABEL[k] }));
@@ -183,21 +184,10 @@ const fileEntry = (f: File): IntakeEntry => ({
 
 type Excluded = { path: string; reason: string };
 
-/** ZIP 안의 파일을 꺼낸다. 경로 규칙·크기로 뺄 파일은 풀지 않는다. */
+/** ZIP 안의 파일을 스트리밍으로 꺼낸다. 누적 해제 용량 상한을 넘기는 ZIP bomb은 즉시 차단한다. */
 async function zipEntries(file: File, plan: PlanView, excluded: Excluded[]): Promise<IntakeEntry[]> {
-  const { unzip } = await import("fflate");
   const data = new Uint8Array(await file.arrayBuffer());
-  const files = await new Promise<Record<string, Uint8Array>>((resolve, reject) => {
-    unzip(data, {
-      filter: (f) => {
-        if (f.name.endsWith("/")) return false; // 폴더 항목
-        const reason = pathExcludeReason(f.name, plan) ?? (f.originalSize > plan.fileMaxBytes ? `파일 크기 ${plan.fileMaxBytes / 1024 / 1024}MB 초과` : null);
-        if (reason) { excluded.push({ path: f.name, reason }); return false; }
-        return true;
-      },
-    }, (err, out) => (err ? reject(new Error("ZIP을 풀지 못했습니다. 손상됐거나 암호가 걸린 파일일 수 있습니다.")) : resolve(out)));
-  });
-  return Object.entries(files).map(([path, bytes]) => ({ path, size: bytes.length, read: async () => bytes }));
+  return extractZipBytes(data, plan, excluded);
 }
 
 const MAX_SHOWN = 100;

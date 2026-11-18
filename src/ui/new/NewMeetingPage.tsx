@@ -93,7 +93,7 @@ export function NewMeetingPage() {
     <AppShell onNavigate={onNavigate}>
       <Link href="/" className={styles.back} onNavigate={(event) => onNavigate("/", event)}><ArrowLeft size={15} aria-hidden="true" />내 회의</Link>
       <PageHeader title="새 회의" divider={false}
-        meta={<p className={styles.intro}>자료를 바탕으로 맥락과 질문을 정리하고, 함께할 사람을 정하세요.</p>} />
+        meta={<p className={styles.intro}>자료를 바탕으로 맥락과 질문을 정리하고, 함께할 사람을 정하세요. 생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>} />
       {access.state === "checking" ? <p className={styles.note} role="status">권한 확인 중…</p> : null}
       {access.state === "error" ? <Alert tone="error" title="권한을 확인하지 못했습니다" action={<Button size="sm" onClick={() => { setAccess({ state: "checking" }); setRetry(n => n + 1); }}>다시 확인</Button>}>{access.message}</Alert> : null}
       {access.state === "need-token" ? (

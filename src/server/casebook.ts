@@ -1,6 +1,7 @@
 // 판례집 목록·상세. 판례 스냅샷은 승인 때 고정된 것을 그대로 읽는다(고치지 않는다).
 // 작업반영 수와 대체 관계는 스냅샷 밖의 현재 상태(actions, precedents)에서 읽는다.
-// 열람 범위(docs/spec/domain.md "판례집 열람 범위"): route는 casebookScope(행위자)로 범위를 정해 넘긴다.
+// 열람 범위: 참석자 토큰은 본인이 속한 회의(제출 완료 시) 또는 해당 회의에 연결(precedentLinks)된 판례만 볼 수 있다.
+// 관리자 권한은 서버 전체 판례를 열람한다(단 미제출 참석자 행위자로 조회할 때는 그 회의 판례를 숨긴다).
 import type { Db } from "./db";
 import type { Actor } from "./context";
 import { get, list, query, type PrecedentRow } from "./repo";
@@ -14,18 +15,35 @@ export interface PrecedentFilter {
   q?: string | null; // 사례(상황·질문)·결정문 부분 일치, 대소문자 무시
 }
 
-/**
- * 판례집 열람 범위. hiddenMeetingId의 판례는 보이지 않는다.
- * 행위자 회의의 판례는 그 회의의 사례·답·결정을 담고 있으므로, 행위자가 입장을 제출하기 전에는 숨긴다
- * (제출 전 열람 금지를 판례집으로 우회하지 못하게). 다른 회의의 판례는 팀 공용 판례로 보인다.
- */
 export interface CasebookScope {
+  /** 관리자 전체 열람 여부. false이면 ownMeetingId·linkedMeetingId에 해당하는 판례만 허용한다. */
+  allMeetings?: boolean;
+  /** 입장을 제출한 참석자의 소속 회의 id. */
+  ownMeetingId?: string | null;
+  /** precedentLinks로 연결된 판례를 조회할 회의 id. */
+  linkedMeetingId?: string | null;
+  /** 미제출 상태에서 열람을 막을 자기 회의 id. */
   hiddenMeetingId: string | null;
 }
 
-export function casebookScope(db: Db, actor: Actor): CasebookScope {
+export function casebookScope(db: Db, actor: Actor, options: { isAdmin?: boolean } = {}): CasebookScope {
   const submitted = Boolean(get(db, "submissions", { participantId: actor.participantId })?.submittedAt);
-  return { hiddenMeetingId: submitted ? null : actor.meetingId };
+  return {
+    allMeetings: Boolean(options.isAdmin),
+    ownMeetingId: submitted ? actor.meetingId : null,
+    linkedMeetingId: actor.meetingId,
+    hiddenMeetingId: submitted ? null : actor.meetingId,
+  };
+}
+
+function isInScope(db: Db, row: Pick<Precedent, "id" | "meetingId">, scope: CasebookScope): boolean {
+  if (scope.hiddenMeetingId && row.meetingId === scope.hiddenMeetingId) return false;
+  if (scope.allMeetings !== false) return true;
+  if (scope.ownMeetingId && row.meetingId === scope.ownMeetingId) return true;
+  if (scope.linkedMeetingId && get(db, "precedentLinks", { meetingId: scope.linkedMeetingId, precedentId: row.id }) !== null) {
+    return true;
+  }
+  return false;
 }
 
 const CATEGORY_ORDER: DivergenceCategory[] = ["goal", "owner", "term", "constraint", "priority"];
@@ -36,12 +54,30 @@ export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
-export function listPrecedents(db: Db, filter: PrecedentFilter = {}, scope: CasebookScope = { hiddenMeetingId: null }): PrecedentListItem[] {
+export function listPrecedents(
+  db: Db,
+  filter: PrecedentFilter = {},
+  scope: CasebookScope = { allMeetings: true, hiddenMeetingId: null },
+): PrecedentListItem[] {
   const where: string[] = [];
   const params: string[] = [];
   if (scope.hiddenMeetingId) {
     where.push("meetingId != ?");
     params.push(scope.hiddenMeetingId);
+  }
+  if (scope.allMeetings === false) {
+    if (scope.ownMeetingId && scope.linkedMeetingId) {
+      where.push("(meetingId = ? OR EXISTS (SELECT 1 FROM precedentLinks pl WHERE pl.meetingId = ? AND pl.precedentId = precedents.id))");
+      params.push(scope.ownMeetingId, scope.linkedMeetingId);
+    } else if (scope.ownMeetingId) {
+      where.push("meetingId = ?");
+      params.push(scope.ownMeetingId);
+    } else if (scope.linkedMeetingId) {
+      where.push("EXISTS (SELECT 1 FROM precedentLinks pl WHERE pl.meetingId = ? AND pl.precedentId = precedents.id)");
+      params.push(scope.linkedMeetingId);
+    } else {
+      where.push("1 = 0");
+    }
   }
   const status = filter.status ?? "active";
   if (status !== "all") {
@@ -68,9 +104,13 @@ export function listPrecedents(db: Db, filter: PrecedentFilter = {}, scope: Case
 }
 
 /** code(BM-0001)로 찾는다. 대체된 판례도 돌려준다. 범위 밖이면 없는 것과 같게 not_found. */
-export function getPrecedent(db: Db, code: string, scope: CasebookScope = { hiddenMeetingId: null }): PrecedentDetail {
+export function getPrecedent(
+  db: Db,
+  code: string,
+  scope: CasebookScope = { allMeetings: true, hiddenMeetingId: null },
+): PrecedentDetail {
   const row = get(db, "precedents", { code });
-  if (!row || row.meetingId === scope.hiddenMeetingId) throw notFound(`판례 ${code}`);
+  if (!row || !isInScope(db, row, scope)) throw notFound(`판례 ${code}`);
   const codes = codeLookup(db, scope);
   const item = toListItem(db, row, codes);
   const actions = query(db, "actions", "decisionId = ?", [row.decisionId], "ORDER BY rowid");
@@ -89,7 +129,7 @@ function codeLookup(db: Db, scope: CasebookScope): (precedentId: string) => stri
   return (id) => {
     if (!cache.has(id)) {
       const p = get(db, "precedents", { id });
-      cache.set(id, p && p.meetingId !== scope.hiddenMeetingId ? p.code : null);
+      cache.set(id, p && isInScope(db, p, scope) ? p.code : null);
     }
     return cache.get(id) ?? null;
   };

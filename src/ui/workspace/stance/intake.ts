@@ -3,7 +3,7 @@
 import type { ArtifactKind } from "@/domain/types";
 import { UPLOAD_LIMITS } from "@/domain/plan";
 import type { PlanView } from "@/domain/view-types";
-import { isSensitiveName } from "@/domain/sensitive";
+import { isSensitiveName, scanSensitiveContent } from "@/domain/sensitive";
 import { extensionOf, guessKind, isParseFileName } from "./stance";
 
 /** 저장하는 작업물 텍스트 한도(서버 src/server/limits.ts ARTIFACT_LIMITS.fileBytes와 같다). */
@@ -132,6 +132,8 @@ export async function intake(
     }
     if (content === null) { excluded.push({ path: entry.path, reason: "UTF-8 텍스트가 아님(바이너리)" }); continue; }
     if (!content.trim()) { excluded.push({ path: entry.path, reason: "내용이 비어 있음" }); continue; }
+    const sensitiveReason = scanSensitiveContent(content);
+    if (sensitiveReason) { excluded.push({ path: entry.path, reason: sensitiveReason }); continue; }
     const bytes = new TextEncoder().encode(content).length;
     if (bytes > TEXT_MAX_BYTES) { excluded.push({ path: entry.path, reason: "텍스트 2MB 초과(나눠서 올리세요)" }); continue; }
     const sha = await sha256Hex(content);

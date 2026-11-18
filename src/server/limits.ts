@@ -24,8 +24,8 @@ export const AI_LIMITS = {
   concurrentPerMeeting: 4,
 } as const;
 
-export { isSensitiveName } from "@/domain/sensitive";
-import { isSensitiveName } from "@/domain/sensitive";
+export { isSensitiveName, scanSensitiveContent } from "@/domain/sensitive";
+import { isSensitiveName, scanSensitiveContent } from "@/domain/sensitive";
 import { isTextFileName } from "@/domain/file";
 
 /**
@@ -69,6 +69,10 @@ export function checkArtifact(
   }
   if (input.content.includes("\u0000")) {
     throw invalid("NUL 바이트가 들어 있어 텍스트 파일로 볼 수 없습니다. 텍스트 파일만 올릴 수 있습니다.");
+  }
+  const sensitiveReason = scanSensitiveContent(input.content);
+  if (sensitiveReason) {
+    throw invalid(sensitiveReason);
   }
   const bytes = Buffer.byteLength(input.content, "utf8");
   if (bytes > ARTIFACT_LIMITS.fileBytes) {

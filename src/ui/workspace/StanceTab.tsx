@@ -43,8 +43,8 @@ function isCurrentNextTodo(view: MeetingView, todo: Todo): boolean {
         && !view.cases.some((c) => c.agendaId === target)
         && !view.decisions.some((d) => d.agendaId === target && d.status === "approved");
     case "run-align": {
-      const results = view.alignments.filter((a) => a.agendaId === target);
-      return view.collection.agendas.some((a) => a.agendaId === target && a.canRunAlign)
+      const results = view.alignments.filter((a) => a.agendaId === target && a.status !== "dismissed");
+      return view.collection.agendas.some((a) => a.agendaId === target && (a.canRunAlign || (a.mode === "insufficient" && a.submitterCount >= 2 && results.some((r) => r.evidenceChanged))))
         && (results.length === 0 || results.some((a) => a.evidenceChanged))
         && !view.decisions.some((d) => d.agendaId === target && d.status === "approved");
     }
@@ -83,10 +83,10 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
         {!view.me.submitted ? (
           <div className={styles.methodChoices} role="group" aria-label="입장 준비 방법">
             <button type="button" aria-pressed={method === "response"} onClick={() => setMethod("response")}>
-              <PenLine size={18} aria-hidden="true" /><span><strong>직접 작성</strong><small>안건에 짧게 답하기</small></span>
+              <PenLine size={18} aria-hidden="true" /><span><strong>직접 작성 · 기본</strong><small>안건별로 답하고 필요하면 참고 자료 첨부</small></span>
             </button>
             <button type="button" aria-pressed={method === "artifacts"} onClick={() => setMethod("artifacts")}>
-              <FileText size={18} aria-hidden="true" /><span><strong>자료에서 추출</strong><small>문서·코드·AI 대화 활용</small></span>
+              <FileText size={18} aria-hidden="true" /><span><strong>자료에서 추출 · 보조</strong><small>긴 문서·코드에서 입장 후보 뽑기</small></span>
             </button>
           </div>
         ) : null}
@@ -96,7 +96,10 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
           <ResponsePanel view={view} send={send} />
         </div>
         {!view.me.submitted && method === "artifacts" ? (
-          <PrepSteps view={view} token={token} send={send} ex={ex} step={step} onSubmitted={onSubmitted} />
+          <>
+            <p className={styles.help}>보조 단계: 긴 문서·코드에서 AI가 입장 후보를 추려 줄 때만 씁니다. 평소에는 직접 작성만으로 충분합니다.</p>
+            <PrepSteps view={view} token={token} send={send} ex={ex} step={step} onSubmitted={onSubmitted} />
+          </>
         ) : null}
 
         {view.me.submitted ? (

@@ -1,5 +1,6 @@
 // 안건별 답변·자료·요약·정렬 명령. 담당: 수집 흐름.
 import { conflict, forbidden, invalid, notFound } from "@/domain/errors";
+import { scanSensitiveContent } from "@/domain/sensitive";
 import type { AlignmentStatus, Paste, Response, StanceCard, Summary } from "@/domain/types";
 import { get, insert, list, remove, update } from "../repo";
 import { emit, type Ctx, type HandlerMap } from "../context";
@@ -149,6 +150,8 @@ export const responseHandlers: HandlerMap = {
     const existing = get(ctx.db, "responses", { agendaId: cmd.agendaId, participantId: actor.participantId });
     if (existing?.state === "submitted") throw invalid("제출 후에는 자료를 붙여넣을 수 없습니다.");
     if (cmd.content.length > 20000) throw invalid("자료는 20,000자를 넘을 수 없습니다.");
+    const sensitiveReason = scanSensitiveContent(cmd.content);
+    if (sensitiveReason) throw invalid(sensitiveReason);
 
     const now = ctx.now();
     const paste: Paste = {

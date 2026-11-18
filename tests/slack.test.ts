@@ -205,3 +205,28 @@ test("서명: 시각이 숫자가 아니면 실패한다", () => {
   const body = "x";
   assert.equal(verifySlackSignature({ signingSecret: SECRET, timestamp: "abc", signature: "v0=x", body, nowSeconds: 1762500000 }), false);
 });
+
+test("암호화 저장: DB에는 enc:v1: AES-256-GCM 암호문만 남고, 레거시 평문 행도 호환 복호화한다", () => {
+  const ctx = makeTestCtx();
+  const keyA = Buffer.alloc(32, 11);
+  const keyB = Buffer.alloc(32, 22);
+  setSlackSettings(ctx.db, { webhookUrl: WEBHOOK, botToken: BOT, signingSecret: SECRET }, keyA);
+
+  const rawRow = (ctx.db.prepare("SELECT value FROM settings WHERE key = 'slack'").get() as { value: string }).value;
+  assert.equal(rawRow.includes(WEBHOOK), false, "평문 Webhook URL이 DB에 남으면 안 된다");
+  assert.equal(rawRow.includes(BOT), false, "평문 Bot Token이 DB에 남으면 안 된다");
+  assert.equal(rawRow.includes(SECRET), false, "평문 Signing Secret이 DB에 남으면 안 된다");
+  const parsedRaw = JSON.parse(rawRow) as Record<string, string>;
+  assert.match(parsedRaw.webhookUrl, /^enc:v1:[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$/);
+  assert.match(parsedRaw.botToken, /^enc:v1:/);
+  assert.match(parsedRaw.signingSecret, /^enc:v1:/);
+
+  assert.deepEqual(getSlackSettings(ctx.db, keyA), { webhookUrl: WEBHOOK, botToken: BOT, signingSecret: SECRET });
+  assert.deepEqual(getSlackSettings(ctx.db, keyB), { webhookUrl: null, botToken: null, signingSecret: null }, "다른 키로는 복호화되지 않는다");
+
+  // 레거시 평문 설정 행 호환 확인
+  ctx.db.prepare("UPDATE settings SET value = ? WHERE key = 'slack'").run(JSON.stringify({
+    webhookUrl: WEBHOOK, botToken: BOT, signingSecret: SECRET,
+  }));
+  assert.deepEqual(getSlackSettings(ctx.db, keyA), { webhookUrl: WEBHOOK, botToken: BOT, signingSecret: SECRET });
+});
