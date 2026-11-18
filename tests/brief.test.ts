@@ -424,4 +424,15 @@ test("정렬: 같은 입력이면 같은 결과(결정적)", () => {
   const a = compileBrief(input);
   const c = compileBrief(baseInput({ alignments: [aln("aln_d1", {}), aln("aln_d2", {})] }));
   assert.deepEqual(a.sections.aligned.map((i) => i.key), c.sections.aligned.map((i) => i.key));
+  assert.equal(a.inputHash, c.inputHash);
+});
+
+test("정렬: alignments 상태·요지·근거 변경이 바뀌면 briefInputHash도 바뀐다", () => {
+  const base = compileBrief(baseInput({ alignments: [aln("aln_1", {})] })).inputHash;
+  const dismissed = compileBrief(baseInput({ alignments: [aln("aln_1", { status: "dismissed" })] })).inputHash;
+  const stale = compileBrief(baseInput({ alignments: [aln("aln_1", { evidenceChanged: true })] })).inputHash;
+  const edited = compileBrief(baseInput({ alignments: [aln("aln_1", { summary: "바뀐 요지" })] })).inputHash;
+  assert.notEqual(base, dismissed);
+  assert.notEqual(base, stale);
+  assert.notEqual(base, edited);
 });

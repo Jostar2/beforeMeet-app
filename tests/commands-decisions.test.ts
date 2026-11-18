@@ -485,3 +485,44 @@ test("#12 승인 차단 이의: 이 결정의 분류 항목에 병합된(merged)
   run(ctx, B, { type: "resolve-concern", concernId: onInform });
   approve(ctx, decisionId);
 });
+
+test("정렬(alignments) 통합: decide-aln·inform-aln 열린 이의 차단 및 수락된 decide 정렬만으로 결정 초안·승인·판례 스냅샷 생성", () => {
+  const ctx = setup();
+  // agd_2의 기존 divergence를 지우고 accepted decide/share 정렬 항목으로만 진행한다.
+  ctx.db.prepare("DELETE FROM divergences WHERE agendaId = 'agd_2'").run();
+  insert(ctx.db, "alignments", {
+    id: "aln_d2", meetingId: "mtg_1", agendaId: "agd_2", bucket: "decide", category: "constraint",
+    summary: "정렬로 찾은 기한 충돌", participantIds: ["par_own", "par_b"],
+    citations: [{ type: "card", id: "card_own1", revision: 1 }, { type: "card", id: "card_b1", revision: 1 }],
+    route: "decide", inform: null, origin: "ai", aiRunId: null, status: "accepted", confidence: "normal",
+    note: null, declineReason: null, evidenceChanged: false, createdAt: T0, acceptedBy: "par_org", acceptedAt: T0,
+  });
+  insert(ctx.db, "alignments", {
+    id: "aln_s2", meetingId: "mtg_1", agendaId: "agd_2", bucket: "share", category: "term",
+    summary: "배포 용어 공유", participantIds: ["par_own", "par_b"],
+    citations: [{ type: "card", id: "card_b1", revision: 1 }],
+    route: "inform", inform: { fromId: "par_b", toIds: ["par_own"], what: "핫픽스 정의" },
+    origin: "ai", aiRunId: null, status: "accepted", confidence: "normal",
+    note: null, declineReason: null, evidenceChanged: false, createdAt: T0, acceptedBy: "par_org", acceptedAt: T0,
+  });
+
+  // 1) draft-decision도 수락된 decide 정렬이 있으면 허용한다
+  ctx.ai = { start: () => {}, drain: async () => {} };
+  const draftRun = run(ctx, OWN, { type: "draft-decision", agendaId: "agd_2" }) as { runId: string };
+  assert.ok(draftRun.runId);
+
+  // 2) save-decision에 aln_d2 연결 가능 + 브리프 게시 후 decide-aln·inform-aln 이의가 승인을 막는다
+  const { decisionId } = save(ctx, { agendaId: "agd_2", divergenceIds: ["aln_d2"], statement: "부채부터 해결", rationale: "장애 예방" });
+  run(ctx, ORG, { type: "publish-brief", organizerNote: null, expectedInputHash: computeDraftBrief(ctx.db, "mtg_1").inputHash });
+  const cDecideAln = raise(ctx, B, "brief-item", "decide-aln:agd_2");
+  const cInformAln = raise(ctx, B, "brief-item", "inform-aln:aln_s2");
+  rejects(() => approve(ctx, decisionId), "invalid", /열린 이의가 2개/);
+  run(ctx, B, { type: "resolve-concern", concernId: cDecideAln });
+  rejects(() => approve(ctx, decisionId), "invalid", /열린 이의가 1개/);
+  run(ctx, B, { type: "resolve-concern", concernId: cInformAln });
+
+  // 3) 이의 해소 뒤 승인하면 판례 스냅샷 divergences에 decide 정렬이 담긴다
+  const approved = approve(ctx, decisionId);
+  const snap = get(ctx.db, "precedents", { id: approved.precedentId })!.snapshot;
+  assert.deepEqual(snap.divergences, [{ category: "constraint", route: "decide", summary: "정렬로 찾은 기한 충돌" }]);
+});

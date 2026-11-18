@@ -41,7 +41,33 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
   const ownerPresent = !!agenda.ownerId && view.participants.some((p) => p.id === agenda.ownerId);
   const isOwner = ownerPresent && agenda.ownerId === meId;
   const decision = currentDecision(view.decisions, agenda.id);
-  const divergences = view.divergences.filter((d) => d.agendaId === agenda.id && d.status === "accepted");
+  const decideAlnsAsDivs: Divergence[] = view.alignments
+    .filter((a) => a.agendaId === agenda.id && a.bucket === "decide" && a.status === "accepted" && !a.evidenceChanged)
+    .map((a) => ({
+      id: a.id,
+      meetingId: a.meetingId,
+      agendaId: a.agendaId,
+      caseIds: [],
+      category: a.category,
+      summary: a.summary,
+      participantIds: a.participantIds,
+      citations: a.citations,
+      route: a.route ?? "decide",
+      inform: a.inform,
+      origin: a.origin,
+      aiRunId: a.aiRunId,
+      status: "accepted",
+      declineReason: null,
+      mergedInto: null,
+      evidenceChanged: a.evidenceChanged,
+      createdAt: a.createdAt,
+      triagedBy: a.acceptedBy,
+      triagedAt: a.acceptedAt,
+    }));
+  const divergences = [
+    ...view.divergences.filter((d) => d.agendaId === agenda.id && d.status === "accepted"),
+    ...decideAlnsAsDivs,
+  ];
   const run = latestRun(view.runs, "decision-draft", agenda.id);
   const showRun = run && (run.status === "queued" || run.status === "running" || run.status === "failed" || (decision?.aiRunId === run.id && decision.status === "draft"));
   const [approved, setApproved] = useState<string | null>(null);
@@ -160,7 +186,8 @@ function DecisionConcerns({ decision, view, send, navigate, people, isOwner }: {
   decision: NonNullable<ReturnType<typeof currentDecision>>; view: MeetingView; send: TabProps["send"]; navigate: TabProps["navigate"]; people: People; isOwner: boolean;
 }) {
   const own = view.concerns.filter((c) => c.targetType === "decision" && c.targetId === decision.id);
-  const blocking = blockingConcerns(view.concerns, decision);
+  const agendaAlnIds = view.alignments.filter((a) => a.agendaId === decision.agendaId).map((a) => a.id);
+  const blocking = blockingConcerns(view.concerns, decision, agendaAlnIds);
   const elsewhere = blocking.divergence.length + blocking.briefItem.length;
   const approved = decision.status === "approved";
   // 승인된 결정에는 이의를 걸 수 없다. 남은 기록이 없으면 이 영역을 그리지 않는다.

@@ -2,7 +2,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { conflict, DomainError, invalid } from "@/domain/errors";
 import { MEETING_DRAFT_LIMITS, MeetingDraftOutputSchema, type MeetingDraft, type MeetingDraftEvidence, type MeetingDraftEstimate, type MeetingDraftInput } from "@/domain/meeting-draft";
-import { judgeUsage } from "@/domain/plan";
+import { judgeUsage, weightedChars } from "@/domain/plan";
 import { dataBlock, systemPrompt } from "@/ai/prompts/common";
 import { toStrictJsonSchema } from "@/ai/schemas";
 import { AiStageError, callValidated } from "@/ai/stages/shared";
@@ -42,13 +42,14 @@ function prepare(ctx: Ctx, input: MeetingDraftInput) {
   const user = dataBlock("추가 설명", stageInput.instruction) + "\n\n" + files.map((f, fileIndex) =>
     `## fileIndex=${fileIndex} name=${JSON.stringify(f.name)}\n<<<\n${f.lines.map((line, i) => `${i + 1}| ${line}`).join("\n")}\n>>>`).join("\n\n");
   const prompt = { system: SYSTEM, user };
-  const runChars = SYSTEM.length + user.length;
-  if (runChars > MEETING_DRAFT_LIMITS.promptChars) throw invalid(`자료가 너무 많습니다. 회의 초안 입력은 ${MEETING_DRAFT_LIMITS.promptChars.toLocaleString("ko-KR")}자까지입니다. 핵심 파일만 고르세요.`);
+  const rawRunChars = SYSTEM.length + user.length;
+  if (rawRunChars > MEETING_DRAFT_LIMITS.promptChars) throw invalid(`자료가 너무 많습니다. 회의 초안 입력은 ${MEETING_DRAFT_LIMITS.promptChars.toLocaleString("ko-KR")}자까지입니다. 핵심 파일만 고르세요.`);
   const setting = getStageSetting(ctx.db, "extract");
   const plan = getPlan(ctx.db);
+  const runChars = weightedChars(rawRunChars, setting.model);
   const inputHash = createHash("sha256").update(JSON.stringify({ prompt, model: setting.model, effort: setting.effort, plan: plan.id })).digest("hex");
   const estimate = judgeUsage(plan, { runChars, meetingChars: 0, monthChars: monthChars(ctx.db, ctx.now()) });
-  return { stageInput, prompt, setting, plan, runChars, inputHash, estimate };
+  return { stageInput, prompt, setting, plan, rawRunChars, runChars, inputHash, estimate };
 }
 
 export function estimateMeetingDraft(ctx: Ctx, input: MeetingDraftInput): MeetingDraftEstimate {
@@ -96,7 +97,7 @@ export async function generateMeetingDraft(ctx: Ctx, input: MeetingDraftInput, a
     const drafts = count("meetingDraftRuns");
     if (drafts >= 30 || drafts + count("aiRuns") >= 400) throw new DomainError("rate_limited", "이 서버의 시간당 AI 초안 실행 한도를 넘었습니다. 잠시 뒤 다시 시도해 주세요.");
     ctx.db.prepare("INSERT INTO meetingDraftRuns (id,inputHash,model,effort,status,inputChars,usage,startedAt,finishedAt) VALUES (?,?,?,?, 'running', ?,NULL,?,NULL)")
-      .run(approval.requestId, p.inputHash, p.setting.model, p.setting.effort, p.runChars, now);
+      .run(approval.requestId, p.inputHash, p.setting.model, p.setting.effort, p.rawRunChars, now);
   });
   let sentChars = 0;
   let usage: AiUsage | null = null;
@@ -107,7 +108,11 @@ export async function generateMeetingDraft(ctx: Ctx, input: MeetingDraftInput, a
       transaction(ctx.db, () => {
         const reserved = (ctx.db.prepare("SELECT inputChars FROM meetingDraftRuns WHERE id = ?").get(approval.requestId) as { inputChars: number }).inputChars;
         const plan = getPlan(ctx.db);
-        const check = judgeUsage(plan, { runChars: next, meetingChars: 0, monthChars: Math.max(0, monthChars(ctx.db, ctx.now()) - reserved) });
+        const check = judgeUsage(plan, {
+          runChars: weightedChars(next, p.setting.model),
+          meetingChars: 0,
+          monthChars: Math.max(0, monthChars(ctx.db, ctx.now()) - weightedChars(reserved, p.setting.model)),
+        });
         if (check.blocked) throw new DomainError(check.blocked.code, check.blocked.message);
         ctx.db.prepare("UPDATE meetingDraftRuns SET inputChars = ? WHERE id = ?").run(next, approval.requestId);
       });

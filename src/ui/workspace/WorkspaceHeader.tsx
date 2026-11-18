@@ -3,12 +3,15 @@
 // 명세: docs/spec/screens.md "/p/[token]", 규칙: docs/spec/ui-rules.md 5·7절.
 // 지금 새로 고침, 회의 편집(여는 사람), 내 링크 새로 받기(참석자)는 제목 줄 오른쪽 ⋯ 메뉴("회의 동작") 하나에 둔다.
 import Link from "next/link";
-import { Check, ChevronRight, RotateCw } from "lucide-react";
+import { Check, ChevronRight, Download, RotateCw } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import type { MeetingView } from "@/domain/view-types";
+import { errorMessage, exportMeetingJson } from "../api";
+import { downloadText } from "../casebook/access";
 import { formatDateTime, formatRefreshedAgo } from "../format";
 import type { WorkspaceTab } from "../format";
 import { PHASE_LABEL } from "../labels";
+import { Alert } from "../kit/Alert";
 import { StateLabel, type StateTone } from "../kit/Label";
 import { Meta } from "../kit/Meta";
 import { Overflow, type OverflowItem } from "../kit/Overflow";
@@ -63,6 +66,7 @@ export interface WorkspaceHeaderProps {
 export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, onReload, activeTab = "overview" }: WorkspaceHeaderProps) {
   const { meeting, me } = view;
   const [rotating, setRotating] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const organizer = view.participants.find((p) => p.isOrganizer);
   const goal = meeting.goal?.trim() ?? "";
   const completed = view.decisions.filter((d) => d.status === "approved").length;
@@ -74,6 +78,17 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
     { title: "결정", detail: `${completed} / ${view.agenda.length}개 안건 결정`, tab: "decisions", done: view.agenda.length > 0 && completed === view.agenda.length },
   ];
 
+  async function handleExportJson() {
+    setExportError(null);
+    try {
+      const bundle = await exportMeetingJson(token);
+      const safeName = meeting.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || "meeting";
+      downloadText(`${safeName}.beforemeet.json`, `${JSON.stringify(bundle, null, 2)}\n`, "application/json;charset=utf-8");
+    } catch (e) {
+      setExportError(errorMessage(e));
+    }
+  }
+
   const items: OverflowItem[] = [
     ...(onReload ? [{ label: "지금 새로 고침", icon: <RotateCw size={14} />, onSelect: onReload, hint: "10초마다 저절로 다시 불러옵니다" }] : []),
     ...(me.isOrganizer
@@ -81,6 +96,7 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
         { label: "회의 정보 고치기", onSelect: () => navigate("overview", INTENT_EDIT_MEETING) },
         { label: "안건 추가", onSelect: () => navigate("overview", INTENT_ADD_AGENDA) },
         { label: "참석자 추가", onSelect: () => navigate("overview", INTENT_ADD_PERSON) },
+        { label: "회의 JSON 내보내기", icon: <Download size={14} />, onSelect: () => void handleExportJson(), hint: "공유 산출물만 담아 복원용 파일로 저장합니다" },
       ]
       : [{ label: OWN_LINK_BUTTON, onSelect: () => setRotating(true), hint: "여는 사람이 가진 사본은 열리지 않게 됩니다" }]),
   ];
@@ -88,6 +104,7 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
   return (
     <>
       <div className={styles.workspaceHero}>
+      {exportError ? <Alert tone="error" onDismiss={() => setExportError(null)}>{exportError}</Alert> : null}
       <div className={styles.breadcrumb}><Link href="/">내 회의</Link><ChevronRight size={12} aria-hidden="true" /><span>회의 작업공간</span></div>
       <PageHeader
         className={styles.meetingHeader}

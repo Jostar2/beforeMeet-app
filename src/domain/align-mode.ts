@@ -73,7 +73,7 @@ export function alignMode(input: AlignModeInput): AlignModeResult {
   return {
     mode: "insufficient", canRun: forced, confidence: "low",
     message: forced
-      ? `${submitterCount}명 중 ${participantCount}명만 참여한 결과입니다.`
+      ? `${participantCount}명 중 ${submitterCount}명만 참여한 결과입니다.`
       : reason,
   };
 }

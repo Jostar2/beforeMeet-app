@@ -30,10 +30,20 @@ export function buildPrecedentSnapshot(db: Db, decision: Decision): PrecedentSna
         .map((a) => ({ ...person(a.participantId), stance: a.stance, answer: a.answer, reason: a.reason })),
     }));
 
-  const divergences = decision.divergenceIds
-    .map((id) => get(db, "divergences", { id }))
-    .filter((d) => d !== null)
-    .map((d) => ({ category: d.category, route: d.route, summary: d.summary }));
+  const linked = decision.divergenceIds.flatMap((id) => {
+    const d = get(db, "divergences", { id });
+    if (d) return [{ category: d.category, route: d.route, summary: d.summary }];
+    const a = get(db, "alignments", { id });
+    if (a && a.bucket === "decide") return [{ category: a.category, route: a.route ?? "decide", summary: a.summary }];
+    return [];
+  });
+  const divergences = linked.length > 0
+    ? linked
+    : decision.divergenceIds.length === 0 && list(db, "divergences", { meetingId: meeting.id, agendaId: agenda.id, status: "accepted" }).length === 0
+      ? list(db, "alignments", { meetingId: meeting.id, agendaId: agenda.id, status: "accepted" })
+        .filter((a) => a.bucket === "decide" && !a.evidenceChanged)
+        .map((a) => ({ category: a.category, route: a.route ?? "decide", summary: a.summary }))
+      : [];
 
   // 후속 작업은 만든 순서(rowid). updatedAt은 수락 때 바뀌어 순서가 흔들린다.
   const actions = query(db, "actions", "decisionId = ?", [decision.id], "ORDER BY rowid")

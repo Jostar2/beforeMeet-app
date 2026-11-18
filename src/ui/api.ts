@@ -150,6 +150,16 @@ export async function createMeeting(input: CreateMeetingInput, signal?: AbortSig
   return unwrap<CreatedMeetingResponse>(await request("/api/meetings", { method: "POST", body: input, signal, admin: true }));
 }
 
+/** 여는 사람이 현재 회의의 공유 산출물 백업 JSON을 내보낸다. */
+export async function exportMeetingJson(token: string, signal?: AbortSignal): Promise<unknown> {
+  return unwrap<unknown>(await request("/api/meetings/export", { token, signal }), "bundle");
+}
+
+/** 내보낸 회의 JSON 번들을 검증해 복원한다(관리자 권한). */
+export async function importMeetingJson(bundle: unknown, signal?: AbortSignal): Promise<CreatedMeetingResponse> {
+  return unwrap<CreatedMeetingResponse>(await request("/api/meetings/import", { method: "POST", body: bundle, signal, admin: true }));
+}
+
 export async function getView(token: string, signal?: AbortSignal): Promise<MeetingView> {
   return unwrap<MeetingView>(await request("/api/view", { token, signal }), "view");
 }
@@ -214,6 +224,18 @@ export async function getPrecedent(token: string, code: string, signal?: AbortSi
 /** 판례 Markdown 내보내기. 링크 대신 Bearer로 받아 내려받기를 만든다. */
 export async function getPrecedentMarkdown(token: string, code: string, signal?: AbortSignal): Promise<string> {
   return (await request(`/api/casebook/${encodeURIComponent(code)}?format=md`, { token, signal, accept: "text" })) as string;
+}
+
+export interface ImportedPrecedentItem {
+  id: string;
+  code: string;
+  statement: string;
+  linkedToMeetingId: string | null;
+}
+
+/** 판례 JSON 가져오기. 여는 사람 토큰이 있으면 해당 회의에 자동 연결한다. */
+export async function importPrecedentJson(payload: unknown, token?: string, signal?: AbortSignal): Promise<ImportedPrecedentItem[]> {
+  return unwrap<ImportedPrecedentItem[]>(await request("/api/casebook/import", { method: "POST", body: payload, token, admin: true, signal }), "imported");
 }
 
 // ── 설정 ────────────────────────────────────────────────

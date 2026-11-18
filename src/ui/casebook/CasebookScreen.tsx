@@ -2,11 +2,11 @@
 // /casebook 판례집 목록. 명세: docs/spec/screens.md "/casebook", 규칙: docs/spec/ui-rules.md 4·5절.
 // 구조: 거르기 한 줄(상태·분류·역할·검색) → "판례 n건" → List(행 = 코드 · 결정 한 줄, 메타 = 사례 · 분류 · 결정권자 · 작업반영 · 날짜, 오른쪽 상태 1개).
 import Link from "next/link";
-import { BookOpen, Search, X } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { BookOpen, Search, Upload, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import type { DivergenceCategory, PrecedentStatus } from "@/domain/types";
 import type { PrecedentListItem } from "@/domain/view-types";
-import { filterByRole, getCasebook } from "../api";
+import { errorMessage, filterByRole, getCasebook, importPrecedentJson } from "../api";
 import { casebookPath, formatDate } from "../format";
 import { Alert } from "../kit/Alert";
 import { Button } from "../kit/Button";
@@ -41,10 +41,39 @@ export function CasebookScreen() {
   const [q, setQ] = useState("");
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [retry, setRetry] = useState(0);
+  const [importing, setImporting] = useState(false);
+  const [importNotice, setImportNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const { anchorRef: roleHelpRef, triggerProps: roleHelpProps, tooltip: roleHelpTooltip } = useTooltip<HTMLInputElement>("역할명이 같은 판례만 보여 줍니다.");
   const id = useId();
   const requestKey = JSON.stringify([links.map((link) => link.token), status, category, q, retry]);
+
+  async function onPickPrecedentJson(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setImporting(true);
+    setImportNotice(null);
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      const imported = links.length > 0
+        ? await withSavedToken(links, (token) => importPrecedentJson(parsed, token)).catch(() => importPrecedentJson(parsed))
+        : await importPrecedentJson(parsed);
+      setImportNotice({
+        tone: "success",
+        text: `판례 ${imported.length}건(${imported.map((i) => i.code).join(", ")})을 가져왔습니다.`,
+      });
+      setRetry((n) => n + 1);
+    } catch (err) {
+      setImportNotice({
+        tone: "error",
+        text: err instanceof SyntaxError ? "올바른 JSON 파일이 아닙니다." : errorMessage(err),
+      });
+    } finally {
+      setImporting(false);
+    }
+  }
 
   // 검색어는 입력이 멈춘 뒤 서버에 보낸다.
   useEffect(() => {
@@ -80,18 +109,30 @@ export function CasebookScreen() {
     searchRef.current?.focus();
   }
 
+  const importAction = (
+    <>
+      <input ref={fileRef} type="file" accept=".json,application/json" className="sr-only" aria-label="판례 JSON 파일 선택" onChange={(e) => void onPickPrecedentJson(e)} />
+      <Button size="sm" icon={<Upload size={14} aria-hidden="true" />} loading={importing} loadingLabel="가져오는 중" onClick={() => fileRef.current?.click()}>
+        JSON 가져오기
+      </Button>
+    </>
+  );
+
   if (!hydrated) return <Header />;
   if (!hasLinks) {
     return (
       <>
-        <Header />
-        <div className={styles.empty}>
-          <BookOpen size={32} aria-hidden="true" />
-          <h2>팀의 결정, 다음 회의의 출발점</h2>
-          <EmptyState
-            message="회의 링크가 있어야 판례집을 볼 수 있습니다. 받은 개인 링크로 회의를 한 번 열면 이 브라우저에 저장됩니다."
-            action={<Link href="/" className={secondaryLink}>내 회의로</Link>}
-          />
+        <Header actions={importAction} />
+        <div className={styles.body}>
+          {importNotice ? <Alert tone={importNotice.tone} onDismiss={() => setImportNotice(null)}>{importNotice.text}</Alert> : null}
+          <div className={styles.empty}>
+            <BookOpen size={32} aria-hidden="true" />
+            <h2>팀의 결정, 다음 회의의 출발점</h2>
+            <EmptyState
+              message="회의 링크가 있어야 판례집을 볼 수 있습니다. 받은 개인 링크로 회의를 한 번 열면 이 브라우저에 저장됩니다."
+              action={<Link href="/" className={secondaryLink}>내 회의로</Link>}
+            />
+          </div>
         </div>
       </>
     );
@@ -99,8 +140,9 @@ export function CasebookScreen() {
 
   return (
     <>
-      <Header />
+      <Header actions={importAction} />
       <div className={styles.body}>
+        {importNotice ? <Alert tone={importNotice.tone} onDismiss={() => setImportNotice(null)}>{importNotice.text}</Alert> : null}
         <form className={styles.filters} role="search" aria-label="판례 거르기" onSubmit={(e) => { e.preventDefault(); setQ(qInput.trim()); }}>
           <div className={styles.search}>
             <Search size={20} aria-hidden="true" />
@@ -157,8 +199,8 @@ export function CasebookScreen() {
   );
 }
 
-function Header() {
-  return <PageHeader title="판례집" eyebrow="팀의 결정 기록" meta={<p className={styles.lead}>무엇을, 왜 결정했는지 함께 찾아보세요. 승인한 결정은 기록으로 남고, 새 결정으로 대체할 수 있습니다.</p>} />;
+function Header({ actions }: { actions?: React.ReactNode }) {
+  return <PageHeader title="판례집" eyebrow="팀의 결정 기록" actions={actions} meta={<p className={styles.lead}>무엇을, 왜 결정했는지 함께 찾아보세요. 승인한 결정은 기록으로 남고, 새 결정으로 대체할 수 있습니다.</p>} />;
 }
 
 /** 오른쪽 상태 1개: 대체됨(→ 새 코드)만 Label. 유효는 기본값이라 그리지 않는다. */

@@ -33,7 +33,19 @@ export interface DraftDecision {
 export function buildDecisionDraftInput(snapshot: SharedSnapshot, agendaId: Id): DecisionDraftInput {
   const agenda = snapshot.agenda.find((a) => a.id === agendaId);
   if (!agenda) throw notFound("안건");
-  const divs = snapshot.divergences.filter((d) => d.agendaId === agendaId);
+  const decideAlns = (snapshot.alignments ?? [])
+    .filter((a) => a.agendaId === agendaId && a.bucket === "decide")
+    .map((a) => ({
+      id: a.id,
+      agendaId: a.agendaId,
+      category: a.category,
+      route: a.route ?? "decide",
+      summary: a.summary,
+      participantIds: a.participantIds,
+      citations: a.citations,
+      inform: a.inform,
+    }));
+  const divs = [...snapshot.divergences.filter((d) => d.agendaId === agendaId), ...decideAlns];
   const cited = new Set(divs.flatMap((d) => d.citations.map((r) => `${r.type}:${r.id}`)));
   const cards = snapshot.cards
     .filter((c) => cited.has(`card:${c.id}`))

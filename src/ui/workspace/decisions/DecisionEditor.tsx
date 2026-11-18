@@ -69,7 +69,8 @@ const OPTIONAL: { key: keyof Form; label: string }[] = [
 
 /** 승인할 수 없는 이유(서버 판정을 화면에서 미리). 비면 승인할 수 있다. */
 function approveReasons(decision: Decision, agenda: AgendaItem, view: MeetingView, dirty: boolean, meId: string): string[] {
-  const blocking = blockingConcerns(view.concerns, decision);
+  const agendaAlnIds = view.alignments.filter((a) => a.agendaId === agenda.id).map((a) => a.id);
+  const blocking = blockingConcerns(view.concerns, decision, agendaAlnIds);
   const reasons: string[] = [];
   if (dirty) reasons.push("저장하지 않은 내용이 있습니다. 승인은 저장된 판에만 할 수 있습니다.");
   if (decision.ownerId !== meId || agenda.ownerId !== meId) reasons.push("결정권자가 바뀌었습니다. 결정을 다시 저장한 뒤 승인하세요.");

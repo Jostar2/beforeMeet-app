@@ -77,9 +77,11 @@ function Align({ view, send, navigate }: TabProps) {
         const question = view.agenda.find((a) => a.id === progress.agendaId)?.question ?? "";
         const notice = collectionNotice(progress);
         const changed = items.some((a) => a.evidenceChanged);
-        const showRun = isOrganizer && progress.canRunAlign && (items.length === 0 || changed);
-        const legacyInput = view.readiness.submitted > progress.submitterCount;
         const lowRate = progress.mode === "insufficient";
+        const canForce = lowRate && progress.submitterCount >= 2;
+        const canTriggerAlign = progress.canRunAlign || canForce;
+        const showRun = isOrganizer && canTriggerAlign && (items.length === 0 || changed);
+        const legacyInput = view.readiness.submitted > progress.submitterCount;
 
         return (
           <section className={styles.agenda} key={progress.agendaId} id={progress.agendaId} tabIndex={-1}>
@@ -94,20 +96,28 @@ function Align({ view, send, navigate }: TabProps) {
               : <Alert tone={lowRate ? "warn" : "info"} announce={false}>{notice}</Alert>
               : null}
 
-            {changed ? <Alert tone="warn" announce={false}>공유한 근거가 바뀌었습니다. 다시 정렬한 뒤 확인해 주세요.</Alert> : null}
+            {changed ? (
+              <Alert tone="warn" announce={false}>
+                {isOrganizer
+                  ? "공유한 근거가 바뀌어 이전 정렬 결과가 잠겼습니다. 아래에서 다시 정렬한 뒤 항목을 확인하세요."
+                  : "공유한 근거가 바뀌었습니다. 여는 사람이 다시 정렬하면 최신 근거로 갱신됩니다."}
+              </Alert>
+            ) : null}
 
             {showRun && (
               <div className={styles.runPrompt}>
                 <GitCompareArrows size={24} aria-hidden="true" />
                 <p>
-                  {lowRate
-                    ? "참여율이 낮아 정렬을 실행하지 않았습니다. 강제로 실행하면 결과에 그 사실이 표시됩니다."
-                    : "아직 정렬하지 않았습니다."}
+                  {changed
+                    ? "바뀐 카드·답변 기준으로 다시 정렬해 최신 공통점과 갈린 지점을 확인하세요."
+                    : lowRate
+                      ? "참여율이 낮아 자동 정렬을 멈췄습니다. 강제로 실행하면 결과에 참여율 주의 표시가 함께 남습니다."
+                      : "아직 정렬하지 않았습니다."}
                 </p>
                 <Button
                   variant="primary"
                   loading={pending}
-                  onClick={() => run(() => send({ type: "run-align", agendaId: progress.agendaId }))}
+                  onClick={() => run(() => send({ type: "run-align", agendaId: progress.agendaId, ...(canForce ? { force: true } : {}) }))}
                 >
                   {changed ? "다시 정렬" : lowRate ? "그래도 정렬 실행" : "정렬 실행"}
                 </Button>

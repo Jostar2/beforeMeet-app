@@ -77,8 +77,12 @@ function loadSupersedable(ctx: Ctx, meetingId: Id, precedentId: Id) {
   return p;
 }
 
-function acceptedDivergenceIds(ctx: Ctx, meetingId: Id, agendaId: Id): Set<Id> {
-  return new Set(list(ctx.db, "divergences", { meetingId, agendaId, status: "accepted" }).map((d) => d.id));
+function acceptedDecisionBasisIds(ctx: Ctx, meetingId: Id, agendaId: Id): Set<Id> {
+  const divIds = list(ctx.db, "divergences", { meetingId, agendaId, status: "accepted" }).map((d) => d.id);
+  const alnIds = list(ctx.db, "alignments", { meetingId, agendaId, status: "accepted" })
+    .filter((a) => a.bucket === "decide" && !a.evidenceChanged)
+    .map((a) => a.id);
+  return new Set([...divIds, ...alnIds]);
 }
 
 function latestBrief(ctx: Ctx, meetingId: Id) {
@@ -103,16 +107,25 @@ function withMergedSources(ctx: Ctx, meetingId: Id, ids: Id[]): Set<Id> {
 }
 
 /**
- * 결정 승인을 막는 열린 이의: 이 결정, 그 갈린 지점(병합돼 들어온 항목 포함), 브리프의 "decide:<agendaId>" 항목과
- * 그 갈린 지점의 inform·owner-div 항목.
+ * 결정 승인을 막는 열린 이의: 이 결정, 그 갈린 지점(병합돼 들어온 항목 포함),
+ * 브리프의 "decide:<agendaId>" / "decide-aln:<agendaId>" 항목과
+ * 그 갈린 지점의 inform·owner-div 및 해당 안건 정렬의 inform-aln 항목.
  */
 function blockingConcerns(ctx: Ctx, d: Decision): Concern[] {
   const divs = withMergedSources(ctx, d.meetingId, d.divergenceIds);
+  const agendaAlnIds = new Set(list(ctx.db, "alignments", { meetingId: d.meetingId, agendaId: d.agendaId }).map((a) => a.id));
+  for (const id of d.divergenceIds) {
+    if (get(ctx.db, "alignments", { id })) agendaAlnIds.add(id);
+  }
   return list(ctx.db, "concerns", { meetingId: d.meetingId, status: "open" }).filter((c) =>
     (c.targetType === "decision" && c.targetId === d.id)
     || (c.targetType === "divergence" && divs.has(c.targetId))
-    || (c.targetType === "brief-item" && (c.targetId === `decide:${d.agendaId}`
-      || [...divs].some((id) => c.targetId === `inform:${id}` || c.targetId === `owner-div:${id}`))));
+    || (c.targetType === "brief-item" && (
+      c.targetId === `decide:${d.agendaId}`
+      || c.targetId === `decide-aln:${d.agendaId}`
+      || [...divs].some((id) => c.targetId === `inform:${id}` || c.targetId === `owner-div:${id}`)
+      || [...agendaAlnIds].some((id) => c.targetId === `inform-aln:${id}`)
+    )));
 }
 
 const UNSAFE_LINK = /^\s*(javascript|data|vbscript|file):/i;
@@ -201,7 +214,7 @@ export const decisionHandlers: HandlerMap = {
 
   "draft-decision": (ctx, actor, cmd) => {
     requireOwner(ctx, actor, cmd.agendaId);
-    if (acceptedDivergenceIds(ctx, actor.meetingId, cmd.agendaId).size === 0) throw invalid("이 안건에 수락된 갈린 지점이 없어 AI 초안을 만들 수 없습니다.");
+    if (acceptedDecisionBasisIds(ctx, actor.meetingId, cmd.agendaId).size === 0) throw invalid("이 안건에 수락된 갈린 지점이 없어 AI 초안을 만들 수 없습니다.");
     requireNoLiveDecision(ctx, actor.meetingId, cmd.agendaId);
     const runId = createRun(ctx, actor, { stage: "decision-draft", agendaId: cmd.agendaId });
     return { result: { runId }, afterCommit: [() => ctx.ai.start(runId)] };
@@ -209,7 +222,7 @@ export const decisionHandlers: HandlerMap = {
 
   "save-decision": (ctx, actor, cmd) => {
     requireOwner(ctx, actor, cmd.agendaId);
-    const accepted = acceptedDivergenceIds(ctx, actor.meetingId, cmd.agendaId);
+    const accepted = acceptedDecisionBasisIds(ctx, actor.meetingId, cmd.agendaId);
     const divergenceIds = [...new Set(cmd.divergenceIds)];
     if (divergenceIds.some((id) => !accepted.has(id))) throw invalid("결정에는 이 안건의 수락된 갈린 지점만 연결할 수 있습니다.");
     if (cmd.supersedes !== null) {
@@ -273,7 +286,7 @@ export const decisionHandlers: HandlerMap = {
     if (d.evidenceChanged) throw invalid("결정의 근거가 바뀌었습니다. 다시 확인하고 저장한 뒤 승인하세요.");
     const open = blockingConcerns(ctx, d);
     if (open.length > 0) throw invalid(`열린 이의가 ${open.length}개 있어 승인할 수 없습니다.`);
-    const accepted = acceptedDivergenceIds(ctx, d.meetingId, d.agendaId);
+    const accepted = acceptedDecisionBasisIds(ctx, d.meetingId, d.agendaId);
     if (d.divergenceIds.some((id) => !accepted.has(id))) throw invalid("연결한 갈린 지점 중 수락 상태가 아닌 것이 있습니다. 결정을 다시 저장하세요.");
     // 저장 뒤 연결이 풀렸을 수 있으므로 승인할 때도 범위를 다시 본다.
     const old = d.supersedes ? loadSupersedable(ctx, d.meetingId, d.supersedes) : null;

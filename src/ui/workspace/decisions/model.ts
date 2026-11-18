@@ -20,13 +20,23 @@ export interface Blocking {
   total: number;
 }
 
-/** 승인을 막는 열린 이의: 이 결정, 연결한 갈린 지점, 브리프의 "decide:<agendaId>" 항목. */
-export function blockingConcerns(concerns: readonly Concern[], d: Pick<Decision, "id" | "agendaId" | "divergenceIds">): Blocking {
+/** 승인을 막는 열린 이의: 이 결정, 연결한 갈린 지점, 브리프의 "decide:<agendaId>" / "decide-aln:<agendaId>" 및 해당 안건 정렬 inform-aln 항목. */
+export function blockingConcerns(
+  concerns: readonly Concern[],
+  d: Pick<Decision, "id" | "agendaId" | "divergenceIds">,
+  alignmentIds: readonly Id[] = [],
+): Blocking {
   const open = concerns.filter((c) => c.status === "open");
   const divs = new Set(d.divergenceIds);
+  const alns = new Set([...alignmentIds, ...d.divergenceIds.filter((id) => id.startsWith("aln_"))]);
   const decision = open.filter((c) => c.targetType === "decision" && c.targetId === d.id);
   const divergence = open.filter((c) => c.targetType === "divergence" && divs.has(c.targetId));
-  const briefItem = open.filter((c) => c.targetType === "brief-item" && c.targetId === `decide:${d.agendaId}`);
+  const briefItem = open.filter((c) => c.targetType === "brief-item" && (
+    c.targetId === `decide:${d.agendaId}`
+    || c.targetId === `decide-aln:${d.agendaId}`
+    || [...divs].some((id) => c.targetId === `inform:${id}` || c.targetId === `owner-div:${id}`)
+    || [...alns].some((id) => c.targetId === `inform-aln:${id}`)
+  ));
   return { decision, divergence, briefItem, total: decision.length + divergence.length + briefItem.length };
 }
 

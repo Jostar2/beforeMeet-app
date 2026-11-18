@@ -436,7 +436,8 @@ function computeTodos(t: TodoInput): Todo[] {
   if (t.isOrganizer) {
     const candidates = t.allDivergences.filter((d) => d.status === "candidate").length;
     if (candidates > 0) todos.push({ kind: "triage", label: `분류할 갈린 지점 후보 ${candidates}개`, tab: "triage", targetId: null });
-    const hasAccepted = t.allDivergences.some((d) => d.status === "accepted");
+    const hasAccepted = t.allDivergences.some((d) => d.status === "accepted")
+      || t.alignments.some((a) => a.status === "accepted" && !a.evidenceChanged);
     if (t.draft && (t.published ? t.draftDiffersFromPublished : hasAccepted)) {
       todos.push({ kind: "publish-brief", label: t.published ? "게시 뒤 바뀐 브리프를 다시 게시" : "사전 브리프 게시", tab: "brief", targetId: null });
     }
@@ -452,22 +453,31 @@ function computeTodos(t: TodoInput): Todo[] {
         todos.push({ kind: "run-comparison", label: `갈린 지점 찾기: ${a.question}`, tab: "cases", targetId: a.id });
       }
     }
-    // 정렬: 참여율이 충분한데 아직 제안된 정렬 결과가 없는 안건. run-align도 제출 뒤에만 실행되므로 제출 전에는 띄우지 않는다.
+    // 정렬: 참여율이 충분한데 아직 유효한 정렬 결과가 없는 안건, 또는 근거가 바뀌어 다시 정렬해야 하는 안건.
     if (t.iSubmitted) {
       for (const p of t.collection.agendas) {
-        if (!p.canRunAlign) continue;
-        if (t.alignments.some((a) => a.agendaId === p.agendaId && a.status === "proposed")) continue;
         const a = t.agenda.find((x) => x.id === p.agendaId);
         if (!a) continue;
+        const agendaAlns = t.alignments.filter((x) => x.agendaId === p.agendaId && x.status !== "dismissed");
+        const hasStale = agendaAlns.some((x) => x.evidenceChanged);
+        const canRealign = p.canRunAlign || (p.mode === "insufficient" && p.submitterCount >= 2);
+        if (hasStale && canRealign) {
+          todos.push({ kind: "run-align", label: `다시 정렬: ${a.question}`, tab: "align", targetId: a.id });
+          continue;
+        }
+        if (!p.canRunAlign) continue;
+        if (agendaAlns.some((x) => (x.status === "proposed" || x.status === "accepted") && !x.evidenceChanged)) continue;
         todos.push({ kind: "run-align", label: `정렬을 실행하세요: ${a.question}`, tab: "align", targetId: a.id });
       }
     }
   }
 
-  // 결정권자: 수락된 갈린 지점이 있는데 결정문(초안·승인)이 없는 안건.
+  // 결정권자: 수락된 갈린 지점이나 수락된 decide 정렬 항목이 있는데 결정문(초안·승인)이 없는 안건.
   for (const a of t.agenda) {
     if (a.ownerId !== t.meId || !t.hasActiveOwner(a)) continue;
-    if (!t.allDivergences.some((d) => d.agendaId === a.id && d.status === "accepted")) continue;
+    const hasBasis = t.allDivergences.some((d) => d.agendaId === a.id && d.status === "accepted")
+      || t.alignments.some((aln) => aln.agendaId === a.id && aln.bucket === "decide" && aln.status === "accepted" && !aln.evidenceChanged);
+    if (!hasBasis) continue;
     if (t.decisions.some((d) => d.agendaId === a.id && (d.status === "draft" || d.status === "approved"))) continue;
     todos.push({ kind: "write-decision", label: `결정문 쓰기: ${a.question}`, tab: "decisions", targetId: a.id });
   }

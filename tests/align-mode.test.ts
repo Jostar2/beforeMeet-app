@@ -66,7 +66,7 @@ test("정렬 모드: insufficient에서 강제하면 실행하되 신뢰도 low"
   assert.equal(r.mode, "insufficient");
   assert.equal(r.canRun, true);
   assert.equal(r.confidence, "low");
-  assert.match(r.message ?? "", /2명 중 5명만 참여한 결과/);
+  assert.match(r.message ?? "", /5명 중 2명만 참여한 결과/);
 });
 
 test("정렬 모드: single은 강제해도 실행하지 않는다", () => {

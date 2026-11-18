@@ -178,6 +178,7 @@ export interface SharedSnapshot {
   answers: { id: Id; caseId: Id; participantId: Id; stance: "answer" | "not-mine"; answer: string; reason: string; cardIds: Id[]; revision: number }[]; // 공개 사례의 답
   rejectedParaphrases: { id: Id; cardId: Id; authorId: Id; text: string; reason: string | null }[];
   divergences: { id: Id; agendaId: Id | null; category: string; route: string; summary: string; participantIds: Id[]; citations: { type: string; id: Id; revision: number }[]; inform: { fromId: Id; toIds: Id[]; what: string } | null }[]; // accepted만
+  alignments?: { id: Id; agendaId: Id; bucket: "agreed" | "share" | "decide"; category: string; route: string | null; summary: string; participantIds: Id[]; citations: { type: string; id: Id; revision: number }[]; inform: { fromId: Id; toIds: Id[]; what: string } | null }[]; // accepted & !evidenceChanged
 }
 
 /** 공유 단계 입력에 사적 필드가 끼면 컴파일 오류가 나게 하는 검사 타입. */

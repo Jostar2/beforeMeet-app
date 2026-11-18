@@ -43,6 +43,22 @@ export const UPLOAD_LIMITS = { zipMaxBytes: 200 * MiB, filesPerUpload: 2_000 } a
 
 export const isPlanId = (v: unknown): v is PlanId => v === "free" || v === "team";
 
+/** 모델별 처리량 가중치. 고단가 모델(Opus)은 기본 모델(Sonnet)의 2배로 환산한다. */
+export const MODEL_USAGE_WEIGHTS: Record<string, number> = {
+  "claude-sonnet-5-5": 1.0,
+  "claude-opus-5-5": 2.0,
+};
+
+export function modelUsageWeight(model: string): number {
+  const explicit = MODEL_USAGE_WEIGHTS[model];
+  if (explicit !== undefined) return explicit;
+  return model.toLowerCase().includes("opus") ? 2.0 : 1.0;
+}
+
+export function weightedChars(rawChars: number, model: string): number {
+  return Math.ceil(Math.max(0, rawChars) * modelUsageWeight(model));
+}
+
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const chars = (n: number) => `${n.toLocaleString("ko-KR")}자`;
 export const formatChars = chars;

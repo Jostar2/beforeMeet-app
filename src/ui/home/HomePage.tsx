@@ -4,10 +4,10 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarDays, CheckCheck, FileText, Link2, MessageSquare, Plus, ShieldCheck, Users } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { ArrowRight, CalendarDays, CheckCheck, FileText, Link2, MessageSquare, Plus, ShieldCheck, Upload, Users } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from "react";
 import type { MeetingView } from "@/domain/view-types";
-import { errorMessage, getView, isApiError } from "../api";
+import { errorMessage, getView, importMeetingJson, isApiError } from "../api";
 import { formatDateTime, meetingPath, readinessLabel, tokenFromLink } from "../format";
 import { AppShell } from "../kit/AppShell";
 import { Alert } from "../kit/Alert";
@@ -92,6 +92,7 @@ export function HomePage() {
           </section>
         )}
         {hydrated ? <OpenByLink folded={links.length > 0} /> : null}
+        {hydrated ? <RestoreMeetingJson /> : null}
       </div>
 
       <Dialog
@@ -286,4 +287,45 @@ function OpenByLink({ folded }: { folded: boolean }) {
     );
   }
   return <Section title="초대 링크로 참여" description={desc} className={styles.joinSection}>{form}</Section>;
+}
+
+/** 내보낸 회의 JSON 번들을 불러와 새 회의와 개인 링크로 복원한다. */
+function RestoreMeetingJson() {
+  const router = useRouter();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onPickFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      const created = await importMeetingJson(parsed);
+      const org = created.participants.find((p) => p.isOrganizer) ?? created.participants[0];
+      if (!org) throw new Error("복원된 참석자 링크가 없습니다.");
+      const view = await getView(org.token);
+      saveLink({ token: org.token, meetingId: view.meeting.id, title: view.meeting.title, roleLabel: view.me.roleLabel });
+      router.push(meetingPath(org.token));
+    } catch (err) {
+      setError(err instanceof SyntaxError ? "올바른 JSON 파일이 아닙니다." : errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Collapsible level={2} title="백업 파일에서 회의 복원" summary="내보낸 회의 JSON을 불러와 새 링크로 이어갑니다" className={styles.openFold}>
+      <p className={styles.note}>회의 동작 메뉴에서 내보낸 JSON 파일을 선택하면 새 개인 링크로 복원합니다(관리자 권한 필요).</p>
+      <input ref={fileRef} type="file" accept=".json,application/json" className="sr-only" aria-label="회의 백업 JSON 파일 선택" onChange={(e) => void onPickFile(e)} />
+      <div>
+        <Button icon={<Upload size={15} aria-hidden="true" />} loading={busy} loadingLabel="복원 중…" onClick={() => fileRef.current?.click()}>
+          회의 JSON 가져오기
+        </Button>
+      </div>
+      {error ? <Alert tone="error" onDismiss={() => setError(null)}>{error}</Alert> : null}
+    </Collapsible>
+  );
 }

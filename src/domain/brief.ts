@@ -27,7 +27,7 @@ export interface BriefInput {
 }
 
 /** 조립 규칙을 바꾸면 올린다. 규칙이 바뀌면 같은 입력이라도 hash가 달라져야 게시 충돌을 잡는다. */
-const BRIEF_FORMAT = 2; // 2: 목적 블록 분류 항목 id 정렬, 이의를 hash에서 뺌
+const BRIEF_FORMAT = 3; // 3: alignments(수락·근거 변경 포함)를 hash에 포함
 
 export const BRIEF_SECTIONS: BriefSection[] = ["goal", "owner", "aligned", "inform", "decide", "pending", "precedents"];
 const CATEGORY_ORDER: DivergenceCategory[] = ["term", "constraint", "priority", "goal", "owner"];
@@ -412,6 +412,11 @@ export function briefInputHash(input: BriefInput): string {
     divergences: byId(input.divergences).map((d) => ({
       id: d.id, agendaId: d.agendaId, caseIds: d.caseIds, category: d.category, summary: d.summary,
       participantIds: d.participantIds, citations: d.citations, route: d.route, inform: d.inform, status: d.status,
+    })),
+    alignments: byId(input.alignments ?? []).map((a) => ({
+      id: a.id, agendaId: a.agendaId, bucket: a.bucket, category: a.category, summary: a.summary,
+      participantIds: a.participantIds, citations: a.citations, route: a.route, inform: a.inform,
+      status: a.status, evidenceChanged: a.evidenceChanged,
     })),
     precedents: byId(input.precedents).map((p) => ({ id: p.id, code: p.code, statement: p.statement, status: p.status })),
   };

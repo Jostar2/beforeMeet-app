@@ -61,8 +61,8 @@ export const CommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("run-extraction"), artifactIds: z.array(id).min(1).max(200) }),
   // run-compress: 참석자 본인이 붙여넣은 자료를 압축한다. 안건 하나씩.
   z.strictObject({ type: z.literal("run-compress"), agendaId: id }),
-  // run-align: 여는 사람이 안건의 제출된 답변 전체를 정렬한다.
-  z.strictObject({ type: z.literal("run-align"), agendaId: id }),
+  // run-align: 여는 사람이 안건의 제출된 답변 전체를 정렬한다. 참여율이 낮을 때 강제 실행은 force: true.
+  z.strictObject({ type: z.literal("run-align"), agendaId: id, force: z.boolean().optional() }),
   z.strictObject({ type: z.literal("resolve-candidate"), candidateId: id, action: z.enum(["include", "exclude", "defer"]), text: optText(1000), kind: stanceKind.nullable(), agendaId: id.nullable() }),
   z.strictObject({ type: z.literal("create-card"), agendaId: id.nullable(), kind: cardKind, text: text(1000) }),
   z.strictObject({ type: z.literal("update-card"), cardId: id, kind: cardKind, text: text(1000), expectedRevision: rev }),

@@ -61,13 +61,16 @@ function cascadeCardChange(ctx: Ctx, card: StanceCard) {
 
   const alignments = list(ctx.db, "alignments", { meetingId: card.meetingId })
     .filter((a) => a.status !== "dismissed" && a.citations.some((ref) => (ref.type === "card" && ref.id === card.id) || (ref.type === "paraphrase" && paraphraseIds.has(ref.id))));
+  const alignmentIds = new Set(alignments.map((a) => a.id));
+  const changedDecideAgendas = new Set(alignments.filter((a) => a.bucket === "decide" && a.status === "accepted").map((a) => a.agendaId));
   for (const a of alignments) update(ctx.db, "alignments", { id: a.id }, { evidenceChanged: true });
 
   let decisions = 0;
   let precedents = 0;
-  if (divergenceIds.size > 0) {
+  const basisIds = new Set([...divergenceIds, ...alignmentIds]);
+  if (basisIds.size > 0 || changedDecideAgendas.size > 0) {
     const linked = query(ctx.db, "decisions", "meetingId = ? AND status IN ('draft', 'approved')", [card.meetingId])
-      .filter((d) => d.divergenceIds.some((id) => divergenceIds.has(id)));
+      .filter((d) => d.divergenceIds.some((id) => basisIds.has(id)) || (d.divergenceIds.length === 0 && changedDecideAgendas.has(d.agendaId)));
     for (const decision of linked) {
       if (decision.status === "draft") {
         decisions++;
@@ -181,7 +184,7 @@ export const stanceHandlers: HandlerMap = {
   },
 
   "run-align": (ctx, actor, cmd) => {
-    const runId = createRun(ctx, actor, { stage: "align", agendaId: cmd.agendaId });
+    const runId = createRun(ctx, actor, { stage: "align", agendaId: cmd.agendaId, force: cmd.force });
     return { result: { runId }, afterCommit: [() => ctx.ai.start(runId)] };
   },
   "resolve-candidate": (ctx, actor, cmd) => {

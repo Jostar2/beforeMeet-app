@@ -7,12 +7,12 @@ import { dispatch, parseCommand } from "@/server/commands/dispatch";
 import { resolveActor } from "@/server/auth";
 import { getMeetingView } from "@/server/view";
 import { get, insert, list } from "@/server/repo";
-import { getPlanId, setPlan } from "@/server/settings";
+import { getPlanId, setPlan, setStageSettings } from "@/server/settings";
 import { meetingChars, monthChars } from "@/server/usage";
 import { createAiRunner, estimateRun, promptChars, buildInput } from "@/ai/jobs";
 import { AiOutputError, type AiCallRequest, type AiTransport } from "@/ai/transport";
 import { DomainError, type ErrorCode } from "@/domain/errors";
-import { PLANS, extraParticipants, judgeUsage, monthRange, overageKRW, participantLimitMessage } from "@/domain/plan";
+import { PLANS, extraParticipants, judgeUsage, modelUsageWeight, monthRange, overageKRW, participantLimitMessage, weightedChars } from "@/domain/plan";
 import { chatExportToText } from "@/server/chat-export";
 import { batches, decodeUtf8, intake, pathExcludeReason, type IntakeEntry } from "@/ui/workspace/stance/intake";
 import type { Actor, Ctx } from "@/server/context";
@@ -284,6 +284,29 @@ test("batches: 200개·2.5MB 단위로 나눈다", () => {
   assert.deepEqual(batches(items).map((b) => b.length), [200, 200, 50]);
   const big = [{ bytes: 2_000_000 }, { bytes: 1_000_000 }, { bytes: 3_000_000 }];
   assert.deepEqual(batches(big).map((b) => b.length), [1, 1, 1]);
+});
+
+test("모델별 가중치: claude-opus-5-5는 2.0x, claude-sonnet-5-5는 1.0x로 처리량을 계량한다", () => {
+  assert.equal(modelUsageWeight("claude-sonnet-5-5"), 1.0);
+  assert.equal(modelUsageWeight("claude-opus-5-5"), 2.0);
+  assert.equal(weightedChars(1_500, "claude-sonnet-5-5"), 1_500);
+  assert.equal(weightedChars(1_500, "claude-opus-5-5"), 3_000);
+
+  const { ctx, design } = setup("free");
+  ctx.ai = { start() {}, async drain() {} };
+  const artifactId = addArtifact(ctx, design, "spec.md", "가".repeat(300));
+  const raw = promptChars(buildInput(ctx.db, design.meetingId, design.participantId, { stage: "extract", artifactIds: [artifactId] }));
+  const sonnetEst = estimateRun(ctx, design, { stage: "extract", artifactIds: [artifactId] });
+  assert.equal(sonnetEst.runChars, raw);
+
+  setStageSettings(ctx.db, [{ stage: "extract", model: "claude-opus-5-5", effort: "high" }]);
+  const opusEst = estimateRun(ctx, design, { stage: "extract", artifactIds: [artifactId] });
+  assert.equal(opusEst.runChars, raw * 2);
+
+  const { runId } = send(ctx, design, { type: "run-extraction", artifactIds: [artifactId] }) as { runId: string };
+  assert.equal(get(ctx.db, "aiRuns", { id: runId })!.inputChars, raw, "DB에는 원시 전송 글자 수를 기록");
+  assert.equal(meetingChars(ctx.db, design.meetingId), raw * 2, "회의 집계는 Opus 2배 가중치를 반영");
+  assert.equal(monthChars(ctx.db, ctx.now()), raw * 2, "월간 집계도 Opus 2배 가중치를 반영");
 });
 
 async function sha(text: string): Promise<string> {

@@ -1,5 +1,6 @@
 // 정렬. 한 안건에 대한 참석자 답변을 세 덩어리(agreed/share/decide)로 나눈다. 입력은 공개된 카드, 사례 답, 거절된 바꿔 말하기뿐(권한 경계).
 import type { DivergenceCategory, DivergenceRoute, Id, InformSpec, Ref } from "@/domain/types";
+import { applyConflictGuard } from "@/domain/conflict-guard";
 import { notFound } from "@/domain/errors";
 import type { StageSetting } from "@/domain/view-types";
 import type { AiTransport } from "../transport";
@@ -70,7 +71,7 @@ export function buildAlignInput(snapshot: SharedSnapshot, agendaId: Id): AlignIn
     .map((p) => {
       const statements: AlignStatement[] = [];
       for (const c of agendaCards.filter((c) => c.participantId === p.id))
-        statements.push({ id: c.id, type: "card", kind: "current-thought", text: c.text, revision: c.revision });
+        statements.push({ id: c.id, type: "card", kind: c.kind === "question" ? "decision-need" : "current-thought", text: c.text, revision: c.revision });
       for (const a of agendaAnswers.filter((a) => a.participantId === p.id))
         statements.push({ id: a.id, type: "answer", kind: "decision-need", text: a.answer, revision: a.revision });
       for (const pp of agendaParaphrases.filter((pp) => pp.authorId === p.id))
@@ -179,10 +180,13 @@ export async function runAlign(
     });
   }
 
+  // 6.5. 결정론적 충돌 가드: 수치+단위 불일치 또는 긍정/부정 극성 충돌이 있는 agreed를 decide로 승격한다.
+  const guarded = applyConflictGuard(input, output);
+
   // 7. 중복 제거: bucket + 정규화한 summary가 같으면 앞의 것만
   const seen = new Set<string>();
   const deduped: Alignment[] = [];
-  for (const item of output) {
+  for (const item of guarded) {
     const key = `${item.bucket}|${normalizeText(item.summary)}`;
     if (seen.has(key)) { dropped++; continue; }
     seen.add(key);

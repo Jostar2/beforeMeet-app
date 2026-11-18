@@ -3,8 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AiCallRequest, AiCallResult, AiTransport, AiUsage } from "@/ai/transport";
 import { runCompress, type CompressInput } from "@/ai/stages/compress";
-import { runAlign, type AlignInput, type AlignStatement } from "@/ai/stages/align";
-import { AiStageError } from "@/ai/stages/shared";
+import { buildAlignInput, runAlign, type AlignInput, type AlignStatement } from "@/ai/stages/align";
+import { AiStageError, type SharedSnapshot } from "@/ai/stages/shared";
 
 const SETTING = { model: "gpt-6-sol", effort: "low" as const };
 
@@ -168,4 +168,41 @@ test("align: 같은 bucket·같은 요지는 한 번만 남긴다", async () => 
   }]);
   const r = await runAlign(t, SETTING, alignInput({ id: "par_1", name: "김민준" }));
   assert.equal(r.output.length, 1);
+});
+
+test("align: question 카드(blocker)는 decision-need로 매핑하고, 극성 충돌 agreed는 decide로 승격한다", async () => {
+  const snapshot: SharedSnapshot = {
+    purpose: { goal: "출시", nonGoals: null, successCriteria: null },
+    agenda: [{ id: "agd_1", question: "다국어를 포함하는가?", context: null, ownerId: "par_1" }],
+    participants: [
+      { id: "par_1", name: "김민준", roleLabel: "PM" },
+      { id: "par_2", name: "이지수", roleLabel: "개발" },
+    ],
+    cards: [
+      { id: "card_thought", participantId: "par_1", agendaId: "agd_1", kind: "assumption", text: "포함해야 합니다", revision: 1 },
+      { id: "card_blocker", participantId: "par_1", agendaId: "agd_1", kind: "question", text: "번역 일정 확정이 필요합니다", revision: 1 },
+      { id: "card_neg", participantId: "par_2", agendaId: "agd_1", kind: "constraint", text: "이번 배포에서는 제외해야 합니다", revision: 1 },
+    ],
+    cases: [],
+    answers: [],
+    rejectedParaphrases: [],
+    divergences: [],
+  };
+  const built = buildAlignInput(snapshot, "agd_1");
+  const p1Stmts = built.participants.find((p) => p.id === "par_1")!.statements;
+  assert.equal(p1Stmts.find((s) => s.id === "card_thought")?.kind, "current-thought");
+  assert.equal(p1Stmts.find((s) => s.id === "card_blocker")?.kind, "decision-need");
+
+  const t = new Scripted([{
+    alignments: [{
+      bucket: "agreed", category: "priority", summary: "다국어 범위에 합의함",
+      participantIds: ["par_1", "par_2"], citationIds: ["card_thought", "card_neg"],
+      route: null, inform: null,
+    }],
+    coverageNote: null,
+  }]);
+  const r = await runAlign(t, SETTING, built);
+  assert.equal(r.output.length, 1);
+  assert.equal(r.output[0].bucket, "decide", "긍정/부정 충돌은 agreed로 남지 않고 decide로 승격되어야 한다");
+  assert.equal(r.output[0].route, "decide");
 });
