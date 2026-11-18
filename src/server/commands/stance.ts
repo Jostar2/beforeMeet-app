@@ -58,6 +58,10 @@ function cascadeCardChange(ctx: Ctx, card: StanceCard) {
     if (!d.evidenceChanged) update(ctx.db, "divergences", { id: d.id }, { evidenceChanged: true });
   }
 
+  const alignments = list(ctx.db, "alignments", { meetingId: card.meetingId })
+    .filter((a) => a.status !== "dismissed" && a.citations.some((ref) => (ref.type === "card" && ref.id === card.id) || (ref.type === "paraphrase" && paraphraseIds.has(ref.id))));
+  for (const a of alignments) update(ctx.db, "alignments", { id: a.id }, { evidenceChanged: true });
+
   let decisions = 0;
   let precedents = 0;
   if (divergenceIds.size > 0) {

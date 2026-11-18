@@ -77,7 +77,7 @@ test("save-response: 안건별로 따로 저장된다", () => {
 });
 
 test("save-response: 남의 안건에는 쓸 수 없다", () => {
-  const { ctx, dev, agenda } = setup();
+  const { ctx, dev } = setup();
   assertDomainError(() => run(ctx, dev, {
     type: "save-response", agendaId: "agd_없음", thought: "x", blocker: null, expectedRevision: null,
   }), "invalid");
@@ -86,7 +86,7 @@ test("save-response: 남의 안건에는 쓸 수 없다", () => {
 test("submit-response: thought가 비면 거부한다", () => {
   const { ctx, dev, agenda } = setup();
   run(ctx, dev, { type: "save-response", agendaId: agenda[0].id, thought: "  ", blocker: null, expectedRevision: null });
-  assertDomainError(() => run(ctx, dev, { type: "submit-response", agendaId: agenda[0].id }), "invalid");
+  assertDomainError(() => run(ctx, dev, { type: "submit-response", agendaId: agenda[0].id, expectedRevision: 1, expectedSummaryRevision: null }), "invalid");
 });
 
 test("submit-response: 제출하면 state가 submitted가 되고 그 안건의 붙여넣은 자료 원문을 파기한다", () => {
@@ -98,7 +98,7 @@ test("submit-response: 제출하면 state가 submitted가 되고 그 안건의 �
   assert.equal(before.length, 1);
   assert.ok(before[0].content && before[0].content.length > 0);
 
-  run(ctx, dev, { type: "submit-response", agendaId: agenda[0].id });
+  run(ctx, dev, { type: "submit-response", agendaId: agenda[0].id, expectedRevision: 1, expectedSummaryRevision: null });
 
   const after = list(ctx.db, "pastes", { participantId: dev.participantId });
   assert.equal(after[0].content, null, "제출하면 원문을 지운다");
@@ -110,12 +110,15 @@ test("submit-response: 제출하면 state가 submitted가 되고 그 안건의 �
   assert.ok(response?.submittedAt);
 });
 
-test("submit-response: 제출하면 남의 입장 열람 게이트(submissions)가 열린다", () => {
+test("submit-response: 모든 안건을 제출하면 남의 입장 열람 게이트(submissions)가 열린다", () => {
   const { ctx, dev, agenda } = setup();
   // 회의를 만들 때 submittedAt null인 행을 미리 넣는다. 게이트는 그 값의 유무를 본다.
   assert.equal(get(ctx.db, "submissions", { participantId: dev.participantId })?.submittedAt, null, "제출 전에는 비어 있다");
   run(ctx, dev, { type: "save-response", agendaId: agenda[0].id, thought: "제출할 답", blocker: null, expectedRevision: null });
-  run(ctx, dev, { type: "submit-response", agendaId: agenda[0].id });
+  run(ctx, dev, { type: "submit-response", agendaId: agenda[0].id, expectedRevision: 1, expectedSummaryRevision: null });
+  assert.equal(get(ctx.db, "submissions", { participantId: dev.participantId })?.submittedAt, null, "한 안건만 제출해서는 남은 안건의 다른 사람 답을 볼 수 없다");
+  run(ctx, dev, { type: "save-response", agendaId: agenda[1].id, thought: "두 번째 답", blocker: null, expectedRevision: null });
+  run(ctx, dev, { type: "submit-response", agendaId: agenda[1].id, expectedRevision: 1, expectedSummaryRevision: null });
   const submission = get(ctx.db, "submissions", { participantId: dev.participantId });
   assert.ok(submission?.submittedAt, "답변 제출도 게이트를 연다");
 });
@@ -123,7 +126,7 @@ test("submit-response: 제출하면 남의 입장 열람 게이트(submissions)�
 test("submit-response: 제출 뒤에는 답변을 고칠 수 없다", () => {
   const { ctx, dev, agenda } = setup();
   run(ctx, dev, { type: "save-response", agendaId: agenda[0].id, thought: "제출할 답", blocker: null, expectedRevision: null });
-  run(ctx, dev, { type: "submit-response", agendaId: agenda[0].id });
+  run(ctx, dev, { type: "submit-response", agendaId: agenda[0].id, expectedRevision: 1, expectedSummaryRevision: null });
   assertDomainError(() => run(ctx, dev, {
     type: "save-response", agendaId: agenda[0].id, thought: "고침", blocker: null, expectedRevision: 1,
   }), "invalid");
@@ -136,7 +139,7 @@ test("submit-response: 다른 안건의 자료는 파기하지 않는다", () =>
   run(ctx, dev, { type: "add-paste", agendaId: agenda[0].id, label: "첫 안건 자료", content: "내용1" });
   run(ctx, dev, { type: "add-paste", agendaId: agenda[1].id, label: "둘째 안건 자료", content: "내용2" });
 
-  run(ctx, dev, { type: "submit-response", agendaId: agenda[0].id });
+  run(ctx, dev, { type: "submit-response", agendaId: agenda[0].id, expectedRevision: 1, expectedSummaryRevision: null });
 
   const pastes = list(ctx.db, "pastes", { participantId: dev.participantId });
   const byLabel = new Map(pastes.map((p) => [p.label, p]));
@@ -154,7 +157,7 @@ test("add-paste: 20,000자를 넘으면 거부한다", () => {
 test("add-paste: 제출한 뒤에는 자료를 붙일 수 없다", () => {
   const { ctx, dev, agenda } = setup();
   run(ctx, dev, { type: "save-response", agendaId: agenda[0].id, thought: "답", blocker: null, expectedRevision: null });
-  run(ctx, dev, { type: "submit-response", agendaId: agenda[0].id });
+  run(ctx, dev, { type: "submit-response", agendaId: agenda[0].id, expectedRevision: 1, expectedSummaryRevision: null });
   assertDomainError(() => run(ctx, dev, {
     type: "add-paste", agendaId: agenda[0].id, label: "늦은 자료", content: "내용",
   }), "invalid");

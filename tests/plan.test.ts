@@ -249,6 +249,36 @@ test("intake: free는 DOCX·PDF를 빼고, 파일 크기 한도를 넘으면 뺀
   assert.equal(decodeUtf8(new Uint8Array([0x61, 0x00])), null);
 });
 
+test("intake: 남은 자리는 중복·실패·제외 파일이 아닌 가져온 자료로 센다", async () => {
+  const team = { formats: PLANS.team.formats as never, label: "팀", fileMaxBytes: PLANS.team.fileMaxBytes };
+  let overflowReads = 0;
+  const r = await intake([
+    entry("중복.md", "이미 올림"),
+    entry("이미지.png", "image"),
+    entry("비어있음.txt", "   "),
+    entry("변환실패.pdf", "broken"),
+    entry("새자료.md", "추가할 자료"),
+    { path: "자리없음.md", size: 3, read: async () => { overflowReads++; return enc("x"); } },
+  ], team, new Set([await sha("이미 올림")]), async () => { throw new Error("변환 실패"); }, { maxAccepted: 1 });
+  assert.deepEqual(r.accepted.map(a => a.name), ["새자료.md"]);
+  assert.equal(r.excluded.length, 5);
+  assert.match(r.excluded.find(f => f.path === "중복.md")!.reason, /이미 올린/);
+  assert.match(r.excluded.find(f => f.path === "자리없음.md")!.reason, /추가할 수 있는 자료 수/);
+  assert.equal(overflowReads, 0, "남은 자리를 채운 뒤에는 원문을 더 읽지 않는다");
+});
+
+test("intake: 남은 자리가 없으면 파일을 읽거나 변환하지 않는다", async () => {
+  const team = { formats: PLANS.team.formats as never, label: "팀", fileMaxBytes: PLANS.team.fileMaxBytes };
+  let reads = 0;
+  const r = await intake([
+    { path: "파일.md", size: 1, read: async () => { reads++; return enc("x"); } },
+    entry("문서.pdf", "pdf"),
+  ], team, new Set(), async () => { reads++; return "변환"; }, { maxAccepted: 0 });
+  assert.equal(reads, 0);
+  assert.deepEqual(r.accepted, []);
+  assert.equal(r.excluded.length, 2);
+});
+
 test("batches: 200개·2.5MB 단위로 나눈다", () => {
   const items = Array.from({ length: 450 }, () => ({ bytes: 10 }));
   assert.deepEqual(batches(items).map((b) => b.length), [200, 200, 50]);

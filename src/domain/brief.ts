@@ -161,7 +161,7 @@ export function compileBrief(input: BriefInput): BriefContent {
   // 3. 이미 맞는 것: 근거는 공개된 답과 수락된 정렬(agreed)
   // 정렬(alignments)에서 온 항목을 먼저 넣는다. 수락된 것만 브리프에 들어간다(AI 제안은 사람이 수락해야 한다).
   const acceptedAlignments = [...(input.alignments ?? [])]
-    .filter((x) => x.status === "accepted")
+    .filter((x) => x.status === "accepted" && !x.evidenceChanged)
     .sort((a, b) => cmp(a.id, b.id));
 
   for (const aln of acceptedAlignments) {

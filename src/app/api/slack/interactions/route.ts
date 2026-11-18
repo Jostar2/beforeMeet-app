@@ -7,11 +7,10 @@
 //   submit_response(view_submission) → save+submit → 다음 안건이면 views.update, 없으면 close
 // 명세: 재설계/설계/아키텍처.md 5.2
 import { identityModal, responseModal } from "@/domain/slack-blocks";
-import { invalid } from "@/domain/errors";
 import { get, list, update } from "@/server/repo";
 import { getSlackSettings, openView, updateView, verifySlackSignature } from "@/server/slack";
 import { getRuntime } from "@/server/runtime";
-import { dispatch } from "@/server/commands/dispatch";
+import { dispatch, parseCommand } from "@/server/commands/dispatch";
 import type { Actor } from "@/server/context";
 
 export const runtime = "nodejs";
@@ -22,10 +21,10 @@ function ok(): Response {
   return new Response(null, { status: 200 });
 }
 
-function errorModal(text: string): Response {
+function errorModal(text: string, blockId = "participant"): Response {
   return Response.json({
     response_action: "errors",
-    errors: { participant: text },
+    errors: { [blockId]: text },
   });
 }
 
@@ -116,20 +115,21 @@ async function handlePayload(
       return ok();
     }
 
-    // 이미 매핑됨 → 첫 답변 모달
+    // 이미 매핑됨 → 첫 미제출 안건. 중간에 닫아도 제출한 안건을 다시 편집하지 않는다.
     const agendas = list(ctx.db, "agenda", { meetingId }, "position");
-    if (agendas.length === 0) return ok();
-    const first = agendas[0];
+    const first = agendas.find((a) => get(ctx.db, "responses", { agendaId: a.id, participantId: matched.id })?.state !== "submitted");
+    if (!first) return ok();
     const existing = get(ctx.db, "responses", { agendaId: first.id, participantId: matched.id });
     const appUrl = process.env.BM_URL ?? "";
     const modal = responseModal({
       meetingId,
       agendaId: first.id,
       question: first.question,
-      index: 1,
+      index: agendas.indexOf(first) + 1,
       total: agendas.length,
       thought: existing?.thought ?? "",
       blocker: existing?.blocker ?? "",
+      responseRevision: existing?.revision ?? null,
       webUrl: `${appUrl}/m/${matched.id}`,
     });
     await openView(settings, triggerId, modal);
@@ -172,18 +172,19 @@ async function handlePayload(
 
       // 첫 안건 답변 모달로 전환
       const agendas = list(ctx.db, "agenda", { meetingId }, "position");
-      if (agendas.length === 0) return ok();
-      const first = agendas[0];
+      const first = agendas.find((a) => get(ctx.db, "responses", { agendaId: a.id, participantId })?.state !== "submitted");
+      if (!first) return ok();
       const existing = get(ctx.db, "responses", { agendaId: first.id, participantId });
       const appUrl = process.env.BM_URL ?? "";
       const nextModal = responseModal({
         meetingId,
         agendaId: first.id,
         question: first.question,
-        index: 1,
+        index: agendas.indexOf(first) + 1,
         total: agendas.length,
         thought: existing?.thought ?? "",
         blocker: existing?.blocker ?? "",
+        responseRevision: existing?.revision ?? null,
         webUrl: `${appUrl}/m/${participantId}`,
       });
       await updateView(settings, viewId, nextModal);
@@ -199,6 +200,10 @@ async function handlePayload(
       const meetingId = typeof meta?.meetingId === "string" ? meta.meetingId : null;
       const agendaId = typeof meta?.agendaId === "string" ? meta.agendaId : null;
       if (!meetingId || !agendaId) return ok();
+      const expectedRevision = meta?.expectedRevision;
+      if (expectedRevision !== null && !(typeof expectedRevision === "number" && Number.isInteger(expectedRevision) && expectedRevision > 0)) {
+        return errorModal("답변 화면을 다시 열고 내용을 확인해 주세요.", "thought");
+      }
 
       const participant = list(ctx.db, "participants", { meetingId, removedAt: null }).find(
         (p) => p.slackUserId === slackUserId,
@@ -216,44 +221,41 @@ async function handlePayload(
       };
 
       try {
-        // 기존 답변이 있으면 revision을 맞춰 save, 없으면 null
-        const existing = get(ctx.db, "responses", { agendaId, participantId: participant.id });
-        dispatch(ctx, actor, {
+        // 모달에서 확인한 판을 기준으로 저장한다. 다른 탭에서 고친 내용을 덮어쓰지 않는다.
+        const saved = dispatch(ctx, actor, parseCommand({
           type: "save-response",
           agendaId,
           thought,
           blocker: blocker || null,
-          expectedRevision: existing ? existing.revision : null,
-        });
-        // 마지막 안건이면 submit
+          expectedRevision,
+        })).result as { revision: number };
+        // 이 모달에 보인 답변만 공유한다. 웹에서 만든 압축문은 확인하지 않았으므로 제외한다.
+        dispatch(ctx, actor, { type: "submit-response", agendaId, expectedRevision: saved.revision, expectedSummaryRevision: null });
         const agendas = list(ctx.db, "agenda", { meetingId }, "position");
-        const idx = agendas.findIndex((a) => a.id === agendaId);
-        const isLast = idx === agendas.length - 1;
-        if (isLast) {
-          dispatch(ctx, actor, { type: "submit-response", agendaId });
+        const next = agendas.find((a) => get(ctx.db, "responses", { agendaId: a.id, participantId: participant.id })?.state !== "submitted");
+        if (!next) {
           // 모달 닫기: Slack은 빈 200으로 닫는다
           return ok();
         }
 
-        // 다음 안건으로 views.update
-        const next = agendas[idx + 1];
+        // view_submission의 응답으로 다음 화면을 바꾼다(별도 Slack API 호출은 필요 없다).
         const nextExisting = get(ctx.db, "responses", { agendaId: next.id, participantId: participant.id });
         const appUrl = process.env.BM_URL ?? "";
         const nextModal = responseModal({
           meetingId,
           agendaId: next.id,
           question: next.question,
-          index: idx + 2,
+          index: agendas.indexOf(next) + 1,
           total: agendas.length,
           thought: nextExisting?.thought ?? "",
           blocker: nextExisting?.blocker ?? "",
+          responseRevision: nextExisting?.revision ?? null,
           webUrl: `${appUrl}/m/${participant.id}`,
         });
-        await updateView(settings, viewId, nextModal);
         return Response.json({ response_action: "update", view: nextModal });
       } catch (e) {
         const msg = e instanceof Error ? e.message : "오류가 났습니다.";
-        return errorModal(msg);
+        return errorModal(msg, "thought");
       }
     }
 

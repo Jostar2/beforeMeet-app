@@ -1,6 +1,6 @@
 // POST /api/parse: DOCX·PDF·AI 대화 내보내기 JSON을 받아 텍스트로 변환한다(team 요금제만).
 // 원문은 추출 즉시 반환하고 서버에 저장하지 않는다. 담당: 작업물 올리기(계획서 ③).
-import { handle, ok } from "@/server/http";
+import { adminAccess, assertSameOrigin, handle, ok, requireActor } from "@/server/http";
 import { invalid } from "@/domain/errors";
 import { getRuntime } from "@/server/runtime";
 import { getPlan } from "@/server/settings";
@@ -12,17 +12,53 @@ export const dynamic = "force-dynamic";
 
 /** 추출 텍스트 상한: add-artifact 텍스트 한도보다 잘림 안내 문장 몫만큼 작게. 원본 크기 상한은 요금제 fileMaxBytes. */
 const MAX_TEXT_BYTES = ARTIFACT_LIMITS.fileBytes - 4 * 1024;
+const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+
+/** Content-Length가 없거나 거짓이어도 multipart 전체를 상한까지만 읽는다. */
+async function readForm(request: Request, contentType: string, maxBytes: number): Promise<FormData> {
+  const tooLarge = () => invalid("파일 변환 요청이 너무 큽니다. 요금제 파일 크기 한도 안에서 한 파일씩 올려 주세요.");
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge();
+  if (!request.body) throw invalid("파일 변환 요청 본문이 비어 있습니다.");
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return await new Response(bytes, { headers: { "content-type": contentType } }).formData();
+  } catch {
+    throw invalid("파일 변환 요청 형식이 올바르지 않습니다. 파일을 다시 골라 주세요.");
+  }
+}
 
 export async function POST(request: Request) {
   return handle(async () => {
+    assertSameOrigin(request);
+    const ctx = getRuntime();
+    if (!adminAccess(request)) requireActor(ctx, request);
     const contentType = request.headers.get("content-type") ?? "";
     if (!contentType.includes("multipart/form-data")) throw invalid("multipart/form-data 요청이 필요합니다.");
 
-    const form = await request.formData();
+    const plan = getPlan(ctx.db);
+    if (!plan.formats.includes("docx")) throw invalid(`${plan.label} 요금제는 텍스트 파일(txt, md 등 UTF-8)만 올릴 수 있습니다. DOCX·PDF·AI 대화 JSON 변환은 팀 요금제에서 됩니다.`);
+    const form = await readForm(request, contentType, plan.fileMaxBytes + MULTIPART_OVERHEAD_BYTES);
     const file = form.get("file");
     if (!(file instanceof File)) throw invalid("file 필드가 없습니다.");
-    const plan = getPlan(getRuntime().db);
-    if (!plan.formats.includes("docx")) throw invalid(`${plan.label} 요금제는 텍스트 파일(txt, md 등 UTF-8)만 올릴 수 있습니다. DOCX·PDF·AI 대화 JSON 변환은 팀 요금제에서 됩니다.`);
     if (file.size > plan.fileMaxBytes) {
       throw invalid(`파일 크기가 ${plan.fileMaxBytes / 1024 / 1024}MB를 넘습니다(${(file.size / 1024 / 1024).toFixed(1)}MB).`);
     }

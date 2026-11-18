@@ -71,7 +71,7 @@ export const CommandSchema = z.discriminatedUnion("type", [
 
   // 안건별 답변·자료·요약 (본인)
   z.strictObject({ type: z.literal("save-response"), agendaId: id, thought: z.string().max(1000), blocker: z.string().max(200).nullable(), expectedRevision: z.number().int().nullable() }),
-  z.strictObject({ type: z.literal("submit-response"), agendaId: id }),
+  z.strictObject({ type: z.literal("submit-response"), agendaId: id, expectedRevision: rev, expectedSummaryRevision: rev.nullable() }),
   z.strictObject({ type: z.literal("add-paste"), agendaId: id, label: z.string().min(1).max(80), content: z.string().min(1) }),
   z.strictObject({ type: z.literal("delete-paste"), pasteId: id }),
   z.strictObject({ type: z.literal("update-summary"), responseId: id, text: z.string().max(300), expectedRevision: z.number().int() }),

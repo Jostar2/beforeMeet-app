@@ -1,0 +1,14 @@
+{
+  "alignments": [
+    {
+      "bucket": "decide",
+      "category": "priority",
+      "summary": "[고정 응답] 제출한 답변의 우선순위를 회의에서 결정해야 합니다.",
+      "participantIds": ["$participants[0].id", "$participants[1].id"],
+      "citationIds": ["$participants[0].statements[0].id", "$participants[1].statements[0].id"],
+      "route": "decide",
+      "inform": null
+    }
+  ],
+  "coverageNote": null
+}

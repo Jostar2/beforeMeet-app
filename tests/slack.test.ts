@@ -66,21 +66,22 @@ test("reminderNotice: 마감 시각을 UTC로 보여 준다", () => {
 test("responseModal: 안건 정보·현재 생각·결정 필요한 것만 담고 붙여넣기 칸은 없다", () => {
   const modal = responseModal({
     meetingId: "mtg_1", agendaId: "agd_1", question: "다국어를 포함하는가?",
-    index: 1, total: 3, thought: "이번엔 빼는 게 맞습니다", blocker: "", webUrl: "http://x/p/tok",
+    index: 1, total: 3, thought: "이번엔 빼는 게 맞습니다", blocker: "", responseRevision: 2, webUrl: "http://x/p/tok",
   });
   const text = JSON.stringify(modal);
   assert.ok(text.includes("안건 1 / 3"));
   assert.ok(text.includes("이번엔 빼는 게 맞습니다"));
   assert.ok(text.includes("웹에서 자료 붙여넣기"));
   assert.ok(!text.includes("20,000"), "긴 붙여넣기 칸을 두지 않는다");
-  assert.equal((modal as { submit: { text: string } }).submit.text, "다음 안건");
+  assert.equal((modal as { submit: { text: string } }).submit.text, "공유하고 다음");
+  assert.equal(JSON.parse(modal.private_metadata as string).expectedRevision, 2);
 });
 
 test("responseModal: 마지막 안건이면 제출 버튼 글자가 바뀐다", () => {
   const modal = responseModal({
-    meetingId: "mtg_1", agendaId: "agd_3", question: "q", index: 3, total: 3, thought: "", blocker: "", webUrl: "http://x",
+    meetingId: "mtg_1", agendaId: "agd_3", question: "q", index: 3, total: 3, thought: "", blocker: "", responseRevision: null, webUrl: "http://x",
   });
-  assert.equal((modal as { submit: { text: string } }).submit.text, "제출");
+  assert.equal((modal as { submit: { text: string } }).submit.text, "확인하고 공유");
 });
 
 // ── 설정 ──────────────────────────────────────────────────

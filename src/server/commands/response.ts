@@ -1,8 +1,8 @@
 // 안건별 답변·자료·요약·정렬 명령. 담당: 수집 흐름.
 import { conflict, forbidden, invalid, notFound } from "@/domain/errors";
-import type { AlignmentStatus, Paste, Response, Summary } from "@/domain/types";
+import type { AlignmentStatus, Paste, Response, StanceCard, Summary } from "@/domain/types";
 import { get, insert, list, remove, update } from "../repo";
-import { emit, type Actor, type Ctx, type HandlerMap } from "../context";
+import { emit, type Ctx, type HandlerMap } from "../context";
 
 function requireAgenda(ctx: Ctx, meetingId: string, agendaId: string) {
   const agenda = get(ctx.db, "agenda", { id: agendaId });
@@ -73,15 +73,46 @@ export const responseHandlers: HandlerMap = {
     const existing = get(ctx.db, "responses", { agendaId: cmd.agendaId, participantId: actor.participantId });
     if (!existing) throw notFound("답변");
     if (existing.state === "submitted") throw invalid("이미 제출된 답변입니다.");
+    if (existing.revision !== cmd.expectedRevision) throw conflict("답변이 바뀌었습니다. 다시 확인한 뒤 제출해 주세요.");
+    const currentSummary = get(ctx.db, "summaries", { responseId: existing.id });
+    if (cmd.expectedSummaryRevision !== null && currentSummary?.revision !== cmd.expectedSummaryRevision) {
+      throw conflict("압축문이 바뀌었습니다. 다시 확인한 뒤 제출해 주세요.");
+    }
+    const summary = cmd.expectedSummaryRevision === null ? null : currentSummary;
     if (!existing.thought.trim()) throw invalid("답변 내용이 비어 있습니다.");
     if (!collectionOpen(ctx, actor.meetingId)) throw invalid("수집이 마감되어 답변을 제출할 수 없습니다.");
 
     const now = ctx.now();
     update(ctx.db, "responses", { id: existing.id }, { state: "submitted", submittedAt: now, updatedAt: now });
-    // 남의 입장 열람 게이트(제출 전 열람 금지)는 submissions 테이블을 본다. 답변 제출도 여기를 채워야 열린다.
-    const submission = get(ctx.db, "submissions", { participantId: actor.participantId });
-    if (submission) update(ctx.db, "submissions", { participantId: actor.participantId }, { submittedAt: submission.submittedAt ?? now });
-    else insert(ctx.db, "submissions", { participantId: actor.participantId, submittedAt: now });
+    // 사람이 제출한 문장만 기존 공유 카드·근거 검증 경로에 연결한다. 초안과 paste 원문은 옮기지 않는다.
+    const sentences: { text: string; kind: StanceCard["kind"]; origin: StanceCard["origin"] }[] = [
+      { text: existing.thought, kind: "assumption", origin: "manual" },
+      ...(existing.blocker?.trim() ? [{ text: existing.blocker, kind: "question" as const, origin: "manual" as const }] : []),
+      ...(summary?.text.trim() ? [{ text: summary.text, kind: "assumption" as const, origin: summary.origin === "manual" ? "manual" as const : summary.origin === "ai-edited" ? "ai-edited" as const : "ai-verbatim" as const }] : []),
+    ];
+    const seen = new Set<string>();
+    for (const sentence of sentences) {
+      const text = sentence.text.trim();
+      if (seen.has(text)) continue;
+      seen.add(text);
+      const card: StanceCard = {
+        id: ctx.newId("card"), meetingId: actor.meetingId, participantId: actor.participantId,
+        agendaId: cmd.agendaId, kind: sentence.kind, text, origin: sentence.origin, candidateId: null,
+        revision: 1, status: "shared", createdAt: now, updatedAt: now,
+      };
+      insert(ctx.db, "cards", card);
+      emit(ctx, { meetingId: actor.meetingId, actorId: actor.participantId, type: "card.shared", targetType: "card", targetId: card.id, revision: 1, payload: { responseId: existing.id } });
+    }
+    if (summary) update(ctx.db, "summaries", { id: summary.id }, { confirmedAt: now });
+
+    // 안건 하나만 낸 뒤 남은 안건의 다른 답을 먼저 보지 않도록, 모든 안건을 제출해야 열람을 연다.
+    const submittedAgendas = new Set(list(ctx.db, "responses", { participantId: actor.participantId, state: "submitted" }).map((r) => r.agendaId));
+    const allSubmitted = list(ctx.db, "agenda", { meetingId: actor.meetingId }).every((a) => submittedAgendas.has(a.id));
+    if (allSubmitted) {
+      const submission = get(ctx.db, "submissions", { participantId: actor.participantId });
+      if (submission) update(ctx.db, "submissions", { participantId: actor.participantId }, { submittedAt: submission.submittedAt ?? now });
+      else insert(ctx.db, "submissions", { participantId: actor.participantId, submittedAt: now });
+    }
 
     // 해당 안건의 이 참석자 paste 파기 (content NULL, purgedAt 기록)
     const pastes = list(ctx.db, "pastes", { agendaId: cmd.agendaId, participantId: actor.participantId });
@@ -144,6 +175,7 @@ export const responseHandlers: HandlerMap = {
     const response = get(ctx.db, "responses", { id: cmd.responseId });
     if (!response || response.meetingId !== actor.meetingId) throw notFound("답변");
     if (response.participantId !== actor.participantId) throw forbidden("자기 답변의 요약만 고칠 수 있습니다.");
+    if (response.state === "submitted") throw invalid("이미 제출한 답변의 요약은 고칠 수 없습니다.");
 
     const existing = get(ctx.db, "summaries", { responseId: cmd.responseId });
     const now = ctx.now();
@@ -185,6 +217,7 @@ export const responseHandlers: HandlerMap = {
     const aln = get(ctx.db, "alignments", { id: cmd.alignmentId });
     if (!aln || aln.meetingId !== actor.meetingId) throw notFound("정렬 항목");
     if (aln.status !== "proposed") throw invalid("이미 처리된 정렬 항목입니다.");
+    if (aln.evidenceChanged) throw invalid("근거가 바뀌었습니다. 다시 정렬한 뒤 확인해 주세요.");
     const now = ctx.now();
     update(ctx.db, "alignments", { id: aln.id }, {
       status: "accepted" as AlignmentStatus, acceptedBy: actor.participantId, acceptedAt: now,

@@ -105,7 +105,7 @@ export function briefPublishedNotice(input: { title: string; scheduledAt: string
 }
 
 /**
- * 답변 모달. 안건 하나당 한 화면. "다음 안건"으로 views.update 하며 이어 간다.
+ * 답변 모달. 안건 하나당 한 화면에서 공유를 확인하고 다음 미제출 안건으로 이어 간다.
  * 붙여넣기·AI 압축은 모달에 넣지 않는다 — 모달이 길어지면 참석율이 떨어진다.
  */
 export function responseModal(input: {
@@ -116,17 +116,19 @@ export function responseModal(input: {
   total: number;
   thought: string;
   blocker: string;
+  responseRevision: number | null;
   webUrl: string;
 }): Record<string, unknown> {
   return {
     type: "modal",
     callback_id: "submit_response",
-    private_metadata: JSON.stringify({ meetingId: input.meetingId, agendaId: input.agendaId }),
+    private_metadata: JSON.stringify({ meetingId: input.meetingId, agendaId: input.agendaId, expectedRevision: input.responseRevision }),
     title: { type: "plain_text", text: `안건 ${input.index} / ${input.total}` },
-    submit: { type: "plain_text", text: input.index >= input.total ? "제출" : "다음 안건" },
+    submit: { type: "plain_text", text: input.index >= input.total ? "확인하고 공유" : "공유하고 다음" },
     close: { type: "plain_text", text: "취소" },
     blocks: [
       { type: "section", text: { type: "mrkdwn", text: escapeMrkdwn(input.question) } },
+      { type: "context", elements: [{ type: "mrkdwn", text: "공유하면 아래 답변만 같은 회의 참석자에게 공개되고 수정할 수 없습니다. 이 안건에 붙여넣은 원문은 삭제되며, 웹의 압축문은 공유하지 않습니다." }] },
       {
         type: "input",
         block_id: "thought",

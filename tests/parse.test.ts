@@ -7,12 +7,15 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { POST } from "@/app/api/parse/route";
-import { getRuntime } from "@/server/runtime";
+import { getAdminToken, getRuntime } from "@/server/runtime";
 import { setPlan } from "@/server/settings";
 import { ARTIFACT_LIMITS } from "@/server/limits";
+import { createMeeting } from "@/server/commands/meeting";
+import { update } from "@/server/repo";
 
 // 요금제를 읽으려 런타임을 연다. 임시 데이터 폴더(이 파일은 따로 된 프로세스에서 돈다).
 process.env.BM_DATA_DIR = mkdtempSync(join(tmpdir(), "bm-parse-"));
+process.env.BM_ADMIN = "0";
 
 // ── fixture 만들기 ────────────────────────────────────────
 
@@ -89,7 +92,8 @@ function fileRequest(name: string, bytes: Uint8Array<ArrayBufferLike>): Request 
 interface OkBody { ok: true; text: string; bytes: number }
 interface ErrBody { ok: false; error: { code: string; message: string } }
 
-async function post(request: Request): Promise<{ status: number; body: Record<string, unknown> }> {
+async function post(request: Request, admin = true): Promise<{ status: number; body: Record<string, unknown> }> {
+  if (admin) request.headers.set("x-admin-token", getAdminToken());
   const res = await POST(request);
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
@@ -102,6 +106,77 @@ function assertInvalid(body: Record<string, unknown>, message: RegExp) {
 }
 
 // ── 거부 경로 ─────────────────────────────────────────────
+
+test("POST /api/parse: 인증 없는 요청은 본문을 읽기 전에 거부한다", async () => {
+  const req = fileRequest("memo.docx", Buffer.from("unread"));
+  const { status, body } = await post(req, false);
+  assert.equal(status, 401);
+  assert.equal((body as unknown as ErrBody).error.code, "unauthorized");
+  assert.equal(req.bodyUsed, false);
+});
+
+test("POST /api/parse: 유효한 개인 링크는 허용하고 회의에서 빠진 참석자는 거부한다", async () => {
+  const ctx = getRuntime();
+  const meeting = createMeeting(ctx, {
+    title: "파일 변환 권한", scheduledAt: null, goal: null, nonGoals: null, successCriteria: null,
+    organizer: { name: "가람", roleLabel: "PM" }, participants: [{ name: "나래", roleLabel: "개발" }],
+    agenda: [{ question: "무엇을 정할까요?", context: null, ownerIndex: null, reversibility: "unknown" }],
+  });
+  const participant = meeting.participants[1];
+  const bytes = await buildDocx("개인 링크로 올린 문서");
+  const allowed = fileRequest("memo.docx", bytes);
+  allowed.headers.set("authorization", `Bearer ${participant.token}`);
+  const result = await post(allowed, false);
+  assert.equal(result.status, 200);
+  assert.match((result.body as unknown as OkBody).text, /개인 링크로 올린 문서/);
+
+  update(ctx.db, "participants", { id: participant.participantId }, { removedAt: ctx.now() });
+  const removed = fileRequest("memo.docx", bytes);
+  removed.headers.set("authorization", `Bearer ${participant.token}`);
+  const denied = await post(removed, false);
+  assert.equal(denied.status, 401);
+  assert.equal(removed.bodyUsed, false);
+});
+
+test("POST /api/parse: 관리자라도 다른 출처의 요청은 본문을 읽지 않는다", async () => {
+  const req = fileRequest("memo.docx", Buffer.from("unread"));
+  req.headers.set("host", "x");
+  req.headers.set("origin", "https://another.example");
+  const { status, body } = await post(req);
+  assert.equal(status, 403);
+  assert.equal((body as unknown as ErrBody).error.code, "forbidden");
+  assert.equal(req.bodyUsed, false);
+});
+
+test("POST /api/parse: Content-Length가 상한을 넘으면 본문을 읽지 않는다", async () => {
+  const req = fileRequest("memo.docx", Buffer.from("unread"));
+  req.headers.set("content-length", String(21 * 1024 * 1024));
+  const { status, body } = await post(req);
+  assert.equal(status, 422);
+  assertInvalid(body, /요청이 너무 큽니다/);
+  assert.equal(req.bodyUsed, false);
+});
+
+test("POST /api/parse: Content-Length를 작게 보내도 스트림 상한에서 취소한다", async () => {
+  let chunks = 0;
+  let canceled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      chunks++;
+      controller.enqueue(new Uint8Array(1024 * 1024));
+    },
+    cancel() { canceled = true; },
+  }, { highWaterMark: 0 });
+  const req = new Request("http://x/api/parse", {
+    method: "POST", body: stream, duplex: "half",
+    headers: { "content-type": "multipart/form-data; boundary=review", "content-length": "1" },
+  } as RequestInit);
+  const { status, body } = await post(req);
+  assert.equal(status, 422);
+  assertInvalid(body, /요청이 너무 큽니다/);
+  assert.equal(canceled, true);
+  assert.equal(chunks, 21, "20MB와 multipart 여유분을 넘긴 첫 청크에서 멈춘다");
+});
 
 test("POST /api/parse: multipart/form-data가 아니면 invalid", async () => {
   const req = new Request("http://x/api/parse", {

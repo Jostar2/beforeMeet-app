@@ -75,6 +75,18 @@ export interface IntakeEntry {
 export interface IntakeItem { key: string; name: string; kind: ArtifactKind; content: string; bytes: number; sha256: string }
 export interface IntakeResult { accepted: IntakeItem[]; excluded: { path: string; reason: ExcludeReason }[] }
 
+/** JSON 설정 파일은 그대로 두고, 알려진 대화 내보내기 구조만 변환 경로로 보낸다. */
+export function isChatExportJson(raw: string): boolean {
+  const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+  const conversation = (v: unknown) => object(v) && (object(v.mapping) || Array.isArray(v.chat_messages) || Array.isArray(v.messages));
+  try {
+    const value: unknown = JSON.parse(raw);
+    return conversation(value) || (Array.isArray(value) && value.length > 0 && (
+      value.some(conversation) || value.every((v) => object(v) && (typeof v.role === "string" || typeof v.sender === "string") && (v.content !== undefined || v.text !== undefined))
+    ));
+  } catch { return false; }
+}
+
 /**
  * 고른 파일들을 거른다. 순서: 개수 한도 → 경로 규칙 → 원본 크기 → 내용(UTF-8·변환) → 텍스트 크기 → 같은 내용 중복.
  * existingSha256은 이미 올린 작업물과 이번에 대기 중인 파일의 sha256(같은 내용은 다시 올리지 않는다).
@@ -84,6 +96,7 @@ export async function intake(
   plan: Pick<PlanView, "formats" | "label" | "fileMaxBytes">,
   existingSha256: ReadonlySet<string>,
   parse: (entry: IntakeEntry) => Promise<string>,
+  options: { maxAccepted?: number } = {},
 ): Promise<IntakeResult> {
   const accepted: IntakeItem[] = [];
   const excluded: IntakeResult["excluded"] = [];
@@ -96,13 +109,23 @@ export async function intake(
       excluded.push({ path: entry.path, reason: `한 번에 ${UPLOAD_LIMITS.filesPerUpload.toLocaleString("ko-KR")}개까지` });
       continue;
     }
+    // 좁은 진입(새 회의)은 남은 자리만 받는다. 제외·중복 파일은 자리를 쓰지 않는다.
+    if (options.maxAccepted !== undefined && accepted.length >= options.maxAccepted) {
+      excluded.push({ path: entry.path, reason: "추가할 수 있는 자료 수를 초과했습니다." });
+      continue;
+    }
     if (entry.size > plan.fileMaxBytes) {
       excluded.push({ path: entry.path, reason: `파일 크기 ${plan.fileMaxBytes / 1024 / 1024}MB 초과` });
       continue;
     }
     let content: string | null;
+    let chatConverted = false;
     try {
       content = isParseFileName(entry.path) ? await parse(entry) : decodeUtf8(await entry.read());
+      if (content !== null && extensionOf(entry.path) === ".json" && plan.formats.includes("chat-json") && isChatExportJson(content)) {
+        content = await parse(entry);
+        chatConverted = true;
+      }
     } catch (e) {
       excluded.push({ path: entry.path, reason: e instanceof Error ? e.message : "읽지 못함" });
       continue;
@@ -120,7 +143,7 @@ export async function intake(
     const name = artifactName(entry.path);
     seen.set(sha, name);
     count++;
-    accepted.push({ key: `${name}:${sha.slice(0, 12)}`, name, kind: guessKind(name), content, bytes, sha256: sha });
+    accepted.push({ key: `${name}:${sha.slice(0, 12)}`, name, kind: chatConverted ? "ai-chat" : guessKind(name), content, bytes, sha256: sha });
   }
   return { accepted, excluded };
 }
