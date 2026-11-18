@@ -18,3 +18,5 @@ docs/submissions/
 .vercel
 .next-*/
 ui-audit/
+.claude/worktrees/**
+
