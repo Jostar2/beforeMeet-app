@@ -21,6 +21,7 @@ jobs:
       - name: node:sqlite 확인
         run: node -e 'const { DatabaseSync } = require("node:sqlite"); new DatabaseSync(":memory:").exec("select 1"); console.log("node", process.version, "node:sqlite ok")'
       - run: npm --prefix mcp-server run build && npm --prefix mcp-server run typecheck
+      - run: npm run check:ssot
       - run: npm run check
       - run: npm run build
       - run: npx playwright install --with-deps chromium

@@ -11,6 +11,7 @@ import {
   AiOutputError,
   ClaudeCliTransport,
   FixtureTransport,
+  OpenAiApiTransport,
   STRIPPED_SUBPROCESS_ENV_KEYS,
   buildCliArgs,
   checkClaudeAuthStatus,
@@ -19,6 +20,7 @@ import {
   fillTemplate,
   stripAnsi,
   toCliModel,
+  toOpenAiModel,
   type AiCallRequest,
   type ClaudeSpawnFn,
 } from "@/ai/transport";
@@ -416,4 +418,41 @@ test("단가표 추정: MODEL_PRICES가 있는 모델은 토큰 × 단가로 계
   assert.equal(estimateCostUsd("claude-opus-5-5", { inputTokens: 1_000_000, outputTokens: 1_000_000 }), 90);
   assert.equal(estimateCostUsd("claude-fable-5-1", { inputTokens: 10, outputTokens: 10 }), null);
   assert.equal(estimateCostUsd("claude-sonnet-5-5", { inputTokens: null, outputTokens: 10 }), null);
+});
+
+test("OpenAiApiTransport: 향후 BM_AI_PROVIDER=openai 전환 시 단계 모델 자동 매핑 및 구조화 응답 파싱", async () => {
+  assert.equal(toOpenAiModel("claude-sonnet-5-5", "gpt-5-mini"), "gpt-5-mini");
+  assert.equal(toOpenAiModel("gpt-5.4", "gpt-5-mini"), "gpt-5.4");
+
+  const savedProvider = process.env.BM_AI_PROVIDER;
+  const savedMode = process.env.BM_TEST_MODE;
+  try {
+    delete process.env.BM_TEST_MODE;
+    process.env.BM_AI_PROVIDER = "openai";
+    assert.ok(createDefaultTransport() instanceof OpenAiApiTransport);
+  } finally {
+    if (savedProvider === undefined) delete process.env.BM_AI_PROVIDER; else process.env.BM_AI_PROVIDER = savedProvider;
+    if (savedMode === undefined) delete process.env.BM_TEST_MODE; else process.env.BM_TEST_MODE = savedMode;
+  }
+
+  let capturedUrl = "";
+  let capturedAuth = "";
+  const t = new OpenAiApiTransport({
+    apiKey: () => "sk-test-openai-key",
+    defaultModel: "gpt-5-mini",
+    fetch: async (url, init) => {
+      capturedUrl = String(url);
+      capturedAuth = String((init?.headers as Record<string, string>)?.authorization ?? "");
+      return new Response(JSON.stringify({
+        model: "gpt-5-mini",
+        output_text: JSON.stringify(OUT),
+        usage: { input_tokens: 120, output_tokens: 30 },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  });
+  const res = await t.callStructured(req("claude-sonnet-5-5"));
+  assert.equal(capturedUrl, "https://api.openai.com/v1/responses");
+  assert.equal(capturedAuth, "Bearer sk-test-openai-key");
+  assert.deepEqual(res.output, OUT);
+  assert.equal(res.model, "gpt-5-mini");
 });

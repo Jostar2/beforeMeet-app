@@ -440,9 +440,125 @@ export class FixtureTransport implements AiTransport {
   }
 }
 
-/** 서버가 쓸 transport를 고르는 유일한 곳. 테스트 모드면 고정 응답, 아니면 공식 Claude 구독 CLI. */
+// ── 선택형 OpenAI 직접 API transport (BM_AI_PROVIDER=openai 전환 시 사용) ──
+
+export interface OpenAiApiOptions {
+  apiKey?: () => string | null;
+  baseUrl?: string;
+  defaultModel?: string;
+  fetch?: typeof fetch;
+}
+
+/** Claude 모델 ID가 단계 설정에 저장돼 있어도 BM_AI_PROVIDER=openai 전환 시 코드 수정 없이 바로 매핑한다. */
+export function toOpenAiModel(model: string, fallback: string = process.env.BM_OPENAI_MODEL || "gpt-5-mini"): string {
+  const name = model.trim();
+  if (!name || name.toLowerCase().startsWith("claude-") || name === "sonnet" || name === "opus") {
+    return fallback;
+  }
+  return name;
+}
+
+export class OpenAiApiTransport implements AiTransport {
+  private readonly apiKey: () => string | null;
+  private readonly baseUrl: string;
+  private readonly defaultModel: string | undefined;
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(options: OpenAiApiOptions = {}) {
+    this.apiKey = options.apiKey ?? (() => process.env.OPENAI_API_KEY?.trim() || null);
+    this.baseUrl = (options.baseUrl ?? process.env.BM_OPENAI_BASE_URL ?? "https://api.openai.com").replace(/\/+$/, "");
+    this.defaultModel = options.defaultModel;
+    this.fetchImpl = options.fetch ?? ((...args) => fetch(...args));
+  }
+
+  async callStructured(req: AiCallRequest): Promise<AiCallResult> {
+    const key = this.apiKey();
+    if (!key) throw aiFailed("BM_AI_PROVIDER=openai 모드에는 OPENAI_API_KEY 환경변수가 필요합니다.", "config");
+    const targetModel = toOpenAiModel(req.model, this.defaultModel);
+    const timeout = AbortSignal.timeout(req.timeoutMs);
+    const signal = req.signal ? AbortSignal.any([timeout, req.signal]) : timeout;
+
+    let res: Response;
+    try {
+      res = await this.fetchImpl(`${this.baseUrl}/v1/responses`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${key}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          model: targetModel,
+          instructions: req.system,
+          input: [{ role: "user", content: req.user }],
+          text: {
+            format: {
+              type: "json_schema",
+              name: req.schemaName,
+              schema: req.jsonSchema,
+              strict: true,
+            },
+          },
+          reasoning: { effort: req.effort === "xhigh" ? "high" : req.effort },
+        }),
+        signal,
+      });
+    } catch (err) {
+      const name = err instanceof Error ? err.name : "";
+      if (name === "TimeoutError") throw aiFailed(`OpenAI 응답이 ${Math.max(1, Math.round(req.timeoutMs / 1000))}초 안에 끝나지 않았습니다.`, "timeout");
+      if (name === "AbortError") throw aiFailed("OpenAI 호출이 취소되었습니다.", "cancel");
+      throw aiFailed("OpenAI API 서버에 연결하지 못했습니다.", "network");
+    }
+
+    const raw = await res.text().catch(() => "");
+    if (!res.ok) {
+      const detail = redact(raw, [key]).replace(/\s+/g, " ").trim().slice(0, 240);
+      throw new AiCallError(`OpenAI API가 HTTP ${res.status}로 응답했습니다${detail ? `: ${detail}` : "."}`, "http", res.status);
+    }
+
+    let body: Record<string, unknown>;
+    try {
+      body = JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      throw new AiOutputError("OpenAI API 응답이 JSON이 아닙니다.");
+    }
+
+    const u = (body.usage ?? {}) as Record<string, unknown>;
+    const usage = fillCost({
+      inputTokens: num(u.input_tokens),
+      outputTokens: num(u.output_tokens),
+      costUsd: null,
+    }, targetModel);
+
+    let outText = typeof body.output_text === "string" ? body.output_text : "";
+    if (!outText && Array.isArray(body.output)) {
+      const parts: string[] = [];
+      for (const item of body.output as Record<string, unknown>[]) {
+        if (item?.type !== "message" || !Array.isArray(item.content)) continue;
+        for (const c of item.content as Record<string, unknown>[]) {
+          if (c?.type === "output_text" && typeof c.text === "string") parts.push(c.text);
+        }
+      }
+      outText = parts.join("");
+    }
+
+    return {
+      output: parseJsonText(outText, usage),
+      usage,
+      model: typeof body.model === "string" ? body.model : targetModel,
+    };
+  }
+}
+
+/**
+ * 서버가 쓸 transport를 고르는 유일한 곳.
+ * 1) 테스트 모드(BM_TEST_MODE=1 & BM_AI_TRANSPORT=fixture) → FixtureTransport
+ * 2) BM_AI_PROVIDER=openai → OpenAiApiTransport (향후 OPENAI_API_KEY 연결 시 무수정 전환용)
+ * 3) 기본값 → 공식 Claude 구독 CLI(ClaudeCliTransport)
+ */
 export function createDefaultTransport(): AiTransport {
-  return isTestMode() ? new FixtureTransport() : new ClaudeCliTransport();
+  if (isTestMode()) return new FixtureTransport();
+  if (process.env.BM_AI_PROVIDER?.trim().toLowerCase() === "openai") return new OpenAiApiTransport();
+  return new ClaudeCliTransport();
 }
 
 // ── 설정 화면용 Claude 구독 연결 상태 점검 ────────────────
