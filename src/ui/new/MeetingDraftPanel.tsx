@@ -56,6 +56,16 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
   const sourceTitle = useRef<HTMLHeadingElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
   const resultTitle = useRef<HTMLHeadingElement>(null);
+  const focusResultPending = useRef(false);
+  useEffect(() => {
+    if (!focusResultPending.current || !result || confirmation) return;
+    focusResultPending.current = false;
+    const frame = requestAnimationFrame(() => {
+      resultTitle.current?.focus();
+      resultTitle.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [result, confirmation]);
   useEffect(() => {
     const ac = new AbortController();
     getSettings(ac.signal).then(s => {
@@ -112,9 +122,9 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
     lock.current = true; setBusy("generate"); setError(null);
     try {
       const draft = await generateMeetingDraft(snapshot.input, snapshot.estimate);
+      focusResultPending.current = true;
       setResult({ draft, input: snapshot.input, applied: false });
       setConfirmation(null);
-      requestAnimationFrame(() => { resultTitle.current?.focus(); resultTitle.current?.scrollIntoView({ block: "start", behavior: "smooth" }); });
     } catch (e) { setConfirmation(null); fail(e); }
     finally { lock.current = false; setBusy(null); }
   }
