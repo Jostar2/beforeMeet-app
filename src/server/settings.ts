@@ -30,7 +30,7 @@ export function claudeCliPresent(
   const bin = resolveClaudeBin(exists);
   if (isAbsolute(bin) || bin.includes("/")) return exists(bin);
   const dirs = (pathEnv ?? "").split(delimiter).filter(Boolean);
-  return dirs.some((dir) => exists(join(dir, bin)));
+  return dirs.some((dir) => exists(join(/*turbopackIgnore: true*/ dir, bin)));
 }
 
 const SETTINGS_KEY = "stages";

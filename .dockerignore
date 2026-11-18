@@ -1,0 +1,17 @@
+node_modules
+mcp-server/node_modules
+.next
+.next-*
+.git
+.gitignore
+.claude
+.data
+.e2e-data
+.private-submissions
+docs/submissions
+test-results
+playwright-report
+ui-audit
+evals/results
+*.log
+.DS_Store

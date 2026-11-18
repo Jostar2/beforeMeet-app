@@ -150,7 +150,7 @@ export function secureDbPermissions(path: string): void {
   if (path === ":memory:") return;
   for (const file of [path, `${path}-wal`, `${path}-shm`]) {
     try {
-      if (existsSync(file)) chmodSync(file, 0o600);
+      if (existsSync(/*turbopackIgnore: true*/ file)) chmodSync(/*turbopackIgnore: true*/ file, 0o600);
     } catch { /* 파일시스템이 POSIX 권한을 지원하지 않으면 건너뛴다 */ }
   }
 }

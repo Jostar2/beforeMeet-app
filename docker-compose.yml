@@ -1,0 +1,30 @@
+services:
+  beforemeet:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: beforemeet
+    ports:
+      - "3010:3010"
+    environment:
+      NODE_ENV: production
+      BM_DATA_DIR: /app/.data
+      BM_LAN: "1"
+      BM_ADMIN: "0"
+      BM_URL: ${BM_URL:-http://localhost:3010}
+      BM_CLAUDE_BIN: ${BM_CLAUDE_BIN:-claude}
+    volumes:
+      - beforemeet_data:/app/.data
+      # Claude 구독 CLI를 컨테이너 내부에서 호출할 경우 호스트에 설치된 claude 바이너리 및 인증 디렉터리를 읽기 전용/마운트로 연결하세요:
+      # - ~/.claude:/home/node/.claude
+      # - ~/.local/bin/claude:/home/node/.local/bin/claude:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3010/api/settings').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  beforemeet_data:

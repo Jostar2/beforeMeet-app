@@ -1,71 +1,40 @@
-# 핸드오프
+# 핸드오프 (2026-11-18 통합본)
 
-이 문서는 2026-11-03에 재작성됐다. 이전 판에는 "6 commits ahead", 마지막 커밋 `ae0fc93`, "claude-sonnet·claude-opus", "추론 강도 5단계", "판례집 검색 없음", "시나리오 1개"가 적혀 있었으나 모두 실제와 다르다. 아래 내용은 2026-11-03에 저장소에서 직접 확인한 값이다.
+이 문서는 2026-11-18에 `redesign/pre-meeting`과 `main`(`fix/code-review-2026-11-05` 포함)을 단일 코드베이스로 무손실 통합하고, Claude 구독 CLI 전송 계층 전환·보안 강화·컨테이너 패키징을 마친 현행 정본 상태를 기록한다.
 
-## 현재 상태
+## 현재 상태 요약
 
-### 브랜치·커밋
 | 항목 | 값 | 확인 방법 |
 |---|---|---|
-| 브랜치 | `redesign/pre-meeting` | `git branch --show-current` |
-| main 대비 앞선 커밋 | 30 | `git rev-list --count main..HEAD` |
-| main | `faa2b5d` (이전 제품) | `git rev-parse --short main` |
-| 마지막 커밋 | `f5797bb docs: 핸드오프 문서 추가` | `git log -1 --oneline` |
+| 정본 브랜치 | `main` (`redesign/pre-meeting`과 동기화) | `git log -1 --oneline main` |
+| 안전 백업 태그 | `backup/pre-unify-20261118` (`c3fcec9`) | `git tag -l 'backup/*'` |
+| DB 스키마 | `SCHEMA_VERSION = 9` (`node:sqlite`, WAL + `secure_delete = ON`, 권한 `0600`) | `src/server/db.ts` |
+| AI 전송 계층 | 공식 Claude Code 구독 CLI (`ClaudeCliTransport`, `claude -p --safe-mode`) / 테스트 모드 `FixtureTransport` | `src/ai/transport.ts` |
+| 선택 가능 모델 | `claude-sonnet-5-5` (가중치 1.0x), `claude-opus-5-5` (가중치 2.0x) | `src/ai/models.ts`, `src/domain/plan.ts` |
+| 단위·통합·MCP 테스트 | 508건 통과 (앱 499건 + `mcp-server` 9건) | `npm test` |
+| 브라우저 E2E·UI 감사 | Playwright E2E 45/45 통과 · UI 규칙 감사 70/70 통과 | `npm run test:e2e`, `npm run ui:audit` |
+| 정본 프리플라이트 | 폐기 브랜드·게이트웨이 문자열 0건 + 스키마 v9 + MCP 빌드/테스트 | `npm run check:ssot` |
+| 배포 패키징 | `Dockerfile`, `docker-compose.yml`, `scripts/backup-sqlite.mjs` (`/app/.data` 단일 볼륨) | `npm run backup:db` |
 
-### AI 모델·추론 강도
-- 단계별 기본 모델은 gpt-6 계열이다. `src/ai/models.ts`의 `STAGE_DEFAULTS`:
-  - `extract` → `gpt-6-sol`, effort `low`
-  - `cases` → `gpt-6-astra`, effort `medium`
-  - `compare` → `gpt-6-astra`, effort `high`
-  - `decision-draft` → `gpt-6-luna`, effort `low`
-- 추론 강도는 4단계다. `EFFORTS = ["low", "medium", "high", "xhigh"]` (`src/ai/models.ts`). `max`는 없다.
-- 호출 계열은 모델 이름으로 고른다(`modelFamily`). `gpt-`/`codex` → openai, `claude-` → anthropic, `gemini-` → gemini. 모르는 이름이면 호출하지 않는다.
-- 전송 경로는 모두의 AI 실험실 게이트웨이(`https://gateway.aitestbed.kr`) 하나다. Fable 전환은 이미 끝난 일이므로 해당 체크리스트는 이 문서에서 삭제했다.
+## 핵심 아키텍처·보안 반영 사항
 
-### 테스트·평가
-| 항목 | 값 | 근거 |
-|---|---|---|
-| 단위 테스트 | 322 | `tests/*.test.ts` |
-| e2e spec 파일 | 4 (`a11y`, `flow`, `privacy`, `visual`) | `e2e/` |
-| e2e 측정(실행되는 test) | 14 (a11y 6단계 + flow 1 + privacy 1 + visual 6화면) | `e2e/a11y.spec.ts`의 `STAGES`, `e2e/visual.spec.ts`의 `SCREENS` |
-| 합성 시나리오 | 3 (`payment-offline`, `delete-meaning`, `dashboard-beta`) | `evals/scenarios/` |
-| e2e 포트 | 3020 (개발 3010과 분리) | `playwright.config.ts` |
+1. **스키마 v9 통합 및 원문 완전 파기 (`src/server/db.ts`, `stance.ts`, `response.ts`)**
+   - `meetingDraftRuns`(v8)와 `briefViews`·`artifacts.purgedAt`(v9)을 단일 마이그레이션 체인으로 통합했다.
+   - 입장 제출(`submit-stance` 및 전 안건 `submit-response`) 시 `artifacts`와 `pastes` 원문을 비우고 커밋 직후 `VACUUM` + `PRAGMA wal_checkpoint(TRUNCATE)`를 실행해 디스크에 원문 바이트가 남지 않는다.
 
-### 구현 완료 항목
-- 판례집 거르기·검색: 상태·분류·역할·검색어를 한 줄에 두고 서버로 보낸다. `src/ui/casebook/CasebookScreen.tsx`.
-- MCP 서버: `list_meetings`에 단계·제출 인원·본인 제출 상태·공유 카드 수를 담는다. `mcp-server/{README,EXAMPLES}.md`.
-- RFC 입장 추출 검증: RFC 4021·3128. Precision·Recall 100%, F1 1.0. 문서 `test-data/`.
-- 화면 기준선(e2e visual): macOS 기준 이미지 6장만 있다(`e2e/__screenshots__/visual.spec.ts/*-darwin.png`).
+2. **Claude 구독 CLI 헤드리스 전송 계층 (`src/ai/transport.ts`, `SettingsScreen.tsx`)**
+   - 폐기된 실험실 게이트웨이 및 상용 API 키 참조를 전량 제거하고, 로컬에 로그인된 공식 `claude` CLI(`claude -p --output-format json --json-schema ... --no-session-persistence --safe-mode`)로 구조화 출력을 호출한다.
+   - 자식 프로세스 환경에서 외부 API 키 환경변수를 제거해 구독 인증(`claude.ai`)으로만 동작하며, CLI 출력 끝의 ANSI 이스케이프 시퀀스를 제거한 뒤 JSON을 파싱한다.
+   - 설정 화면(`/settings`)과 `POST /api/settings/test`는 `claude auth status`를 통해 실시간 구독 연결 상태(플랜 티어·이메일·지연 시간)를 점검한다.
 
-## 남은 일
+3. **정렬-브리프-결정 불변 조건 단일화 및 결정론적 충돌 가드**
+   - `briefInputHash`에 `alignments` 투영을 포함(`BRIEF_FORMAT = 3`)하고, 브리프 게시·재정렬·결정 작성 할 일(`computeTodos`) 및 `blockingConcerns`(`decide-aln:<agendaId>`, `inform-aln:<id>`), `draft-decision`, `buildPrecedentSnapshot`이 수락된 `decide` 정렬 항목을 일관되게 수용한다.
+   - `src/domain/conflict-guard.ts`가 참석자 간 수치+단위 불일치(예: `25초` vs `60초`, 단위 정규화 지원) 및 긍정/부정 극성 충돌을 감지해 `agreed` 오분류를 `decide`로 승격한다.
+   - 판례집(`POST /api/casebook/import`) 및 회의 공유 산출물(`GET /api/meetings/export`, `POST /api/meetings/import`)의 스키마 검증 백업·복원 경로를 제공한다.
 
-### 1. AI provider 기준 — 해결됨 (2026-11-03)
-게이트웨이 단일(2026-11-01 결정)을 기준으로 삼아 코드를 문서에 맞췄다. `readApiKey()`는 이제 `LAB_API_KEY` → macOS 키체인 `aitestbed-team-key`만 본다. `OPENAI_API_KEY`·`ANTHROPIC_API_KEY`는 읽지 않는다.
-이유는 문서 불일치만이 아니라 실제 결함이었다. `LabGatewayTransport`는 주소를 항상 `gatewayBaseUrl()`로 잡고 다른 엔드포인트 분기가 없다(`src/ai/transport.ts:357`). 그 상태에서 개인 OpenAI 키가 셸에 남아 있으면 그 키를 게이트웨이 Bearer로 보내 401이 나고, 키체인의 팀 키를 가로챈다.
-회귀 테스트: `tests/ai-transport.test.ts` "readApiKey: 게이트웨이 단일이므로 OPENAI_API_KEY·ANTHROPIC_API_KEY는 집지 않는다".
-근거: `src/server/settings.ts:99-108`, `AGENTS.md`, `docs/spec/product.md` "AI 경로"
-
-### 2. `product.md`의 MCP 범위 — 해결됨 (2026-11-03)
-MCP 서버를 v0 범위에 포함한다. `docs/spec/product.md`의 "들어감"에 추가하고 "안 들어감" 줄에서 제거했다.
-
-### 3. 기준선 봉인·평가셋 v0 — 해결됨 (2026-11-04)
-평가셋 v0는 시나리오 3개(`payment-offline`, `delete-meaning`, `dashboard-beta`) + "맥락에 없음" 함정 6건으로 확정. 2026-11-03T07:26:39Z 실행(커밋 `09964d0`, 프롬프트 v2) 결과를 `evals/baseline/v0-baseline.{json,md}`로 봉인(커밋 `d7ef768`). 재현율 93%, 함정 기권율 100%, 단계 실패 0. 프롬프트·모델을 바꾸면 이 기준선과 비교한다. 기준선 교체는 새 디렉터리(`v1-baseline/`)로, v0를 덮어쓰지 않는다.
-근거: `evals/baseline/README.md`, `evals/scenarios/`
-
-### 현재 미결
-- 리눅스 스크린샷 기준선(남은 일 5번)
-- main 병합(남은 일 6번)
-- 7절 1번(직접 겪은 동상이몽 사건)·2번(파일럿 팀) 답 — 측정 불가 구간
-- 7절 4번(제품 형태): 독립 웹 외 스킬·CLI + 얇은 웹도 허용. 기준선을 못 이기면 스킬·플러그인으로 전환(30_종합.md:86).
-
-### 4. 390px 재측정 — 해결됨 (2026-11-04)
-`npm run ui:audit`로 1280×860·390×844 전체 64화면 측정. 실패 0/64. 390px 최대 화면 높이 1.81(org-precedent·par-precedent), 글자 크기 4종·굵기 2종 기준 합격. 결과: `ui-audit/results/2026-11-04T02-32-01-733Z/`.
-근거: `scripts/ui-audit.mjs`, `docs/spec/ui-rules.md`
-
-### 5. 리눅스 스크린샷 기준선
-화면 기준선 이미지는 darwin 것만 있다. 리눅스에서 e2e를 돌리면 기준 이미지가 없어 실패한다.
-근거: `e2e/__screenshots__/visual.spec.ts/`, `playwright.config.ts`
-
-### 6. main 병합
-`redesign/pre-meeting`이 main보다 30 커밋 앞서 있다. 병합 전 `npm run verify`가 필요하다.
-근거: `git rev-list --count main..HEAD`, `docs/spec/harness.md`
+4. **보안 강화·스코프 격리·MCP 정상화·AI 기본법 고지**
+   - Slack 연동 설정(`webhookUrl`, `botToken`, `signingSecret`)을 `.data/secret` 파생 키(HKDF-SHA256 + AES-256-GCM, `enc:v1:...`)로 암호화 저장하고, `signingSecret` 미설정 시 `/api/slack/interactions` 요청을 즉시 `401`로 차단하며, `select_identity` 계정 가로채기 및 기존 웹 초안 노출을 막았다.
+   - 스트리밍 ZIP 해제(`src/ui/workspace/stance/zip.ts`)로 누적 해제 상한을 넘는 ZIP bomb을 즉시 중단하고, `scanSensitiveContent`(`src/domain/sensitive.ts`)로 주민등록번호·API 비밀키·개인키 블록 업로드를 차단한다.
+   - 참석자 토큰의 판례집 조회 범위를 본인 회의(제출 완료 후) 및 `precedentLinks` 연결 판례로 격리했으며(관리자는 전체 열람), `/p/[token]` 진입 시 `HttpOnly; SameSite=Lax` 쿠키를 설정한다.
+   - `mcp-server`가 민감 파일명·본문 스캐너, 안건별 `responses` 제출, 현행 `published.content.sections` 브리프 포맷과 완전히 호환되며 루트 `npm test`와 CI에서 함께 검증된다.
+   - 홈(`/`), 새 회의(`/new`), 작업공간(`/p/[token]`)에 AI 기본법 제31조 고지 문구를 일관되게 표시한다.

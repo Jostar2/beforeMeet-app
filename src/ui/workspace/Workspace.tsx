@@ -133,7 +133,6 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
           <Content key={`${tab}:${focus.seq}`} view={view} token={token} send={send} navigate={navigate} focusId={focus.id} />
         </Tabs>
       </div>
-      <p className={styles.aiLawNotice}>생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>
       {estimateDialog}
     </>
   );

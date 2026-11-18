@@ -14,6 +14,8 @@
     "test": "tsx --test tests/*.test.ts && npm --prefix mcp-server test",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm test",
+    "check:ssot": "node scripts/check-ssot.mjs",
+    "backup:db": "node scripts/backup-sqlite.mjs",
     "start:lan": "BM_LAN=1 BM_ADMIN=0 next start -H 0.0.0.0 --port 3010",
     "verify": "npm run check && npm run build && npm run test:e2e",
     "eval": "tsx evals/run.ts",

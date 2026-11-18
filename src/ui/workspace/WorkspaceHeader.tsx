@@ -122,6 +122,7 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
                   organizer ? <span key="org">여는 사람 {organizer.name}</span> : null,
                   <span key="me">{me.name} · {me.roleLabel}</span>,
                   onReload ? <Refreshed key="refresh" loadedAt={loadedAt} /> : null,
+                  <span key="ai-law">생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다</span>,
                 ]}
               />
             </div>

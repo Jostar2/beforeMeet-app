@@ -91,4 +91,4 @@
   - 1280px: 첫 화면 Label 8 초과, 전체 Label 20 초과, 첫 화면 버튼 6 초과, 같은 이름 버튼 3개 이상. 버튼에서 입력 역할의 combobox(native select와 같은 분류), 탭, 진행 단계 탐색(nav), 글자 모양 트리거(List 행 제목, Collapsible 줄, 인용)는 뺀다. 진행 단계 탐색 개수는 navigationControlsInFold로 따로 기록한다. Counter는 Label로 세지 않는다
   - 페이지 높이: 내 입장·사례·브리프 탭이 1280px에서 1.5화면, 390px에서 3화면 초과
   - 결과는 `ui-audit/results/<시각>/`(`results.json`, `summary.md`, 위쪽만 자른 전체 페이지 jpeg)에 두고, 하나라도 실패하면 exit 1. `--screens <접두>`, `--no-build`, `--port`, `--out`, `--rea`(REA 접근성 요약) 옵션이 있다.
-- `npm run ui:vision`(`scripts/ui-vision.mjs`, 수동, 비용 있음): ui-audit 결과 폴더(기본 최신)의 스크린샷을 3장씩 실험실 게이트웨이(`/v1/responses`, 기본 gpt-6-astra)에 기준 이미지(GitHub PR 대화 화면) 1장과 함께 보내 Linear·GitHub 대비 정돈도(1~10)와 원인 5개, 고칠 방법을 받는다. `scripts/ui-baseline.json`(지난 감사 점수)과 나란히 `vision.json`·`vision.md`에 적는다. 목표: 모든 화면 7 이상.
+- `npm run ui:vision`(`scripts/ui-vision.mjs`, 수동): ui-audit 결과 폴더(기본 최신)의 스크린샷을 Claude 구독 CLI로 기준 이미지와 비교해 Linear·GitHub 대비 정돈도(1~10)와 원인 5개, 고칠 방법을 받는다. `scripts/ui-baseline.json`(지난 감사 점수)과 나란히 `vision.json`·`vision.md`에 적는다. 목표: 모든 화면 7 이상.

@@ -9,7 +9,8 @@
 | `npm run build` | 프로덕션 빌드 | 화면·route 변경 |
 | `npm run test:e2e` | Playwright(고정 AI 응답 테스트 모드, 임시 DB) | 화면·흐름 변경 |
 | `npm run verify` | check → build → e2e | 커밋 전, PR 전 |
-| `npm run eval` | 실제 게이트웨이로 합성 시나리오 평가(비용 발생) | 프롬프트·모델·AI 단계 변경 뒤, 수동 |
+| `npm run check:ssot` | 폐기 브랜드·게이트웨이 문자열 검사, 스키마 버전 및 `mcp-server` 빌드·테스트 검증 | 모든 변경 |
+| `npm run eval` | Claude 구독 CLI로 합성 시나리오 평가 | 프롬프트·모델·AI 단계 변경 뒤, 수동 |
 
 ## 완료 기준 (변경 하나마다)
 1. 동작을 바꿨으면 `docs/spec/`의 해당 문장을 같은 커밋에서 고친다.
@@ -22,7 +23,7 @@
 - **domain 순수 함수** (`tests/brief.test.ts`, `tests/permissions.test.ts`, `tests/readiness.test.ts`): 입력 스냅샷 → 출력.
 - **명령 통합** (`tests/commands-*.test.ts`): `:memory:` DB + `dispatch`. 흐름 전체를 한 테스트로 끝까지 도는 `tests/flow.test.ts`가 있어야 한다(등록 → 추출 → 제출 → 사례 → 답 → 공개 → 비교 → 분류 → 게시 → 결정 → 판례 → 대체).
 - **개인정보 불변 조건** (`tests/privacy.test.ts`): 흐름의 매 단계에서 모든 참석자의 뷰를 JSON으로 직렬화해 다른 사람의 작업물 내용·후보 문장·근거 인용 문자열이 들어 있지 않은지 문자열 검색으로 확인한다. 제출 전 남의 카드, 공개 전 남의 답도 같은 방식.
-- **AI 단계** (`tests/ai-*.test.ts`): 고정 transport로 정상 출력, 스키마 위반(재시도 후 실패), 존재하지 않는 id·줄 범위(버림), 권한 경계(공유 단계 입력에 작업물이 없는지) 확인. 게이트웨이 요청 본문 형식(계열별 엔드포인트, strict schema, tool_choice)도 스냅샷으로 확인.
+- **AI 단계** (`tests/ai-*.test.ts`): 고정 transport로 정상 출력, 스키마 위반(재시도 후 실패), 존재하지 않는 id·줄 범위(버림), 권한 경계(공유 단계 입력에 작업물이 없는지) 확인. `ClaudeCliTransport` 인자·환경변수 격리·ANSI 제거·타임아웃 처리도 단위 테스트로 확인.
 - **e2e** (`e2e/*.spec.ts`): 두 브라우저 컨텍스트 이상(여는 사람 + 참석자)으로 실제 화면을 끝까지 돈다. 고정 AI 응답은 `e2e/fixtures/ai/*.json`.
   - 실행: **빌드가 먼저 돼 있어야 한다**(`npm run build` 뒤 `npm run test:e2e`, `npm run verify`는 이 순서로 돈다). `playwright.config.ts`의 webServer는 `rm -rf .e2e-data && BM_ADMIN=1 BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture BM_DATA_DIR=.e2e-data npx next start -H 127.0.0.1 --port 3020`만 한다. 빌드가 없거나 옛 빌드면 그 빌드로 돈다. `reuseExistingServer`는 끈다(테스트 모드가 아닌 서버를 재사용하지 않게). chromium 하나, 순서대로(`fullyParallel: false`, worker 1).
   - `flow.spec.ts`: 화면만으로 회의 1건 전체. 컨텍스트 4개(여는 사람 PM + 디자인·백엔드·인프라).
