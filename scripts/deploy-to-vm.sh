@@ -14,7 +14,12 @@ SSH_KEY="${2:-}"
 VM_HOST="${TARGET#*@}"
 SSLIP_HOST="$(echo "${VM_HOST}" | tr '.' '-').sslip.io"
 
-SSH_OPTS=(-o StrictHostKeyChecking=accept-new)
+SSH_OPTS=(
+  -o StrictHostKeyChecking=accept-new
+  -o ControlMaster=auto
+  -o ControlPath="/tmp/bm-ssh-%C"
+  -o ControlPersist=10m
+)
 if [ -n "${SSH_KEY}" ]; then
   SSH_OPTS+=(-i "${SSH_KEY}")
 fi
@@ -34,6 +39,8 @@ ssh "${SSH_OPTS[@]}" "${TARGET}" "bash /opt/beforemeet/app/scripts/vm-bootstrap.
 echo "[deploy-vm] 3/4 환경변수(.env.vm) 확인 및 프로덕션 컨테이너 빌드·기동..."
 ssh "${SSH_OPTS[@]}" "${TARGET}" "SSLIP_HOST='${SSLIP_HOST}' bash -s" <<'REMOTE'
 set -euo pipefail
+SUDO=""
+[ "$(id -u)" -ne 0 ] && SUDO="sudo -E"
 cd /opt/beforemeet/app/deploy/vm
 if [ ! -f .env.vm ]; then
   cat > .env.vm <<EOF
@@ -45,20 +52,22 @@ EOF
   echo "[deploy-vm] 기본 .env.vm 생성 완료 (BM_URL=https://${SSLIP_HOST})"
 fi
 export $(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' .env.vm | xargs)
-sudo -E docker compose -f docker-compose.vm.yml up -d --build
+${SUDO} docker compose -f docker-compose.vm.yml up -d --build
 REMOTE
 
 echo "[deploy-vm] 4/4 컨테이너 기동 상태 및 관리자 토큰 확인..."
 ssh "${SSH_OPTS[@]}" "${TARGET}" "bash -s" <<'CHECK'
 set -euo pipefail
+SUDO=""
+[ "$(id -u)" -ne 0 ] && SUDO="sudo"
 for i in $(seq 1 30); do
-  if sudo docker exec beforemeet node -e "fetch('http://127.0.0.1:3010/api/settings').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null; then
+  if ${SUDO} docker exec beforemeet node -e "fetch('http://127.0.0.1:3010/api/settings').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null; then
     echo "[deploy-vm] 컨테이너 헬스체크 통과 (HTTP 200 OK)"
     break
   fi
   sleep 2
 done
-ADMIN_TOKEN="$(sudo docker exec beforemeet cat /app/.data/admin-token 2>/dev/null || true)"
+ADMIN_TOKEN="$(${SUDO} docker exec beforemeet cat /app/.data/admin-token 2>/dev/null || true)"
 echo "------------------------------------------------------------"
 echo "관리자 토큰 (웹 화면 우측 상단 또는 설정 화면에서 입력):"
 echo "  ${ADMIN_TOKEN}"
