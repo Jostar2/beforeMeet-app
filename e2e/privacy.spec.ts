@@ -91,9 +91,6 @@ async function newPerson(browser: Browser, base: Omit<Person, "page" | "watch" |
   };
 }
 
-/** 화면에 노출되면 안 되는 작업물 표식들. 원문(ART·TAIL)은 뷰에서 내려오지 않으므로 이름(FILE)만 체크한다.
- *  forbidden에는 남의 작업물 이름이 보이지 않는지를, required에는 본인 작업물 이름이 보이는지를 검사한다. */
-const artifactMarks = (p: Person) => [mark("ART", p.key), mark("TAIL", p.key), mark("FILE", p.key)];
 /** forbidden 전용: 원문(ART·TAIL)은 API 응답에도 오지 않으므로 이름(FILE)만 누출을 검사한다. */
 const artifactForbidden = (p: Person) => [mark("FILE", p.key)];
 /** required 전용: 본인 화면에 작업물 이름이 보이는지 확인한다(원문은 화면에 렌더되지 않는다). */
@@ -129,6 +126,7 @@ test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이
     for (const p of people) {
       const page = p.page;
       await page.goto(`/p/${p.token}?tab=stance`);
+      await page.getByRole("button", { name: /자료에서 추출/ }).click();
       const paste = page.getByRole("form", { name: "붙여넣기로 올리기" });
       await paste.getByLabel("이름").fill(p.file);
       await paste.getByLabel("내용").fill(`${p.art}\n${p.artTail}`);

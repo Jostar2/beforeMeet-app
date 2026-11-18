@@ -15,7 +15,7 @@
 1. 동작을 바꿨으면 `docs/spec/`의 해당 문장을 같은 커밋에서 고친다.
 2. 새 명령·상태 전이에는 성공 테스트 1개 이상과 **거부 테스트**(권한 없음, 잘못된 상태, revision 불일치 중 해당하는 것)를 둔다.
 3. 공유 데이터가 늘면 `tests/privacy.test.ts`의 누출 검사 대상에 넣는다.
-4. 화면을 바꿨으면 e2e에서 그 화면을 거치고 axe 검사(wcag2a, wcag2aa, wcag21aa)를 통과한다. 320px, 1280px 둘 다. `npm run ui:audit`(docs/spec/ui-rules.md 기준)도 통과한다.
+4. 화면을 바꿨으면 e2e에서 그 화면을 거치고 axe 검사(wcag2a, wcag2aa, wcag21aa)를 통과한다. 320px, 1280px 둘 다. `npm run ui:audit`(docs/spec/ui-rules.md 기준)도 통과한다. 공통 부품 변경은 열린 메뉴·일반/위험 대화상자·모달 안 달력·긴 도움말·복구 상태도 320px/1280px와 낮은 화면에서 실제 검토하고 `design-system-quality.spec.ts`의 기준 이미지와 동작 검사를 통과한다.
 5. `npm run verify` 통과. 실패를 건너뛰거나 테스트를 지워서 통과시키지 않는다.
 
 ## 테스트 층

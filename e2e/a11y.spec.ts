@@ -21,6 +21,22 @@ async function check(page: Page, label: string) {
   await expectNoHorizontalOverflow(page, label);
 }
 
+test("첫 방문 홈의 접근성과 회의 시작·초대 링크 진입", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /생각은 각자\.\s*결정은 함께\./ })).toBeVisible();
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 900 });
+    await check(page, `[첫 방문 ${width}px] 내 회의`);
+  }
+  await page.getByRole("button", { name: "초대 링크로 참여", exact: true }).click();
+  await expect(page.getByLabel("받은 링크", { exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "열기", exact: true }).click();
+  await expect(page.getByText("받은 링크를 붙여 넣으세요.", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "새 회의 만들기", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "새 회의", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "파일 선택", exact: true })).toBeVisible();
+});
+
 for (const stage of STAGES) {
   test(`axe·가로 넘침: ${stage}`, async ({ browser, request }) => {
     const seeded = await seedMeeting(request, stage);
@@ -53,7 +69,7 @@ for (const stage of STAGES) {
       if (who === organizer) {
         paths.push(
           { path: "/", label: "내 회의" },
-          { path: "/new", label: "새 회의" },
+          { path: "/new", label: "새 회의 직접 작성", ready: async (p) => { await p.getByRole("button", { name: "자료 없이 직접 작성", exact: true }).click(); } },
           {
             path: "/casebook",
             label: "판례집",
@@ -87,8 +103,8 @@ for (const stage of STAGES) {
 
       // 씨앗이 그 단계까지 갔는지 화면으로 확인(빈 화면을 검사하고 통과하지 않게).
       await page.goto(`${who.link}?tab=stance`);
-      if (stage === "created") await expect(page.getByText("아직 후보가 없습니다.", { exact: false })).toBeVisible();
-      else await expect(page.locator("#stance-share").getByText(/^제출함/)).toBeVisible();
+      if (stage === "created") await expect(page.getByRole("heading", { name: "회의 전에, 내 생각부터." })).toBeVisible();
+      else await expect(page.locator("#stance-share").getByText("준비를 마쳤습니다")).toBeVisible();
       if (stage !== "created") {
         await page.goto(`${who.link}?tab=cases`);
         const revealed = STAGES.indexOf(stage) >= STAGES.indexOf("revealed");

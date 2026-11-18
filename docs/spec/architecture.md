@@ -51,12 +51,13 @@ evals/           합성 시나리오, 평가 실행기
 | 메서드·경로 | 인증 | 내용 |
 |---|---|---|
 | `POST /api/meetings` | 관리자 | 회의 생성(프로세스 기준 시간당 30개). 본문: 회의·참석자·안건. 응답: meetingId, 참석자별 링크 토큰 |
+| `POST /api/meeting-draft` | 관리자 | 생성 전 자료 분석. `estimate`로 파일·모델·설정에 묶인 해시와 처리량 확인, `generate`로 제목·목적·질문·배경 초안과 검증한 원문 줄 반환. 회의·참석자를 만들지 않음 |
 | `GET /api/view` | `Authorization: Bearer <token>` | 행위자 기준 `MeetingView` |
 | `POST /api/command` | Bearer | 본문 `Command`(zod 검증). 응답 `{ok:true, result, view}` 또는 `{ok:false, error:{code, message}}` |
 | `GET /api/casebook` | Bearer(아무 회의든 유효 링크) | 판례 목록(쿼리 status: active/superseded/all, category, q). 역할 필터는 화면에서. 범위는 domain.md "판례집 열람 범위" |
 | `GET /api/casebook/[code]` | Bearer | 판례 상세. `?format=md`면 Markdown. 범위 밖이면 `not_found` |
 | `POST /api/estimate` | Bearer | 본문 AI 명령. 실행하지 않고 처리량 예상 `estimate`(이번 처리량, 회의·월 누적, 실행 뒤 남는 월 처리량, team 초과 요금, 막히면 `blocked{code,message}`) |
-| `POST /api/parse` | 없음 | multipart `file`. DOCX·PDF·AI 대화 JSON → 텍스트. team 요금제만. 원본은 저장하지 않는다 |
+| `POST /api/parse` | 관리자 또는 유효 참석자 | 같은 출처의 multipart `file`. DOCX·PDF·AI 대화 JSON → 텍스트. team 요금제만. 파일 상한+64KiB까지 스트림으로 읽고 원본은 저장하지 않는다 |
 | `GET /api/settings` | 없음 | 단계별 설정, 키 존재 여부, 이 요청의 관리자 여부(`admin`, `adminVia`), `lan`, 테스트 모드, 요금제·이번 달 처리량(`plan`), 고를 수 있는 모델 |
 | `PUT /api/settings` | 관리자 | 단계별 모델·강도(`stages`), 요금제(`plan`: free/team) 저장 |
 | `POST /api/settings/test` | 관리자 | 게이트웨이 연결 시험, 모델 목록 |

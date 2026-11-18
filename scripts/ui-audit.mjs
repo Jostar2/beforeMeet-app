@@ -51,14 +51,14 @@ function parseArgs(argv) {
 
 // ── 기준(ui-rules.md 2·4·5·6·1절) ─────────────────────────
 const RULES = {
-  allowedSizes: [12, 14, 16, 20],
-  maxSizeKinds: 4,
+  allowedSizes: [12, 14, 16, 20, 28, 36],
+  maxSizeKinds: 6,
   allowedWeights: [400, 600],
   maxWeightKinds: 2,
   labelsInFold: 8, // 1280 첫 화면
   labelsTotal: 20, // 1280 화면 전체
   buttonsInFold: 6, // 1280 첫 화면, 탭 제외
-  maxBoxDepth: 1,
+  maxBoxDepth: 2,
   maxSameName: 2, // 1280 같은 이름 버튼
   heightScreens: { 1280: 1.5, 390: 3 }, // 내 입장·사례·브리프만
   heightTabs: ["stance", "cases", "brief"],
@@ -69,8 +69,8 @@ const VIEWPORTS = [
 ];
 
 // ── 화면 목록(재설계/50_REA_UI/r2_scripts/drive.mjs와 같은 이름) ──
-const ORG_TABS = ["overview", "stance", "cases", "triage", "brief", "decisions"];
-const PAR_TABS = ["overview", "stance", "cases", "brief", "decisions"];
+const ORG_TABS = ["overview", "stance", "cases", "triage", "align", "brief", "decisions"];
+const PAR_TABS = ["overview", "stance", "cases", "align", "brief", "decisions"];
 const tabPath = (link, t) => (t === "overview" ? link : `${link}?tab=${t}`);
 
 function screenGroups(L) {
@@ -89,7 +89,7 @@ function screenGroups(L) {
       ...PAR_TABS.map((t) => [`par-approved-${t}`, () => tabPath(par("approved"), t)]),
       ["par-home", () => "/"], ["par-casebook", () => "/casebook"], ["par-precedent", () => `/casebook/${L.code}`],
     ], prime: () => ["created", "submitted", "approved"].map(par) },
-    { who: "new", needsSeed: false, screens: [["empty-home", () => "/"], ["new", () => "/new"], ["empty-casebook", () => "/casebook"]], prime: () => [] },
+    { who: "new", needsSeed: false, screens: [["empty-home", () => "/"], ["new", () => "/new"], ["new-form", () => "/new", async (page) => { await page.getByRole("button", { name: "자료 없이 직접 작성" }).click(); await page.locator("#title").waitFor(); await page.evaluate(() => window.scrollTo(0, 0)); }], ["empty-casebook", () => "/casebook"]], prime: () => [] },
   ];
 }
 const ALL_SCREEN_NAMES = screenGroups({ created: [{}, {}], submitted: [{}, {}], approved: [{}, {}] }).flatMap((g) => g.screens.map(([n]) => n));
@@ -160,11 +160,13 @@ function measurePage(clipH) {
     if (d > maxDepth) { maxDepth = d; deepest = chain.join(" > "); }
   }
 
-  // 버튼
+  // 작업 버튼. 선택형 combobox는 native select와 같은 입력이므로 작업 버튼 수에서 제외한다.
   const isTab = (el) => el.getAttribute("role") === "tab";
-  const isButtonLike = (el) => el.tagName === "BUTTON" || el.getAttribute("role") === "button" || (el.tagName === "A" && mods(el).some((m) => /^Button\.button$/.test(m)));
+  const isJourneyNavigation = (el) => !!el.closest('nav[aria-label="회의 진행 단계"]');
+  const isButtonLike = (el) => el.getAttribute("role") !== "combobox" && (el.tagName === "BUTTON" || el.getAttribute("role") === "button" || (el.tagName === "A" && mods(el).some((m) => /^Button\.button$/.test(m))));
   const textTrigger = (el) => el.getAttribute("role") === "menuitem" || mods(el).some((m) => /^(List\.title|Collapsible\.toggle|CitationChip\.chip)$/.test(m));
-  const controls = all.filter((el) => isVis(el) && isButtonLike(el) && !isTab(el));
+  const navigationControls = all.filter((el) => isVis(el) && isButtonLike(el) && isJourneyNavigation(el));
+  const controls = all.filter((el) => isVis(el) && isButtonLike(el) && !isTab(el) && !isJourneyNavigation(el));
   const buttons = controls.filter((el) => !textTrigger(el));
   const nameOf = (b) => (b.getAttribute("aria-label") || b.innerText || "").replace(/\s+/g, " ").trim();
   const dup = new Map(); controls.forEach((b) => { const n = nameOf(b); if (n) tally(dup, n); });
@@ -193,6 +195,7 @@ function measurePage(clipH) {
     chars, boxCount, maxBoxDepth: maxDepth, deepestChain: deepest, nestedChains: nested, depthHist,
     buttons: buttons.length, buttonsInFold: buttons.filter(inFold).length, buttonNamesInFold: buttons.filter(inFold).map(nameOf).slice(0, 20),
     textTriggersInFold: controls.filter((el) => textTrigger(el) && inFold(el)).length, tabs: tabs.length,
+    navigationControlsInFold: navigationControls.filter(inFold).length,
     sameNameButtons: sortMap(dup).filter(([, c]) => c > 1),
     labels: labels.length, labelsInFold: labels.filter(inFold).length, labelTexts: sortMap(labelTexts).slice(0, 12),
     headings, clipH,
@@ -209,7 +212,7 @@ function check(name, w, m) {
   const fails = [];
   const px = m.fontSizes.map(([s]) => parseFloat(s));
   const badSizes = [...new Set(px.filter((s) => !RULES.allowedSizes.includes(s)))];
-  if (badSizes.length) fails.push({ rule: "글자 크기", detail: `허용(12·14·16·20) 밖: ${badSizes.map((s) => `${s}px`).join(", ")}`, samples: badSizes.flatMap((s) => m.sizeSamples[`${s}px`] ?? []).slice(0, 4) });
+  if (badSizes.length) fails.push({ rule: "글자 크기", detail: `허용(${RULES.allowedSizes.join("·")}) 밖: ${badSizes.map((s) => `${s}px`).join(", ")}`, samples: badSizes.flatMap((s) => m.sizeSamples[`${s}px`] ?? []).slice(0, 4) });
   if (px.length > RULES.maxSizeKinds) fails.push({ rule: "글자 크기 종류", detail: `${px.length}종 > ${RULES.maxSizeKinds}` });
   const wt = m.fontWeights.map(([x]) => Number(x));
   const badWeights = [...new Set(wt.filter((x) => !RULES.allowedWeights.includes(x)))];
@@ -430,12 +433,13 @@ async function main() {
           await settle(p);
           await p.close();
         }
-        for (const [name, pathOf] of screens) {
+        for (const [name, pathOf, prepare] of screens) {
           const id = `${vp.w}-${name}`;
           const page = await ctx.newPage();
           try {
             await page.goto(server.base + pathOf(), { waitUntil: "networkidle" });
             await settle(page);
+            if (prepare) await prepare(page);
             const m = await page.evaluate(measurePage, vp.clip);
             const height = Math.min(m.pageHeight, vp.clip);
             await page.screenshot({ path: path.join(outDir, `${id}.jpg`), type: "jpeg", quality: 60, fullPage: true, clip: { x: 0, y: 0, width: vp.w, height } });

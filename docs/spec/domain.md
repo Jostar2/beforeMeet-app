@@ -71,3 +71,14 @@
 4. 승인·확인 이벤트는 대상 revision을 저장하고, 대상이 바뀌면 stale로 판정된다.
 5. Precedent는 생성 뒤 snapshot이 바뀌지 않는다. code는 재사용하지 않는다.
 6. 같은 DB 상태에서 `compileBrief`는 같은 결과를 낸다.
+
+
+## 안건별 직접 답변과 기존 카드 연결 (2026-11-13)
+- `save-response`는 본인 전용 초안을 저장한다. `submit-response`는 사용자가 최종 확인한 안건의 답변·결정 요청·압축문만 shared 카드로 만든다. 답변·압축문은 전제(assumption), 결정 요청은 질문(question) 카드이며 같은 문장은 한 번만 만든다. 공유된 카드 ID가 기존 정렬·근거 검증·브리프의 인용 대상이다.
+- 제출 명령은 확인한 `expectedRevision`과 `expectedSummaryRevision`을 필수로 받는다. 답변이나 포함할 압축문의 revision이 바뀌면 충돌로 거부한다. `expectedSummaryRevision: null`은 압축문을 공유에서 제외한다(Slack처럼 압축문 미리보기가 없는 경로).
+- 제출과 공유 카드 생성, 포함한 요약 confirmedAt 기록, 해당 안건의 paste 원문 파기는 같은 트랜잭션이다. 초안·paste 원문은 공유 카드로 복사하지 않는다. 중복 제출은 거부하고 카드를 추가하지 않는다.
+- 모든 현재 안건의 답변을 제출했을 때 `submissions.submittedAt`을 채워 남의 입장 열람을 연다. 기존 카드 기반 `submit-stance` 흐름은 그대로 유지한다.
+- 제출한 response와 summary는 수정할 수 없다. 생성된 shared 카드는 기존 카드 revision·변경 전파 규칙을 따른다. 화면에는 제출 당시 답변과 현재 공유 카드가 별도로 존재한다.
+
+- 스키마 6→7은 과거 submitted 응답의 thought·blocker만 shared 카드로 연결한다. 미확인 요약·draft·paste 원문은 옮기지 않는다. 이미 새 경로로 연결한 responseId와 결정적 카드 ID로 중복을 막는다. 이전의 첫 안건 제출로 열린 전역 열람 게이트는 모든 안건 완료 조건으로 복구하며, 기존 `stance.submitted` 이력이 있는 카드 흐름은 보존한다.
+- 공유 카드 수정·철회는 해당 카드를 인용한 정렬 항목을 `evidenceChanged`로 표시한다. 그 항목은 수락할 수 없고 새 브리프 초안에서 제외한다. 다시 정렬이 성공하면 이전 결과를 기각 이력으로 남기고 새 제안만 현재 결과로 보여 준다. 과거 게시본 스냅샷은 바꾸지 않는다.

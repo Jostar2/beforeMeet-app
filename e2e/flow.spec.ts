@@ -3,6 +3,7 @@
 // 합성 자료만 쓴다.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { confirmAiRun, expectTestModeBanner, openFold, openTab } from "./helpers";
+import { chooseOption } from "./controls";
 
 interface Person { name: string; role: string; artifact: string; page: Page }
 
@@ -32,6 +33,7 @@ const dialog = (page: Page) => page.locator("dialog[open]");
 async function createMeeting(page: Page) {
   await page.goto("/new");
   await expectTestModeBanner(page);
+  await page.getByRole("button", { name: "자료 없이 직접 작성", exact: true }).click();
   await page.locator("#title").fill("[합성] 결제 실패 처리 사전 조율");
   await page.locator("#goal").fill("결제 중 네트워크가 끊겼을 때의 동작을 출시 전에 하나로 맞춘다.");
 
@@ -41,25 +43,27 @@ async function createMeeting(page: Page) {
     if (i > 1) await page.getByRole("button", { name: "참석자 추가" }).click();
     const row = page.getByRole("listitem", { name: `참석자 ${i}`, exact: true });
     await row.getByLabel("이름").fill(PEOPLE[i].name);
-    // 역할은 자유 입력 + 제안 목록(datalist). 제안에 있는 값을 적는다.
+    // 역할은 자유 입력 + DS 제안 목록. 제안에 있는 값을 적는다.
     const role = row.getByRole("combobox", { name: "역할", exact: true });
     await role.fill(PEOPLE[i].role);
     await expect(role).toHaveValue(PEOPLE[i].role);
-    await expect(page.locator(`datalist#${await role.getAttribute("list")} option[value="${PEOPLE[i].role}"]`)).toHaveCount(1);
+    await expect(page.getByRole("listbox").getByRole("option", { name: PEOPLE[i].role, exact: true })).toBeVisible();
   }
-  // 마지막 역할 datalist가 열려 있을 수 있다. 닫지 않으면 다음 fill 키 입력이 combobox로 흘러든다.
+  // 마지막 역할 제안 목록을 닫고 다음 입력으로 진행한다.
   await page.keyboard.press("Escape");
 
   const a1 = page.getByRole("listitem", { name: "안건 1", exact: true });
   await a1.getByLabel("질문").fill(AGENDA_OWNED);
-  await a1.getByLabel("결정권자").selectOption({ label: `${PEOPLE[0].name} · ${PEOPLE[0].role} (나)` });
-  await a1.getByLabel("되돌림 가능성").selectOption({ label: "되돌리기 쉬움" });
+  await openFold(page, "결정 방식", a1);
+  await chooseOption(page, a1.getByLabel("최종 결정할 사람"), `${PEOPLE[0].name} · ${PEOPLE[0].role} (나)`);
+  await chooseOption(page, a1.getByLabel("결정 후 되돌릴 수 있나요?"), "되돌리기 쉬움");
 
   await page.getByRole("button", { name: "안건 추가" }).click();
   const a2 = page.getByRole("listitem", { name: "안건 2", exact: true });
   await a2.getByLabel("질문").fill(AGENDA_UNOWNED);
   // 결정권자는 비운다.
-  await expect(a2.getByText("결정권자가 없으면 ‘누가 정하나’가 안건이 됩니다.")).toBeVisible();
+  await openFold(page, "결정 방식", a2);
+  await expect(a2.getByLabel("최종 결정할 사람")).toHaveText("아직 정하지 않음");
 
   await page.getByRole("button", { name: "회의 만들기" }).click();
   await page.waitForURL(/\/p\/[^/?]+\?tab=overview/);
@@ -70,6 +74,7 @@ async function createMeeting(page: Page) {
 async function prepareStance(p: Person) {
   const page = p.page;
   await openTab(page, "내 입장");
+  await page.getByRole("button", { name: /자료에서 추출/ }).click();
   const paste = page.getByRole("form", { name: "붙여넣기로 올리기" });
   await paste.getByLabel("이름").fill(`${p.role}-메모.md`);
   await paste.getByLabel("내용").fill(p.artifact);
@@ -97,7 +102,7 @@ async function prepareStance(p: Person) {
   await expect(last.getByText("확인 필요(근거 없음)")).toBeVisible();
   await page.keyboard.press("1");
   const pick = last.getByRole("form", { name: "붙일 안건 고르기" });
-  await pick.getByLabel("안건").selectOption({ label: `2. ${AGENDA_UNOWNED}` });
+  await chooseOption(page, pick.getByLabel("안건"), `2. ${AGENDA_UNOWNED}`);
   await pick.getByRole("button", { name: "포함" }).click();
   await expect(queue.getByText("확인 3/3")).toBeVisible();
 
@@ -120,7 +125,7 @@ async function submitStance(p: Person) {
   await expect(dlg.getByText("원문과 후보는 공유되지 않습니다.", { exact: false })).toBeVisible();
   await dlg.getByRole("button", { name: "제출", exact: true }).click();
   await expect(dlg).toHaveCount(0);
-  await expect(page.locator("#stance-share").getByText(/^제출함/)).toBeVisible();
+  await expect(page.locator("#stance-share").getByText("준비를 마쳤습니다")).toBeVisible();
 }
 
 /** 열린 사례 중 첫 번째에 답한다. */
@@ -134,7 +139,7 @@ async function answerFirstOpenCase(page: Page, answer: string, reason: string) {
 /** 판례집(상태 전체: 유효 + 대체됨)의 판례 수. 없으면 0. */
 async function casebookTotal(page: Page): Promise<number> {
   await page.goto("/casebook");
-  await page.getByLabel("상태").selectOption({ label: "전체" });
+  await chooseOption(page, page.getByLabel("상태"), "전체");
   const count = page.getByText(/^판례 \d+건$/);
   // 상태를 "전체"로 바꾸면 거른 상태라 빈 문장이 "조건에 맞는 판례가 없습니다"가 된다.
   const empty = page.getByText(/^조건에 맞는 판례가 없습니다/);
