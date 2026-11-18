@@ -142,7 +142,7 @@ export function buildInput(db: Db, meetingId: Id, actorId: Id, request: RunReque
         const content = response.blocker ? `${response.thought}\n\n막히는 점: ${response.blocker}` : response.thought;
         if (content.trim()) materials.push({ label: "내 답변", content });
       }
-      const pastes = query(db, "pastes", `"agendaId" = ? AND "participantId" = ? AND "content" IS NOT NULL`, [request.agendaId, actorId], "createdAt");
+      const pastes = query(db, "pastes", `"agendaId" = ? AND "participantId" = ? AND "content" IS NOT NULL`, [request.agendaId, actorId], 'ORDER BY "createdAt"');
       for (const p of pastes) {
         if (p.content !== null) materials.push({ label: p.label, content: p.content });
       }
@@ -246,10 +246,12 @@ function authorize(ctx: Ctx, actor: Actor, request: RunRequest): void {
       if (hasOpenDecision(ctx.db, agenda.id)) throw invalid("이미 작성 중이거나 승인된 결정이 있습니다. 그 결정을 고치세요.");
       return;
     }
-    case "compress":
-      // 누구나 자기 안건에 실행 가능. 안건 존재만 확인.
+    case "compress": {
       loadAgenda(ctx, actor, request.agendaId);
+      const response = get(ctx.db, "responses", { agendaId: request.agendaId, participantId: actor.participantId });
+      if (!response || response.state === "submitted") throw invalid("제출 전 저장한 답변만 압축할 수 있습니다.");
       return;
+    }
     case "align":
       // 여는 사람만.
       if (!actor.isOrganizer) throw forbidden("회의를 연 사람만 할 수 있습니다.");
@@ -305,7 +307,8 @@ function checkRateLimit(ctx: Ctx, actor: Actor, now: string): void {
   if (meetingRecent >= AI_COST_LIMITS.runsPerMeetingPerHour) {
     throw new DomainError("rate_limited", `AI 실행은 한 회의에서 1시간에 ${AI_COST_LIMITS.runsPerMeetingPerHour}회까지입니다. 잠시 뒤 다시 시도하세요.`);
   }
-  const serverRecent = query(ctx.db, "aiRuns", `"startedAt" > ?`, [since]).length;
+  const draftRecent = (ctx.db.prepare("SELECT COUNT(*) AS n FROM meetingDraftRuns WHERE startedAt > ?").get(since) as { n: number }).n;
+  const serverRecent = query(ctx.db, "aiRuns", `"startedAt" > ?`, [since]).length + draftRecent;
   if (serverRecent >= AI_COST_LIMITS.runsPerServerPerHour) {
     throw new DomainError("rate_limited", `이 서버의 AI 실행은 1시간에 ${AI_COST_LIMITS.runsPerServerPerHour}회까지입니다. 잠시 뒤 다시 시도하세요.`);
   }
@@ -507,6 +510,7 @@ function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean
       if (!agendaId) throw invalid("compress 실행에 안건 id가 없습니다.");
       const response = get(ctx.db, "responses", { agendaId, participantId: run.actorId });
       if (!response) throw invalid("답변을 먼저 저장하세요. 답변이 없으면 압축 결과를 저장할 곳이 없습니다.");
+      if (response.state === "submitted" || staleInput) return { created: 0, skipped: 1 };
       // 기존 AI 요약이 있으면 갱신, 없으면 삽입. 사람이 직접 고친 요약(origin "manual")은 덮어쓰지 않는다.
       const existing = list(ctx.db, "summaries", { responseId: response.id })[0];
       if (existing && existing.origin === "manual") return { created: 0, skipped: 1 };
@@ -527,6 +531,10 @@ function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean
       // 정렬 결과를 alignments 테이블에 저장한다. agreed 포함 모든 bucket을 저장한다.
       const agendaId = run.targetId;
       if (!agendaId) throw invalid("align 실행에 안건 id가 없습니다.");
+      // 새 결과가 저장될 때만 이전 판을 이력으로 돌린다. 실패하면 기존 결과를 보존한다.
+      for (const previous of list(ctx.db, "alignments", { meetingId: run.meetingId, agendaId })) {
+        if (previous.status !== "dismissed") update(ctx.db, "alignments", { id: previous.id }, { status: "dismissed", declineReason: "다시 정렬한 새 결과로 대체됨" });
+      }
       let created = 0;
       for (const a of result.output) {
         const evidenceChanged = a.citations.some((ref) => !citationCurrent(ctx.db, run.meetingId, ref));

@@ -6,7 +6,7 @@ import { dirname } from "node:path";
 
 export type Db = DatabaseSync;
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 8;
 
 /** 버전 n → n+1 마이그레이션. 새 DB는 SCHEMA로 바로 최신 버전을 만든다. */
 /**
@@ -15,8 +15,16 @@ export const SCHEMA_VERSION = 6;
  * 3 → 4: 회의 수집 창·정렬 상태와 안건 기반 수집 테이블(responses·pastes·summaries·alignments).
  * 4 → 5: 알림 발송 기록(collectNotifiedAt·reminderNotifiedAt)과 참석자 Slack 사용자 id.
  * 5 → 6: aiRuns.inputChars(처리량 = AI에 보낸 입력 글자 수, 요금제 계량).
+ * 6 → 7: 과거에 제출된 직접 답변을 공유 카드 근거 경로에 연결한다. 미확인 요약·초안·원문은 제외한다.
+ * 7 → 8: 회의 생성 전 초안 실행의 계량·중복 방지 메타데이터(원문·초안 미저장).
  */
+const MEETING_DRAFT_RUNS = `
+CREATE TABLE IF NOT EXISTS meetingDraftRuns (id TEXT PRIMARY KEY, inputHash TEXT NOT NULL, model TEXT NOT NULL, effort TEXT NOT NULL, status TEXT NOT NULL, inputChars INTEGER NOT NULL DEFAULT 0, usage TEXT, startedAt TEXT NOT NULL, finishedAt TEXT);
+CREATE INDEX IF NOT EXISTS meetingDraftRuns_started ON meetingDraftRuns(startedAt);
+`;
+
 const MIGRATIONS: Record<number, (db: Db) => void> = {
+  7: (db) => db.exec(MEETING_DRAFT_RUNS),
   1: (db) => addColumnIfMissing(db, "aiRuns", "skipped", "INTEGER NOT NULL DEFAULT 0"),
   2: (db) => {
     addColumnIfMissing(db, "aiRuns", "request", "TEXT NOT NULL DEFAULT '{}'");
@@ -34,6 +42,27 @@ const MIGRATIONS: Record<number, (db: Db) => void> = {
     addColumnIfMissing(db, "participants", "slackUserId", "TEXT");
   },
   5: (db) => addColumnIfMissing(db, "aiRuns", "inputChars", "INTEGER NOT NULL DEFAULT 0"),
+  6: (db) => {
+    const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name));
+    if (!["responses", "cards", "events", "participants", "agenda", "submissions"].every((t) => tables.has(t))) return;
+    // 새 경로가 이미 만든 카드는 card.shared 이벤트의 responseId로 구분한다. 재개방해도 중복되지 않는다.
+    const source = `FROM responses r JOIN participants p ON p.id = r.participantId
+      WHERE r.state = 'submitted' AND p.removedAt IS NULL
+      AND NOT EXISTS (SELECT 1 FROM events e WHERE e.type = 'card.shared' AND json_extract(e.payload, '$.responseId') = r.id)`;
+    db.exec(`INSERT OR IGNORE INTO cards (id, participantId, meetingId, agendaId, kind, text, origin, candidateId, revision, status, createdAt, updatedAt)
+      SELECT 'card_response_' || r.id, r.participantId, r.meetingId, r.agendaId, 'assumption', trim(r.thought), 'manual', NULL, 1, 'shared', COALESCE(r.submittedAt, r.updatedAt), COALESCE(r.submittedAt, r.updatedAt)
+      ${source} AND length(trim(r.thought)) > 0;
+      INSERT OR IGNORE INTO cards (id, participantId, meetingId, agendaId, kind, text, origin, candidateId, revision, status, createdAt, updatedAt)
+      SELECT 'card_blocker_' || r.id, r.participantId, r.meetingId, r.agendaId, 'question', trim(r.blocker), 'manual', NULL, 1, 'shared', COALESCE(r.submittedAt, r.updatedAt), COALESCE(r.submittedAt, r.updatedAt)
+      ${source} AND length(trim(r.blocker)) > 0 AND trim(r.blocker) != trim(r.thought);
+      UPDATE submissions SET submittedAt = NULL
+      WHERE EXISTS (SELECT 1 FROM responses r WHERE r.participantId = submissions.participantId AND r.state = 'submitted')
+      AND NOT EXISTS (SELECT 1 FROM events e WHERE e.type = 'stance.submitted' AND e.targetId = submissions.participantId)
+      AND EXISTS (SELECT 1 FROM agenda a JOIN participants p ON p.meetingId = a.meetingId
+        WHERE p.id = submissions.participantId AND NOT EXISTS
+          (SELECT 1 FROM responses r WHERE r.agendaId = a.id AND r.participantId = p.id AND r.state = 'submitted'));
+    `);
+  },
 };
 
 /** 테이블이 없으면(마이그레이션 테스트가 일부 테이블만 만든 DB) 그대로 둔다. */
@@ -90,6 +119,7 @@ CREATE TABLE events (id TEXT PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, meetingId
 CREATE INDEX events_meeting ON events(meetingId);
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ${COLLECTION_TABLES}
+${MEETING_DRAFT_RUNS}
 `;
 
 /** path가 ":memory:"면 테스트용 메모리 DB. */

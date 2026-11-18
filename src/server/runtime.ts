@@ -109,6 +109,7 @@ function createRuntime(): Ctx {
   // 지난 프로세스에서 끝나지 못한 실행은 다시 이어 갈 수 없다. 실패로 닫아 동시 실행 한도에 잡히지 않게 한다.
   db.prepare("UPDATE aiRuns SET status = 'failed', error = ?, finishedAt = ? WHERE status IN ('queued', 'running')")
     .run("서버가 다시 시작되어 실행이 중단되었습니다. 다시 실행하세요.", new Date().toISOString());
+  db.prepare("UPDATE meetingDraftRuns SET status = 'failed', finishedAt = ? WHERE status = 'running'").run(new Date().toISOString());
   const secret = loadOrCreateSecret(join(dir, "secret"));
   const tokenPath = adminTokenPath(dir);
   (globalThis as RuntimeGlobal)[adminKey] = loadOrCreateAdminToken(tokenPath);

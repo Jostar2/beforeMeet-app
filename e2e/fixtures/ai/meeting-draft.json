@@ -1,0 +1,13 @@
+{
+  "title": "[고정 응답] 출시 범위 사전 조율",
+  "goal": "[고정 응답] 자료에서 확인한 출시 범위와 제약을 함께 검토한다.",
+  "nonGoals": null,
+  "successCriteria": null,
+  "evidence": [{"fileIndex":0,"startLine":1,"endLine":1}],
+  "agenda": [{
+    "question":"[고정 응답] 이번 출시에서 무엇을 먼저 진행할까요?",
+    "context":"[고정 응답] 제공한 자료를 바탕으로 우선순위를 확인해야 합니다.",
+    "evidence":[{"fileIndex":0,"startLine":1,"endLine":1}]
+  }],
+  "uncertainties":["[고정 응답] 누가 이 안건을 결정할지 확인해 주세요.","[고정 응답] 비목표와 성공 기준은 자료에서 확인하지 못했습니다."]
+}

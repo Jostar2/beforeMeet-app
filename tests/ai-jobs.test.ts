@@ -417,10 +417,10 @@ test("#6 공유 실행 실패: aiRuns.error·이벤트에 게이트웨이 본문
   assert.ok((r.error ?? "").includes(LEAK));
 });
 
-test("#28 DB 스키마 1 → 6: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 최신", () => {
-  assert.equal(SCHEMA_VERSION, 6);
+test("#28 DB 스키마 1 → 8: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 최신", () => {
+  assert.equal(SCHEMA_VERSION, 8);
   const fresh = openDb(":memory:");
-  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 6);
+  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
   const freshCols = (fresh.prepare("PRAGMA table_info(aiRuns)").all() as { name: string }[]).map((c) => c.name);
   assert.ok(freshCols.includes("skipped"));
 
@@ -431,7 +431,7 @@ test("#28 DB 스키마 1 → 6: aiRuns.skipped 열을 기본값 0으로 더하�
     PRAGMA user_version = 1;`);
   v1.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 6);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
   const row = get(db, "aiRuns", { id: "run_v1" })!;
   assert.equal(row.skipped, 0);
   assert.equal(row.created, 2);
@@ -450,7 +450,7 @@ test("DB 스키마 2인데 aiRuns.request가 없는 개발 DB(버전 1 중간에
     PRAGMA user_version = 2;`);
   old.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 6);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
   assert.deepEqual(get(db, "aiRuns", { id: "run_old" })!.request, {});
   insert(db, "aiRuns", { ...get(db, "aiRuns", { id: "run_old" })!, id: "run_new", request: { stage: "extract", artifactIds: ["art_1"] } });
   assert.deepEqual(get(db, "aiRuns", { id: "run_new" })!.request, { stage: "extract", artifactIds: ["art_1"] });
@@ -466,7 +466,7 @@ test("DB 스키마 3 → 4: meetings에 수집 창·정렬 상태 열을 더하�
   v3.close();
 
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 6);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
   const cols = (db.prepare("PRAGMA table_info(meetings)").all() as { name: string }[]).map((c) => c.name);
   assert.ok(cols.includes("collectionOpensAt") && cols.includes("collectionClosesAt") && cols.includes("alignState"));
   const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);

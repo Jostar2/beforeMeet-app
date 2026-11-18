@@ -17,7 +17,8 @@ export function meetingChars(db: Db, meetingId: Id): number {
 /** 이번 달(Asia/Seoul 달력 월, 실행 시작 시각 기준) 서버 전체 처리량. */
 export function monthChars(db: Db, nowIso: string): number {
   const { start, end } = monthRange(nowIso);
-  return sum(db, `startedAt >= ? AND startedAt < ?`, [start, end]);
+  const drafts = (db.prepare("SELECT COALESCE(SUM(inputChars), 0) AS n FROM meetingDraftRuns WHERE startedAt >= ? AND startedAt < ?").get(start, end) as { n: number }).n;
+  return sum(db, `startedAt >= ? AND startedAt < ?`, [start, end]) + drafts;
 }
 
 /** 화면용 요금제·사용량. 숫자만 담는다(내용 없음). */

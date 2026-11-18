@@ -11,6 +11,7 @@
 | `cases.json` | 사례 만들기 | `generate-cases` |
 | `compare.json` | 안건 비교 | `run-comparison` (agendaId 있음) |
 | `compare.goal.json` | 목적 비교 | `run-comparison` (agendaId null). 없으면 `compare.json` |
+| `align.json` | 직접 답변 정렬 | `run-align` (안건에 공유 입장 2명 이상) |
 | `decision-draft.json` | 결정문 초안 | `draft-decision` |
 
 ## 자리표시자
@@ -38,3 +39,5 @@
 - cases: 사례 2개(draft). 1번 판별력 있음, 2번 "판별력 낮음"(distinctGroups 1).
 - compare(안건): 후보 2개(constraint/inform, priority/decide). compare(목적): goal/clarify-goal 1개.
 - decision-draft: 결정 초안 1개(origin ai-draft).
+
+- align: `purpose`, `agenda`, `owner`, `participants[]{id,name,roleLabel,statements[]{id,type,kind,text,revision}}`, `missing[]`. 실제 공유 카드 ID 두 개를 인용한 decide 제안 1개를 반환한다. `tests/response-flow.test.ts`가 직접 답변 제출부터 AI 실행·수락·근거 변경·재정렬까지 검증한다.
