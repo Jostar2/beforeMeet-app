@@ -31,6 +31,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  */
 export function Dialog({ open, title, description, children, confirmLabel, cancelLabel = "취소", tone = "default", confirmDisabled, loading, onConfirm, onCancel }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const descId = useId();
@@ -51,6 +52,24 @@ export function Dialog({ open, title, description, children, confirmLabel, cance
   // 열린 채로 사라지면(화면 이동) 포커스만 돌려준다.
   useEffect(() => () => { opener.current?.focus(); }, []);
 
+  // Keep the focused field above the fixed action row after a viewport resize.
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!open || !body) return;
+    function revealFocus() {
+      const active = document.activeElement;
+      if (!body || !(active instanceof HTMLElement) || !body.contains(active)) return;
+      const field = active.getBoundingClientRect();
+      const viewport = body.getBoundingClientRect();
+      if (field.top < viewport.top + 8) body.scrollTop -= viewport.top + 8 - field.top;
+      else if (field.bottom > viewport.bottom - 8) body.scrollTop += field.bottom - viewport.bottom + 8;
+    }
+    const observer = new ResizeObserver(revealFocus);
+    observer.observe(body);
+    body.addEventListener("focusin", revealFocus);
+    return () => { observer.disconnect(); body.removeEventListener("focusin", revealFocus); };
+  }, [open]);
+
   function onKeyDown(e: KeyboardEvent<HTMLDialogElement>) {
     if (e.key !== "Tab" || !ref.current) return;
     const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null);
@@ -64,7 +83,7 @@ export function Dialog({ open, title, description, children, confirmLabel, cance
   return (
     <dialog
       ref={ref}
-      className={[styles.dialog, tone === "danger" ? styles.danger : ""].filter(Boolean).join(" ")}
+      className={styles.dialog}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
       onCancel={(e) => { e.preventDefault(); if (!loading) onCancel(); }}
@@ -73,7 +92,7 @@ export function Dialog({ open, title, description, children, confirmLabel, cance
     >
       {open ? (
         <>
-          <div className={styles.body}>
+          <div ref={bodyRef} className={styles.body}>
             <h2 id={titleId}>{title}</h2>
             {description ? <div id={descId} className={styles.desc}>{description}</div> : null}
             {children}

@@ -3,6 +3,7 @@
 // 수집 현황(참여율·미제출자) → 세 덩어리 목록(이미 맞음 / 정보 공유로 풀림 / 회의에서 정할 것) → 처리됨.
 // 여는 사람만 수락·기각한다. 참석자는 accepted만 본다(뷰가 이미 거른다).
 import { useState } from "react";
+import { ArrowRight, Check, GitCompareArrows } from "lucide-react";
 import type { Alignment } from "@/domain/types";
 import type { CollectionAgendaProgress } from "@/domain/view-types";
 import { Alert } from "../kit/Alert";
@@ -11,9 +12,12 @@ import { EmptyState } from "../kit/EmptyState";
 import { TextArea } from "../kit/Field";
 import { List } from "../kit/List";
 import { Meta } from "../kit/Meta";
+import { NextAction } from "../kit/NextAction";
+import { CardCitation } from "./CardCitation";
 import { useAction } from "./cases/hooks";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
+import styles from "./Align.module.css";
 
 type Bucket = Alignment["bucket"];
 
@@ -35,7 +39,7 @@ export function AlignTab(props: TabProps) {
   return <Align {...props} />;
 }
 
-function Align({ view, send }: TabProps) {
+function Align({ view, send, navigate }: TabProps) {
   const { pending, error, clearError, run } = useAction();
   const [openId, setOpenId] = useState<string | null>(null);
   const [dismissing, setDismissing] = useState<string | null>(null);
@@ -47,41 +51,54 @@ function Align({ view, send }: TabProps) {
     list.push(a);
     byAgenda.set(a.agendaId, list);
   }
+  const cardComparison = view.readiness.submitted > 0 && view.collection.agendas.some((p) => p.submitterCount < view.readiness.submitted);
+  // 카드 제출만 있는 안건에 직접 답변 부족 경고를 반복하지 않는다. 직접 답변·결과가 있으면 계속 보여 준다.
+  const visibleAgendas = view.collection.agendas.filter((p) => !cardComparison || p.submitterCount > 0 || (byAgenda.get(p.agendaId)?.length ?? 0) > 0);
 
   return (
-    <div>
+    <div className={styles.tab}>
       {error && <Alert tone="error" onDismiss={clearError}>{error}</Alert>}
 
-      <h2>정렬</h2>
-      <Meta items={[
-        isOrganizer
-          ? "제출된 답변을 세 덩어리로 묶었습니다. 수락한 항목만 브리프에 들어갑니다."
-          : "여는 사람이 수락한 항목만 보입니다.",
-      ]} />
+      <header className={styles.header}>
+        <div><span className={styles.eyebrow}>02 · 입장 비교</span><h2>무엇을 함께 정해야 할까요?</h2>
+          <p>{view.alignments.length === 0 ? "직접 답변을 정렬하고, 입장 카드는 사례를 통해 비교합니다." : isOrganizer ? "AI가 찾은 공통점과 차이를 근거와 함께 확인하세요. 수락한 항목만 브리프에 담깁니다." : "여는 사람이 확인한 공통점과 차이입니다. 회의에서 정할 것을 먼저 살펴보세요."}</p></div>
+        {view.alignments.some((a) => a.status === "accepted") ? <Button icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate("brief")}>브리프 보기</Button> : null}
+      </header>
 
       {view.collection.agendas.length === 0 && <EmptyState message="아직 안건이 없습니다." />}
+      {cardComparison ? <NextAction
+        status="입장 카드로 준비한 내용은 사례에서 비교합니다"
+        detail={visibleAgendas.length > 0 ? "아래 숫자는 직접 답변만 집계하며, 카드 제출은 포함하지 않습니다." : "직접 답변 정렬 결과는 아직 없습니다. 사례의 답변과 비교 결과를 확인하세요."}
+        action={<Button onClick={() => navigate("cases")}>사례 진행 보기</Button>}
+      /> : null}
 
-      {view.collection.agendas.map((progress) => {
+      {visibleAgendas.map((progress) => {
         const items = byAgenda.get(progress.agendaId) ?? [];
         const question = view.agenda.find((a) => a.id === progress.agendaId)?.question ?? "";
         const notice = collectionNotice(progress);
-        const showRun = isOrganizer && progress.canRunAlign && items.length === 0;
+        const changed = items.some((a) => a.evidenceChanged);
+        const showRun = isOrganizer && progress.canRunAlign && (items.length === 0 || changed);
+        const legacyInput = view.readiness.submitted > progress.submitterCount;
         const lowRate = progress.mode === "insufficient";
 
         return (
-          <section key={progress.agendaId} id={progress.agendaId} tabIndex={-1}>
+          <section className={styles.agenda} key={progress.agendaId} id={progress.agendaId} tabIndex={-1}>
             <h3>{question}</h3>
             <Meta items={[
-              `답변 제출 ${progress.submitterCount} / ${progress.participantCount}명`,
-              progress.missingNames.length > 0 ? `미제출: ${progress.missingNames.join(", ")}` : null,
+              `직접 답변 제출 ${progress.submitterCount} / ${progress.participantCount}명`,
+              progress.missingNames.length > 0 ? `직접 답변 미제출: ${progress.missingNames.join(", ")}` : null,
             ]} />
 
-            {notice && (
-              <Alert tone={lowRate ? "warn" : "info"} announce={false}>{notice}</Alert>
-            )}
+            {notice ? legacyInput
+              ? <p className={styles.directNotice}>직접 답변 기준: {notice}</p>
+              : <Alert tone={lowRate ? "warn" : "info"} announce={false}>{notice}</Alert>
+              : null}
+
+            {changed ? <Alert tone="warn" announce={false}>공유한 근거가 바뀌었습니다. 다시 정렬한 뒤 확인해 주세요.</Alert> : null}
 
             {showRun && (
-              <div>
+              <div className={styles.runPrompt}>
+                <GitCompareArrows size={24} aria-hidden="true" />
                 <p>
                   {lowRate
                     ? "참여율이 낮아 정렬을 실행하지 않았습니다. 강제로 실행하면 결과에 그 사실이 표시됩니다."
@@ -92,33 +109,34 @@ function Align({ view, send }: TabProps) {
                   loading={pending}
                   onClick={() => run(() => send({ type: "run-align", agendaId: progress.agendaId }))}
                 >
-                  {lowRate ? "그래도 정렬 실행" : "정렬 실행"}
+                  {changed ? "다시 정렬" : lowRate ? "그래도 정렬 실행" : "정렬 실행"}
                 </Button>
               </div>
             )}
 
-            {items.length === 0 && !showRun && <EmptyState message="정렬 결과가 아직 없습니다." />}
+            {items.length === 0 && !showRun && <EmptyState message="직접 답변 정렬 결과가 아직 없습니다." />}
 
             {BUCKET_ORDER.map((bucket) => {
               const group = items.filter((a) => a.bucket === bucket);
               if (group.length === 0) return null;
               return (
-                <section key={bucket}>
-                  <h4>{`${BUCKET_TITLE[bucket]} ${group.length}`}</h4>
+                <section className={styles.bucket} key={bucket}>
+                  <h4><span className={styles.bucketDot} data-bucket={bucket} />{BUCKET_TITLE[bucket]}<span className={styles.count}>{group.length}</span></h4>
                   <List label={`${BUCKET_TITLE[bucket]} 항목`}>
                     {group.map((a) => (
-                      <li key={a.id} id={a.id} tabIndex={-1}>
-                        <button type="button" onClick={() => setOpenId(openId === a.id ? null : a.id)}>
+                      <li className={styles.item} key={a.id} id={a.id} tabIndex={-1}>
+                        <button className={styles.itemTitle} type="button" aria-expanded={openId === a.id} onClick={() => setOpenId(openId === a.id ? null : a.id)}>
                           {a.summary}
+                          {a.status === "accepted" ? <Check size={16} aria-label="수락됨" /> : <span className={styles.detailsHint}>근거 보기</span>}
                         </button>
                         <Meta items={[
-                          a.status === "accepted" ? "수락됨" : "제안",
+                          a.evidenceChanged ? "근거 변경됨" : a.status === "accepted" ? "수락됨" : "제안",
                           a.confidence === "low" ? "참여율 낮음" : "AI 제안",
                           a.note,
                         ]} />
-                        {openId === a.id && <AlignmentDetail alignment={a} />}
-                        {isOrganizer && a.status === "proposed" && (
-                          <>
+                        {openId === a.id && <AlignmentDetail alignment={a} view={view} />}
+                        {isOrganizer && a.status === "proposed" && !a.evidenceChanged && (
+                          <div className={styles.itemActions}>
                             <Button
                               size="sm"
                               variant="primary"
@@ -144,7 +162,7 @@ function Align({ view, send }: TabProps) {
                                 }}
                               />
                             )}
-                          </>
+                          </div>
                         )}
                       </li>
                     ))}
@@ -159,17 +177,17 @@ function Align({ view, send }: TabProps) {
   );
 }
 
-function AlignmentDetail({ alignment }: { alignment: Alignment & { agendaQuestion: string } }) {
+function AlignmentDetail({ alignment, view }: { alignment: Alignment & { agendaQuestion: string }; view: TabProps["view"] }) {
+  const name = (id: string) => view.participants.find((p) => p.id === id)?.name ?? "참석자";
   return (
-    <div>
-      <p>{alignment.summary}</p>
+    <div className={styles.detail}>
       <Meta items={[
-        `관련 참석자 ${alignment.participantIds.length}명`,
+        alignment.participantIds.map(name).join(" · "),
         `근거 ${alignment.citations.length}개`,
-        alignment.category,
       ]} />
+      <div className={styles.citations}>{alignment.citations.map((ref) => <CardCitation key={`${ref.type}:${ref.id}`} view={view} target={ref} defaultOpen />)}</div>
       {alignment.inform && (
-        <Meta items={[`${alignment.inform.fromId} → ${alignment.inform.toIds.join(", ")}: ${alignment.inform.what}`]} />
+        <p>{name(alignment.inform.fromId)} → {alignment.inform.toIds.map(name).join(", ")}: {alignment.inform.what}</p>
       )}
     </div>
   );

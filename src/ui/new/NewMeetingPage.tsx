@@ -2,10 +2,12 @@
 // "/new" 새 회의. 명세: docs/spec/screens.md "/new". 관리자만 만든다(서버가 BM_ADMIN=1로 떠 있거나 관리자 토큰).
 // 만들면 여는 사람 링크를 저장하고, 응답의 참석자별 토큰을 이 탭에 둔 뒤 개요로 간다(개요가 그 링크로 복사 표를 보인다).
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, Check, Circle, Link2, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { LIMITS, type CreateMeetingInput } from "@/domain/commands";
 import type { Reversibility } from "@/domain/types";
+import type { MeetingDraft } from "@/domain/meeting-draft";
 import { createMeeting, errorMessage, getSettings, isApiError } from "../api";
 import { AdminTokenForm } from "../admin/AdminToken";
 import { localInputToIso, meetingPath } from "../format";
@@ -15,10 +17,13 @@ import { Alert } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
 import { Collapsible } from "../kit/Collapsible";
+import { Dialog } from "../kit/Dialog";
+import { DateTimeField } from "../kit/DateTimeField";
 import { Select, TextArea, TextField } from "../kit/Field";
 import { Overflow, type OverflowItem } from "../kit/Overflow";
 import { PageHeader } from "../kit/PageHeader";
 import { saveIssuedLinks, saveLink } from "../store";
+import { MeetingDraftPanel } from "./MeetingDraftPanel";
 import styles from "./NewMeeting.module.css";
 
 interface PersonRow { key: string; name: string; roleLabel: string }
@@ -38,17 +43,29 @@ function move<T>(list: T[], index: number, delta: number): T[] {
 }
 
 /** 다음 렌더 뒤 id로 포커스(행 추가·삭제·이동 뒤 키보드 위치를 잃지 않게). */
-function focusLater(id: string) {
-  requestAnimationFrame(() => document.getElementById(id)?.focus());
+function focusLater(id: string, scroll = false) {
+  const origin = document.activeElement;
+  requestAnimationFrame(() => {
+    // 추가/삭제 후 입력을 안내하되, 이미 다른 칸으로 옮긴 사용자의 포커스는 유지한다.
+    if (document.activeElement === origin || document.activeElement === document.body) {
+      const target = document.getElementById(id);
+      target?.focus();
+      if (scroll) target?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  });
 }
 
 /** formKept: 만들기를 눌렀는데 거부되어 토큰을 묻는 중. 입력한 내용은 그대로 둔다. */
 type Access = { state: "checking" } | { state: "admin" } | { state: "need-token"; reason: string; formKept: boolean } | { state: "error"; message: string };
 
-const NOT_ADMIN = "회의는 관리자만 만들 수 있습니다. 이 서버는 관리자 모드(npm run start)로 떠 있지 않습니다. 관리자 토큰을 넣으면 만들 수 있습니다.";
+const NOT_ADMIN = "새 회의를 만들려면 관리자 권한이 필요합니다. 전달받은 관리자 토큰을 입력해 주세요.";
 
 export function NewMeetingPage() {
+  const router = useRouter();
   const [access, setAccess] = useState<Access>({ state: "checking" });
+  const [retry, setRetry] = useState(0);
+  const [hasChanges, setHasChanges] = useState(false);
+  const [destination, setDestination] = useState<string | null>(null);
   useEffect(() => {
     const ac = new AbortController();
     getSettings(ac.signal).then(
@@ -56,24 +73,47 @@ export function NewMeetingPage() {
       (e) => { if (!ac.signal.aborted) setAccess({ state: "error", message: errorMessage(e) }); },
     );
     return () => ac.abort();
-  }, []);
+  }, [retry]);
+
+  useEffect(() => {
+    if (!hasChanges) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasChanges]);
+
+  function onNavigate(href: string, event: { preventDefault: () => void }) {
+    if (!hasChanges) return;
+    // 같은 작성 화면의 링크로 상태를 새로 시작하지 않는다.
+    event.preventDefault();
+    if (href !== "/new") setDestination(href);
+  }
 
   return (
-    <AppShell>
-      <PageHeader title="새 회의" />
+    <AppShell onNavigate={onNavigate}>
+      <Link href="/" className={styles.back} onNavigate={(event) => onNavigate("/", event)}><ArrowLeft size={15} aria-hidden="true" />내 회의</Link>
+      <PageHeader title="새 회의" divider={false}
+        meta={<p className={styles.intro}>자료를 바탕으로 맥락과 질문을 정리하고, 함께할 사람을 정하세요.</p>} />
       {access.state === "checking" ? <p className={styles.note} role="status">권한 확인 중…</p> : null}
-      {access.state === "error" ? <Alert tone="error" title="권한을 확인하지 못했습니다">{access.message}</Alert> : null}
+      {access.state === "error" ? <Alert tone="error" title="권한을 확인하지 못했습니다" action={<Button size="sm" onClick={() => { setAccess({ state: "checking" }); setRetry(n => n + 1); }}>다시 확인</Button>}>{access.message}</Alert> : null}
       {access.state === "need-token" ? (
         <AdminTokenForm title="관리자 토큰이 필요합니다" reason={access.reason} autoFocus={access.formKept} onAdmin={() => setAccess({ state: "admin" })} />
       ) : null}
       {access.state === "admin" || (access.state === "need-token" && access.formKept) ? (
-        <NewMeetingForm onForbidden={(message) => setAccess({ state: "need-token", reason: `${message} 입력한 내용은 그대로 있습니다. 토큰을 확인한 뒤 회의 만들기를 다시 누르세요.`, formKept: true })} />
+        <NewMeetingForm onDirtyChange={setHasChanges} onForbidden={(message) => setAccess({ state: "need-token", reason: `${message} 입력한 내용은 그대로 있습니다. 토큰을 확인한 뒤 회의 만들기를 다시 누르세요.`, formKept: true })} />
       ) : null}
+      <Dialog open={destination !== null} title="작성 중인 내용을 버리고 이동할까요?"
+        description="아직 회의를 만들지 않았습니다. 이동하면 입력한 내용과 자료, AI 초안이 사라집니다."
+        tone="danger" cancelLabel="계속 작성" confirmLabel="내용 버리고 이동"
+        onCancel={() => setDestination(null)} onConfirm={() => {
+          if (!destination) return;
+          setHasChanges(false); setDestination(null); router.push(destination);
+        }} />
     </AppShell>
   );
 }
 
-function NewMeetingForm({ onForbidden }: { onForbidden: (message: string) => void }) {
+function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message: string) => void; onDirtyChange: (dirty: boolean) => void }) {
   const router = useRouter();
   const seq = useRef(1);
   const newKey = (p: string) => `${p}${seq.current++}`;
@@ -82,6 +122,7 @@ function NewMeetingForm({ onForbidden }: { onForbidden: (message: string) => voi
   const [when, setWhen] = useState("");
   const [collectionOpens, setCollectionOpens] = useState("");
   const [collectionCloses, setCollectionCloses] = useState("");
+  const [collectionWindowOpen, setCollectionWindowOpen] = useState(false);
   const [goal, setGoal] = useState("");
   const [nonGoals, setNonGoals] = useState("");
   const [success, setSuccess] = useState("");
@@ -91,6 +132,37 @@ function NewMeetingForm({ onForbidden }: { onForbidden: (message: string) => voi
   const [errors, setErrors] = useState<Errors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draftApplied, setDraftApplied] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
+  const [sourceDirty, setSourceDirty] = useState(false);
+  const manualDirty = [title, when, collectionOpens, collectionCloses, goal, nonGoals, success, me.name, me.roleLabel].some(Boolean)
+    || others.length !== 1 || others.some(p => p.name || p.roleLabel)
+    || agenda.length !== 1 || agenda.some(a => a.question || a.context || a.ownerKey || a.reversibility !== "unknown");
+  useEffect(() => { onDirtyChange(manualDirty || sourceDirty || pending); }, [manualDirty, sourceDirty, pending, onDirtyChange]);
+
+  function openForm() {
+    setEditing(true);
+    focusLater("title", true);
+  }
+
+  function applyDraft(draft: MeetingDraft): boolean {
+    // AI 결과는 별도 후보로 두다가 사람이 적용할 때만 빈칸을 채운다. 기존 입력·사람·권한은 보존한다.
+    const existing = agenda.filter(a => a.question.trim() || a.context.trim() || a.ownerKey || a.reversibility !== "unknown");
+    const questions = new Set(existing.map(a => a.question.trim()));
+    const additions = draft.agenda.filter(a => !questions.has(a.question.trim()));
+    if (existing.length + additions.length > LIMITS.agenda) {
+      setApplyError(`안건은 ${LIMITS.agenda}개까지입니다. 기존 안건을 정리한 뒤 초안을 추가하세요.`);
+      return false;
+    }
+    setTitle(value => value.trim() ? value : draft.title);
+    setGoal(value => value.trim() ? value : draft.goal ?? "");
+    setNonGoals(value => value.trim() ? value : draft.nonGoals ?? "");
+    setSuccess(value => value.trim() ? value : draft.successCriteria ?? "");
+    setAgenda([...existing, ...additions.map(a => ({ key: newKey("a"), question: a.question, context: a.context ?? "", ownerKey: "", reversibility: "unknown" as const }))]);
+    setErrors({}); setApplyError(null); setDraftApplied(true); openForm();
+    return true;
+  }
 
   const people = [me, ...others];
   const personLabel = (p: PersonRow, i: number) => {
@@ -156,6 +228,9 @@ function NewMeetingForm({ onForbidden }: { onForbidden: (message: string) => voi
     const e: Errors = {};
     if (!title.trim()) e.title = "회의 제목을 적으세요.";
     if (when.trim() && !localInputToIso(when)) e.when = "날짜와 시각을 모두 고르세요.";
+    if (collectionOpens.trim() && !localInputToIso(collectionOpens)) e["collection-opens"] = "실제 날짜와 시각을 입력하세요.";
+    if (collectionCloses.trim() && !localInputToIso(collectionCloses)) e["collection-closes"] = "실제 날짜와 시각을 입력하세요.";
+    if (localInputToIso(collectionOpens) && localInputToIso(collectionCloses) && collectionCloses.trim() <= collectionOpens.trim()) e["collection-closes"] = "수집 마감은 시작보다 뒤여야 합니다.";
     if (!me.name.trim()) e["me-name"] = "내 이름을 적으세요.";
     if (!me.roleLabel.trim()) e["me-role"] = "내 역할을 적으세요.";
     others.forEach((p, i) => {
@@ -174,10 +249,11 @@ function NewMeetingForm({ onForbidden }: { onForbidden: (message: string) => voi
     setServerError(null);
     const found = validate();
     setErrors(found);
-    const order = ["title", "when", "me-name", "me-role", ...others.flatMap((p) => [`${p.key}-name`, `${p.key}-role`]), ...agenda.map((a) => `${a.key}-question`)];
+    if (found["collection-opens"] || found["collection-closes"]) setCollectionWindowOpen(true);
+    const order = ["title", "when", "collection-opens", "collection-closes", "me-name", "me-role", ...others.flatMap((p) => [`${p.key}-name`, `${p.key}-role`]), ...agenda.map((a) => `${a.key}-question`)];
     const first = order.find((id) => found[id]);
     if (first) {
-      document.getElementById(first)?.focus();
+      focusLater(first);
       return;
     }
 
@@ -208,6 +284,7 @@ function NewMeetingForm({ onForbidden }: { onForbidden: (message: string) => voi
       saveLink({ token, meetingId: created.meetingId, title: input.title, roleLabel: input.organizer.roleLabel });
       // 링크는 이 응답에서 한 번만 온다. 개요의 링크 복사 표가 읽도록 이 탭에 둔다.
       saveIssuedLinks(created.meetingId, Object.fromEntries(created.participants.map((p) => [p.participantId, p.token])));
+      onDirtyChange(false);
       router.push(`${meetingPath(token)}?tab=overview`);
     } catch (e) {
       if (isApiError(e) && e.code === "forbidden") {
@@ -223,37 +300,44 @@ function NewMeetingForm({ onForbidden }: { onForbidden: (message: string) => voi
 
   const errorCount = Object.keys(errors).length;
 
-  return (
+  return (<>
+    <MeetingDraftPanel editing={editing} onApply={applyDraft} onManual={openForm} onForbidden={onForbidden} onDirtyChange={setSourceDirty} />
+    {applyError ? <Alert tone="error">{applyError}</Alert> : null}
+    {editing ? (
     <form className={styles.form} onSubmit={onSubmit} noValidate aria-describedby="new-required-note">
+      <div className={styles.mainFields}>
       <p id="new-required-note" className={styles.note}>
-        <span aria-hidden="true">*</span> 표시는 꼭 적어야 합니다.
+        {draftApplied ? "자료에서 만든 초안입니다. 제목·목표·안건은 참석자에게 보이므로 내용을 확인해 주세요. " : null}
+        <span className={styles.req} aria-hidden="true">*</span> 표시는 필수입니다. 선택 항목은 나중에 정해도 됩니다.
       </p>
 
-      <Section title="회의">
+      <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">01</span>어떤 회의인가요?</span>} className={styles.section} description="제목은 함께 다룰 주제가 드러나게 적어 주세요.">
         <div className={styles.grid2}>
           <TextField id="title" label="제목" required maxLength={200} value={title}
-            onChange={(e) => { setTitle(e.target.value); clearError("title"); }} error={errors.title} />
-          <TextField id="when" label="일시 (서울 시각)" type="datetime-local" optional value={when}
-            onChange={(e) => { setWhen(e.target.value); clearError("when"); }} error={errors.when} />
+            onChange={(e) => { setTitle(e.target.value); clearError("title"); }} error={errors.title} placeholder="예: 다음 출시 범위 정하기" />
+          <DateTimeField id="when" label="일시 (서울 시각)" optional value={when}
+            onValueChange={(nextValue) => { setWhen(nextValue); clearError("when"); }} error={errors.when} />
         </div>
         <Collapsible
           className={styles.fold}
           title="답변 수집 창"
+          open={collectionWindowOpen} onOpenChange={setCollectionWindowOpen}
           summary={[collectionOpens.trim() ? "시작 있음" : "", collectionCloses.trim() ? "마감 있음" : ""].filter(Boolean).join(" · ") || "선택"}
         >
           <div className={styles.grid2}>
-            <TextField id="collection-opens" label="수집 시작 (서울 시각)" type="datetime-local" optional value={collectionOpens}
-              onChange={(e) => { setCollectionOpens(e.target.value); clearError("collection-opens"); }}
-              hint="비우면 즉시 열립니다." />
-            <TextField id="collection-closes" label="수집 마감 (서울 시각)" type="datetime-local" optional value={collectionCloses}
-              onChange={(e) => { setCollectionCloses(e.target.value); clearError("collection-closes"); }}
-              hint="비우면 기한 없음. 마감이 지나면 답변을 고칠 수 없습니다." />
+            <DateTimeField id="collection-opens" label="수집 시작 (서울 시각)" optional value={collectionOpens}
+              onValueChange={(nextValue) => { setCollectionOpens(nextValue); clearError("collection-opens"); }}
+              error={errors["collection-opens"]} hint="비우면 즉시 열립니다." />
+            <DateTimeField id="collection-closes" label="수집 마감 (서울 시각)" optional value={collectionCloses}
+              onValueChange={(nextValue) => { setCollectionCloses(nextValue); clearError("collection-closes"); }}
+              error={errors["collection-closes"]} hint="비우면 기한 없음. 마감이 지나면 답변을 고칠 수 없습니다." />
           </div>
         </Collapsible>
       </Section>
 
-      <Section title="목적" className={styles.section} description="모두 비워도 됩니다. 참석자는 입장을 낼 때 목적을 자기 말로 한 줄 적습니다.">
+      <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">02</span>무엇을 이루고 싶나요?<span className={styles.optional}>선택</span></span>} className={styles.section} description="함께 목표로 삼을 기준입니다. 아직 정해지지 않았다면 비워 두세요.">
         <TextArea id="goal" label="목표" optional rows={2} maxLength={2000} value={goal} onChange={(e) => setGoal(e.target.value)}
+          placeholder="예: 각 역할의 제약을 확인하고 출시 범위를 정한다."
           hint={goal.trim() ? undefined : <span className={styles.consequence}>목적이 없으면 참석자들이 이해한 목적의 차이가 첫 안건이 됩니다.</span>} />
         <Collapsible
           className={styles.fold}
@@ -268,13 +352,31 @@ function NewMeetingForm({ onForbidden }: { onForbidden: (message: string) => voi
         </Collapsible>
       </Section>
 
-      <Section title="참석자" className={styles.section} description="첫 행은 회의를 여는 나입니다. 역할은 자유롭게 적고, 칸을 누르면 제안 목록이 나옵니다.">
-        <datalist id="role-suggestions">{ROLE_SUGGESTIONS.map((r) => <option key={r} value={r} />)}</datalist>
-        <div className={[styles.person, styles.personHead].join(" ")} aria-hidden="true">
-          <span>이름 <span className={styles.req}>*</span></span>
-          <span>역할 <span className={styles.req}>*</span></span>
-          <span />
+
+      <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">03</span>함께 답할 질문은 무엇인가요?</span>} className={styles.section} description={<>서로의 생각을 비교할 수 있도록 질문으로 적어 주세요.</>}>
+        <ol className={styles.rows}>
+          {agenda.map((a, i) => (
+            <AgendaFields
+              key={a.key}
+              row={a}
+              index={i}
+              ownerOptions={ownerOptions}
+              errors={errors}
+              clearError={clearError}
+              onChange={(patch) => updateAgenda(a.key, patch)}
+              onUp={i > 0 ? () => moveAgenda(i, -1) : undefined}
+              onDown={i < agenda.length - 1 ? () => moveAgenda(i, 1) : undefined}
+              onRemove={agenda.length > 1 ? () => removeAgenda(i) : undefined}
+            />
+          ))}
+        </ol>
+        <div className={styles.adder}>
+          <Button id="add-agenda" icon={<Plus size={16} aria-hidden="true" />} onClick={addAgenda} disabled={agenda.length >= LIMITS.agenda}>안건 추가</Button>
+          {agenda.length >= LIMITS.agenda ? <span className={styles.note}>안건은 {LIMITS.agenda}개까지입니다.</span> : null}
         </div>
+      </Section>
+
+      <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">04</span>누가 함께하나요?</span>} className={styles.section} description="첫 행은 회의를 여는 나입니다. 각자의 이름과 이번 회의에서의 역할을 적어 주세요.">
         <ol className={[styles.rows, styles.people].join(" ")}>
           <PersonFields row={me} index={0} label="나 (여는 사람)" errors={errors} clearError={clearError} onChange={(patch) => updatePerson("me", patch)} />
           {others.map((p, i) => (
@@ -293,31 +395,8 @@ function NewMeetingForm({ onForbidden }: { onForbidden: (message: string) => voi
           ))}
         </ol>
         <div className={styles.adder}>
-          <Button id="add-person" size="sm" icon={<Plus size={14} aria-hidden="true" />} onClick={addPerson} disabled={others.length >= MAX_OTHERS}>참석자 추가</Button>
+          <Button id="add-person" icon={<Plus size={16} aria-hidden="true" />} onClick={addPerson} disabled={others.length >= MAX_OTHERS}>참석자 추가</Button>
           {others.length >= MAX_OTHERS ? <span className={styles.note}>참석자는 {LIMITS.participants}명까지입니다.</span> : null}
-        </div>
-      </Section>
-
-      <Section title="안건" className={styles.section} description={<>답할 질문으로 적습니다. 예: &ldquo;결제 응답이 10초 넘게 없으면 무엇을 보여 주나?&rdquo;</>}>
-        <ol className={styles.rows}>
-          {agenda.map((a, i) => (
-            <AgendaFields
-              key={a.key}
-              row={a}
-              index={i}
-              ownerOptions={ownerOptions}
-              errors={errors}
-              clearError={clearError}
-              onChange={(patch) => updateAgenda(a.key, patch)}
-              onUp={i > 0 ? () => moveAgenda(i, -1) : undefined}
-              onDown={i < agenda.length - 1 ? () => moveAgenda(i, 1) : undefined}
-              onRemove={agenda.length > 1 ? () => removeAgenda(i) : undefined}
-            />
-          ))}
-        </ol>
-        <div className={styles.adder}>
-          <Button id="add-agenda" size="sm" icon={<Plus size={14} aria-hidden="true" />} onClick={addAgenda} disabled={agenda.length >= LIMITS.agenda}>안건 추가</Button>
-          {agenda.length >= LIMITS.agenda ? <span className={styles.note}>안건은 {LIMITS.agenda}개까지입니다.</span> : null}
         </div>
       </Section>
 
@@ -325,12 +404,42 @@ function NewMeetingForm({ onForbidden }: { onForbidden: (message: string) => voi
         {errorCount > 0 ? <Alert tone="error">고칠 곳이 {errorCount}군데 있습니다. 빨간 글자가 붙은 칸을 확인하세요.</Alert> : null}
         {serverError ? <Alert tone="error" title="회의를 만들지 못했습니다">{serverError}</Alert> : null}
         <div className={styles.submitRow}>
-          <Button type="submit" variant="primary" loading={pending} loadingLabel="만드는 중…">회의 만들기</Button>
-          <span className={styles.note}>만들면 참석자마다 개인 링크가 생깁니다. 개요에서 복사해 보내세요.</span>
+          <Button type="submit" variant="primary" loading={pending} loadingLabel="만드는 중…">{draftApplied ? "확인하고 회의 만들기" : "회의 만들기"}<ArrowRight size={17} aria-hidden="true" /></Button>
+          <span className={styles.note}>만든 뒤 개인 링크로 참석자를 초대할 수 있습니다.</span>
         </div>
       </div>
+      </div>
+      <aside className={styles.summary} aria-label="작성 중인 회의 요약">
+        <div className={styles.summaryTop}>
+          <p className={styles.summaryEyebrow}>작성 중인 회의</p>
+          <h2>{title.trim() || "새로운 대화의 시작"}</h2>
+          <dl className={styles.summaryFacts}>
+            <div><dt>일시</dt><dd>{when ? when.replace("T", " · ") : "나중에 정하기"}</dd></div>
+            <div><dt>참석자</dt><dd>{people.filter((p) => p.name.trim()).length}명 입력</dd></div>
+            <div><dt>안건</dt><dd>{agenda.filter((a) => a.question.trim()).length}개 입력</dd></div>
+          </dl>
+        </div>
+        <div className={styles.summaryBody}>
+          <p className={styles.checklistTitle}>시작하는 데 필요한 것</p>
+          <ul className={styles.checklist}>
+            {[
+              { label: "회의 제목", done: !!title.trim() },
+              { label: "참석자 이름과 역할", done: people.every((p) => !!p.name.trim() && !!p.roleLabel.trim()) },
+              { label: "안건별 질문", done: agenda.every((a) => !!a.question.trim()) },
+            ].map(({ label, done }) => <li key={label} className={done ? styles.complete : ""}>
+              {done ? <Check size={16} aria-hidden="true" /> : <Circle size={14} aria-hidden="true" />}
+              <span>{label}<span className="sr-only">{done ? " 입력함" : " 입력 필요"}</span></span>
+            </li>)}
+          </ul>
+          <div className={styles.inviteNote}>
+            <Link2 size={19} aria-hidden="true" />
+            <p><strong>초대는 만든 다음에</strong>참석자마다 개인 링크가 생깁니다. 회의 개요에서 링크를 복사해 전달하세요.</p>
+          </div>
+        </div>
+      </aside>
     </form>
-  );
+    ) : null}
+  </>);
 }
 
 interface RowControls {
@@ -359,8 +468,8 @@ function PersonFields({ row, index, label, errors, clearError, onChange, ...cont
     <li className={[styles.row, styles.person].join(" ")} aria-label={label}>
       <TextField id={nameId} label={isMe ? "내 이름" : "이름"} className={styles.bare} required maxLength={60} value={row.name} autoComplete={isMe ? "name" : "off"}
         onChange={(e) => { onChange({ name: e.target.value }); clearError(nameId); }} error={errors[nameId]} />
-      <TextField id={roleId} label={isMe ? "내 역할" : "역할"} className={styles.bare} required maxLength={40} value={row.roleLabel} autoComplete="off" list="role-suggestions"
-        onChange={(e) => { onChange({ roleLabel: e.target.value }); clearError(roleId); }} error={errors[roleId]} />
+      <TextField id={roleId} label={isMe ? "내 역할" : "역할"} className={styles.bare} required maxLength={40} value={row.roleLabel} autoComplete="off" suggestions={ROLE_SUGGESTIONS}
+        onValueChange={(roleLabel) => { onChange({ roleLabel }); clearError(roleId); }} error={errors[roleId]} />
       <span className={styles.personMenu}>
         {isMe ? <span className={styles.meTag}>나</span> : <Overflow label={`${label} 동작`} items={rowMenu(controls)} size="md" />}
       </span>
@@ -382,16 +491,19 @@ function AgendaFields({ row, index, ownerOptions, errors, clearError, onChange, 
         <Overflow label={`${label} 동작`} items={rowMenu(controls)} />
       </div>
       <TextField id={`${id}-question`} label="질문" required maxLength={500} value={row.question}
+        placeholder="예: 이번 출시에 다국어 기능을 포함할까요?"
         onChange={(e) => { onChange({ question: e.target.value }); clearError(`${id}-question`); }}
         error={errors[`${id}-question`]}
         hint={q && !/[?？]$/.test(q) ? "물음표로 끝나는 질문으로 적으면 답이 갈리는 지점이 잘 보입니다." : undefined} />
+      <Collapsible title="결정 방식" summary="선택 · 나중에 정해도 됩니다">
       <div className={styles.grid2}>
-        <Select id={`${id}-owner`} label="결정권자" value={row.ownerKey} options={ownerOptions} placeholder="결정권자 없음"
-          onChange={(e) => onChange({ ownerKey: e.target.value })}
-          hint={row.ownerKey ? undefined : <span className={styles.consequence}>결정권자가 없으면 &lsquo;누가 정하나&rsquo;가 안건이 됩니다.</span>} />
-        <Select id={`${id}-rev`} label="되돌림 가능성" value={row.reversibility} options={REVERSIBILITY_OPTIONS}
-          onChange={(e) => onChange({ reversibility: e.target.value as Reversibility })} />
+        <Select id={`${id}-owner`} label="최종 결정할 사람" optional value={row.ownerKey} options={ownerOptions} placeholder="아직 정하지 않음"
+          onValueChange={(nextValue) => onChange({ ownerKey: nextValue })}
+          hint="논의 후 최종 선택을 맡을 사람입니다." />
+        <Select id={`${id}-rev`} label="결정 후 되돌릴 수 있나요?" optional value={row.reversibility} options={REVERSIBILITY_OPTIONS}
+          onValueChange={(nextValue) => onChange({ reversibility: nextValue as Reversibility })} hint="일정·비용을 감안해 판단하세요. 아직 몰라도 됩니다." />
       </div>
+      </Collapsible>
       <Collapsible title="배경" summary={row.context.trim() ? "적음" : "선택"} defaultOpen={Boolean(row.context)}>
         <TextArea id={`${id}-context`} label="배경" optional rows={2} maxLength={2000} value={row.context} onChange={(e) => onChange({ context: e.target.value })} />
       </Collapsible>

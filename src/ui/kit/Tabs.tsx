@@ -1,7 +1,7 @@
 "use client";
 // 쓰임새: 화면 안 탭(작업공간 개요·내 입장·…). 탭 옆 숫자는 Counter(0이면 안 그림).
 import type { KeyboardEvent, ReactNode } from "react";
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Counter } from "./Counter";
 import styles from "./Tabs.module.css";
 
@@ -35,6 +35,26 @@ const panelId = (prefix: string, v: string) => `${prefix}-panel-${v}`;
  */
 export function Tabs<V extends string>({ items, value, onChange, label, idPrefix = "tabs", children }: TabsProps<V>) {
   const listRef = useRef<HTMLDivElement>(null);
+
+  // A deep link or a workflow action can select a tab without focusing it.
+  // Move only the horizontal rail, preserving the reader's page position.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    function revealSelected() {
+      const selected = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!list || !selected) return;
+      const rail = list.getBoundingClientRect();
+      const tab = selected.getBoundingClientRect();
+      if (tab.left < rail.left + 8) list.scrollLeft -= rail.left + 8 - tab.left;
+      else if (tab.right > rail.right - 8) list.scrollLeft += tab.right - rail.right + 8;
+    }
+    revealSelected();
+    const observer = new ResizeObserver(revealSelected);
+    observer.observe(list);
+    for (const tab of list.children) observer.observe(tab);
+    return () => observer.disconnect();
+  }, [value, items]);
 
   function move(e: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next: number | null = null;

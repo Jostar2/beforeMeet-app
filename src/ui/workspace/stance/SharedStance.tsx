@@ -97,9 +97,9 @@ function AddCardForm({ view, send, onDone }: Pick<TabProps, "view" | "send"> & {
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-label="카드 직접 추가" onKeyDown={(e) => { if (e.key === "Escape" && !action.pending) onDone(); }}>
       <div className={styles.form2}>
-        <Select label="어디에" value={target} autoFocus onChange={(e) => setTarget(e.target.value)}
+        <Select label="어디에" value={target} autoFocus onValueChange={(nextValue) => setTarget(nextValue)}
           options={[...view.agenda.map((a, i) => ({ value: a.id, label: `${i + 1}. ${a.question}` })), { value: GOAL, label: "목적 이해" }]} />
-        {isGoal ? null : <Select label="종류" value={kind} options={AGENDA_KINDS.map((k) => ({ value: k, label: CARD_KIND_LABEL[k] }))} onChange={(e) => setKind(e.target.value as CardKind)} />}
+        {isGoal ? null : <Select label="종류" value={kind} options={AGENDA_KINDS.map((k) => ({ value: k, label: CARD_KIND_LABEL[k] }))} onValueChange={(nextValue) => setKind(nextValue as CardKind)} />}
       </div>
       <TextArea id={`${id}-t`} label="문장" required rows={3} maxLength={1000} value={text} onChange={(e) => { setText(e.target.value); setError(null); }} error={error}
         hint={view.me.submitted ? "제출한 뒤라 만들면 바로 공유됩니다." : undefined} />

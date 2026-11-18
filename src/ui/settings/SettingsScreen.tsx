@@ -2,7 +2,7 @@
 // /settings 화면. 명세: docs/spec/screens.md "/settings", docs/spec/ai.md. 규칙: docs/spec/ui-rules.md 8절(칸 목록, 카드 없음).
 // 키 값은 서버가 내려주지 않는다(keyPresent만). 저장 가능 여부는 서버가 정하고, 거부 문장은 그대로 보인다.
 // 관리자가 아니면(BM_ADMIN=1 실행이 아님) 관리자 토큰을 넣고 다시 확인할 수 있다. 토큰은 api.ts가 x-admin-token으로 보낸다.
-import { PlugZap, Save, TriangleAlert } from "lucide-react";
+import { CircleCheck, KeyRound, PlugZap, Save, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { AiStage, Effort } from "@/domain/types";
 import type { SettingsView, StageSetting } from "@/domain/view-types";
@@ -13,7 +13,9 @@ import { formatLatency, formatUsd } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
+import { Collapsible } from "../kit/Collapsible";
 import { TextField } from "../kit/Field";
+import { SelectControl } from "../kit/SelectControl";
 import { Label } from "../kit/Label";
 import { PageHeader } from "../kit/PageHeader";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
@@ -52,7 +54,7 @@ export function SettingsScreen() {
 
   return (
     <>
-      <PageHeader title="설정" meta={<p className={styles.lead}>이 컴퓨터에서 띄운 서버의 AI 설정입니다. 바꾸기는 관리자만 합니다.</p>} />
+      <PageHeader title="설정" eyebrow="내 작업 환경" meta={<p className={styles.lead}>요금제와 AI를 한곳에서 관리하세요. 변경한 설정은 다음 실행부터 적용됩니다.</p>} />
       {loadError ? <Alert tone="error" title="설정을 불러오지 못했습니다">{loadError}</Alert> : null}
       {!settings && !loadError ? <p className={styles.muted} role="status">설정을 불러오는 중입니다.</p> : null}
       {settings ? <SettingsBody settings={settings} onSaved={setSettings} /> : null}
@@ -90,6 +92,17 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
 
   return (
     <div className={styles.body}>
+      <div className={styles.overview} aria-label="현재 설정 요약">
+        <div><span className={styles.overviewName}>실행 모드</span><strong>{settings.testMode ? "테스트 모드" : "실제 AI 사용"}</strong><span className={styles.muted}>{settings.testMode ? "고정 응답으로 흐름을 확인합니다" : "실험실 게이트웨이로 처리합니다"}</span></div>
+        <div><span className={styles.overviewName}>현재 요금제</span><strong>{PLANS[settings.plan.id].label}</strong><span className={styles.muted}>이번 달 {formatChars(settings.plan.monthChars)} 사용</span></div>
+        <div><span className={styles.overviewName}>설정 권한</span><strong>{settings.admin ? "관리자" : "읽기 전용"}</strong><span className={styles.muted}>{settings.keyPresent ? "AI 키 등록됨" : "AI 키 등록 필요"}</span></div>
+      </div>
+      <nav className={styles.sectionNav} aria-label="설정 항목">
+        <a href="#settings-plan">요금제와 사용량</a>
+        <a href="#settings-models">AI 모델</a>
+        <a href="#settings-connection">연결과 권한</a>
+        <a href="#settings-privacy">자료와 공유</a>
+      </nav>
       {!settings.admin || askToken ? (
         <AdminTokenForm
           title={settings.admin ? "관리자 토큰을 다시 확인하세요" : "읽기 전용: 바꾸려면 관리자 토큰"}
@@ -98,11 +111,14 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
         />
       ) : null}
 
-      <Section title="게이트웨이" description="모든 AI 호출은 이 주소로만 갑니다.">
+      <PlanSection settings={settings} onSaved={onSaved} onForbidden={setAskToken} />
+      <StageForm settings={settings} models={settings.selectableModels} onSaved={onSaved} onForbidden={setAskToken} />
+
+      <Section id="settings-connection" className={styles.settingSection} title="연결과 권한" description="AI 연결 상태를 확인하고, 이 서버의 관리 권한을 확인합니다.">
         <PropertyPanel label="게이트웨이 상태" className={styles.panel}>
-          <PropertyField name="주소"><code className={styles.code}>{settings.gatewayBaseUrl}</code></PropertyField>
+          <PropertyField name="AI 연결 주소"><code className={styles.code}>{settings.gatewayBaseUrl}</code></PropertyField>
           <PropertyField name="키">
-            {settings.keyPresent ? "있음 (값은 보이지 않습니다)" : <span className={styles.warn}><TriangleAlert size={14} aria-hidden="true" />없음. 서버를 띄우는 셸에 LAB_API_KEY를 넣거나 macOS 키체인 aitestbed-team-key에 저장하세요. 키가 없으면 AI 단계가 실패합니다.</span>}
+            {settings.keyPresent ? <span className={styles.inlineStatus}><CircleCheck size={16} aria-hidden="true" />등록됨 · 키 값은 표시하지 않습니다</span> : <span className={styles.warn}><TriangleAlert size={16} aria-hidden="true" />AI를 사용하려면 키를 등록해 주세요. 서버의 LAB_API_KEY 또는 macOS 키체인 aitestbed-team-key에서 읽습니다.</span>}
           </PropertyField>
           <PropertyField
             name="권한"
@@ -115,7 +131,7 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
             <PropertyField name="연결 시험">
               <span className={styles.testRow}>
                 <Button size="sm" icon={<PlugZap size={14} aria-hidden="true" />} onClick={runTest} loading={pinging} loadingLabel="시험 중">연결 시험</Button>
-                <span className={styles.muted}>지연과 누적 사용액을 재고, 모델 목록을 받아 아래 선택지에 넣습니다.</span>
+                <span className={styles.muted}>게이트웨이의 응답 시간과 사용액을 확인합니다.</span>
               </span>
               <LiveRegion>
                 {pingError ? <Alert tone="error" announce={false} title="연결 시험을 보내지 못했습니다">{pingError}</Alert> : null}
@@ -138,9 +154,15 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
         </PropertyPanel>
       </Section>
 
-      <PlanSection settings={settings} onSaved={onSaved} onForbidden={setAskToken} />
-      <StageForm settings={settings} models={settings.selectableModels} onSaved={onSaved} onForbidden={setAskToken} />
-      <SlackSection admin={settings.admin} onForbidden={setAskToken} />
+      <Section id="settings-privacy" className={styles.settingSection} title="자료와 공유" description="내 자료와 팀에 공유하는 내용은 구분됩니다.">
+        <div className={styles.privacyRows}>
+          <div><ShieldCheck size={20} aria-hidden="true" /><div><h3>원문과 입장 후보는 본인만</h3><p className={styles.muted}>팀에 공유되는 것은 직접 제출한 입장입니다. AI가 만든 제안은 본인이 확인한 뒤 제출합니다.</p></div></div>
+          <div><KeyRound size={20} aria-hidden="true" /><div><h3>AI 처리에는 외부 연결을 사용</h3><p className={styles.muted}>처리에 필요한 자료는 실험실 게이트웨이로 전송됩니다. 비밀값이나 공유할 수 없는 자료는 입력하지 마세요.</p></div></div>
+        </div>
+      </Section>
+      <Collapsible title="Slack 연결" summary="알림 채널과 연결 정보" level={2} className={styles.advanced}>
+        <SlackSection admin={settings.admin} onForbidden={setAskToken} />
+      </Collapsible>
     </div>
   );
 }
@@ -171,32 +193,31 @@ function PlanSection({ settings, onSaved, onForbidden }: { settings: SettingsVie
   }
 
   return (
-    <Section title="요금제" description="v0은 결제 없이 여기서 고릅니다. 처리량은 AI에 보낸 입력 글자 수입니다.">
+    <Section id="settings-plan" className={styles.settingSection} title="요금제와 사용량" description="현재는 결제 없이 요금제를 선택합니다. 처리량은 AI에 보낸 입력 글자 수입니다.">
       <fieldset className={styles.planGroup} disabled={!settings.admin || saving}>
         <legend className="sr-only">요금제</legend>
         {PLAN_OPTIONS.map((p) => {
           const v = PLANS[p];
           return (
-            <label key={p} className={styles.planOption} htmlFor={`${id}-${p}`}>
+            <label key={p} className={[styles.planOption, plan.id === p ? styles.selectedPlan : ""].join(" ")} htmlFor={`${id}-${p}`}>
               <input type="radio" id={`${id}-${p}`} name={`${id}-plan`} value={p} checked={plan.id === p} onChange={() => void choose(p)} />
-              <span>
-                <strong>{v.label}</strong> {v.priceKRW ? `월 ${formatKRW(v.priceKRW)}` : "0원"}
-                <span className={styles.muted}>
-                  {" · "}참석자 {v.includedParticipants}명{v.extraParticipantKRW !== null ? `(추가 1명 ${formatKRW(v.extraParticipantKRW)})` : "까지"}
-                  {" · "}월 {formatChars(v.monthlyChars)}{v.overagePer10kCharsKRW !== null ? `(초과 1만 자당 ${formatKRW(v.overagePer10kCharsKRW)})` : "까지"}
-                  {" · "}회의당 {formatChars(v.perMeetingChars)}
-                  {" · "}{v.formats.includes("docx") ? "텍스트·DOCX·PDF·AI 대화 JSON" : "텍스트 파일만"}, 파일당 {v.fileMaxBytes / 1024 / 1024}MB
-                </span>
+              <span className={styles.planContent}>
+                <span className={styles.planTitle}><strong>{v.label}</strong>{plan.id === p ? <span className={styles.selectedText}>사용 중</span> : null}</span>
+                <span className={styles.planPrice}>{v.priceKRW ? formatKRW(v.priceKRW) : "0원"}<span>/ 월</span></span>
+                <span className={styles.planAllowance}>참석자 {v.includedParticipants}명 · 월 {formatChars(v.monthlyChars)}</span>
+                <span className={styles.muted}>회의당 {formatChars(v.perMeetingChars)} · 파일당 {v.fileMaxBytes / 1024 / 1024}MB</span>
+                <span className={styles.muted}>{v.formats.includes("docx") ? "텍스트·DOCX·PDF·AI 대화 JSON" : "텍스트 파일"}</span>
+                <span className={styles.planExtra}>{v.extraParticipantKRW !== null ? `추가 1명 ${formatKRW(v.extraParticipantKRW)} · 초과 1만 자당 ${formatKRW(v.overagePer10kCharsKRW ?? 0)}` : "포함된 인원과 처리량 안에서 사용"}</span>
               </span>
             </label>
           );
         })}
       </fieldset>
-      <PropertyPanel label="이번 달 처리량" className={styles.panel}>
-        <PropertyField name={`${plan.month} 사용`}>{formatChars(plan.monthChars)} / {formatChars(plan.monthlyChars)}</PropertyField>
-        <PropertyField name="남은 처리량">{formatChars(plan.monthRemaining)}</PropertyField>
-        {plan.overagePer10kCharsKRW !== null ? <PropertyField name="초과 요금(표시만)">{formatKRW(plan.monthOverageKRW)}</PropertyField> : null}
-      </PropertyPanel>
+      <div className={styles.usage}>
+        <div className={styles.usageHead}><span>{plan.month} 처리량</span><strong>{formatChars(plan.monthChars)} <span className={styles.muted}>/ {formatChars(plan.monthlyChars)}</span></strong></div>
+        <progress aria-label="이번 달 포함 처리량 사용" value={Math.min(plan.monthChars, plan.monthlyChars)} max={plan.monthlyChars} />
+        <p className={styles.muted}>포함 처리량 {formatChars(plan.monthRemaining)} 남음{plan.overagePer10kCharsKRW !== null ? ` · 초과 요금 ${formatKRW(plan.monthOverageKRW)} (표시만, 청구 없음)` : ""}</p>
+      </div>
       <LiveRegion>
         {message ? <Alert tone={message.tone} announce={false} onDismiss={() => setMessage(null)}>{message.text}</Alert> : null}
       </LiveRegion>
@@ -239,8 +260,10 @@ function StageForm({ settings, models, onSaved, onForbidden }: { settings: Setti
 
   return (
     <Section
+      id="settings-models"
+      className={styles.settingSection}
       title="단계별 모델"
-      description={`제품 AI는 Claude Sonnet 5.5 이상만 씁니다. 고를 수 있는 모델: ${models.join(", ")}.`}
+      description="각 작업에 사용할 모델과 추론 강도를 선택하세요. 제품 AI는 Claude Sonnet 5.5 이상을 사용합니다."
     >
       <div className={styles.stages} role="group" aria-label="단계별 모델과 추론 강도">
         <div className={styles.stageHeader} aria-hidden="true">
@@ -261,7 +284,7 @@ function StageForm({ settings, models, onSaved, onForbidden }: { settings: Setti
           />
         ))}
       </div>
-      {shared ? <CallInfo info={shared} lead="모든 단계: " /> : null}
+      {shared ? <Collapsible title="AI 연결 상세" summary="호출 방식과 추론 강도 안내"><CallInfo info={shared} lead="모든 단계: " /></Collapsible> : null}
       {!readOnly ? (
         <div className={styles.saveRow}>
           <Button variant="primary" icon={<Save size={14} aria-hidden="true" />} onClick={save} loading={saving} loadingLabel="저장 중" disabled={changed.length === 0}>
@@ -303,20 +326,17 @@ function StageRow({ stage, value, savedModel, models, readOnly, sharedInfo, onCh
         <p className={styles.muted}>{STAGE_HINT[stage]}</p>
       </div>
       <label className={styles.control} htmlFor={`${id}-model`}>
-        <span className={styles.controlName}>모델<span className="sr-only"> ({name})</span></span>
+        <span id={`${id}-model-label`} className={styles.controlName}>모델<span className="sr-only"> ({name})</span></span>
         {models.length > 0 ? (
-          <select id={`${id}-model`} value={value.model} disabled={readOnly} onChange={(e) => onChange({ model: e.target.value })}>
-            {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
+          <SelectControl id={`${id}-model`} aria-labelledby={`${id}-model-label`} value={value.model} disabled={readOnly} options={options} onValueChange={(model) => onChange({ model })} />
         ) : (
           <input id={`${id}-model`} value={value.model} readOnly={readOnly} spellCheck={false} autoComplete="off" onChange={(e) => onChange({ model: e.target.value })} />
         )}
       </label>
       <label className={styles.control} htmlFor={`${id}-effort`}>
-        <span className={styles.controlName}>추론 강도<span className="sr-only"> ({name})</span></span>
-        <select id={`${id}-effort`} value={value.effort} disabled={readOnly} onChange={(e) => onChange({ effort: e.target.value as Effort })}>
-          {EFFORTS.map((e) => <option key={e} value={e}>{EFFORT_LABEL[e]}</option>)}
-        </select>
+        <span id={`${id}-effort-label`} className={styles.controlName}>추론 강도<span className="sr-only"> ({name})</span></span>
+        <SelectControl id={`${id}-effort`} aria-labelledby={`${id}-effort-label`} value={value.effort} disabled={readOnly}
+          options={EFFORTS.map((effort) => ({ value: effort, label: EFFORT_LABEL[effort] }))} onValueChange={(effort) => onChange({ effort: effort as Effort })} />
       </label>
       {info && sharedInfo ? null : (
         <div className={styles.stageInfo}>
@@ -393,7 +413,7 @@ function SlackSection({ admin, onForbidden }: { admin: boolean; onForbidden: (me
   const anyDraft = draft.webhookUrl.trim() || draft.botToken.trim() || draft.signingSecret.trim();
 
   return (
-    <Section title="Slack" description="Incoming Webhook과 Bot Token을 넣으면 알림을 보냅니다.">
+    <Section title="Slack" level={3} description="알림을 받을 Slack 연결 정보를 관리합니다. 연결 시험은 Slack에 테스트 메시지를 보냅니다.">
       {loadError ? <Alert tone="error" title="Slack 설정을 불러오지 못했습니다">{loadError}</Alert> : null}
       {status ? (
         <PropertyPanel label="현재 상태" className={styles.panel}>
@@ -405,8 +425,9 @@ function SlackSection({ admin, onForbidden }: { admin: boolean; onForbidden: (me
         </PropertyPanel>
       ) : null}
       {admin ? (
-        <div className={styles.stages}>
+        <div className={styles.slackFields}>
           <TextField
+            type="password"
             label="Incoming Webhook URL"
             hint="https://hooks.slack.com/ 로 시작해야 합니다."
             value={draft.webhookUrl}
@@ -416,6 +437,7 @@ function SlackSection({ admin, onForbidden }: { admin: boolean; onForbidden: (me
             spellCheck={false}
           />
           <TextField
+            type="password"
             label="Bot Token"
             hint="xoxb- 로 시작하는 Bot User OAuth Token"
             value={draft.botToken}
@@ -425,6 +447,7 @@ function SlackSection({ admin, onForbidden }: { admin: boolean; onForbidden: (me
             spellCheck={false}
           />
           <TextField
+            type="password"
             label="Signing Secret"
             hint="Slack 앱 설정 Basic Information의 32자리 16진수"
             value={draft.signingSecret}
@@ -435,7 +458,7 @@ function SlackSection({ admin, onForbidden }: { admin: boolean; onForbidden: (me
           />
           <div className={styles.saveRow}>
             <Button
-              variant="primary"
+              variant="secondary"
               icon={<Save size={14} aria-hidden="true" />}
               onClick={save}
               loading={saving}

@@ -7,20 +7,18 @@
 .md { min-width: var(--control-h); height: var(--control-h); font-size: var(--text-body); }
 .withText { padding: 0 8px; }
 .trigger:hover, .trigger[aria-expanded="true"] { background: var(--sunken); color: var(--ink); }
-/* 위치·보이기는 Overflow.tsx가 정한다(자리를 잡기 전에는 숨김) */
-.menu {
-  position: fixed; top: 0; left: 0; z-index: 60; visibility: hidden; display: grid; padding: 4px; overflow-y: auto; max-height: min(320px, calc(100vh - 16px));
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-dialog);
-}
+.menu { min-width: 192px; }
 .item {
-  display: flex; align-items: flex-start; gap: var(--space-2); width: 100%; min-height: 32px; padding: 6px 8px;
-  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); text-align: left;
+  display: flex; align-items: flex-start; gap: var(--space-2); width: 100%; min-height: 40px; padding: 9px 10px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--ink); text-align: left;
   font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-regular);
 }
 .item:hover:not(:disabled), .item:focus-visible { background: var(--sunken); outline: none; }
 .item:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
-.item:disabled { color: var(--muted); }
+.item:disabled { color: var(--muted); opacity: .55; }
 .danger { color: var(--danger-text); }
 .icon { display: inline-flex; align-items: center; height: 21px; color: var(--muted); }
 .text { display: grid; min-width: 0; }
 .hint { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+
+@media (pointer: coarse) { .item { min-height: 44px; } }

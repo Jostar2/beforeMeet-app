@@ -8,12 +8,14 @@ import { refKey } from "@/domain/ids";
 import type { AgendaItem, AiRun, Decision, Divergence } from "@/domain/types";
 import type { MeetingView, PrecedentListItem } from "@/domain/view-types";
 import { errorMessage, isApiError } from "../../api";
+import { isValidCalendarDate } from "../../format";
 import { Alert, LiveRegion } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
 import { CitationChip, CitationList } from "../../kit/CitationChip";
 import { Collapsible } from "../../kit/Collapsible";
 import { Dialog } from "../../kit/Dialog";
-import { Select, TextArea, TextField } from "../../kit/Field";
+import { Select, TextArea } from "../../kit/Field";
+import { DateTimeField } from "../../kit/DateTimeField";
 import { Meta } from "../../kit/Meta";
 import { NextAction } from "../../kit/NextAction";
 import { DecisionOriginTag } from "../../kit/OriginTag";
@@ -105,6 +107,9 @@ export function DecisionEditor({ agenda, decision, divergences, view, send, prec
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "success" | "error" | "warn"; text: string } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [reviewDateError, setReviewDateError] = useState<string | null>(null);
+  const [optionalOpen, setOptionalOpen] = useState(() => OPTIONAL.some(({ key }) => (base[key] as string).trim()));
+  const reviewDateId = `decision-review-date-${agenda.id}`;
 
   // 서버 쪽 결정이 바뀌면(저장, AI 초안 도착, 다른 탭) 고치던 것이 없을 때만 양식을 새 값으로 맞춘다.
   if (synced.key !== baseKey) {
@@ -139,7 +144,15 @@ export function DecisionEditor({ agenda, decision, divergences, view, send, prec
     }
   }
 
-  const save = () => act("save", () => send({
+  const save = () => {
+    if (form.reviewAt.trim() && !isValidCalendarDate(form.reviewAt.trim())) {
+      setReviewDateError("실제 날짜를 YYYY-MM-DD 형식으로 적어 주세요.");
+      setOptionalOpen(true);
+      requestAnimationFrame(() => document.getElementById(reviewDateId)?.focus());
+      return Promise.resolve(false);
+    }
+    setReviewDateError(null);
+    return act("save", () => send({
     type: "save-decision",
     agendaId: agenda.id,
     decisionId: decision?.id ?? null,
@@ -153,7 +166,8 @@ export function DecisionEditor({ agenda, decision, divergences, view, send, prec
     reviewAt: orNull(form.reviewAt),
     appliesWhen: orNull(form.appliesWhen),
     supersedes: orNull(form.supersedes),
-  }), "저장했습니다.");
+    }), "저장했습니다.");
+  };
 
   const requestDraft = () => act("draft", () => send({ type: "draft-decision", agendaId: agenda.id }), null);
   const setStatus = (status: "rejected" | "postponed" | "draft") => decision && act(`status:${status}`, () => send({ type: "set-decision-status", decisionId: decision.id, status, expectedRevision: decision.revision }), `${status === "draft" ? "초안으로 되돌렸습니다" : `${DECISION_STATUS_LABEL[status]}으로 바꿨습니다`}.`);
@@ -215,19 +229,21 @@ export function DecisionEditor({ agenda, decision, divergences, view, send, prec
         </Alert>
       ) : null}
 
-      <form className={styles.form} onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <form className={styles.form} onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
         <TextArea label="결정" hint="무엇을 고르는지 한 문장으로. 승인하려면 필요합니다." rows={2} maxLength={4000} value={form.statement} onChange={(e) => set("statement", e.target.value)} />
         <TextArea label="이유" hint="회의 목적에 비춰 왜 이것인지. 승인하려면 필요합니다." rows={3} maxLength={4000} value={form.rationale} onChange={(e) => set("rationale", e.target.value)} />
 
         <Collapsible
           title="더 적기"
           summary={filledOptional.length > 0 ? filledOptional.map((o) => o.label).join(" · ") : "반대 의견 · 손해 보는 역할 · 확인 방법 · 재검토일 · 적용 조건 · 대체"}
-          defaultOpen={filledOptional.length > 0}
+          open={optionalOpen}
+          onOpenChange={setOptionalOpen}
         >
           <TextArea label="반대 의견" optional rows={2} maxLength={4000} value={form.dissent} onChange={(e) => set("dissent", e.target.value)} />
           <TextArea label="손해 보는 역할과 내용" optional hint="예: 디자인 · 애니메이션을 줄인다" rows={2} maxLength={4000} value={form.consequences} onChange={(e) => set("consequences", e.target.value)} />
           <TextArea label="확인 방법" optional hint="결정대로 됐는지 무엇으로 확인하나" rows={2} maxLength={4000} value={form.confirmation} onChange={(e) => set("confirmation", e.target.value)} />
-          <TextField label="재검토일" optional type="date" value={form.reviewAt} onChange={(e) => set("reviewAt", e.target.value)} />
+          <DateTimeField id={reviewDateId} label="재검토일" optional withTime={false} value={form.reviewAt} error={reviewDateError}
+            onValueChange={(nextValue) => { set("reviewAt", nextValue); setReviewDateError(null); }} />
           <TextArea label="적용 조건" optional hint="이 결정이 적용되는 상황" rows={2} maxLength={2000} value={form.appliesWhen} onChange={(e) => set("appliesWhen", e.target.value)} />
           <Select
             label="대체할 판례"
@@ -239,7 +255,7 @@ export function DecisionEditor({ agenda, decision, divergences, view, send, prec
               ...superOptions.map((p) => ({ value: p.id, label: `${p.code} · ${p.statement.slice(0, 50)}${p.statement.length > 50 ? "…" : ""}` })),
               ...(pickedSuper ? [{ value: pickedSuper, label: "저장된 판례(유효하지 않음)" }] : []),
             ]}
-            onChange={(e) => set("supersedes", e.target.value)}
+            onValueChange={(nextValue) => set("supersedes", nextValue)}
           />
         </Collapsible>
 

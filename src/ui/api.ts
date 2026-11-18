@@ -4,6 +4,7 @@ import type { Command, CreateMeetingInput } from "@/domain/commands";
 import type { ErrorCode } from "@/domain/errors";
 import type { DivergenceCategory, PrecedentStatus } from "@/domain/types";
 import type { PlanId, UsageEstimate } from "@/domain/plan";
+import type { MeetingDraft, MeetingDraftInput, MeetingDraftEstimate } from "@/domain/meeting-draft";
 import type { MeetingView, PrecedentDetail, PrecedentListItem, SettingsView, StageSetting } from "@/domain/view-types";
 
 /** 서버 오류 코드 + 네트워크·응답 해석 실패(클라이언트에서만 생김). */
@@ -219,6 +220,15 @@ export async function getPrecedentMarkdown(token: string, code: string, signal?:
 
 export async function getSettings(signal?: AbortSignal): Promise<SettingsView> {
   return unwrap<SettingsView>(await request("/api/settings", { signal, admin: true }), "settings");
+}
+
+export async function estimateMeetingDraft(input: MeetingDraftInput): Promise<MeetingDraftEstimate> {
+  return unwrap<MeetingDraftEstimate>(await request("/api/meeting-draft", { method: "POST", admin: true, body: { ...input, action: "estimate" } }), "estimate");
+}
+
+export async function generateMeetingDraft(input: MeetingDraftInput, estimate: MeetingDraftEstimate): Promise<MeetingDraft> {
+  return unwrap<MeetingDraft>(await request("/api/meeting-draft", { method: "POST", admin: true,
+    body: { ...input, action: "generate", expectedInputHash: estimate.inputHash, requestId: estimate.requestId } }), "draft");
 }
 
 export async function putSettings(change: { stages?: StageSetting[]; plan?: PlanId }, signal?: AbortSignal): Promise<SettingsView> {

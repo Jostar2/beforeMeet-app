@@ -279,12 +279,12 @@ function EditForm({ c, view, pickOnly, busy, onCancel, onSubmit }: {
         <>
           <TextArea id={`${id}-text`} label="문장" rows={3} maxLength={1000} value={text} autoFocus
             onChange={(e) => { setText(e.target.value); setErrors((x) => ({ ...x, text: undefined })); }} error={errors.text} />
-          <Select label="종류" value={kind} options={KIND_OPTIONS} onChange={(e) => setKind(e.target.value as StanceKind)} />
+          <Select label="종류" value={kind} options={KIND_OPTIONS} onValueChange={(nextValue) => setKind(nextValue as StanceKind)} />
         </>
       )}
       <Select id={`${id}-agenda`} label="안건" value={agendaId} placeholder="안건 고르기" autoFocus={pickOnly}
         options={view.agenda.map((a, i) => ({ value: a.id, label: `${i + 1}. ${a.question}` }))}
-        onChange={(e) => { setAgendaId(e.target.value); setErrors((x) => ({ ...x, agenda: undefined })); }} error={errors.agenda}
+        onValueChange={(nextValue) => { setAgendaId(nextValue); setErrors((x) => ({ ...x, agenda: undefined })); }} error={errors.agenda}
         hint={pickOnly ? "AI가 안건을 정하지 못한 후보입니다. 어느 안건의 입장인지 고르세요." : undefined} />
       <div className={styles.actionsRow}>
         <Button type="submit" size="sm" variant="primary" loading={busy}>포함</Button>

@@ -132,10 +132,21 @@ export function shortenPath(path: string, max = 40): string {
   return out.length + 2 <= max ? `…/${out}` : `…${out.slice(-(max - 1))}`;
 }
 
-/** 날짜 입력(datetime-local "2026-11-01T15:00") → 서울 기준 ISO("2026-11-01T15:00:00+09:00"). 비면 null. */
+/** Strict Gregorian calendar date; reject overflow instead of normalizing it. */
+export function isValidCalendarDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [, y, m, d] = match;
+  const year = Number(y), month = Number(m), day = Number(d);
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return day <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+}
+
+/** Canonical wall-clock input → Seoul ISO. Invalid or empty values return null. */
 export function localInputToIso(value: string): string | null {
-  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(value.trim());
-  return m ? `${m[1]}T${m[2]}:00+09:00` : null;
+  const m = /^(\d{4}-\d{2}-\d{2})T((?:[01]\d|2[0-3]):[0-5]\d)$/.exec(value.trim());
+  return m && isValidCalendarDate(m[1]) ? `${m[1]}T${m[2]}:00+09:00` : null;
 }
 
 /** ISO → datetime-local 값(서울 기준). */

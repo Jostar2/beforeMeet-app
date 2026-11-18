@@ -1,0 +1,8 @@
+.layer {
+  position: fixed; inset: auto; margin: 0; visibility: hidden; padding: 6px;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-layer); box-shadow: var(--shadow-layer);
+  overflow: auto; overscroll-behavior: contain; z-index: 200;
+}
+.layer:popover-open, .layer[data-fallback-open="true"] { display: block; }
+.layer::backdrop { background: transparent; }

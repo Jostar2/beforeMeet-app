@@ -4,12 +4,14 @@ import { FileArchive, FileUp, FolderUp, Sparkles, X } from "lucide-react";
 import { useCallback, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import type { Artifact, ArtifactKind } from "@/domain/types";
 import type { TabProps } from "../types";
+import { ADMIN_TOKEN_HEADER, getAdminToken } from "../../api";
 import { latestRun } from "../../format";
 import { ARTIFACT_KIND_LABEL } from "../../labels";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
 import { Dialog } from "../../kit/Dialog";
 import { Select, TextArea, TextField } from "../../kit/Field";
+import { SelectControl } from "../../kit/SelectControl";
 import { List, ListRow } from "../../kit/List";
 import { Overflow } from "../../kit/Overflow";
 import { useAction } from "../overview/hooks";
@@ -40,10 +42,10 @@ export function useExtraction(view: TabProps["view"], send: TabProps["send"]) {
 }
 export type Extraction = ReturnType<typeof useExtraction>;
 
-export function ArtifactPanel({ view, send, ex, runStatus }: Pick<TabProps, "view" | "send"> & { ex: Extraction; /** 이 단계가 지금 단계일 때 AI 실행 상태 */ runStatus?: ReactNode }) {
+export function ArtifactPanel({ view, token, send, ex, runStatus }: Pick<TabProps, "view" | "token" | "send"> & { ex: Extraction; /** 이 단계가 지금 단계일 때 AI 실행 상태 */ runStatus?: ReactNode }) {
   const [removing, setRemoving] = useState<Artifact | null>(null);
   const remove = useAction();
-  const picker = useFilePicker(send, view);
+  const picker = useFilePicker(send, view, token);
   const artifacts = view.artifacts;
 
   return (
@@ -136,7 +138,7 @@ function PasteForm({ send, compact, primary, extra }: Pick<TabProps, "send"> & {
       <div className={styles.form2}>
         <TextField id={`${id}-name`} label="이름" required maxLength={200} value={name} autoComplete="off"
           onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })); }} error={errors.name} />
-        <Select label="종류" value={kind} options={KIND_OPTIONS} onChange={(e) => setKind(e.target.value as ArtifactKind)} />
+        <Select label="종류" value={kind} options={KIND_OPTIONS} onValueChange={(nextValue) => setKind(nextValue as ArtifactKind)} />
       </div>
       {action.error ? <Alert tone="error">{action.error}</Alert> : null}
       {done ? <Alert tone="success" onDismiss={() => setDone(null)}>{done}</Alert> : null}
@@ -150,10 +152,13 @@ function PasteForm({ send, compact, primary, extra }: Pick<TabProps, "send"> & {
 }
 
 /** DOCX·PDF·AI 대화 JSON을 서버에서 텍스트로 바꾼다. 원문 바이너리는 서버에 남지 않는다. */
-async function parseFile(name: string, bytes: Uint8Array): Promise<string> {
+async function parseFile(name: string, bytes: Uint8Array, token: string): Promise<string> {
   const form = new FormData();
   form.append("file", new File([bytes as BlobPart], name.split("/").pop() ?? name));
-  const res = await fetch("/api/parse", { method: "POST", body: form });
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  const adminToken = getAdminToken();
+  if (adminToken) headers[ADMIN_TOKEN_HEADER] = adminToken;
+  const res = await fetch("/api/parse", { method: "POST", headers, body: form, credentials: "same-origin" });
   const body: unknown = await res.json().catch(() => null);
   const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
   if (!res.ok || !isObj(body) || body.ok !== true) {
@@ -190,7 +195,7 @@ async function zipEntries(file: File, plan: PlanView, excluded: Excluded[]): Pro
 const MAX_SHOWN = 100;
 
 /** 파일·폴더·ZIP 고르기: 버튼(붙여넣기 폼의 올리기 옆)과 고른 파일·자동 제외 목록(폼 아래)을 따로 돌려준다. */
-function useFilePicker(send: TabProps["send"], view: TabProps["view"]) {
+function useFilePicker(send: TabProps["send"], view: TabProps["view"], token: string) {
   const plan = view.plan;
   const fileRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
@@ -208,7 +213,7 @@ function useFilePicker(send: TabProps["send"], view: TabProps["view"]) {
     try {
       const entries = await get(out);
       const known = new Set([...view.artifacts.map((a) => a.sha256), ...files.map((f) => f.sha256)]);
-      const r = await intake(entries, plan, known, async (e) => parseFile(e.path, await e.read()));
+      const r = await intake(entries, plan, known, async (e) => parseFile(e.path, await e.read(), token));
       out.push(...r.excluded);
       setFiles((prev) => [...prev, ...r.accepted]);
     } catch (e) {
@@ -296,10 +301,9 @@ function useFilePicker(send: TabProps["send"], view: TabProps["view"]) {
                 meta={[formatBytes(f.bytes)]}
                 actions={
                   <>
-                    <label className="sr-only" htmlFor={`kind-${f.key}`}>{f.name} 종류</label>
-                    <select id={`kind-${f.key}`} className={styles.inlineSelect} value={f.kind} onChange={(e) => setFiles((prev) => prev.map((p) => (p.key === f.key ? { ...p, kind: e.target.value as ArtifactKind } : p)))}>
-                      {KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                    </select>
+                    <label id={`kind-${f.key}-label`} className="sr-only" htmlFor={`kind-${f.key}`}>{f.name} 종류</label>
+                    <SelectControl id={`kind-${f.key}`} aria-labelledby={`kind-${f.key}-label`} className={styles.inlineSelect} value={f.kind} options={KIND_OPTIONS}
+                      onValueChange={(kind) => setFiles((prev) => prev.map((p) => (p.key === f.key ? { ...p, kind: kind as ArtifactKind } : p)))} />
                     <Button variant="ghost" size="sm" aria-label={`${f.name} 빼기`} icon={<X size={14} aria-hidden="true" />}
                       onClick={() => setFiles((prev) => prev.filter((p) => p.key !== f.key))} />
                   </>

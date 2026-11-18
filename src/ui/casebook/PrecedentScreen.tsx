@@ -3,7 +3,7 @@
 // 구조: 머리(판례집 / 코드 → 질문 → 상태 1개) → 본문 한 열(DocColumn, 결정부터 MADR 순서, 빈 칸은 그리지 않음. 사례마다 역할별 답은 접힘)
 //       + 오른쪽 속성 열(PropertyPanel: 결정권자·승인 시각·회의·작성·분류·작업반영·대체 관계·근거 변경·내보내기). 좁으면 본문 아래로.
 // 판례 내용은 사용자가 쓴 글이다. JSX 텍스트로만 그린다(HTML로 해석하지 않는다).
-import { Download } from "lucide-react";
+import { ArrowLeft, Download, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
@@ -54,7 +54,7 @@ export function PrecedentScreen({ code }: { code: string }) {
     return () => ac.abort();
   }, [hydrated, hasLinks, links, code, retry]);
 
-  const back = <Link href={casebookPath()} className={styles.back}>판례집으로</Link>;
+  const back = <Link href={casebookPath()} className={styles.back}><ArrowLeft size={16} aria-hidden="true" />판례집으로</Link>;
 
   if (!hydrated) return <PageHeader title={code} eyebrow="판례" />;
   if (!hasLinks) {
@@ -146,8 +146,11 @@ function Detail({ detail, links, back }: { detail: PrecedentDetail; links: Retur
 
       <div className={styles.layout}>
         <DocColumn as="article" className={styles.doc}>
+          {detail.evidenceChanged ? (
+            <Alert tone="warn" title="승인 뒤 근거가 바뀌었습니다">이 기록은 승인 시점의 내용입니다. 변경된 입장을 반영하려면 새 결정으로 이 판례를 대체해 주세요.</Alert>
+          ) : null}
           <section className={styles.summary} aria-labelledby="precedent-decision">
-            <h2 id="precedent-decision" className={styles.summaryName}>결정</h2>
+            <h2 id="precedent-decision" className={styles.decisionLabel}><ShieldCheck size={18} aria-hidden="true" />승인된 결정</h2>
             <p className={styles.statement}>{d.statement}</p>
             {d.rationale && d.rationale.trim() ? (
               <>
@@ -227,6 +230,7 @@ function Detail({ detail, links, back }: { detail: PrecedentDetail; links: Retur
         </DocColumn>
 
         <aside className={styles.side} aria-label="판례 속성">
+          <h2 className={styles.sideTitle}>승인 기록</h2>
           <PropertyPanel label="판례 속성" className={styles.props}>
             <PropertyField name="결정권자">{s.owner.name} · {s.owner.roleLabel}</PropertyField>
             <PropertyField name="승인 시각">{formatDateTime(s.approvedAt)}</PropertyField>
@@ -240,11 +244,6 @@ function Detail({ detail, links, back }: { detail: PrecedentDetail; links: Retur
                   {detail.supersedesCode ? <span>이 판례가 대체한 판례 {codeLink(detail.supersedesCode)}</span> : null}
                   {detail.supersededByCode ? <span>이 판례를 대체한 판례 {codeLink(detail.supersededByCode)}</span> : null}
                 </>
-              ) : null}
-            </PropertyField>
-            <PropertyField name="근거 변경됨">
-              {detail.evidenceChanged ? (
-                <span className={styles.changed}>승인 뒤 이 판례가 인용한 입장 카드가 바뀌었습니다. 판례 내용은 승인 시점 그대로입니다. 바꾸려면 새 결정으로 이 판례를 대체하세요.</span>
               ) : null}
             </PropertyField>
             <PropertyField name="내보내기">

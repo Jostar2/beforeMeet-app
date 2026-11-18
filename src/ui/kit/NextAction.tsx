@@ -9,7 +9,7 @@ export interface NextActionProps {
   detail?: ReactNode;
   /** 주 버튼 1개(보통 <Button variant="primary">). 할 일이 없으면 비운다. */
   action?: ReactNode;
-  /** human: 사람이 행동해야 함(왼쪽 coral 막대). done: 이 단계에서 할 일 없음(중립). */
+  /** human: 사람이 행동해야 함(흰 면·코랄 아이콘). done: 이 단계에서 할 일 없음(중립). */
   tone?: "default" | "human" | "done";
   /** 상태 문장 앞 아이콘(aria-hidden) */
   icon?: ReactNode;

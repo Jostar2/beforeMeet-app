@@ -1,16 +1,19 @@
-/* 상자 없이 한 줄. 아래 구분선으로 다음 내용과 나눈다 */
+/* Disclosure rows share one control geometry without enclosing the document. */
 .wrap { min-width: 0; border-bottom: 1px solid var(--line-subtle); }
-.bar { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: 40px; }
+.bar { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: 48px; }
 .heading { flex: 1 1 auto; min-width: 0; margin: 0; font-size: inherit; line-height: inherit; }
 .toggle {
-  display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px var(--space-2); width: 100%; min-width: 0; padding: var(--space-2) 0;
-  border: 0; background: transparent; color: var(--ink); text-align: left; font-size: var(--text-body); line-height: var(--lh-body);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; width: 100%; min-width: 0; min-height: 48px; padding: 12px 4px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--ink); text-align: left; font-size: var(--text-body); line-height: var(--lh-body);
+  transition: background .16s, color .16s;
 }
-.toggle:hover .title { color: var(--accent-text); }
-.chevron { align-self: center; color: var(--muted); transition: transform .12s; }
-.open .chevron { transform: rotate(90deg); }
+.toggle:hover { background: var(--surface-hover); }
+.toggle:hover .title, .toggle:focus-visible .title { color: var(--accent-text); }
+.toggle:focus-visible { outline-offset: -2px; }
+.chevron { align-self: center; color: var(--muted); transition: transform .16s, color .16s; }
+.open .chevron { transform: rotate(90deg); color: var(--accent-text); }
 .title { font-weight: var(--weight-strong); }
 .summary { min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .actions { display: inline-flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
-.panel { display: grid; gap: var(--space-3); min-width: 0; padding: 0 0 var(--space-4) 24px; }
+.panel { display: grid; gap: 16px; min-width: 0; padding: 4px 0 20px 28px; }
 @media (max-width: 420px) { .panel { padding-left: 0; } }

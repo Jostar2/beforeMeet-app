@@ -41,9 +41,9 @@
 .publishForm textarea { min-height: 0; }
 .publishRow { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
-/* 머리 경고: coral 왼쪽 줄 1개(상자 아님) */
+/* 머리 경고: 제목과 중립 구분선으로 본문보다 먼저 읽히는 섹션 */
 .warnings { display: grid; gap: var(--space-4); }
-.warn { padding-left: var(--space-3); border-left: 2px solid var(--brand-coral); }
+.warn { padding-bottom: var(--space-4); border-bottom: 1px solid var(--line-subtle); }
 
 /* 섹션 */
 .section { display: grid; gap: var(--space-2); min-width: 0; }

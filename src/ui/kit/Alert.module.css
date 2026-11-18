@@ -1,14 +1,18 @@
 .alert {
-  display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; padding: var(--space-2) var(--space-3);
-  border: 1px solid transparent; border-radius: var(--radius); font-size: var(--text-body); line-height: var(--lh-body);
+  display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: 8px 12px; min-width: 0; padding: 16px;
+  border: 1px solid transparent; border-radius: var(--radius-layer, 16px); font-size: var(--text-body); line-height: var(--lh-body);
 }
-.alert > svg { margin-top: 3px; }
-.content { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.alert:has(> .close) { grid-template-columns: 16px minmax(0, 1fr) 32px; }
+.alert > svg { grid-column: 1; grid-row: 1; margin-top: 3px; }
+.content { display: grid; grid-column: 2; grid-row: 1; gap: 4px; min-width: 0; }
+.content > div { color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+/* Recovery actions occupy their own line instead of squeezing the explanation on mobile. */
+.alert > :not(svg):not(.content):not(.close) { grid-column: 2 / -1; justify-self: start; max-width: 100%; }
 .title { font-weight: var(--weight-strong); }
 .success { background: var(--success-wash); color: var(--success-text); border-color: var(--success-line); }
 .error { background: var(--danger-wash); color: var(--danger-text); border-color: var(--danger-line); }
 .warn { background: var(--attention-wash); color: var(--attention-text); border-color: var(--attention-line); }
 .info { background: var(--accent-wash); color: var(--accent-text); border-color: var(--accent-line); }
-.close { display: inline-flex; padding: 2px; margin: -2px -4px 0 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; }
+.close { display: inline-flex; grid-column: 3; grid-row: 1; align-items: center; justify-content: center; width: 32px; min-height: 32px; padding: 6px; margin: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; transition: background .16s; }
 .close:hover { background: rgb(0 0 0 / 6%); }
 .live:empty { display: none; }

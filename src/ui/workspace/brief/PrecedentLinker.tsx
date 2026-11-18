@@ -86,7 +86,7 @@ export function PrecedentLinker({ view, token, send }: Pick<TabProps, "view" | "
             label="연결할 판례"
             value={picked}
             placeholder="판례를 고르세요"
-            onChange={(e) => setPicked(e.target.value)}
+            onValueChange={(nextValue) => setPicked(nextValue)}
             options={choices.map((p) => ({ value: p.id, label: `${p.code} · ${p.statement.slice(0, 60)}${p.statement.length > 60 ? "…" : ""}` }))}
           />
           <Button type="submit" size="sm" disabled={!pickedItem} loading={!!pickedItem && busy === pickedItem.id}>연결</Button>

@@ -1,9 +1,9 @@
-/* 오른쪽 속성 열(ui-rules 8절): 카드 없이 칸 이름 + 값 + 구분선 */
+/* Property rails use rhythm and fine rules rather than nested panels. */
 .panel { display: grid; min-width: 0; margin: 0; }
-.field { display: grid; gap: 4px; min-width: 0; padding: var(--space-3) 0; border-bottom: 1px solid var(--line-subtle); }
+.field { display: grid; gap: 6px; min-width: 0; padding: 14px 0; border-bottom: 1px solid var(--line-subtle); }
 .field:first-child { padding-top: 0; }
-.field:last-child { border-bottom: 0; }
+.field:last-child { border-bottom: 0; padding-bottom: 0; }
 .name { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
-.value { display: grid; gap: 4px; min-width: 0; margin: 0; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.value { display: grid; gap: 6px; min-width: 0; margin: 0; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .empty { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
-.action { flex: 0 0 auto; }
+.action { display: inline-flex; align-items: center; flex: 0 0 auto; }

@@ -46,7 +46,6 @@ export function CitationChip({ citation, sourceLink, origin, defaultOpen = false
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((v) => !v)}
-        title={who}
       >
         <span className={styles.who}>{citation.roleLabel} · {citation.authorName} · <span className={styles.label}>{citation.label}</span></span>
         {citation.withdrawn ? <span className={[styles.flag, styles.withdrawn].join(" ")}>[철회됨]</span> : null}

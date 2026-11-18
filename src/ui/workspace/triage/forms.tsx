@@ -39,7 +39,7 @@ export function InformFields({ view, value, onChange, showErrors }: { view: Meet
       <legend className={styles.legend}>정보 공유: 누가 누구에게 무엇을</legend>
       <Select id={`${id}-from`} label="알리는 사람" required placeholder="고르세요" value={value.fromId} error={err.from}
         options={view.participants.map((p) => ({ value: p.id, label: personLabel(p) }))}
-        onChange={(e) => onChange({ ...value, fromId: e.target.value, toIds: value.toIds.filter((x) => x !== e.target.value) })} />
+        onValueChange={(nextValue) => onChange({ ...value, fromId: nextValue, toIds: value.toIds.filter((x) => x !== nextValue) })} />
       <fieldset aria-describedby={err.to ? `${id}-to-error` : undefined}>
         <legend className={styles.legend}>받는 사람 <span aria-hidden="true" className={styles.fieldError}>*</span></legend>
         <div className={styles.checkGrid}>
@@ -88,7 +88,7 @@ export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra }: For
   const [inform, setInform] = useState<InformDraft>(informDraftOf(d.inform));
   const [tried, setTried] = useState(false);
   const action = useAction();
-  const first = useFirstFocus<HTMLSelectElement>(mode === "edit");
+  const first = useFirstFocus<HTMLButtonElement>(mode === "edit");
   const id = useId();
   const summaryError = tried && !summary.trim() ? "요지를 적으세요." : null;
 
@@ -108,8 +108,8 @@ export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra }: For
     <form className={styles.form} onSubmit={submit} noValidate aria-label={mode === "accept" ? "수락: 분류와 경로 확정" : "수락한 항목 고치기"}>
       {mode === "edit" ? <p className={styles.formTitle}>수락한 항목 고치기</p> : null}
       <div className={styles.row2}>
-        <Select ref={first} id={mode === "accept" ? acceptFieldId(d.id) : `${id}-cat`} label="분류" value={category} options={CATEGORY_OPTIONS} onChange={(e) => setCategory(e.target.value as DivergenceCategory)} />
-        <Select id={`${id}-route`} label="경로" value={route} options={ROUTE_OPTIONS} onChange={(e) => setRoute(e.target.value as DivergenceRoute)} />
+        <Select ref={first} id={mode === "accept" ? acceptFieldId(d.id) : `${id}-cat`} label="분류" value={category} options={CATEGORY_OPTIONS} onValueChange={(nextValue) => setCategory(nextValue as DivergenceCategory)} />
+        <Select id={`${id}-route`} label="경로" value={route} options={ROUTE_OPTIONS} onValueChange={(nextValue) => setRoute(nextValue as DivergenceRoute)} />
       </div>
       {editSummary ? (
         <TextArea id={`${id}-summary`} label="요지" required rows={3} maxLength={1000} value={summary} error={summaryError} onChange={(e) => setSummary(e.target.value)} />
@@ -171,7 +171,7 @@ export function MergeForm({ view, send, d, onDone, onCancel }: FormBase) {
   const [target, setTarget] = useState("");
   const [tried, setTried] = useState(false);
   const action = useAction();
-  const first = useFirstFocus<HTMLSelectElement>();
+  const first = useFirstFocus<HTMLButtonElement>();
   const id = useId();
   const error = tried && !target ? "합칠 대상을 고르세요." : null;
 
@@ -187,7 +187,7 @@ export function MergeForm({ view, send, d, onDone, onCancel }: FormBase) {
     <form className={styles.form} onSubmit={submit} noValidate aria-labelledby={`${id}-title`}>
       <p id={`${id}-title`} className={styles.formTitle}>병합</p>
       {targets.length === 0 ? <p className={styles.muted}>합칠 수 있는 후보나 수락 항목이 없습니다.</p> : (
-        <Select ref={first} id={`${id}-target`} label="합칠 대상" required placeholder="고르세요" value={target} error={error} onChange={(e) => setTarget(e.target.value)}
+        <Select ref={first} id={`${id}-target`} label="합칠 대상" required placeholder="고르세요" value={target} error={error} onValueChange={(nextValue) => setTarget(nextValue)}
           hint="이 항목의 인용·관련 참석자·사례가 대상에 더해지고, 이 항목은 '병합'으로 처리됩니다."
           options={targets.map((x) => ({ value: x.id, label: `[${DIVERGENCE_STATUS_LABEL[x.status]}] ${CATEGORY_LABEL[x.category]} · ${x.summary.length > 60 ? `${x.summary.slice(0, 60)}…` : x.summary}` }))} />
       )}

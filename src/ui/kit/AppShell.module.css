@@ -1,77 +1,58 @@
-/* 면: 사이드바 = --bg(회색), 본문·속성 열 = --surface(흰색). 경계는 1px --line 하나 */
 .shell { --sticky-top: 0px; min-height: 100vh; background: var(--bg); }
 .withBanner { --sticky-top: var(--banner-h, 32px); }
-
-.skip { position: absolute; left: var(--space-3); top: -100px; z-index: 50; padding: 8px 12px; background: var(--ink); color: #fff; border-radius: var(--radius); font-size: var(--text-body); }
+.skip { position: absolute; left: 16px; top: -100px; z-index: 50; padding: 12px 16px; background: var(--ink); color: white; border-radius: var(--radius-control); }
 .skip:focus { top: calc(var(--sticky-top) + 8px); }
-
-.frame {
-  display: grid; min-height: calc(100vh - var(--sticky-top));
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto 1fr auto;
-  grid-template-areas: "nav" "main" "aside";
+.frame { display: grid; min-height: calc(100vh - var(--sticky-top)); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; grid-template-areas: "nav" "main" "aside"; }
+.sidebar { grid-area: nav; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 20px 24px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.brand { display: inline-flex; align-items: center; width: fit-content; padding: 4px 0; color: var(--ink); border-radius: var(--radius-sm); }
+.brand svg { width: 155px; height: auto; }
+.brandNote { display: none; color: var(--muted); font-size: var(--text-meta); }
+.navGroups { display: flex; flex: 1 1 auto; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.navLabel { display: none; }
+.navList { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.navLink { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 14px; border-radius: var(--radius-control); color: var(--muted); font-size: var(--text-body); text-decoration: none; white-space: nowrap; transition: background-color .15s, color .15s; }
+.navLink svg { color: currentColor; }
+.navLink:hover { background: var(--surface-hover); color: var(--ink); }
+.navLink[aria-current="page"] { background: var(--coral-wash); color: var(--accent-text); font-weight: var(--weight-strong); }
+.navBottom { min-width: 0; }
+.sidebarNote { display: none; }
+.main { grid-area: main; min-width: 0; padding: 32px 24px 64px; outline: none; }
+.mainInner { max-width: 1120px; margin: 0 auto; display: grid; gap: 24px; min-width: 0; }
+.aside { grid-area: aside; min-width: 0; padding: 24px; border-top: 1px solid var(--line); }
+@media (max-width: 540px) {
+  .sidebar { padding: 16px 20px 8px; gap: 12px; }
+  .brand svg { width: 145px; }
+  .navGroups { flex-basis: 100%; }
+  .navLink { gap: 8px; padding: 10px 12px; }
+  .main { padding: 28px 20px 48px; }
+  .mainInner { gap: 24px; }
 }
-
-/* 사이드바: 모바일은 위쪽 가로 막대 */
-.sidebar {
-  grid-area: nav; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
-  padding: var(--space-2) var(--space-4); background: var(--bg); border-bottom: 1px solid var(--line);
-}
-.brand { display: inline-flex; align-items: center; padding: 4px 2px; color: var(--ink); border-radius: var(--radius-sm); }
-.brand svg { width: auto; height: 18px; }
-.navGroups { display: flex; flex: 1 1 auto; justify-content: space-between; gap: var(--space-2); min-width: 0; }
-.navList { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.navLink {
-  display: flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-2); border-radius: var(--radius);
-  color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-regular); text-decoration: none; white-space: nowrap;
-}
-.navLink svg { color: var(--muted); }
-.navLink:hover { background: var(--sunken); }
-.navLink[aria-current="page"] { background: var(--selected); font-weight: var(--weight-strong); }
-.navLink[aria-current="page"] svg { color: var(--ink); }
-
-.main { grid-area: main; min-width: 0; padding: var(--space-5) var(--space-4) var(--space-6); background: var(--surface); outline: none; }
-.mainInner { max-width: 1040px; margin: 0 auto; display: grid; gap: var(--space-5); min-width: 0; }
-
-.aside { grid-area: aside; min-width: 0; padding: var(--space-4); border-top: 1px solid var(--line); background: var(--surface); }
-
-@media (max-width: 420px) {
-  .main { padding: var(--space-4) var(--space-3) var(--space-5); }
-  .sidebar { padding: var(--space-1) var(--space-3); gap: var(--space-1) var(--space-3); }
-  .navLink { padding: 0 6px; }
-  .navLink svg { display: none; }
-  .aside { padding: var(--space-4) var(--space-3); }
-}
-
-/* 태블릿: 사이드바는 왼쪽, 오른쪽 속성 열은 본문 아래로 쌓임 */
-@media (min-width: 768px) {
-  .frame {
-    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
-    grid-template-rows: 1fr auto;
-    grid-template-areas: "nav main" "nav aside";
-  }
-  .sidebar {
-    position: sticky; top: var(--sticky-top); align-self: start; height: calc(100vh - var(--sticky-top));
-    flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--space-4);
-    padding: var(--space-4) var(--space-3); border-bottom: 0; border-right: 1px solid var(--line); overflow-y: auto;
-  }
-  .brand { padding: 4px var(--space-2); }
-  .navGroups { flex-direction: column; justify-content: space-between; flex: 1; }
+@media (max-width: 359px) { .main { padding-inline: 16px; } .sidebar { padding-inline: 16px; } .navLink { padding-inline: 10px; } }
+@media (min-width: 900px) {
+  .frame { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); grid-template-rows: 1fr auto; grid-template-areas: "nav main" "nav aside"; }
+  .sidebar { position: sticky; top: var(--sticky-top); align-self: start; height: calc(100vh - var(--sticky-top)); flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 30px 16px 20px; border-bottom: 0; border-right: 1px solid var(--line-subtle); overflow-y: auto; }
+  .brand { margin: 0 8px; }
+  .brandNote { display: block; margin: 12px 8px 36px; }
+  .navGroups { flex-direction: column; align-items: stretch; justify-content: flex-start; flex: 1; }
+  .navLabel { display: block; color: var(--muted); font-size: 12px; margin: 0 12px 4px; }
+  .navBottom { margin-top: auto; padding-top: 32px; }
   .navList { flex-direction: column; }
-  .main { padding: var(--space-5) var(--space-6) var(--space-6); }
-  .aside { padding: var(--space-4) var(--space-6) var(--space-6); }
+  .navLink { min-height: 44px; position: relative; }
+  .navLink[aria-current="page"]::after { content: ''; position: absolute; right: 14px; width: 5px; height: 5px; background: var(--accent); border-radius: 50%; }
+  .sidebarNote { display: grid; gap: 10px; padding: 20px 16px 14px; margin-bottom: 20px; border-radius: var(--radius-layer); background: var(--ink); color: white; }
+  .noteMark { color: #ffb2a5; margin-bottom: 4px; }
+  .sidebarNote p { font-size: 16px; font-weight: 600; line-height: 1.6; letter-spacing: var(--tracking-title); }
+  .noteDetail { font-size: 12px; color: #d1d3d6; }
+  .sidebarNote a { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding-top: 10px; border-top: 1px solid #50545a; color: #ffb2a5; min-height: 36px; font-size: var(--text-meta); font-weight: var(--weight-strong); text-decoration: none; }
+  .sidebarNote a:hover { text-decoration: underline; }
+  .main { padding: 36px 40px 64px; }
+  .aside { padding: 0 40px 48px; }
+}
+@media (min-width: 1440px) { .main { padding-inline: 56px; } }
+@media (min-width: 1200px) {
+  .hasAside .frame { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--aside-w); grid-template-rows: auto; grid-template-areas: "nav main aside"; }
+  .hasAside .main { padding-right: 24px; }
+  .hasAside .aside { position: sticky; top: var(--sticky-top); align-self: start; max-height: calc(100vh - var(--sticky-top)); overflow-y: auto; padding: 48px 24px 48px 0; border-top: 0; }
 }
 
-/* 데스크톱: 본문 열 + 속성 열(320px) 사이 24px. 속성 열은 상자 없이 같은 흰 면에 둔다(GitHub PR 사이드바) */
-@media (min-width: 1024px) {
-  .hasAside .frame {
-    grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--aside-w);
-    grid-template-rows: auto;
-    grid-template-areas: "nav main aside";
-  }
-  .hasAside .main { padding-right: var(--space-5); }
-  .hasAside .aside {
-    position: sticky; top: var(--sticky-top); align-self: start; height: calc(100vh - var(--sticky-top)); overflow-y: auto;
-    padding: var(--space-5) var(--space-5) var(--space-6) 0; border-top: 0;
-  }
-}
+@media (prefers-reduced-motion: reduce) { .navLink { transition: none; } }

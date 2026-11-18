@@ -5,15 +5,16 @@ import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import type { MeetingView, Todo } from "@/domain/view-types";
 import { formatDateTime, formatRatio, formatRelative } from "../format";
-import { sendNowNotify } from "../api";
+import { ApiError, sendNowNotify } from "../api";
 import { TAB_LABEL } from "../labels";
-import { Alert } from "../kit/Alert";
+import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
 import { Collapsible } from "../kit/Collapsible";
 import { List, ListRow } from "../kit/List";
 import { NextAction } from "../kit/NextAction";
 import { Timeline, TimelineItem } from "../kit/Timeline";
+import { TooltipText } from "../kit/Tooltip";
 import { AgendaSection } from "./overview/AgendaSection";
 import { MeetingInfo } from "./overview/MeetingInfo";
 import { ParticipantsSection } from "./overview/ParticipantsSection";
@@ -40,7 +41,7 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
       <div className={styles.cols}>
         <div className={styles.main}>
           <TodoSection view={view} navigate={navigate} />
-          <CollectionSection view={view} send={send} />
+          <CollectionSection view={view} send={send} navigate={navigate} />
           <AgendaSection view={view} send={send} adding={addingAgenda} onAddingChange={setAddingAgenda} />
           <ParticipantsSection view={view} send={send} adding={addingPerson} onAddingChange={setAddingPerson} />
         </div>
@@ -156,7 +157,7 @@ function TimelineSection({ view }: Pick<TabProps, "view">) {
   const older = groups.slice(TIMELINE_FIRST);
   const olderCount = older.reduce((n, g) => n + g.count, 0);
   const item = (l: (typeof groups)[number]) => (
-    <TimelineItem key={l.id} actor={l.actor} time={<span title={formatDateTime(l.at)}>{formatRelative(l.at, now)}{l.private ? " · 나만 보임" : ""}</span>} dateTime={l.at}>
+    <TimelineItem key={l.id} actor={l.actor} time={<TooltipText title={formatDateTime(l.at)}>{formatRelative(l.at, now)}{l.private ? " · 나만 보임" : ""}</TooltipText>} dateTime={l.at}>
       {l.text}{l.count > 1 ? <span className={styles.repeat}> ×{l.count}</span> : null}
     </TimelineItem>
   );
@@ -182,23 +183,43 @@ function TimelineSection({ view }: Pick<TabProps, "view">) {
  * 수집 현황. 답변 제출률과 미제출자 이름을 보인다(아키텍처.md 4.1 — 미제출자 명단은 어느 모드에서나 표시).
  * 여는 사람에게는 정렬 실행 버튼을 준다. 참석자에게는 진행 상황만 보인다.
  */
-function CollectionSection({ view, send }: Pick<TabProps, "view" | "send">) {
+function CollectionSection({ view, send, navigate }: Pick<TabProps, "view" | "send" | "navigate">) {
   const { pending, error, clearError, run } = useAction();
   const { pending: notifying, error: notifyError, clearError: clearNotifyError, run: runNotify } = useAction();
+  const [notifyResult, setNotifyResult] = useState<string | null>(null);
   const c = view.collection;
   if (c.agendas.length === 0) return null;
 
   const totalSubmit = c.agendas.reduce((n, a) => n + a.submitterCount, 0);
   const totalPeople = c.agendas.reduce((n, a) => n + a.participantCount, 0);
+  const cardComparison = view.readiness.submitted > 0 && c.agendas.some((a) => a.submitterCount < view.readiness.submitted);
+  const rows = (
+    <List label="안건별 직접 답변 제출 현황">
+      {c.agendas.map((a) => (
+        <ListRow
+          key={a.agendaId}
+          title={view.agenda.find((x) => x.id === a.agendaId)?.question ?? ""}
+          meta={[
+            `직접 답변 ${formatRatio(a.submitterCount, a.participantCount)}`,
+            a.missingNames.length > 0 ? `직접 답변 미제출: ${a.missingNames.join(", ")}` : null,
+            cardComparison ? null : a.message,
+          ]}
+          actions={view.me.isOrganizer && view.me.submitted && a.canRunAlign ? (
+            <Button size="sm" loading={pending} onClick={() => void run(() => send({ type: "run-align", agendaId: a.agendaId }))}>정렬 실행</Button>
+          ) : undefined}
+        />
+      ))}
+    </List>
+  );
 
   return (
     <Section
       id="overview-collection"
-      title="수집 현황"
+      title="직접 답변 수집"
       description={
         c.closesAt
-          ? `답변 마감 ${formatDateTime(c.closesAt, view.meeting.createdAt)}`
-          : "답변 마감이 정해져 있지 않습니다."
+          ? `직접 답변 마감 ${formatDateTime(c.closesAt, view.meeting.createdAt)}`
+          : "안건에 직접 작성해 제출한 답변만 집계합니다."
       }
       actions={
         view.me.isOrganizer ? (
@@ -206,45 +227,33 @@ function CollectionSection({ view, send }: Pick<TabProps, "view" | "send">) {
             size="sm"
             loading={notifying}
             loadingLabel="보내는 중"
-            onClick={() => void runNotify(() => sendNowNotify(view.meeting.id))}
+            onClick={() => {
+              setNotifyResult(null);
+              void runNotify(async () => {
+                const result = await sendNowNotify(view.meeting.id);
+                if (result.error) throw new ApiError("invalid", result.error, 200);
+                setNotifyResult(result.sent > 0 ? "Slack 수집 알림을 보냈습니다." : "전송된 Slack 수집 알림이 없습니다.");
+              });
+            }}
           >
-            지금 보내기
+            Slack 수집 알림 보내기
           </Button>
         ) : undefined
       }
     >
       {error && <Alert tone="error" onDismiss={clearError}>{error}</Alert>}
-      <List label="안건별 답변 제출 현황">
-        {c.agendas.map((a) => {
-          const question = view.agenda.find((x) => x.id === a.agendaId)?.question ?? "";
-          return (
-            <ListRow
-              key={a.agendaId}
-              title={question}
-              meta={[
-                `답변 ${formatRatio(a.submitterCount, a.participantCount)}`,
-                a.missingNames.length > 0 ? `미제출: ${a.missingNames.join(", ")}` : null,
-                a.message,
-              ]}
-              actions={
-                view.me.isOrganizer && a.canRunAlign ? (
-                  <Button
-                    size="sm"
-                    loading={pending}
-                    onClick={() => void run(() => send({ type: "run-align", agendaId: a.agendaId }))}
-                  >
-                    정렬 실행
-                  </Button>
-                ) : undefined
-              }
-            />
-          );
-        })}
-      </List>
+      {cardComparison ? (
+        <>
+          <p className={styles.muted}>입장 카드 제출은 이 숫자에 포함되지 않습니다. 카드로 준비한 입장은 사례에서 비교합니다. {view.me.submitted ? <Button size="sm" variant="ghost" onClick={() => navigate("cases")}>사례 진행 보기</Button> : null}</p>
+          <Collapsible title="안건별 직접 답변" summary={`${formatRatio(totalSubmit, totalPeople)}개 제출`}>{rows}</Collapsible>
+        </>
+      ) : rows}
+      {view.me.isOrganizer && !view.me.submitted && c.agendas.some((a) => a.canRunAlign) ? (
+        <p className={styles.muted}>정렬을 실행하려면 먼저 내 입장을 제출하세요. <Button size="sm" variant="ghost" onClick={() => navigate("stance")}>내 입장 쓰기</Button></p>
+      ) : null}
       {notifyError ? <Alert tone="error" onDismiss={clearNotifyError}>{notifyError}</Alert> : null}
-      <p className={styles.muted}>
-        전체 답변 {formatRatio(totalSubmit, totalPeople)} 제출. 정렬은 참여율이 충분해야 실행됩니다.
-      </p>
+      <LiveRegion>{notifyResult ? <p className={styles.muted}>{notifyResult}</p> : null}</LiveRegion>
+      {!cardComparison ? <p className={styles.muted}>직접 답변 {formatRatio(totalSubmit, totalPeople)}개 제출. 입장 카드 제출과는 별도로 집계합니다.</p> : null}
     </Section>
   );
 }

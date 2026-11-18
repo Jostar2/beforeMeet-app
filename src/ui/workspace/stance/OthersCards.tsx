@@ -11,6 +11,7 @@ import { TextArea } from "../../kit/Field";
 import { List, ListRow } from "../../kit/List";
 import { Meta } from "../../kit/Meta";
 import { OriginTag } from "../../kit/OriginTag";
+import { TooltipText } from "../../kit/Tooltip";
 import { cardConfirmedBy } from "../confirm";
 import { useAction } from "../overview/hooks";
 import { sortCards } from "./MyCard";
@@ -84,7 +85,7 @@ export function OthersCards({ view, send, expandSignal }: Pick<TabProps, "view" 
                       title={<span className={selected ? styles.sentenceOpen : styles.sentence}>{c.text}</span>}
                       // 확정한 사람·시각까지 붙은 출처는 고른 행에서만(아래 바꿔 말하기 줄 위).
                       meta={[
-                        c.agendaId === null ? null : <span key="a" title={view.agenda.find((a) => a.id === c.agendaId)?.question}>{agendaShort(c.agendaId, view.agenda, "지운 안건")}</span>,
+                        c.agendaId === null ? null : <TooltipText key="a" title={view.agenda.find((a) => a.id === c.agendaId)?.question}>{agendaShort(c.agendaId, view.agenda, "지운 안건")}</TooltipText>,
                         selected ? <OriginTag key="o" origin={c.origin} confirmedBy={cardConfirmedBy(view, c)} /> : null,
                         c.revision > 1 ? `판 ${c.revision}` : null,
                       ]}

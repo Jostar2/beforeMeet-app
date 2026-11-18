@@ -18,6 +18,7 @@ import { Dialog } from "../../kit/Dialog";
 import { TextField } from "../../kit/Field";
 import { List, ListRow } from "../../kit/List";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
+import { TooltipText } from "../../kit/Tooltip";
 import { saveIssuedLinks } from "../../store";
 import { absoluteUrl, useAction, useCopy } from "./hooks";
 import { INTENT_ADD_PERSON } from "./intents";
@@ -113,7 +114,7 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
               title={`${p.name} · ${p.roleLabel}`}
               meta={p.isOrganizer || isMe ? [p.isOrganizer ? "여는 사람" : null, isMe ? "나" : null] : undefined}
               status={p.submittedAt
-                ? <span className={styles.done} title={`제출 ${formatDateTime(p.submittedAt)}`}>입장 제출함</span>
+                ? <TooltipText className={styles.done} title={`제출 ${formatDateTime(p.submittedAt)}`}>입장 제출함</TooltipText>
                 : <span>제출 전</span>}
               onSelect={() => setPicked((x) => (x === p.id ? null : p.id))}
               selected={picked === p.id}
@@ -217,10 +218,9 @@ function PersonForm({ id: formId, title, submitLabel, initial, onCancel, onSubmi
       <div className={styles.form2}>
         <TextField id={`${id}-name`} label="이름" required maxLength={60} value={name} autoFocus autoComplete="off"
           onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })); }} error={errors.name} />
-        <TextField id={`${id}-role`} label="역할" required maxLength={40} value={role} list={`${id}-roles`} autoComplete="off"
-          onChange={(e) => { setRole(e.target.value); setErrors((x) => ({ ...x, role: undefined })); }} error={errors.role}
+        <TextField id={`${id}-role`} label="역할" required maxLength={40} value={role} suggestions={ROLE_SUGGESTIONS} autoComplete="off"
+          onValueChange={(nextValue) => { setRole(nextValue); setErrors((x) => ({ ...x, role: undefined })); }} error={errors.role}
           hint="자유 입력. 목록에서 골라도 됩니다." />
-        <datalist id={`${id}-roles`}>{ROLE_SUGGESTIONS.map((r) => <option key={r} value={r} />)}</datalist>
       </div>
       {action.error ? <Alert tone="error">{action.error}</Alert> : null}
       <div className={styles.formButtons}>

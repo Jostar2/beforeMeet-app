@@ -17,7 +17,7 @@ function StepTitle({ n, children }: { n: number; children: ReactNode }) {
   return <><span className={styles.stepNum}>{n}</span>{children}</>;
 }
 
-export function PrepSteps({ view, send, ex, step, onSubmitted }: Pick<TabProps, "view" | "send"> & { ex: Extraction; step: StanceStep; onSubmitted: () => void }) {
+export function PrepSteps({ view, token, send, ex, step, onSubmitted }: Pick<TabProps, "view" | "token" | "send"> & { ex: Extraction; step: StanceStep; onSubmitted: () => void }) {
   const [hidden] = useHidePrivate();
   const hasCards = view.myCards.length > 0;
   // 지금 단계가 바뀌거나 첫 카드가 생기면 기본 펼침으로 되돌린다. 그 사이에는 사람이 연 것·닫은 것을 따른다.
@@ -53,7 +53,7 @@ export function PrepSteps({ view, send, ex, step, onSubmitted }: Pick<TabProps, 
           open={open[1]}
           onOpenChange={set(1)}
         >
-          <ArtifactPanel view={view} send={send} ex={ex} runStatus={step === 1 ? runStatus : undefined} />
+          <ArtifactPanel view={view} token={token} send={send} ex={ex} runStatus={step === 1 ? runStatus : undefined} />
         </Collapsible>
 
         <Collapsible
@@ -84,7 +84,7 @@ export function PrepSteps({ view, send, ex, step, onSubmitted }: Pick<TabProps, 
 }
 
 /** 제출 뒤: 작업물·후보를 한 줄로 접는다. 자물쇠 + "나만 보임"은 이 줄에 한 번. */
-export function PrivateWork({ view, send, ex }: Pick<TabProps, "view" | "send"> & { ex: Extraction }) {
+export function PrivateWork({ view, token, send, ex }: Pick<TabProps, "view" | "token" | "send"> & { ex: Extraction }) {
   const [hidden] = useHidePrivate();
   const pending = view.candidates.filter((c) => c.status === "pending").length;
   const handled = view.candidates.filter((c) => c.status === "included" || c.status === "excluded").length;
@@ -107,7 +107,7 @@ export function PrivateWork({ view, send, ex }: Pick<TabProps, "view" | "send"> 
         ) : (
           <>
             <h4 className={styles.subTitle} id="stance-artifacts">작업물</h4>
-            <ArtifactPanel view={view} send={send} ex={ex} />
+            <ArtifactPanel view={view} token={token} send={send} ex={ex} />
             <h4 className={styles.subTitle} id="stance-candidates">후보</h4>
             <CandidateQueue view={view} send={send} runStatus={runStatus} onAllDone="stance-private" />
           </>

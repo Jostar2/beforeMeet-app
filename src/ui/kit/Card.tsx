@@ -4,7 +4,7 @@ import { useId } from "react";
 import styles from "./Card.module.css";
 
 export interface CardProps extends HTMLAttributes<HTMLElement> {
-  /** alert: 사람의 행동이 필요한 고정 블록(왼쪽 coral 막대). ai: 옛 값(실선과 같다. 출처는 "AI 제안" 글자로). */
+  /** alert: 복구 안내. 중립 테두리를 유지하고 제목·설명·행동으로 상태를 전달한다. ai: 옛 값(실선과 같다. 출처는 "AI 제안" 글자로). */
   tone?: "default" | "ai" | "alert";
   padding?: "md" | "sm" | "none";
   as?: "div" | "article" | "li" | "section";

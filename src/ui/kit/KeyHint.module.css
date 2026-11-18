@@ -1,5 +1,6 @@
-.hint { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap; }
+.hint { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap; }
 .key {
-  display: inline-block; min-width: 18px; padding: 0 4px; border: 1px solid var(--line); border-radius: var(--radius-sm);
-  background: var(--bg); color: var(--muted); font-family: var(--font-mono); font-size: var(--text-meta); line-height: 16px; text-align: center;
+  display: inline-flex; align-items: center; justify-content: center; min-width: 22px; min-height: 22px; padding: 0 5px;
+  border: 1px solid var(--line-hover); border-bottom-width: 2px; border-radius: 5px; background: var(--surface); color: var(--muted);
+  font-family: var(--font-mono); font-size: var(--text-meta); line-height: 18px; text-align: center;
 }

@@ -4,6 +4,7 @@ import styles from "./PageHeader.module.css";
 
 export interface PageHeaderProps {
   title: ReactNode;
+  className?: string;
   /** 제목 위 작은 맥락 글자(예: "판례집", "회의"). 12px 회색. */
   eyebrow?: ReactNode;
   /** 화면의 주 상태 1개(<StateLabel>). 메타 줄 맨 앞에 둔다. */
@@ -18,9 +19,9 @@ export interface PageHeaderProps {
   divider?: boolean;
 }
 
-export function PageHeader({ title, eyebrow, status, meta, actions, children, divider = true }: PageHeaderProps) {
+export function PageHeader({ title, className, eyebrow, status, meta, actions, children, divider = true }: PageHeaderProps) {
   return (
-    <header className={[styles.header, divider ? styles.divider : ""].filter(Boolean).join(" ")}>
+    <header className={[styles.header, divider ? styles.divider : "", className].filter(Boolean).join(" ")}>
       <div className={styles.top}>
         <div className={styles.titles}>
           {eyebrow ? <p className={styles.eyebrow}>{eyebrow}</p> : null}

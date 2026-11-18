@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   casebookPath, elapsedBetween, formatDate, formatDateTime, formatElapsed, formatLatency, formatLineRange, formatRefreshedAgo, formatRelative,
-  formatTime, formatUsd, isoToLocalInput, latestRun, localInputToIso, meetingPath, participantIdFromToken, readinessLabel,
+  formatTime, formatUsd, isValidCalendarDate, isoToLocalInput, latestRun, localInputToIso, meetingPath, participantIdFromToken, readinessLabel,
   runResultSummary, shortenPath, tokenFromLink, truncatedEvidenceNote,
 } from "@/ui/format";
 import {
@@ -96,6 +96,10 @@ describe("날짜·시간 (서울 기준)", () => {
     assert.equal(localInputToIso("2026-11-01T15:00"), "2026-11-01T15:00:00+09:00");
     assert.equal(localInputToIso(""), null);
     assert.equal(localInputToIso("2026-11-01"), null);
+    for (const value of ["2027-02-29T10:00", "2100-02-29T10:00", "2026-04-31T09:00", "2026-13-01T10:00", "2026-01-00T10:00", "0000-01-01T10:00", "2026-01-01T24:00", "2026-01-01T10:60"]) assert.equal(localInputToIso(value), null, value);
+    assert.equal(localInputToIso("2028-02-29T23:59"), "2028-02-29T23:59:00+09:00");
+    assert.equal(isValidCalendarDate("2000-02-29"), true);
+    assert.equal(isValidCalendarDate("1900-02-29"), false);
     assert.equal(isoToLocalInput("2026-11-01T06:00:00.000Z"), "2026-11-01T15:00");
     assert.equal(isoToLocalInput(localInputToIso("2026-12-31T23:59")), "2026-12-31T23:59");
     assert.equal(isoToLocalInput(null), "");

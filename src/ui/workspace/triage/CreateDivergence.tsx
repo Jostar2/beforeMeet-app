@@ -46,7 +46,7 @@ export function CreateDivergence({ view, send, onDone, onCancel, initial }: {
   const [tried, setTried] = useState(false);
   const action = useAction();
   const id = useId();
-  const first = useRef<HTMLSelectElement>(null);
+  const first = useRef<HTMLButtonElement>(null);
   useEffect(() => { first.current?.focus(); }, []);
 
   const scope = agendaId || null;
@@ -102,12 +102,12 @@ export function CreateDivergence({ view, send, onDone, onCancel, initial }: {
       <div className={styles.row2}>
         <Select ref={first} id={`${id}-agenda`} label="안건" value={agendaId} placeholder="회의 목적(안건 없음)"
           options={view.agenda.map((a, i) => ({ value: a.id, label: `안건 ${i + 1}. ${a.question}` }))}
-          onChange={(e) => { setAgendaId(e.target.value); setPicked([]); }}
+          onValueChange={(nextValue) => { setAgendaId(nextValue); setPicked([]); }}
           hint="안건을 바꾸면 고른 인용이 비워집니다." />
         <Select id={`${id}-cat`} label="분류" required placeholder="고르세요" value={category} error={show("category")} options={CATEGORY_OPTIONS}
-          onChange={(e) => setCategory(e.target.value as DivergenceCategory | "")} />
+          onValueChange={(nextValue) => setCategory(nextValue as DivergenceCategory | "")} />
         <Select id={`${id}-route`} label="경로" required placeholder="고르세요" value={route} error={show("route")} options={ROUTE_OPTIONS}
-          onChange={(e) => setRoute(e.target.value as DivergenceRoute | "")} />
+          onValueChange={(nextValue) => setRoute(nextValue as DivergenceRoute | "")} />
       </div>
       <TextArea id={`${id}-summary`} label="요지" required rows={2} maxLength={1000} value={summary} error={show("summary")} onChange={(e) => setSummary(e.target.value)} />
 

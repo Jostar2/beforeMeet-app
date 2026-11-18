@@ -1,6 +1,7 @@
-/* position: relative — 안의 sr-only(절대 위치)가 가로 스크롤 상자를 벗어나지 않게 */
+/* A numeric marker, not a status badge. The parent tab can set its selected colors. */
 .counter {
-  position: relative; display: inline-block; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px;
-  background: var(--sunken); color: var(--ink); font-size: var(--text-meta); font-weight: var(--weight-regular);
+  position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  min-width: 22px; height: 20px; padding: 0 6px; border: 1px solid var(--counter-border, transparent); border-radius: 6px;
+  background: var(--counter-bg, var(--sunken)); color: var(--counter-ink, var(--muted)); font-size: var(--text-meta); font-weight: var(--weight-strong);
   line-height: 18px; text-align: center; font-variant-numeric: tabular-nums;
 }

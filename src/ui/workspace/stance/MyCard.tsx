@@ -13,6 +13,7 @@ import { Label } from "../../kit/Label";
 import { List, ListRow } from "../../kit/List";
 import { OriginTag } from "../../kit/OriginTag";
 import { Overflow } from "../../kit/Overflow";
+import { TooltipText } from "../../kit/Tooltip";
 import { useAction } from "../overview/hooks";
 import { agendaShort, clip } from "./stance";
 import styles from "./Stance.module.css";
@@ -50,7 +51,7 @@ export function MyCardList({ view, send, label }: Pick<TabProps, "view" | "send"
               title={<span className={selected ? styles.sentenceOpen : styles.sentence}>{card.text}</span>}
               // 고른 행만 출처·판 전체. 나머지는 안건과 예외(AI 제안, 판 2 이상, 철회)만.
               meta={[
-                card.agendaId === null ? null : <span key="a" title={view.agenda.find((a) => a.id === card.agendaId)?.question}>{agendaShort(card.agendaId, view.agenda, "지운 안건")}</span>,
+                card.agendaId === null ? null : <TooltipText key="a" title={view.agenda.find((a) => a.id === card.agendaId)?.question}>{agendaShort(card.agendaId, view.agenda, "지운 안건")}</TooltipText>,
                 selected || card.origin !== "manual" ? <OriginTag key="o" origin={card.origin} /> : null,
                 selected || card.revision > 1 ? `판 ${card.revision}` : null,
                 withdrawn ? "철회함" : null,
@@ -121,7 +122,7 @@ function CardEditForm({ card, send, onDone }: { card: StanceCard; send: TabProps
         onChange={(e) => { setText(e.target.value); setError(null); }} error={error}
         hint={card.status === "shared" ? "공유된 카드를 고치면 판이 올라갑니다. 받은 바꿔 말하기는 “카드 바뀜”이 되고, 이 카드를 인용한 갈린 지점에는 “근거 변경됨”이 붙습니다." : undefined} />
       {card.kind === "goal" ? null : (
-        <Select label="종류" value={kind} options={AGENDA_KINDS.map((k) => ({ value: k, label: CARD_KIND_LABEL[k] }))} onChange={(e) => setKind(e.target.value as CardKind)} />
+        <Select label="종류" value={kind} options={AGENDA_KINDS.map((k) => ({ value: k, label: CARD_KIND_LABEL[k] }))} onValueChange={(nextValue) => setKind(nextValue as CardKind)} />
       )}
       {action.error ? <p className={styles.errorText} role="alert">{action.error}</p> : null}
       <div className={styles.actionsRow}>

@@ -4,9 +4,12 @@
 .fatalActions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 .tabs { min-width: 0; }
+.meetingHeader > div:first-child { flex-wrap: nowrap; }
+.meetingHeader > div:first-child > div:first-child { flex: 1 1 0; }
+.meetingHeader > div:first-child > div:last-child { flex-shrink: 0; }
 
 /* 머리 메타 한 줄: 목적은 길면 한 줄로 자른다(전문은 개요의 회의 정보) */
-.headMetaBlock { display: grid; gap: var(--space-1); min-width: 0; flex: 1 1 100%; }
+.headMetaBlock { display: grid; gap: var(--space-2); min-width: 0; flex: 1 1 100%; }
 .headStatus { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
 .headMeta { min-width: 0; }
 /* 목적 한 줄: 길면 자른다(전문은 개요의 회의 정보) */
@@ -20,7 +23,7 @@
  */
 .notice {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0;
-  padding: var(--space-2) var(--space-4); background: var(--bg);
+  padding: var(--space-2) var(--space-4); background: var(--surface-soft);
 }
 .noticeIcon { align-self: flex-start; margin-top: 3px; color: var(--muted); }
 .noticeText { display: grid; gap: 2px; flex: 1 1 280px; min-width: 0; }
@@ -40,3 +43,37 @@
 .estimate dt { color: var(--muted); }
 .estimate dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: var(--weight-strong); }
 .estimateNote { margin: var(--space-2) 0 0; font-size: var(--text-meta); color: var(--muted); }
+
+.workspaceHero { display: grid; gap: 18px; min-width: 0; margin-bottom: 0; }
+.breadcrumb { display: flex; gap: 8px; align-items: center; min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.breadcrumb a { color: var(--muted); text-decoration: none; }
+.breadcrumb a:hover { color: var(--coral-text); }
+/* One connected rail keeps the journey distinct from the working documents below. */
+.journey { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; border-top: 1px solid var(--line); }
+.journeyStep { position: relative; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 76px; padding: 12px 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); text-align: left; cursor: pointer; }
+.journeyStep:hover { color: var(--ink); }
+.journeyStep:focus-visible { outline-offset: 3px; border-radius: var(--radius-sm); }
+.journeyStep[aria-current="step"] { color: var(--coral-text); border-bottom-color: var(--coral-text); }
+.journeyNumber { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+.journeyStep:hover .journeyNumber { border-color: var(--line-hover); background: var(--surface-soft); }
+.journeyStep[data-complete] .journeyNumber { border-color: var(--accent-line); background: var(--accent-wash); color: var(--coral-text); }
+.journeyStep[aria-current="step"] .journeyNumber { border-color: var(--coral-text); background: var(--coral-text); color: var(--surface); }
+.journeyCopy { display: grid; min-width: 0; gap: 2px; }
+.journeyCopy strong { font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); letter-spacing: var(--tracking-title); }
+.journeyCopy small { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
+.journeyConnector { display: flex; align-items: center; flex: 1 0 14px; gap: 0; margin-left: 4px; color: var(--line-strong); }
+.journeyConnector::before { content: ""; flex: 1; height: 1px; background: var(--line); }
+.journeyConnector svg { margin-left: -5px; }
+@media (max-width: 700px) {
+  .workspaceHero { gap: 14px; }
+  .journey { gap: 12px; }
+  .journeyStep { gap: 8px; min-height: 56px; padding: 10px 0; }
+  .journeyCopy small, .journeyConnector { display: none; }
+  .journeyNumber { width: 26px; height: 26px; }
+  .journeyCopy strong { font-size: var(--text-body); line-height: var(--lh-body); }
+}
+@media (max-width: 380px) {
+  .journey { gap: 8px; }
+  .journeyStep { gap: 6px; }
+  .journeyNumber { width: 24px; height: 24px; }
+}

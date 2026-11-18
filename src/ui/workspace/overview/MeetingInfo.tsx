@@ -9,6 +9,7 @@ import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
 import { TextArea, TextField } from "../../kit/Field";
+import { DateTimeField } from "../../kit/DateTimeField";
 import { PropertyField, PropertyPanel } from "../../kit/PropertyPanel";
 import { useAction } from "./hooks";
 import { INTENT_EDIT_MEETING } from "./intents";
@@ -83,8 +84,8 @@ function MeetingForm({ view, send, onDone }: Pick<TabProps, "view" | "send"> & {
     <form id={INTENT_EDIT_MEETING} className={styles.infoForm} onSubmit={submit} noValidate aria-label="회의 정보 고치기" onKeyDown={(e) => { if (e.key === "Escape" && !action.pending) onDone(); }}>
       <TextField id={`${id}-title`} label="제목" required maxLength={200} value={title} autoFocus
         onChange={(e) => { setTitle(e.target.value); setErrors((x) => ({ ...x, title: undefined })); }} error={errors.title} />
-      <TextField id={`${id}-when`} label="일시" type="datetime-local" optional value={when} hint="서울 시각"
-        onChange={(e) => { setWhen(e.target.value); setErrors((x) => ({ ...x, when: undefined })); }} error={errors.when} />
+      <DateTimeField id={`${id}-when`} label="일시" optional value={when} hint="서울 시각"
+        onValueChange={(nextValue) => { setWhen(nextValue); setErrors((x) => ({ ...x, when: undefined })); }} error={errors.when} />
       <TextArea label="목표" optional rows={2} maxLength={2000} value={goal} onChange={(e) => setGoal(e.target.value)}
         hint={goal.trim() ? undefined : NO_GOAL_RESULT} />
       <TextArea label="비목표" optional rows={2} maxLength={2000} value={nonGoals} onChange={(e) => setNonGoals(e.target.value)} />

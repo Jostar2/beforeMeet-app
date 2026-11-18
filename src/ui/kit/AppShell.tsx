@@ -1,8 +1,8 @@
 "use client";
-// 쓰임새: 모든 화면의 셸. 왼쪽 사이드바(바탕 --bg) + 본문(흰 면) + 오른쪽 속성 열(320px, 있으면).
+// Shared workspace navigation, with a compact mobile header.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Inbox, Settings } from "lucide-react";
+import { BookOpen, Inbox, Settings, ArrowUpRight, LockKeyhole } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandWordmark } from "../brand/BrandWordmark";
 import { useTestMode } from "../store";
@@ -11,6 +11,8 @@ import styles from "./AppShell.module.css";
 
 export interface AppShellProps {
   children: ReactNode;
+  /** 작성 중인 내용이 있는 화면에서 메뉴 이동을 확인한다. */
+  onNavigate?: (href: string, event: { preventDefault: () => void }) => void;
   /** 오른쪽 패널. ≥1024px에서 고정, 그보다 좁으면 본문 아래로 쌓인다. */
   aside?: ReactNode;
   asideLabel?: string;
@@ -31,10 +33,10 @@ function activeNav(pathname: string): NavKey | null {
   return null;
 }
 
-function NavLink({ href, active, icon, children }: { href: string; active: boolean; icon: ReactNode; children: string }) {
+function NavLink({ href, active, icon, children, onNavigate }: { href: string; active: boolean; icon: ReactNode; children: string; onNavigate?: AppShellProps["onNavigate"] }) {
   return (
     <li>
-      <Link href={href} className={styles.navLink} aria-current={active ? "page" : undefined}>
+      <Link href={href} className={styles.navLink} aria-current={active ? "page" : undefined} onNavigate={(event) => onNavigate?.(href, event)}>
         {icon}
         {children}
       </Link>
@@ -42,7 +44,7 @@ function NavLink({ href, active, icon, children }: { href: string; active: boole
   );
 }
 
-export function AppShell({ children, aside, asideLabel = "보조 패널", testMode }: AppShellProps) {
+export function AppShell({ children, aside, asideLabel = "보조 패널", testMode, onNavigate }: AppShellProps) {
   const pathname = usePathname() ?? "/";
   const known = useTestMode();
   const showBanner = testMode ?? known;
@@ -55,18 +57,28 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
       <a href="#main" className={styles.skip}>본문으로 건너뛰기</a>
       <div className={styles.frame}>
         <nav className={styles.sidebar} aria-label="주 메뉴">
-          <Link href="/" className={styles.brand}>
+          <Link href="/" className={styles.brand} onNavigate={(event) => onNavigate?.("/", event)}>
             <BrandWordmark />
             <span className="sr-only">beforeMeet 내 회의</span>
           </Link>
+          <p className={styles.brandNote}>대화 전에, 생각을 나란히.</p>
           <div className={styles.navGroups}>
+            <p className={styles.navLabel}>워크스페이스</p>
             <ul className={styles.navList}>
-              <NavLink href="/" active={active === "meetings"} icon={<Inbox size={16} aria-hidden="true" />}>내 회의</NavLink>
-              <NavLink href="/casebook" active={active === "casebook"} icon={<BookOpen size={16} aria-hidden="true" />}>판례집</NavLink>
+              <NavLink href="/" active={active === "meetings"} icon={<Inbox size={18} aria-hidden="true" />} onNavigate={onNavigate}>내 회의</NavLink>
+              <NavLink href="/casebook" active={active === "casebook"} icon={<BookOpen size={18} aria-hidden="true" />} onNavigate={onNavigate}>판례집</NavLink>
             </ul>
-            <ul className={styles.navList}>
-              <NavLink href="/settings" active={active === "settings"} icon={<Settings size={16} aria-hidden="true" />}>설정</NavLink>
-            </ul>
+            <div className={styles.navBottom}>
+              <div className={styles.sidebarNote}>
+                <span className={styles.noteMark} aria-hidden="true"><LockKeyhole size={16} /></span>
+                <p>생각을 나눌 때도,<br />공유는 내 손으로.</p>
+                <span className={styles.noteDetail}>내 자료는 비공개로 보관해요.</span>
+                <Link href="/new" onNavigate={(event) => onNavigate?.("/new", event)}>회의 준비 시작하기 <ArrowUpRight size={14} aria-hidden="true" /></Link>
+              </div>
+              <ul className={styles.navList}>
+              <NavLink href="/settings" active={active === "settings"} icon={<Settings size={18} aria-hidden="true" />} onNavigate={onNavigate}>설정</NavLink>
+              </ul>
+            </div>
           </div>
         </nav>
         <main id="main" className={styles.main} tabIndex={-1}>

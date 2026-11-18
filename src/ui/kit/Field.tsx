@@ -1,8 +1,12 @@
 "use client";
 // 쓰임새: 라벨이 붙은 입력칸(TextField, TextArea, Select, Checkbox). 라벨 14/600, 도움말·오류 12px.
 import { CircleAlert } from "lucide-react";
-import type { InputHTMLAttributes, ReactNode, Ref, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
-import { useId } from "react";
+import type { InputHTMLAttributes, ReactNode, Ref, TextareaHTMLAttributes } from "react";
+import { useId, useImperativeHandle } from "react";
+import { ComboBoxControl } from "./ComboBoxControl";
+import { SelectControl, type SelectControlProps } from "./SelectControl";
+import { useTooltip } from "./Tooltip";
+export type { SelectOption } from "./SelectControl";
 import styles from "./Field.module.css";
 
 interface FieldBase {
@@ -25,7 +29,7 @@ function useFieldIds(id: string | undefined, hint: unknown, error: unknown) {
 
 function Label({ htmlFor, label, optional, required }: { htmlFor: string; label: ReactNode; optional?: boolean; required?: boolean }) {
   return (
-    <label htmlFor={htmlFor} className={styles.label}>
+    <label id={`${htmlFor}-label`} htmlFor={htmlFor} className={styles.label}>
       {label}
       {required ? <span className={styles.required} aria-hidden="true">*</span> : null}
       {optional ? <span className={styles.optional}>(선택)</span> : null}
@@ -42,14 +46,20 @@ function Messages({ hint, hintId, error, errorId }: { hint?: ReactNode; hintId?:
   );
 }
 
-export type TextFieldProps = FieldBase & Omit<InputHTMLAttributes<HTMLInputElement>, "children"> & { ref?: Ref<HTMLInputElement> };
+export type TextFieldProps = FieldBase & Omit<InputHTMLAttributes<HTMLInputElement>, "children"> & { ref?: Ref<HTMLInputElement> } & (
+  | { suggestions: readonly string[]; onValueChange: (value: string) => void; onChange?: never }
+  | { suggestions?: undefined; onValueChange?: undefined }
+);
 
-export function TextField({ label, hint, error, optional, id, className, ref, ...rest }: TextFieldProps) {
+export function TextField({ label, hint, error, optional, id, className, ref, suggestions, onValueChange, onChange, ...rest }: TextFieldProps) {
   const ids = useFieldIds(id, hint, error);
   return (
     <div className={[styles.field, className ?? ""].filter(Boolean).join(" ")}>
       <Label htmlFor={ids.controlId} label={label} optional={optional} required={rest.required} />
-      <input ref={ref} id={ids.controlId} className={styles.control} aria-invalid={error ? true : undefined} aria-describedby={ids.describedBy} {...rest} />
+      {suggestions !== undefined ? <ComboBoxControl {...rest} ref={ref} id={ids.controlId} className={styles.control}
+        aria-labelledby={`${ids.controlId}-label`} aria-invalid={error ? true : undefined} aria-describedby={ids.describedBy}
+        value={String(rest.value ?? "")} suggestions={suggestions} onValueChange={onValueChange} />
+        : <input ref={ref} id={ids.controlId} className={styles.control} aria-invalid={error ? true : undefined} aria-describedby={ids.describedBy} {...rest} onChange={onChange} />}
       <Messages hint={hint} hintId={ids.hintId} error={error} errorId={ids.errorId} />
     </div>
   );
@@ -68,24 +78,15 @@ export function TextArea({ label, hint, error, optional, id, className, rows = 4
   );
 }
 
-export interface SelectOption { value: string; label: string; disabled?: boolean }
-
-export type SelectProps = FieldBase & Omit<SelectHTMLAttributes<HTMLSelectElement>, "children"> & {
-  options: SelectOption[];
-  /** 맨 위 빈 선택지 글자(예: "결정권자 없음"). 값은 "". */
-  placeholder?: string;
-  ref?: Ref<HTMLSelectElement>;
-};
+export type SelectProps = FieldBase & SelectControlProps;
 
 export function Select({ label, hint, error, optional, id, className, options, placeholder, ref, ...rest }: SelectProps) {
   const ids = useFieldIds(id, hint, error);
   return (
     <div className={[styles.field, className ?? ""].filter(Boolean).join(" ")}>
       <Label htmlFor={ids.controlId} label={label} optional={optional} required={rest.required} />
-      <select ref={ref} id={ids.controlId} className={styles.control} aria-invalid={error ? true : undefined} aria-describedby={ids.describedBy} {...rest}>
-        {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
-        {options.map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
-      </select>
+      <SelectControl ref={ref} id={ids.controlId} className={styles.control} aria-labelledby={`${ids.controlId}-label`}
+        aria-invalid={error ? true : undefined} aria-describedby={ids.describedBy} options={options} placeholder={placeholder} {...rest} />
       <Messages hint={hint} hintId={ids.hintId} error={error} errorId={ids.errorId} />
     </div>
   );
@@ -93,17 +94,25 @@ export function Select({ label, hint, error, optional, id, className, options, p
 
 export type CheckboxProps = Omit<FieldBase, "optional"> & Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "children"> & { ref?: Ref<HTMLInputElement> };
 
-export function Checkbox({ label, hint, error, id, className, ref, ...rest }: CheckboxProps) {
+export function Checkbox({ label, hint, error, id, className, ref, title, onPointerEnter, onPointerLeave, onPointerDown, onFocus, onBlur, ...rest }: CheckboxProps) {
   const ids = useFieldIds(id, hint, error);
+  const { anchorRef, triggerProps, tooltip } = useTooltip<HTMLInputElement>(title, [ids.describedBy, rest["aria-describedby"]].filter(Boolean).join(" "), title !== label);
+  useImperativeHandle(ref, () => anchorRef.current!, [anchorRef]);
   return (
     <div className={[styles.field, className ?? ""].filter(Boolean).join(" ")}>
       <div className={styles.check}>
-        <input ref={ref} type="checkbox" id={ids.controlId} aria-invalid={error ? true : undefined} aria-describedby={ids.describedBy} {...rest} />
+        <input {...rest} {...triggerProps} ref={anchorRef} type="checkbox" id={ids.controlId} aria-invalid={error ? true : undefined}
+          onPointerEnter={(event) => { triggerProps.onPointerEnter?.(event); onPointerEnter?.(event); }}
+          onPointerLeave={(event) => { triggerProps.onPointerLeave?.(event); onPointerLeave?.(event); }}
+          onPointerDown={(event) => { triggerProps.onPointerDown?.(event); onPointerDown?.(event); }}
+          onFocus={(event) => { triggerProps.onFocus?.(event); onFocus?.(event); }}
+          onBlur={(event) => { triggerProps.onBlur?.(event); onBlur?.(event); }} />
         <div className={styles.checkText}>
           <label htmlFor={ids.controlId} className={styles.label}>{label}</label>
           <Messages hint={hint} hintId={ids.hintId} error={error} errorId={ids.errorId} />
         </div>
       </div>
+      {tooltip}
     </div>
   );
 }

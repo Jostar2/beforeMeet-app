@@ -1,19 +1,20 @@
-/* position: relative — 탭 안의 sr-only(절대 위치) 글자가 가로 스크롤 상자를 벗어나 문서 폭을 넓히지 않게 */
+/* A stable rail, with one selected surface and a coral baseline. */
 .list {
-  position: relative; display: flex; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: thin;
-  border-bottom: 1px solid var(--line);
+  position: relative; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: thin;
+  scrollbar-color: var(--line-hover) transparent; border-bottom: 1px solid var(--line); scroll-padding-inline: 8px;
 }
 .tab {
-  position: relative; z-index: 0; display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; min-height: 40px; padding: 0 var(--space-2);
-  border: 0; background: transparent; color: var(--muted);
-  font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-regular); white-space: nowrap;
+  position: relative; z-index: 0; display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; min-height: 48px; padding: 0 16px;
+  border: 0; border-radius: var(--radius-control, 12px) var(--radius-control, 12px) 0 0; background: transparent; color: var(--muted);
+  font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-regular); white-space: nowrap; transition: color .16s;
 }
-/* 고른 탭: 아래 2px accent 막대 + 600. hover는 글자 안쪽 옅은 면 */
-.tab::before { content: ""; position: absolute; inset: 6px 0; z-index: -1; border-radius: var(--radius); }
+.tab::before { content: ""; position: absolute; inset: 5px 0 6px; z-index: -1; border-radius: 9px; transition: background .16s; }
 .tab:hover { color: var(--ink); }
-.tab:hover::before { background: var(--sunken); }
-.tab[aria-selected="true"] { color: var(--ink); font-weight: var(--weight-strong); }
-.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; background: var(--accent); }
-.tab:focus-visible { outline-offset: -4px; }
-.panel { min-width: 0; padding-top: var(--space-4); }
-.panel:focus-visible { outline-offset: 4px; }
+.tab:hover::before { background: var(--surface-hover); }
+.tab[aria-selected="true"] { color: var(--accent-text); font-weight: var(--weight-strong); --counter-bg: var(--surface); --counter-ink: var(--accent-text); --counter-border: var(--accent-line); }
+.tab[aria-selected="true"]::before { background: var(--accent-wash); }
+.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
+.tab:focus-visible { outline-offset: -3px; }
+.panel { min-width: 0; padding-top: var(--space-5); }
+.panel:focus-visible { outline-offset: 4px; border-radius: var(--radius-control, 12px); }
+@media (max-width: 540px) { .tab { padding-inline: 12px; gap: 6px; } }

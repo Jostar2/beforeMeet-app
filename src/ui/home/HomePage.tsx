@@ -1,10 +1,11 @@
 "use client";
 // "/" 내 회의. 명세: docs/spec/screens.md "/ 내 회의". 서버에 회의 목록 API가 없어 이 브라우저에 저장된 링크로 그린다.
-// 구조(ui-rules 4·5절): 목록 1개(바깥 테두리 + 행 구분선). 행 = 제목, 메타(내 역할 · 일시), 오른쪽 상태 1개, ⋯(지우기).
+// 처음 방문하면 시작 방법을, 저장된 회의가 있으면 현재 상태와 다음 행동을 먼저 보여 준다.
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
+import { ArrowRight, CalendarDays, CheckCheck, FileText, Link2, MessageSquare, Plus, ShieldCheck, Users } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import type { MeetingView } from "@/domain/view-types";
 import { errorMessage, getView, isApiError } from "../api";
 import { formatDateTime, meetingPath, readinessLabel, tokenFromLink } from "../format";
@@ -16,7 +17,6 @@ import { Collapsible } from "../kit/Collapsible";
 import { Dialog } from "../kit/Dialog";
 import { TextField } from "../kit/Field";
 import { Label } from "../kit/Label";
-import { List, ListEmpty, ListRow } from "../kit/List";
 import { Overflow } from "../kit/Overflow";
 import { PageHeader } from "../kit/PageHeader";
 import { refreshLinkMeta, removeLink, saveLink, useSavedLinks, type SavedLink } from "../store";
@@ -33,24 +33,63 @@ export function HomePage() {
   const links = useSavedLinks();
   const hydrated = useHydrated();
   const [removing, setRemoving] = useState<SavedLink | null>(null);
+  const headingRef = useRef<HTMLSpanElement>(null);
+  const meetingLinks = useRef(new Map<string, HTMLAnchorElement>());
+  const focusAfterRemoval = useRef<{ token: string | null } | null>(null);
+
+  useEffect(() => {
+    if (removing || !focusAfterRemoval.current) return;
+    // Dialog가 닫히고 삭제된 행이 사라진 다음, 아직 남아 있는 위치로 돌아간다.
+    const frame = requestAnimationFrame(() => {
+      const target = focusAfterRemoval.current;
+      focusAfterRemoval.current = null;
+      if (!target) return;
+      const link = target.token ? meetingLinks.current.get(target.token) : undefined;
+      if (link) link.focus();
+      else {
+        const heading = headingRef.current?.closest("h1");
+        if (heading) { heading.tabIndex = -1; heading.focus(); }
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [links, removing]);
+
+  function confirmRemoval() {
+    if (!removing) return;
+    const index = links.findIndex((link) => link.token === removing.token);
+    focusAfterRemoval.current = { token: (links[index + 1] ?? links[index - 1])?.token ?? null };
+    removeLink(removing.token);
+    setRemoving(null);
+  }
 
   return (
     <AppShell>
       <PageHeader
-        title="내 회의"
+        title={<span ref={headingRef}>내 회의</span>}
+        eyebrow="나의 워크스페이스"
+        meta={<p className={styles.headerNote}>각자의 생각을 모아, 함께 결정할 일을 준비하세요.</p>}
         divider={false}
-        actions={<Link href="/new" className={primaryLink}><Plus size={16} aria-hidden="true" />새 회의</Link>}
+        actions={hydrated && links.length > 0 ? <Link href="/new" className={primaryLink}><Plus size={18} aria-hidden="true" />새 회의 만들기</Link> : undefined}
       />
 
       <div className={styles.body}>
         {!hydrated ? (
-          <p className={styles.muted} role="status">불러오는 중…</p>
+          <div className={styles.loading} role="status">저장된 회의를 불러오는 중…</div>
+        ) : links.length === 0 ? (
+          <Welcome />
         ) : (
-          <List label="이 브라우저에 저장된 회의">
-            {links.length === 0
-              ? <ListEmpty>저장된 회의가 없습니다. 새 회의를 만들거나 받은 링크를 아래에 붙여 넣으세요.</ListEmpty>
-              : links.map((link, i) => <SavedRow key={link.token} link={link} index={i} onRemove={() => setRemoving(link)} />)}
-          </List>
+          <section aria-labelledby="saved-meetings-heading" className={styles.meetings}>
+            <div className={styles.sectionHeading}>
+              <h2 id="saved-meetings-heading">이어서 준비하기 <span className={styles.count}>{links.length}</span></h2>
+              <p>이 브라우저에 저장된 회의</p>
+            </div>
+            <ul className={styles.meetingList} aria-label="이 브라우저에 저장된 회의">
+              {links.map((link, i) => <SavedRow key={link.token} link={link} index={i} onRemove={() => setRemoving(link)} titleElement={(element) => {
+                if (element) meetingLinks.current.set(link.token, element);
+                else meetingLinks.current.delete(link.token);
+              }} />)}
+            </ul>
+          </section>
         )}
         {hydrated ? <OpenByLink folded={links.length > 0} /> : null}
       </div>
@@ -66,18 +105,54 @@ export function HomePage() {
           </>
         }
         confirmLabel="지우기"
-        onConfirm={() => { if (removing) removeLink(removing.token); setRemoving(null); }}
+        onConfirm={confirmRemoval}
         onCancel={() => setRemoving(null)}
       />
     </AppShell>
   );
 }
 
+function Welcome() {
+  return (
+    <>
+      <section className={styles.welcome} aria-labelledby="welcome-heading">
+        <div className={styles.welcomeMain}>
+          <p className={styles.welcomeEyebrow}><span aria-hidden="true" />회의 전에 만드는 차이</p>
+          <h2 id="welcome-heading">생각은 각자.<br /><span>결정은 함께.</span></h2>
+          <p className={styles.welcomeDescription}>흩어진 자료가 명확한 안건으로.<br />서로의 생각이 함께 결정할 준비로.</p>
+          <div className={styles.welcomeActions}>
+            <Link href="/new" className={primaryLink}>새 회의 만들기<ArrowRight size={18} aria-hidden="true" /></Link>
+            <Button variant="ghost" icon={<Link2 size={17} aria-hidden="true" />} onClick={() => document.getElementById("join-link")?.focus()}>초대 링크로 참여</Button>
+          </div>
+          <p className={styles.welcomeHint}><ShieldCheck size={14} aria-hidden="true" />내 자료는 비공개, 확인한 내용만 공유</p>
+        </div>
+        <div className={styles.welcomeArt} aria-hidden="true">
+          <Image src="/images/conversation-still-life.webp" alt="" width={1536} height={1024} sizes="(max-width: 700px) 90vw, 45vw" preload />
+          <div className={styles.artCaption}><span />서로 다른 생각, 하나의 출발점</div>
+        </div>
+      </section>
+      <section className={styles.workflow} aria-labelledby="workflow-heading">
+        <div className={styles.workflowHeading}>
+          <h2 id="workflow-heading">좋은 결정을 위한 세 단계</h2>
+          <span>이렇게 함께 준비해요</span>
+        </div>
+        <ol className={styles.steps}>
+          <li><div className={styles.stepTop}><FileText size={20} aria-hidden="true" /><span>01</span></div><h3>자료에서 맥락을 찾고</h3><p>자료를 넣어 안건 초안을 만들고,<br />{" "}공유할 내 입장을 직접 확인해요.</p><span className={styles.stepLabel}>준비</span></li>
+          <li><div className={styles.stepTop}><MessageSquare size={20} aria-hidden="true" /><span>02</span></div><h3>서로의 생각을 비교하고</h3><p>같은 생각과 갈린 지점을 모아,<br />{" "}회의에서 정할 일을 분명히 해요.</p><span className={styles.stepLabel}>비교</span></li>
+          <li><div className={styles.stepTop}><CheckCheck size={20} aria-hidden="true" /><span>03</span></div><h3>결정의 이유를 남기세요</h3><p>함께 내린 결정과 이유가<br />{" "}다음 작업의 기준으로 이어져요.</p><span className={styles.stepLabel}>결정</span></li>
+        </ol>
+      </section>
+    </>
+  );
+}
+
 type RowState = { status: "loading" } | { status: "ok"; view: MeetingView } | { status: "error"; message: string; dead: boolean };
 
 /** 저장된 링크 한 줄. 저장해 둔 제목·역할은 낡았을 수 있어 뷰를 불러와 고쳐 쓴다. */
-function SavedRow({ link, index, onRemove }: { link: SavedLink; index: number; onRemove: () => void }) {
+function SavedRow({ link, index, onRemove, titleElement }: { link: SavedLink; index: number; onRemove: () => void; titleElement: (element: HTMLAnchorElement | null) => void }) {
   const [state, setState] = useState<RowState>({ status: "loading" });
+  const [retry, setRetry] = useState(0);
+  const titleRef = useRef<HTMLAnchorElement>(null);
   // 같은 해면 연도를 뺀다. 기준 시각은 처음 그릴 때 한 번.
   const [now] = useState(() => Date.now());
 
@@ -85,6 +160,7 @@ function SavedRow({ link, index, onRemove }: { link: SavedLink; index: number; o
     const ac = new AbortController();
     getView(link.token, ac.signal).then(
       (view) => {
+        if (ac.signal.aborted) return;
         setState({ status: "ok", view });
         refreshLinkMeta(link.token, { meetingId: view.meeting.id, title: view.meeting.title, roleLabel: view.me.roleLabel });
       },
@@ -95,7 +171,7 @@ function SavedRow({ link, index, onRemove }: { link: SavedLink; index: number; o
       },
     );
     return () => ac.abort();
-  }, [link.token]);
+  }, [link.token, retry]);
 
   const view = state.status === "ok" ? state.view : null;
   const title = view?.meeting.title ?? link.title;
@@ -109,20 +185,42 @@ function SavedRow({ link, index, onRemove }: { link: SavedLink; index: number; o
     ? <Label>내 할 일 {todoCount}</Label>
     : <span>{readinessLabel(view.readiness, view.brief.published)}</span>;
 
+  const next = view?.todos[0];
+  const nextHref = `${meetingPath(link.token)}${next ? `?tab=${next.tab}` : "?tab=overview"}`;
+
   return (
-    <ListRow
-      href={meetingPath(link.token)}
-      title={title}
-      meta={[
-        view?.meeting.scheduledAt ? formatDateTime(view.meeting.scheduledAt, now) : null,
-        `내 역할 ${view?.me.roleLabel ?? link.roleLabel}`,
-        view && todoCount > 0 ? readinessLabel(view.readiness, view.brief.published) : null,
-        state.status === "error" ? state.message : null,
-      ]}
-      status={status}
-      revealActions="hover"
-      actions={<Overflow label={`${index + 1}번째 회의 동작: ${title}`} items={[{ label: "이 브라우저 목록에서 지우기", tone: "danger", onSelect: onRemove }]} />}
-    />
+    <li className={styles.meetingCard}>
+      <div className={styles.meetingMain}>
+        <span className={styles.meetingIcon} aria-hidden="true"><CalendarDays size={21} strokeWidth={1.6} /></span>
+        <div className={styles.meetingCopy}>
+          <Link ref={(element) => { titleRef.current = element; titleElement(element); }} href={meetingPath(link.token)} className={styles.meetingTitle}>{title}</Link>
+          <div className={styles.meetingMeta}>
+            <span>{view?.meeting.scheduledAt ? formatDateTime(view.meeting.scheduledAt, now) : "일시 미정"}</span>
+            <span>내 역할 {view?.me.roleLabel ?? link.roleLabel}</span>
+            {view ? <span><Users size={13} aria-hidden="true" />{view.participants.length}명</span> : null}
+          </div>
+        </div>
+        <span className={styles.meetingStatus}>{status}</span>
+        <Overflow label={`${index + 1}번째 회의 동작: ${title}`} items={[{ label: "이 브라우저 목록에서 지우기", tone: "danger", onSelect: onRemove }]} />
+      </div>
+      {state.status === "error" ? <div className={styles.meetingError}>
+        <p role="alert">{state.message}</p>
+        {state.dead ? <p>받은 최신 개인 링크로 다시 참여해 주세요.</p> : <Button variant="ghost" size="sm" onClick={() => {
+          // 재시도 버튼이 사라져도 같은 회의 안에서 키보드 위치를 유지한다.
+          titleRef.current?.focus();
+          setState({ status: "loading" });
+          setRetry((n) => n + 1);
+        }}>다시 불러오기<span className="sr-only">: {title}</span></Button>}
+      </div> : view ? (
+        <div className={styles.meetingFooter}>
+          <span className={styles.progress}><span className={styles.progressTrack} aria-hidden="true"><span style={{ width: `${view.readiness.participants ? view.readiness.submitted / view.readiness.participants * 100 : 0}%` }} /></span>{view.readiness.submitted}/{view.readiness.participants}명 입장 제출</span>
+          <Link href={nextHref} className={styles.nextLink}>
+            {next ? <><span className={styles.nextLabel}>다음 할 일</span>{next.label}</> : "회의 살펴보기"}
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </div>
+      ) : null}
+    </li>
   );
 }
 
@@ -130,6 +228,7 @@ function SavedRow({ link, index, onRemove }: { link: SavedLink; index: number; o
 /** folded: 저장된 회의가 있으면 한 줄로 접어 둔다(보조 진입). 없으면 바로 보인다. */
 function OpenByLink({ folded }: { folded: boolean }) {
   const router = useRouter();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -141,6 +240,7 @@ function OpenByLink({ folded }: { folded: boolean }) {
     const token = tokenFromLink(value);
     if (!token) {
       setFieldError(value.trim() ? "회의 링크 형식이 아닙니다. 받은 링크 전체(…/p/…)를 붙여 넣으세요." : "받은 링크를 붙여 넣으세요.");
+      inputRef.current?.focus();
       return;
     }
     setFieldError(null);
@@ -159,6 +259,8 @@ function OpenByLink({ folded }: { folded: boolean }) {
     <>
       <form className={styles.openForm} onSubmit={onSubmit} noValidate>
         <TextField
+          ref={inputRef}
+          id="join-link"
           label="받은 링크"
           name="link"
           value={value}
@@ -174,14 +276,14 @@ function OpenByLink({ folded }: { folded: boolean }) {
       {serverError ? <Alert tone="error">{serverError}</Alert> : null}
     </>
   );
-  const desc = "여는 사람에게 받은 개인 링크를 붙여 넣으면 이 브라우저에 저장하고 엽니다. 다른 브라우저에서도 같은 링크로 엽니다.";
+  const desc = "받은 개인 링크를 붙여 넣으면 바로 이어서 준비할 수 있어요.";
   if (folded) {
     return (
-      <Collapsible level={2} title="링크로 열기" summary="받은 개인 링크 붙여 넣기" className={styles.openFold}>
+      <Collapsible level={2} title="초대 링크로 참여" summary="받은 개인 링크로 회의를 엽니다" className={styles.openFold}>
         <p className={styles.note}>{desc}</p>
         {form}
       </Collapsible>
     );
   }
-  return <Section title="링크로 열기" description={desc}>{form}</Section>;
+  return <Section title="초대 링크로 참여" description={desc} className={styles.joinSection}>{form}</Section>;
 }

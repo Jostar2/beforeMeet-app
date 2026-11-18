@@ -1,0 +1,194 @@
+"use client";
+
+import { ArrowRight, Check, Copy, Layers, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { useState, type CSSProperties } from "react";
+import { Alert } from "../kit/Alert";
+import { Button } from "../kit/Button";
+import { Card, Section } from "../kit/Card";
+import { Collapsible } from "../kit/Collapsible";
+import { Counter } from "../kit/Counter";
+import { DateTimeField } from "../kit/DateTimeField";
+import { Dialog } from "../kit/Dialog";
+import { EmptyState } from "../kit/EmptyState";
+import { Checkbox, Select, TextArea, TextField } from "../kit/Field";
+import { KeyHint } from "../kit/KeyHint";
+import { Label, StateLabel } from "../kit/Label";
+import { Meta } from "../kit/Meta";
+import { NextAction } from "../kit/NextAction";
+import { Overflow } from "../kit/Overflow";
+import { PageHeader } from "../kit/PageHeader";
+import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
+import { Tabs } from "../kit/Tabs";
+import { Timeline, TimelineItem } from "../kit/Timeline";
+import styles from "./DesignSystemScreen.module.css";
+
+const COLORS = [
+  { name: "Paper", token: "--bg", role: "페이지 바탕" },
+  { name: "Surface", token: "--surface", role: "작업 영역" },
+  { name: "Soft", token: "--surface-soft", role: "보조 영역" },
+  { name: "Coral", token: "--brand-coral", role: "브랜드" },
+  { name: "Action", token: "--accent", role: "주요 행동" },
+  { name: "Ink", token: "--ink", role: "제목과 본문" },
+] as const;
+const TYPE = [
+  { size: 36, name: "Display", sample: "생각은 각자. 결정은 함께." },
+  { size: 28, name: "Page title", sample: "대화 전, 생각을 나란히." },
+  { size: 20, name: "Section", sample: "좋은 결정을 위한 시작" },
+  { size: 16, name: "Reading", sample: "서로의 생각을 읽고 맥락을 함께 이해합니다." },
+  { size: 14, name: "Body", sample: "화면에서 가장 먼저 해야 할 일을 분명하게 안내합니다." },
+  { size: 12, name: "Meta", sample: "도움말과 상태는 필요한 순간에, 읽을 수 있는 크기로." },
+] as const;
+const OPTIONS = [
+  { value: "draft", label: "초안 검토" },
+  { value: "prepare", label: "각자 준비" },
+  { value: "compare", label: "입장 비교" },
+  { value: "complete", label: "완료 · 비활성 예시", disabled: true },
+];
+
+/** Local, interactive component examples. No meeting commands or external writes. */
+export function DesignSystemScreen() {
+  const [name, setName] = useState("");
+  const [note, setNote] = useState("");
+  const [role, setRole] = useState("");
+  const [selection, setSelection] = useState("draft");
+  const [date, setDate] = useState("");
+  const [dialogSelection, setDialogSelection] = useState("draft");
+  const [dialogDate, setDialogDate] = useState("");
+  const [checked, setChecked] = useState(true);
+  const [tab, setTab] = useState("prepare");
+  const [dialog, setDialog] = useState<"confirm" | "danger" | null>(null);
+  const [feedback, setFeedback] = useState("버튼과 메뉴를 눌러 상태를 확인해 보세요.");
+  const [notice, setNotice] = useState(true);
+
+  return <div className={styles.catalog}>
+    <PageHeader title="디자인 시스템" eyebrow="beforeMeet · Component library" divider={false}
+      meta={<p className={styles.intro}>실제 화면을 구성하는 색, 글자, 입력과 피드백을 한곳에서 확인합니다.</p>} />
+    <div className={styles.reviewNote}><Layers size={18} aria-hidden="true" /><p>컴포넌트 미리보기입니다. 아래 조작은 이 페이지에만 적용되며 회의나 공유 결과를 만들지 않습니다.</p></div>
+    <nav className={styles.contents} aria-label="디자인 시스템 구성">
+      <a href="#foundation"><span>01</span>기본 규칙</a><a href="#controls"><span>02</span>입력과 상태</a>
+      <a href="#surfaces"><span>03</span>표면과 피드백</a><a href="#layers"><span>04</span>선택과 레이어</a>
+    </nav>
+
+    <Section id="foundation" title="기본 규칙" description="따뜻한 종이 바탕, 선명한 코랄, 읽기 편한 잉크 색.">
+      <div className={styles.swatches}>{COLORS.map(color => <div key={color.token} className={styles.swatch}>
+        <div className={styles.swatchColor} style={{ background: `var(${color.token})` }} />
+        <div className={styles.swatchText}><strong>{color.name}</strong><span>{color.role}</span><code>{color.token}</code></div>
+      </div>)}</div>
+      <Card className={styles.typeSheet}>
+        <div className={styles.specimenHead}><h3>SUIT Variable</h3><span>Regular 400 · Semibold 600</span></div>
+        <div className={styles.typeRows}>{TYPE.map(type => <div className={styles.typeRow} key={type.size}>
+          <div className={styles.typeMeta}><strong>{type.size}</strong><span>{type.name}</span></div>
+          <p style={{ "--sample-size": `${type.size}px` } as CSSProperties} className={type.size >= 20 ? styles.typeHeading : styles.typeBody}>{type.sample}</p>
+        </div>)}</div>
+      </Card>
+      <div className={styles.geometry}>
+        <p><strong>12px</strong><span>입력과 버튼</span></p><p><strong>16px</strong><span>선택 목록과 레이어</span></p><p><strong>20px</strong><span>독립된 패널</span></p>
+        <p><strong>44px</strong><span>기본 조작 높이</span></p>
+      </div>
+    </Section>
+
+    <Section id="controls" title="입력과 상태" description="주요 행동은 선명하게, 보조 행동은 조용하게. 입력과 결과의 상태를 구분합니다.">
+      <Card className={styles.specimen}>
+        <div className={styles.specimenHead}><h3>버튼</h3><span>기본 · 보조 · 위험 · 비활성 · 처리 중</span></div>
+        <div className={styles.inline}>
+          <Button variant="primary" icon={<Plus size={16} aria-hidden="true" />} onClick={() => setFeedback("주요 버튼을 눌렀습니다. 실제 작업은 실행하지 않습니다.")}>주요 행동</Button>
+          <Button onClick={() => setFeedback("보조 버튼을 눌렀습니다.")}>보조 행동</Button>
+          <Button variant="ghost" onClick={() => setFeedback("글자형 버튼을 눌렀습니다.")}>글자형 행동</Button>
+          <Button variant="danger" onClick={() => setDialog("danger")}>위험 동작 예시</Button>
+          <Button disabled>비활성 상태</Button><Button loading loadingLabel="로딩 예시">로딩 예시</Button>
+        </div>
+        <p className={styles.feedback} role="status">{feedback}</p>
+      </Card>
+      <div className={styles.twoColumns}>
+        <Card className={styles.specimen}>
+          <h3>텍스트 입력</h3>
+          <TextField id="ds-name" label="기본 입력 예시" value={name} onChange={event => setName(event.target.value)} placeholder="직접 입력해 보세요" hint="라벨, 입력값, 도움말이 한 묶음으로 이어집니다." />
+          <TextArea id="ds-note" label="여러 줄 입력 예시" optional rows={3} value={note} onChange={event => setNote(event.target.value)} placeholder="줄이 긴 내용도 편하게 작성할 수 있습니다." />
+          <Checkbox id="ds-check" label="체크박스 예시" checked={checked} onChange={event => setChecked(event.target.checked)} hint="클릭하거나 Space 키로 선택을 바꿉니다." />
+        </Card>
+        <Card className={styles.specimen}>
+          <h3>검증과 비활성</h3>
+          <TextField id="ds-invalid" label="오류 상태 예시" required value="" readOnly error="입력 오류를 보여 주는 예시입니다." />
+          <TextField id="ds-disabled" label="비활성 입력 예시" value="지금은 수정할 수 없습니다" disabled />
+          <Checkbox id="ds-check-disabled" label="비활성 체크박스 예시" checked disabled />
+          <div className={styles.inline}><KeyHint keys={["Tab"]} label="다음 조작으로 이동" /><KeyHint keys={["Esc"]} label="열린 레이어 닫기" /></div>
+        </Card>
+      </div>
+      <div className={styles.statusStrip}>
+        <div><h3>항목 상태 예시</h3><div className={styles.inline}><Label>대기</Label><Label tone="accent">검토 필요</Label><Label tone="success" icon={<Check size={12} aria-hidden="true" />}>확인됨</Label><Label tone="attention">주의</Label><Label tone="danger">오류</Label></div></div>
+        <div><h3>화면 상태와 수량 예시</h3><div className={styles.inline}><StateLabel tone="accent">준비 중</StateLabel><span className={styles.countExample}>할 일<Counter count={3} label="수량 예시 3개" /></span></div></div>
+      </div>
+    </Section>
+
+    <Section id="surfaces" title="표면과 피드백" description="정보는 문서처럼 읽히고, 필요한 순간에만 상태와 행동이 강조됩니다.">
+      <Tabs idPrefix="ds-stages" label="탭 컴포넌트 예시" value={tab} onChange={setTab} items={[{ value: "prepare", label: "준비", count: 3 }, { value: "compare", label: "비교" }, { value: "decide", label: "결정" }]}>
+        <NextAction tone={tab === "decide" ? "done" : "human"} icon={tab === "decide" ? <Check size={20} /> : <ArrowRight size={20} />}
+          status={tab === "prepare" ? "다음 행동을 안내하는 영역입니다" : tab === "compare" ? "현재 상태에 맞는 내용을 보여 줍니다" : "마친 단계는 차분하게 표시합니다"}
+          detail="탭과 안내 영역의 상호작용 예시입니다." action={tab === "decide" ? undefined : <Button size="sm" onClick={() => setTab(tab === "prepare" ? "compare" : "decide")}>다음 예시 보기</Button>} />
+      </Tabs>
+      <div className={styles.twoColumns}>
+        <div className={styles.stack}>
+          <Alert tone="success" title="완료 알림 예시" announce={false}>방금 끝난 작업의 결과를 짧게 알려줍니다.</Alert>
+          <Alert tone="warn" title="확인 안내 예시" announce={false}>다음 행동 전에 확인할 내용을 표시합니다.</Alert>
+          <Alert tone="error" title="오류와 복구 예시" announce={false}>문제의 원인과 다시 시도할 방법을 함께 안내합니다.</Alert>
+          {notice ? <Alert tone="info" title="닫을 수 있는 알림 예시" announce={false} onDismiss={() => setNotice(false)} action={<Button size="sm" onClick={() => setFeedback("복구 행동의 배치 예시입니다. 실제 요청은 보내지 않았습니다.")}>복구 행동 예시</Button>}>긴 안내 문구와 복구 버튼이 함께 있어도 본문을 읽고 알림을 닫을 수 있어야 합니다.</Alert> : <Button variant="ghost" size="sm" onClick={() => setNotice(true)}>알림 예시 다시 보기</Button>}
+          <Card id="ds-alert-card" tone="alert" padding="sm" className={styles.stack}>
+            <h3>복구 안내 카드 예시</h3>
+            <p className={styles.bodyText}>문제를 설명하고 다음 행동을 안내합니다. 굵은 장식선 없이 제목과 내용으로 구분합니다.</p>
+          </Card>
+        </div>
+        <Card className={styles.specimen}>
+          <h3>문서 속성 예시</h3>
+          <PropertyPanel label="디자인 시스템 속성 예시"><PropertyField name="화면">컴포넌트 미리보기</PropertyField><PropertyField name="서체">SUIT Variable</PropertyField><PropertyField name="기본 조작 높이">44px</PropertyField></PropertyPanel>
+          <Collapsible title="접기와 펼치기 예시" summary="보조 정보">
+            <p className={styles.bodyText}>지금 필요하지 않은 내용은 접고, 필요할 때 같은 자리에서 확인합니다.</p>
+            <Meta items={["메타 정보 예시", "출처와 상태"]} />
+          </Collapsible>
+        </Card>
+      </div>
+      <div className={styles.twoColumns}>
+        <div><h3 className={styles.smallHeading}>빈 상태 예시</h3><EmptyState message="아직 표시할 항목이 없습니다. 다음에 할 수 있는 일을 안내합니다." /></div>
+        <div><h3 className={styles.smallHeading}>진행 기록 예시</h3><Timeline label="진행 기록 컴포넌트 예시"><TimelineItem actor="예시" time="첫 단계">작업을 시작한 상태입니다.</TimelineItem><TimelineItem actor="예시" icon={<Check size={14} />} time="다음 단계">변경을 확인한 상태입니다.</TimelineItem></Timeline></div>
+      </div>
+    </Section>
+
+    <Section id="layers" title="선택과 레이어" description="선택 목록, 자동 완성, 달력과 메뉴를 마우스와 키보드로 직접 확인해 보세요.">
+      <Card className={styles.specimen}>
+        <div className={styles.twoColumns}>
+          <Select id="ds-select" label="선택 목록 예시" value={selection} onValueChange={setSelection} options={OPTIONS} hint="방향키로 이동하고 Enter로 선택합니다." />
+          <TextField id="ds-role" label="자동 완성 예시" value={role} suggestions={["기획", "디자인", "프론트엔드", "백엔드", "프로젝트 관리"]} onValueChange={setRole} placeholder="역할을 입력하거나 골라 보세요" hint="목록에 없는 값도 직접 작성할 수 있습니다." />
+          <DateTimeField id="ds-date" label="날짜와 시간 예시" value={date} onValueChange={setDate} optional hint="달력에서 날짜를 고르고 시간을 정합니다." />
+          <Select id="ds-select-disabled" label="비활성 선택 예시" value="draft" onValueChange={() => {}} options={OPTIONS} disabled />
+        </div>
+        <output className={styles.selectionOutput} aria-live="polite">선택 예시 · {OPTIONS.find(option => option.value === selection)?.label}{role ? ` · ${role}` : ""}{date ? ` · ${date.replace("T", " ")}` : ""}</output>
+        <div className={styles.layerActions}>
+          <div><h3>행 메뉴 예시</h3><p className={styles.bodyText}>연관된 보조 동작을 한곳에 모읍니다.</p></div>
+          <Overflow label="컴포넌트 예시 메뉴" size="md" items={[
+            { label: "수정 예시", icon: <Pencil size={16} />, onSelect: () => setFeedback("메뉴에서 수정 예시를 선택했습니다.") },
+            { label: "복사 예시", icon: <Copy size={16} />, hint: "클립보드에는 쓰지 않습니다", onSelect: () => setFeedback("메뉴에서 복사 예시를 선택했습니다. 실제 복사는 하지 않았습니다.") },
+            { label: "비활성 항목", disabled: true, onSelect: () => {} },
+            { label: "삭제 확인 예시", icon: <Trash2 size={16} />, tone: "danger", onSelect: () => setDialog("danger") },
+          ]}>메뉴 열기</Overflow>
+        </div>
+        <div className={styles.layerActions}>
+          <div><h3>확인 대화상자 예시</h3><p className={styles.bodyText}>확인과 취소, 닫힌 뒤의 포커스 복귀를 확인합니다.</p></div>
+          <Button onClick={() => setDialog("confirm")}>대화상자 열기</Button>
+        </div>
+        <div className={styles.layerActions}>
+          <div><h3>도움말 예시</h3><p className={styles.bodyText}>긴 설명도 적당한 너비로 줄을 나누고 화면 안에 표시합니다.</p></div>
+          <Button variant="secondary" title="파일을 추가하면 회의의 배경과 목표를 초안으로 정리합니다. 공유하기 전에 내용과 근거를 직접 확인하고 필요한 부분을 수정하세요. 이름이 긴 작업물이나 공백이 없는 식별자(beforeMeet_reference_document_2026_participant_preparation_notes)도 화면 밖으로 넘치지 않도록 줄을 나누어 보여줍니다.">긴 도움말 예시</Button>
+        </div>
+        <p className={styles.feedback}>{feedback}</p>
+      </Card>
+    </Section>
+    <footer className={styles.footer}><span>beforeMeet · Design system</span><Button variant="ghost" size="sm" icon={<RotateCcw size={14} aria-hidden="true" />} onClick={() => { setName(""); setNote(""); setRole(""); setDate(""); setDialogDate(""); setDialogSelection("draft"); setSelection("draft"); setChecked(true); setTab("prepare"); setNotice(true); setFeedback("입력 예시를 초기화했습니다."); }}>입력 예시 초기화</Button></footer>
+    <Dialog open={dialog !== null} title={dialog === "danger" ? "삭제 확인 예시" : "확인 대화상자 예시"} tone={dialog === "danger" ? "danger" : "default"}
+      description="컴포넌트 동작을 확인하는 예시입니다. 실제 자료를 바꾸거나 삭제하지 않습니다." confirmLabel="예시 확인" onCancel={() => setDialog(null)} onConfirm={() => { setFeedback("대화상자에서 예시를 확인했습니다."); setDialog(null); }}>
+      <p className={styles.bodyText}>Tab으로 버튼을 이동하고, Esc로 닫을 수 있습니다. 닫으면 대화상자를 연 버튼으로 돌아갑니다.</p>
+      {dialog === "confirm" ? <div className={styles.stack}>
+        <Select id="ds-dialog-select" label="대화상자 선택 예시" value={dialogSelection} onValueChange={setDialogSelection} options={OPTIONS} />
+        <DateTimeField id="ds-dialog-date" label="대화상자 날짜 예시" value={dialogDate} onValueChange={setDialogDate} withTime={false} optional hint="날짜만 고르는 예시입니다. Esc는 가장 위에 열린 레이어부터 닫습니다." />
+      </div> : null}
+    </Dialog>
+  </div>;
+}

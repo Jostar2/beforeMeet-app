@@ -3,8 +3,9 @@
 // WAI-ARIA menu button: Enter·Space·↓로 열고 첫 항목, ↑로 열면 끝 항목. ↑↓ Home End로 옮기고 Esc·Tab·바깥 누름으로 닫는다.
 import { Ellipsis } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import styles from "./Overflow.module.css";
+import { AnchoredLayer } from "./Layer";
 
 export interface OverflowItem {
   label: string;
@@ -31,9 +32,6 @@ export interface OverflowProps {
   size?: "md" | "sm";
 }
 
-const GAP = 4;
-const EDGE = 8;
-
 export function Overflow({ label, items, align = "end", children, size = "sm" }: OverflowProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -49,53 +47,14 @@ export function Overflow({ label, items, align = "end", children, size = "sm" }:
     if (restore) triggerRef.current?.focus();
   }, []);
 
-  // 메뉴는 position: fixed로 그려 목록의 overflow: hidden에 잘리지 않게 한다. 화면 밖으로 나가면 반대쪽에 붙인다.
-  // 위치는 DOM에 바로 쓴다(스크롤마다 다시 그리지 않게).
-  const place = useCallback(() => {
-    const t = triggerRef.current;
-    const m = menuRef.current;
-    if (!t || !m) return;
-    const r = t.getBoundingClientRect();
-    const vw = document.documentElement.clientWidth;
-    const vh = window.innerHeight;
-    m.style.minWidth = `${Math.min(Math.max(r.width, 160), vw - EDGE * 2)}px`;
-    m.style.maxWidth = `${vw - EDGE * 2}px`;
-    const mw = m.offsetWidth;
-    const mh = m.offsetHeight;
-    let left = align === "end" ? r.right - mw : r.left;
-    left = Math.max(EDGE, Math.min(left, vw - mw - EDGE));
-    let top = r.bottom + GAP;
-    if (top + mh > vh - EDGE && r.top - GAP - mh > EDGE) top = r.top - GAP - mh;
-    m.style.top = `${top}px`;
-    m.style.left = `${left}px`;
-    m.style.visibility = "visible";
-  }, [align]);
-
-  // 열리면 자리를 잡고 첫(또는 끝) 항목으로 포커스
   useLayoutEffect(() => {
     if (!open) return;
-    place();
-    const list = enabled();
-    (firstFocus.current === "last" ? list[list.length - 1] : list[0])?.focus();
-  }, [open, place, enabled]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
-      close(false);
-    };
-    const onMove = () => place();
-    document.addEventListener("pointerdown", onDown);
-    window.addEventListener("resize", onMove);
-    window.addEventListener("scroll", onMove, true);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("resize", onMove);
-      window.removeEventListener("scroll", onMove, true);
-    };
-  }, [open, close, place]);
+    const frame = requestAnimationFrame(() => {
+      const list = enabled();
+      (firstFocus.current === "last" ? list[list.length - 1] : list[0])?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, enabled]);
 
   function openMenu(focus: "first" | "last") {
     firstFocus.current = focus;
@@ -125,7 +84,7 @@ export function Overflow({ label, items, align = "end", children, size = "sm" }:
     else if (e.key === "Home") next = list[0];
     else if (e.key === "End") next = list[list.length - 1];
     else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); return; }
-    else if (e.key === "Tab") { close(false); return; } // 포커스는 Tab 순서대로 다음 요소로 간다
+    else if (e.key === "Tab") { close(true); return; } // 트리거 다음의 문서 순서로 이동
     if (next) { e.preventDefault(); next.focus(); }
   }
 
@@ -147,16 +106,19 @@ export function Overflow({ label, items, align = "end", children, size = "sm" }:
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         aria-label={children ? undefined : label}
-        title={children ? undefined : label}
         onClick={() => (open ? close(true) : openMenu("first"))}
         onKeyDown={onTriggerKey}
       >
         {children ?? <Ellipsis size={16} aria-hidden="true" />}
         {children ? <span className="sr-only">{` (${label})`}</span> : null}
       </button>
-      {open ? (
-        <div
-          ref={menuRef}
+      <AnchoredLayer
+          open={open}
+          anchorRef={triggerRef}
+          contentRef={menuRef}
+          onClose={(restore = true) => close(restore)}
+          align={align}
+          matchWidth={false}
           id={menuId}
           role="menu"
           aria-labelledby={triggerId}
@@ -180,8 +142,7 @@ export function Overflow({ label, items, align = "end", children, size = "sm" }:
               </span>
             </button>
           ))}
-        </div>
-      ) : null}
+      </AnchoredLayer>
     </span>
   );
 }

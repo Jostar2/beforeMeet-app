@@ -1,10 +1,19 @@
+/* One continuous perimeter for every dialog. Risk is communicated by copy and the confirm action. */
 .dialog {
-  width: min(480px, calc(100vw - 24px)); max-height: calc(100vh - 48px); padding: 0; overflow: auto;
-  color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-dialog);
+  width: min(480px, calc(100% - 24px)); max-width: calc(100% - 24px); max-height: calc(100dvh - 32px);
+  margin: auto; padding: 0; overflow: hidden;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-dialog);
 }
-.dialog::backdrop { background: rgb(31 35 40 / 40%); }
-.danger { border-top: 3px solid var(--danger); }
-.body { display: grid; gap: var(--space-3); padding: var(--space-4); }
-.desc { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
-.footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); background: var(--bg); }
-@media (max-width: 420px) { .footer > * { flex: 1 1 auto; } }
+.dialog[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.dialog::backdrop { background: rgb(31 35 40 / 38%); backdrop-filter: blur(3px); }
+.body { display: grid; align-content: start; gap: var(--space-3); min-width: 0; min-height: 0; padding: var(--space-5); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.body > * { min-width: 0; }
+.body h2 { letter-spacing: var(--tracking-title); }
+.desc { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: anywhere; }
+.footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); min-width: 0; padding: var(--space-4) var(--space-5); border-top: 1px solid var(--line-subtle); background: var(--surface-soft); }
+.footer > * { min-width: 0; max-width: 100%; }
+@media (max-width: 420px) {
+  .body { padding: 20px; }
+  .footer { padding: 16px 20px; }
+  .footer > * { flex: 1 1 100px; }
+}

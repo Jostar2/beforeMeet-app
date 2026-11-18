@@ -2,14 +2,17 @@
 // 작업공간 머리(GitHub PR 머리): 제목 → 주 상태 1개 + 메타 한 줄(일시 · 여는 사람 · 갱신) → 목적 한 줄(없으면 coral "목적 미정") → 탭.
 // 명세: docs/spec/screens.md "/p/[token]", 규칙: docs/spec/ui-rules.md 5·7절.
 // 지금 새로 고침, 회의 편집(여는 사람), 내 링크 새로 받기(참석자)는 제목 줄 오른쪽 ⋯ 메뉴("회의 동작") 하나에 둔다.
-import { RotateCw } from "lucide-react";
+import Link from "next/link";
+import { Check, ChevronRight, RotateCw } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import type { MeetingView } from "@/domain/view-types";
 import { formatDateTime, formatRefreshedAgo } from "../format";
+import type { WorkspaceTab } from "../format";
 import { PHASE_LABEL } from "../labels";
 import { StateLabel, type StateTone } from "../kit/Label";
 import { Meta } from "../kit/Meta";
 import { Overflow, type OverflowItem } from "../kit/Overflow";
+import { TooltipText } from "../kit/Tooltip";
 import { PageHeader } from "../kit/PageHeader";
 import { OWN_LINK_BUTTON, OwnLinkRotateDialog } from "./OwnLink";
 import { INTENT_ADD_AGENDA, INTENT_ADD_PERSON, INTENT_EDIT_MEETING } from "./overview/intents";
@@ -54,13 +57,22 @@ export interface WorkspaceHeaderProps {
   navigate: TabProps["navigate"];
   loadedAt?: number | null;
   onReload?: () => void;
+  activeTab?: WorkspaceTab;
 }
 
-export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, onReload }: WorkspaceHeaderProps) {
+export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, onReload, activeTab = "overview" }: WorkspaceHeaderProps) {
   const { meeting, me } = view;
   const [rotating, setRotating] = useState(false);
   const organizer = view.participants.find((p) => p.isOrganizer);
   const goal = meeting.goal?.trim() ?? "";
+  const completed = view.decisions.filter((d) => d.status === "approved").length;
+  const activeStep = activeTab === "decisions" ? 2 : ["align", "cases", "triage", "brief"].includes(activeTab) ? 1 : 0;
+  const compareTab: WorkspaceTab = view.readiness.submitted > 0 && view.collection.agendas.some((a) => a.submitterCount < view.readiness.submitted) ? "cases" : "align";
+  const steps: { title: string; detail: string; tab: WorkspaceTab; done: boolean }[] = [
+    { title: "준비", detail: `${view.readiness.submitted} / ${view.participants.length}명 입장 제출`, tab: "stance", done: view.me.submitted },
+    { title: "비교", detail: "같은 생각과 갈린 지점 확인", tab: compareTab, done: Boolean(view.brief.published) },
+    { title: "결정", detail: `${completed} / ${view.agenda.length}개 안건 결정`, tab: "decisions", done: view.agenda.length > 0 && completed === view.agenda.length },
+  ];
 
   const items: OverflowItem[] = [
     ...(onReload ? [{ label: "지금 새로 고침", icon: <RotateCw size={14} />, onSelect: onReload, hint: "10초마다 저절로 다시 불러옵니다" }] : []),
@@ -75,7 +87,10 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
 
   return (
     <>
+      <div className={styles.workspaceHero}>
+      <div className={styles.breadcrumb}><Link href="/">내 회의</Link><ChevronRight size={12} aria-hidden="true" /><span>회의 작업공간</span></div>
       <PageHeader
+        className={styles.meetingHeader}
         title={meeting.title}
         divider={false}
         actions={<Overflow label="회의 동작" items={items} size="md" />}
@@ -88,16 +103,27 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
                 items={[
                   meeting.scheduledAt ? <span key="when"><span className="sr-only">일시 </span>{formatDateTime(meeting.scheduledAt)}</span> : null,
                   organizer ? <span key="org">여는 사람 {organizer.name}</span> : null,
+                  <span key="me">{me.name} · {me.roleLabel}</span>,
                   onReload ? <Refreshed key="refresh" loadedAt={loadedAt} /> : null,
                 ]}
               />
             </div>
             {goal
-              ? <p className={styles.goalText} title={goal}><span className="sr-only">목적: </span>{goal}</p>
+              ? <p className={styles.goalText}><TooltipText title={goal} describe={false}><span className="sr-only">목적: </span>{goal}</TooltipText></p>
               : <p className={styles.noGoal}>목적 미정</p>}
           </div>
         }
       />
+      <nav className={styles.journey} aria-label="회의 진행 단계">
+        {steps.map((step, index) => (
+          <button key={step.tab} type="button" className={styles.journeyStep} data-complete={step.done || undefined} aria-current={index === activeStep ? "step" : undefined} onClick={() => navigate(step.tab)}>
+            <span className={styles.journeyNumber}>{step.done ? <Check size={16} aria-hidden="true" /> : `0${index + 1}`}</span>
+            <span className={styles.journeyCopy}><strong>{step.title}</strong><small>{step.detail}</small></span>
+            {index < steps.length - 1 ? <span className={styles.journeyConnector} aria-hidden="true"><ChevronRight size={14} /></span> : null}
+          </button>
+        ))}
+      </nav>
+      </div>
       {me.isOrganizer ? null : <OwnLinkRotateDialog open={rotating} view={view} token={token} send={send} onClose={() => setRotating(false)} />}
     </>
   );

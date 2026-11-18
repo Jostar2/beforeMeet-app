@@ -1,12 +1,10 @@
 "use client";
-// 내 입장 탭. 명세: docs/spec/screens.md "내 입장", 화면 규칙: docs/spec/ui-rules.md 1절(상태별로 한 가지 일만).
-// 맨 위 NextAction 한 줄 → 본문 한 열(제출 전: 세 단계, 제출 뒤: 내 카드 · 다른 사람의 입장 · 접힌 작업물) + 오른쪽 속성 열.
-import { Eye, EyeOff } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, FileText, LockKeyhole, PenLine } from "lucide-react";
 import { useState } from "react";
-import { formatDateTime } from "../format";
+import type { MeetingView, Todo } from "@/domain/view-types";
 import { Button } from "../kit/Button";
+import { Collapsible } from "../kit/Collapsible";
 import { NextAction } from "../kit/NextAction";
-import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
 import { useHidePrivate } from "../store";
 import { useFocusTarget } from "./overview/hooks";
 import { useExtraction } from "./stance/ArtifactPanel";
@@ -14,124 +12,117 @@ import { OthersCards, OthersLocked } from "./stance/OthersCards";
 import { PrepSteps, PrivateWork } from "./stance/PrepSteps";
 import { ResponsePanel } from "./stance/ResponsePanel";
 import { SharedStance } from "./stance/SharedStance";
-import { currentStep, type StanceStep } from "./stance/stance";
+import { currentStep } from "./stance/stance";
 import type { TabProps } from "./types";
 import styles from "./stance/Stance.module.css";
 
-function focusById(id: string) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.scrollIntoView({ block: "center" });
-  el.focus({ preventScroll: true });
+const NEXT_ACTION: Partial<Record<Todo["kind"], string>> = {
+  "answer-case": "사례에 답하기",
+  triage: "분류하기",
+  "publish-brief": "브리프 검토하기",
+  "approve-decision": "결정 검토하기",
+  "accept-action": "후속 작업 수락",
+  "reflect-action": "반영 링크 남기기",
+  "resolve-concern": "이의 보기",
+  "assign-owner": "결정권자 정하기",
+  "generate-cases": "사례 만들기",
+  "run-comparison": "갈린 지점 찾기",
+  "run-align": "정렬 실행",
+  "write-decision": "결정문 쓰기",
+};
+
+/** 서버 할 일을 우선하고, 비교 화면에서 실행할 수 없는 중복·완료 안내만 제외한다. */
+function isCurrentNextTodo(view: MeetingView, todo: Todo): boolean {
+  const target = todo.targetId;
+  const mine = view.me.participantId;
+  switch (todo.kind) {
+    case "answer-case":
+      return view.cases.some((c) => c.id === target && c.status === "open" && c.answerTargets.includes(mine) && !c.myAnswer && !c.answeredIds.includes(mine));
+    case "generate-cases":
+      return view.collection.agendas.some((a) => a.agendaId === target && a.submitterCount < view.readiness.submitted)
+        && !view.cases.some((c) => c.agendaId === target)
+        && !view.decisions.some((d) => d.agendaId === target && d.status === "approved");
+    case "run-align": {
+      const results = view.alignments.filter((a) => a.agendaId === target);
+      return view.collection.agendas.some((a) => a.agendaId === target && a.canRunAlign)
+        && (results.length === 0 || results.some((a) => a.evidenceChanged))
+        && !view.decisions.some((d) => d.agendaId === target && d.status === "approved");
+    }
+    default:
+      return true;
+  }
 }
 
-export function StanceTab({ view, send, navigate, focusId }: TabProps) {
+export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
   useFocusTarget(focusId);
   const ex = useExtraction(view, send);
   const [justSubmitted, setJustSubmitted] = useState(0);
-  // 제출하면 화면이 "제출 뒤"로 바뀌고, OthersCards가 이 신호로 역할별 묶음을 펼치고 포커스를 받는다.
+  const [hidden, setHidden] = useHidePrivate();
+  const hasLegacyWork = view.artifacts.length > 0 || view.candidates.length > 0 || (view.myCards.length > 0 && view.myResponses.length === 0);
+  const [method, setMethod] = useState<"response" | "artifacts">(hasLegacyWork ? "artifacts" : "response");
+  const done = view.myResponses.filter((r) => r.state === "submitted").length;
+  const remaining = view.agenda.length - done;
+  const legacyComplete = view.me.submitted && done < view.agenda.length;
   const onSubmitted = () => setJustSubmitted((n) => n + 1);
-
-  if (!view.me.submitted) {
-    const step = currentStep(view.candidates, view.myCards, ex.running);
-    return (
-      <div className={styles.layout}>
-        <div className={styles.main}>
-          <PreNext view={view} step={step} running={ex.running} />
-          <ResponsePanel view={view} send={send} />
-          <PrepSteps view={view} send={send} ex={ex} step={step} onSubmitted={onSubmitted} />
-        </div>
-        <StanceAside view={view} />
-      </div>
-    );
-  }
-
-  const mine = new Set(view.myCards.map((c) => c.id));
-  const toAnswer = view.paraphrases.filter((p) => {
-    if (p.status !== "pending" || !mine.has(p.cardId)) return false;
-    const card = view.myCards.find((c) => c.id === p.cardId);
-    return !!card && card.status === "shared" && card.revision === p.cardRevision;
-  });
-  const caseTodos = view.todos.filter((t) => t.tab === "cases");
+  const step = currentStep(view.candidates, view.myCards, ex.running);
+  const compareTab = view.readiness.submitted > 0 && view.collection.agendas.some((a) => a.submitterCount < view.readiness.submitted) ? "cases" : "align";
+  const nextTodo = view.me.submitted ? view.todos.find((todo) => isCurrentNextTodo(view, todo)) : undefined;
+  const nextTab = nextTodo?.tab ?? (view.brief.published ? "brief" : compareTab);
+  const nextLabel = nextTodo ? NEXT_ACTION[nextTodo.kind] ?? nextTodo.label
+    : nextTab === "brief" ? "게시된 브리프 보기"
+    : nextTab === "cases" ? "사례 진행 보기" : "비교 진행 보기";
 
   return (
     <div className={styles.layout}>
       <div className={styles.main}>
-        <div id="stance-share" className={styles.mainCol}>
-          {toAnswer.length > 0 ? (
-            <NextAction
-              tone="human"
-              status={`제출함 · 다음: 받은 바꿔 말하기 ${toAnswer.length}개 확인`}
-              detail="내 카드를 다른 사람이 바꿔 말했습니다. 맞으면 확인, 다르면 이유를 적어 거절하세요."
-              action={<Button variant="primary" size="sm" onClick={() => focusById(toAnswer[0].id)}>확인하러 가기</Button>}
-            />
-          ) : caseTodos.length > 0 ? (
-            <NextAction
-              status="제출함 · 다음: 사례 답하기"
-              detail={<span className={styles.oneLine}>{caseTodos[0].label}</span>}
-              action={<Button variant="primary" size="sm" onClick={() => navigate("cases", caseTodos[0].targetId)}>사례 탭으로</Button>}
-            />
-          ) : (
-            <NextAction
-              tone="done"
-              status={view.cases.length > 0 ? "제출함 · 이 탭에서 할 일 없음" : "제출함 · 다음: 사례 답하기"}
-              detail={view.cases.length > 0 ? "다른 사람의 카드를 바꿔 말해 두면 회의에서 덜 엇갈립니다." : "여는 사람이 사례를 열면 사례 탭에서 답합니다. 그 사이 다른 사람의 카드를 바꿔 말해 보세요."}
-            />
-          )}
+        <header className={styles.preparationHead}>
+          <h2>{view.me.submitted ? "내 생각을 공유했습니다." : "회의 전에, 내 생각부터."}</h2>
+          <p>{view.me.submitted ? "제출한 답변을 확인하고 다른 역할의 생각을 살펴보세요." : "안건마다 현재 생각과 결정이 필요한 점을 적어 주세요."}</p>
+        </header>
 
-          <section className={styles.section} aria-labelledby="stance-mine-title">
-            <h2 id="stance-mine-title" className={styles.sectionTitle}>내 카드</h2>
-            <SharedStance view={view} send={send} onSubmitted={onSubmitted} />
-          </section>
-        </div>
-
-        <OthersCards view={view} send={send} expandSignal={justSubmitted} />
-        <PrivateWork view={view} send={send} ex={ex} />
-      </div>
-      <StanceAside view={view} />
-    </div>
-  );
-}
-
-function PreNext({ view, step, running }: Pick<TabProps, "view"> & { step: StanceStep; running: boolean }) {
-  const pending = view.candidates.filter((c) => c.status === "pending").length;
-  const hasGoal = view.myCards.some((c) => c.agendaId === null && c.status !== "withdrawn");
-  const cards = view.myCards.filter((c) => c.status !== "withdrawn").length;
-  if (step === 1) {
-    return view.artifacts.length === 0
-      // 처음 연 화면: 바로 아래가 1단계 붙여넣기 칸이라 상자를 겹쳐 쌓지 않고 상태 한 줄만(ui-rules 1절).
-      ? <p className={styles.stepLead}><span className={styles.stepLeadStatus}>다음: 작업물 붙여넣기</span> 아직 후보가 없습니다. 문서·코드·메모를 붙여 넣으면 AI가 입장 후보를 원문 줄과 함께 뽑습니다.</p>
-      : <NextAction status={`작업물 ${view.artifacts.length}개 · 다음: 입장 후보 뽑기`} detail="후보를 뽑을 작업물을 고르세요. 카드는 3단계에서 직접 써도 됩니다." />;
-  }
-  if (step === 2) {
-    return running
-      ? <NextAction status="입장 후보를 뽑는 중" detail="끝나면 아래에 후보가 나옵니다. 화면을 떠나도 계속됩니다." />
-      : <NextAction tone="human" status={`후보 ${pending}개 남음 · 다음: 후보 확인`} detail="포함한 후보만 공유될 내 카드가 됩니다. 남은 후보가 없어야 제출할 수 있습니다." />;
-  }
-  return hasGoal
-    ? <NextAction status={`카드 ${cards}개 · 다음: 제출`} detail="제출해야 다른 사람의 입장이 보입니다. 제출은 되돌릴 수 없습니다." />
-    : <NextAction tone="human" status="목적 이해 카드 없음 · 다음: 목적 카드 쓰기" detail="이 회의의 목적을 내 말로 적어야 제출할 수 있습니다." />;
-}
-
-function StanceAside({ view }: Pick<TabProps, "view">) {
-  const [hidden, setHidden] = useHidePrivate();
-  const submitted = view.me.submitted;
-  const mySubmittedAt = view.participants.find((p) => p.id === view.me.participantId)?.submittedAt ?? null;
-  const shared = view.myCards.filter((c) => c.status === "shared").length;
-  return (
-    <div className={styles.aside}>
-      <PropertyPanel>
-        {submitted && mySubmittedAt ? <PropertyField name="제출">{formatDateTime(mySubmittedAt, view.meeting.createdAt)} · 카드 {shared}개 공유</PropertyField> : null}
-        <PropertyField name="공개 범위">
-          <span className={styles.asideNote}>{submitted ? "작업물 원문과 후보는 나만 봅니다. 카드는 모든 참석자가 봅니다." : "작업물·후보·카드는 제출 전까지 나만 봅니다."}</span>
-          {submitted ? null : <OthersLocked view={view} />}
-          <div>
-            <Button size="sm" aria-pressed={hidden} icon={hidden ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />} onClick={() => setHidden(!hidden)}>
-              비공개 영역 가리기
-            </Button>
+        {!view.me.submitted ? (
+          <div className={styles.methodChoices} role="group" aria-label="입장 준비 방법">
+            <button type="button" aria-pressed={method === "response"} onClick={() => setMethod("response")}>
+              <PenLine size={18} aria-hidden="true" /><span><strong>직접 작성</strong><small>안건에 짧게 답하기</small></span>
+            </button>
+            <button type="button" aria-pressed={method === "artifacts"} onClick={() => setMethod("artifacts")}>
+              <FileText size={18} aria-hidden="true" /><span><strong>자료에서 추출</strong><small>문서·코드·AI 대화 활용</small></span>
+            </button>
           </div>
-        </PropertyField>
-      </PropertyPanel>
+        ) : null}
+
+        {hidden && (method === "response" || view.myResponses.length > 0) ? <p className={styles.help}>비공개 영역을 가렸습니다. 가리기 버튼으로 다시 볼 수 있습니다.</p> : null}
+        <div hidden={hidden || !(method === "response" || view.myResponses.length > 0)}>
+          <ResponsePanel view={view} send={send} />
+        </div>
+        {!view.me.submitted && method === "artifacts" ? (
+          <PrepSteps view={view} token={token} send={send} ex={ex} step={step} onSubmitted={onSubmitted} />
+        ) : null}
+
+        {view.me.submitted ? (
+          <>
+            <div id="stance-share">
+              <NextAction tone="done" status="준비를 마쳤습니다" detail={nextTodo ? nextTodo.label : view.brief.published ? "게시된 브리프에서 회의에서 정할 것과 비교 결과를 확인하세요." : "입장을 제출했습니다. 비교가 어디까지 진행됐는지 확인하세요."}
+                action={<Button variant="primary" icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate(nextTab, nextTodo?.targetId)}>{nextLabel}</Button>} />
+            </div>
+            <OthersCards view={view} send={send} expandSignal={justSubmitted} />
+            {view.myCards.length > 0 ? <Collapsible title="공유한 입장 카드" summary={`${view.myCards.length}개`}><SharedStance view={view} send={send} onSubmitted={onSubmitted} /></Collapsible> : null}
+            <PrivateWork view={view} token={token} send={send} ex={ex} />
+          </>
+        ) : null}
+      </div>
+      <aside className={styles.aside} aria-label="내 준비 현황">
+        <div className={styles.preparationAside}>
+          <span className={styles.eyebrow}>내 준비 현황</span>
+          <h3>{view.me.name}<span>{view.me.roleLabel}</span></h3>
+          {legacyComplete ? <div className={styles.completionCount}><strong>제출 완료</strong><span>공유 카드 {view.myCards.filter((c) => c.status === "shared").length}개</span></div> : <div className={styles.completionCount}><strong>{done}</strong><span>/ {view.agenda.length} 안건 제출</span></div>}
+          <div className={styles.completionTrack} aria-hidden="true"><span style={{ width: `${view.me.submitted ? 100 : view.agenda.length ? done / view.agenda.length * 100 : 0}%` }} /></div>
+          <p>{view.me.submitted ? "다른 사람의 입장을 볼 수 있습니다." : `${remaining}개 안건이 남았습니다. 모든 안건을 제출하면 다른 사람의 입장이 열립니다.`}</p>
+          {!view.me.submitted ? <OthersLocked view={view} /> : null}
+          <div className={styles.privacyNote}><LockKeyhole size={18} aria-hidden="true" /><p>작업물 원문과 AI 후보는 나만 봅니다. 직접 제출한 답변과 카드만 공유됩니다.</p></div>
+          <Button size="sm" variant="ghost" aria-pressed={hidden} icon={hidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />} onClick={() => setHidden(!hidden)}>비공개 영역 가리기</Button>
+        </div>
+      </aside>
     </div>
   );
 }

@@ -74,7 +74,7 @@ export function ActionList({ decision, view, send, people, isOwner }: {
               if (ok) { setText(""); setAssignee(""); }
             }}
           >
-            <Select label="담당자" value={assignee} placeholder="고르세요" required options={view.participants.map((p) => ({ value: p.id, label: `${p.name} · ${p.roleLabel}` }))} onChange={(e) => setAssignee(e.target.value)} />
+            <Select label="담당자" value={assignee} placeholder="고르세요" required options={view.participants.map((p) => ({ value: p.id, label: `${p.name} · ${p.roleLabel}` }))} onValueChange={(nextValue) => setAssignee(nextValue)} />
             <TextField label="할 일" value={text} required maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder="예: 결제 대기 화면 문구를 결정대로 고친다" />
             <Button type="submit" icon={<Plus size={14} aria-hidden="true" />} loading={busy === "add"} disabled={!assignee || !text.trim()}>추가</Button>
           </form>

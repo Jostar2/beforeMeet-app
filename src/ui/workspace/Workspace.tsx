@@ -121,7 +121,7 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
 
   return (
     <>
-      <WorkspaceHeader view={view} token={token} send={send} navigate={navigate} loadedAt={loadedAt} onReload={() => void reload()} />
+      <WorkspaceHeader view={view} token={token} send={send} navigate={navigate} activeTab={tab} loadedAt={loadedAt} onReload={() => void reload()} />
       <OwnLinkRotated view={view} token={token} />
       {error ? (
         <Alert tone="warn" title="최신 상태를 불러오지 못했습니다" action={<Button size="sm" icon={<RotateCw size={14} aria-hidden="true" />} onClick={() => void reload()}>다시 불러오기</Button>}>
