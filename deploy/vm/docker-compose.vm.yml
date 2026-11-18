@@ -1,0 +1,58 @@
+# 모두의 AI 실험실 무상 클라우드 VM (vCPU 2 · RAM 4GB · Disk 50GB) 프로덕션 구성
+# 도메인·SSL 비용 0원: <VM_IP>.sslip.io 와일드카드 DNS + Caddy 자동 Let's Encrypt HTTPS
+
+services:
+  beforemeet:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: beforemeet:latest
+    container_name: beforemeet
+    expose:
+      - "3010"
+    env_file:
+      - .env.vm
+    environment:
+      NODE_ENV: production
+      BM_DATA_DIR: /app/.data
+      BM_LAN: "1"
+      BM_ADMIN: "0"
+      PORT: "3010"
+    volumes:
+      - beforemeet_data:/app/.data
+      - beforemeet_backups:/backups
+    deploy:
+      resources:
+        limits:
+          memory: 2560M
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3010/api/settings').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: beforemeet-caddy
+    depends_on:
+      beforemeet:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      BM_PUBLIC_HOST: ${BM_PUBLIC_HOST:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  beforemeet_data:
+  beforemeet_backups:
+  caddy_data:
+  caddy_config:

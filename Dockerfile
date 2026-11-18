@@ -9,7 +9,8 @@ COPY mcp-server/package.json mcp-server/package-lock.json ./mcp-server/
 RUN npm ci && npm --prefix mcp-server ci
 
 COPY . .
-ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    NODE_OPTIONS="--max-old-space-size=2560"
 RUN npm run build && npm --prefix mcp-server run build && npm prune --omit=dev
 
 FROM node:24-bookworm-slim AS runner
@@ -29,6 +30,7 @@ COPY --from=builder --chown=node:node /app/package.json /app/package-lock.json /
 COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/.next ./.next
 COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/e2e/fixtures/ai ./e2e/fixtures/ai
 COPY --from=builder --chown=node:node /app/scripts/backup-sqlite.mjs ./scripts/backup-sqlite.mjs
 COPY --from=builder --chown=node:node /app/mcp-server/package.json ./mcp-server/package.json
 COPY --from=builder --chown=node:node /app/mcp-server/node_modules ./mcp-server/node_modules
