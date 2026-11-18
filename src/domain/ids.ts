@@ -1,6 +1,6 @@
 export const ID_PREFIX = {
   meeting: "mtg", participant: "par", agenda: "agd", artifact: "art", candidate: "cand", card: "card",
-  paraphrase: "para", case: "case", answer: "ans", divergence: "div", concern: "con", brief: "brf",
+  paraphrase: "para", case: "case", answer: "ans", divergence: "div", concern: "con", brief: "brf", briefView: "bvw",
   decision: "dec", action: "act", precedent: "prc", run: "run", event: "evt",
   response: "resp", paste: "pst", summary: "sum", alignment: "aln",
 } as const;

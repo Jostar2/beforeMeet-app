@@ -28,7 +28,7 @@ const KIND_OPTIONS = (Object.keys(ARTIFACT_KIND_LABEL) as ArtifactKind[]).map((k
 export function useExtraction(view: TabProps["view"], send: TabProps["send"]) {
   const [deselected, setDeselected] = useState<ReadonlySet<string>>(new Set());
   const action = useAction();
-  const selected = view.artifacts.filter((a) => !deselected.has(a.id));
+  const selected = view.artifacts.filter((a) => !deselected.has(a.id) && a.purgedAt === null);
   const run = latestRun(view.runs, "extract");
   const running = !!run && (run.status === "queued" || run.status === "running");
   const toggle = useCallback((id: string, on: boolean) => setDeselected((s) => {
@@ -47,9 +47,15 @@ export function ArtifactPanel({ view, token, send, ex, runStatus }: Pick<TabProp
   const remove = useAction();
   const picker = useFilePicker(send, view, token);
   const artifacts = view.artifacts;
+  // 제출하면 서버가 원문을 지운다. 그 뒤에는 올리기·다시 뽑기를 제공하지 않는다.
+  const submitted = view.me.submitted;
+  const purged = artifacts.some((a) => a.purgedAt !== null);
 
   return (
     <div className={styles.stepBody}>
+      {purged ? (
+        <Alert tone="info" announce={false}>제출할 때 작업물 원문을 서버에서 지웠습니다. 지운 내용은 되살릴 수 없고, 다시 뽑으려면 파일을 다시 올려야 합니다.</Alert>
+      ) : null}
       {artifacts.length > 0 ? (
         <>
           <List label="올린 작업물">
@@ -58,28 +64,30 @@ export function ArtifactPanel({ view, token, send, ex, runStatus }: Pick<TabProp
               return (
                 <ListRow
                   key={a.id}
-                  leading={<input type="checkbox" id={cbId} checked={!ex.deselected.has(a.id)} onChange={(e) => ex.toggle(a.id, e.target.checked)} />}
+                  leading={<input type="checkbox" id={cbId} checked={!ex.deselected.has(a.id) && a.purgedAt === null} disabled={a.purgedAt !== null} onChange={(e) => ex.toggle(a.id, e.target.checked)} />}
                   title={<label htmlFor={cbId} className={styles.rowLabel}>{a.name}</label>}
-                  meta={[ARTIFACT_KIND_LABEL[a.kind], lineLabel(a.lineCount)]}
+                  meta={[ARTIFACT_KIND_LABEL[a.kind], lineLabel(a.lineCount), ...(a.purgedAt !== null ? ["원문 지움"] : [])]}
                   actions={<Overflow label={`${a.name} 동작`} items={[{ label: "지우기", tone: "danger", onSelect: () => { remove.clear(); setRemoving(a); } }]} />}
                 />
               );
             })}
           </List>
-          <div className={styles.actionsRow}>
-            <Button variant="primary" icon={<Sparkles size={14} aria-hidden="true" />} onClick={() => void ex.start()}
-              disabled={ex.selected.length === 0 || ex.running} loading={ex.action.pending} loadingLabel="요청 중…">
-              입장 후보 뽑기 ({ex.selected.length}개)
-            </Button>
-            {ex.selected.length === 0 ? <span className={styles.help}>작업물을 하나 이상 고르세요.</span> : null}
-          </div>
+          {submitted ? null : (
+            <div className={styles.actionsRow}>
+              <Button variant="primary" icon={<Sparkles size={14} aria-hidden="true" />} onClick={() => void ex.start()}
+                disabled={ex.selected.length === 0 || ex.running} loading={ex.action.pending} loadingLabel="요청 중…">
+                입장 후보 뽑기 ({ex.selected.length}개)
+              </Button>
+              {ex.selected.length === 0 ? <span className={styles.help}>작업물을 하나 이상 고르세요.</span> : null}
+            </div>
+          )}
           {ex.action.error ? <Alert tone="error" onDismiss={ex.action.clear}>{ex.action.error}</Alert> : null}
           {runStatus}
         </>
       ) : null}
 
-      <PasteForm send={send} compact={artifacts.length > 0} primary={artifacts.length === 0} extra={picker.trigger} />
-      {picker.list}
+      {submitted ? null : <PasteForm send={send} compact={artifacts.length > 0} primary={artifacts.length === 0} extra={picker.trigger} />}
+      {submitted ? null : picker.list}
 
       <Dialog
         open={removing !== null}

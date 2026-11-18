@@ -2,6 +2,7 @@
 import { handle, ok, requireActor } from "@/server/http";
 import { getRuntime } from "@/server/runtime";
 import { getMeetingView } from "@/server/view";
+import { recordBriefView } from "@/server/brief-view";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,6 +11,9 @@ export async function GET(request: Request) {
   return handle(() => {
     const ctx = getRuntime();
     const actor = requireActor(ctx, request);
-    return ok({ view: getMeetingView(ctx, actor) });
+    const view = getMeetingView(ctx, actor);
+    // 게시본을 실제로 돌려줄 때만 남긴다. 제출 전(브리프가 null)은 열람이 아니다.
+    if (view.brief.published) recordBriefView(ctx, actor, view.brief.published);
+    return ok({ view });
   });
 }

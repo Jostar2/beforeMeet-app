@@ -53,7 +53,7 @@ function seed(ctx: Ctx) {
   insert(db, "agenda", { id: "agd_2", meetingId: "mtg_1", position: 1, question: "누가 정하나?", context: null, ownerId: null, reversibility: "unknown" });
   for (const [id, pid] of [["art_be", "par_be"], ["art_org", "par_org"]] as const) {
     const content = `첫 줄 ${pid}\n${SECRET.artifact}\n셋째 줄`;
-    insert(db, "artifacts", { id, participantId: pid, kind: "doc", name: SECRET.artifactName, content, sha256: "x", lineCount: 3, createdAt: at });
+    insert(db, "artifacts", { id, participantId: pid, kind: "doc", name: SECRET.artifactName, content, sha256: "x", lineCount: 3, createdAt: at, purgedAt: null });
   }
   insert(db, "candidates", { id: "cand_1", participantId: "par_be", agendaId: "agd_1", kind: "constraint", text: SECRET.candidate, evidence: [{ artifactId: "art_be", startLine: 2, endLine: 2, quote: SECRET.quote }], needsConfirmation: false, status: "included", aiRunId: "run_old", createdAt: at });
   const card = (id: string, pid: string, agendaId: string | null, kind: string, text: string, status: "shared" | "draft", revision = 1) =>
@@ -143,7 +143,7 @@ test("extract: 남의 작업물·중복·없는 id는 거부", () => {
 test("extract: 120,000자를 넘으면 invalid, 뺄 작업물 이름을 알려 준다", () => {
   const { ctx } = setup(() => EXTRACT_OUT);
   const at = "2026-11-01T00:00:00.000Z";
-  insert(ctx.db, "artifacts", { id: "art_big", participantId: "par_be", kind: "code", name: "big.ts", content: "x".repeat(130_000), sha256: "x", lineCount: 1, createdAt: at });
+  insert(ctx.db, "artifacts", { id: "art_big", participantId: "par_be", kind: "code", name: "big.ts", content: "x".repeat(130_000), sha256: "x", lineCount: 1, createdAt: at, purgedAt: null });
   assert.throws(() => run(ctx, BE, { stage: "extract", artifactIds: ["art_be", "art_big"] }), (e: unknown) => {
     assert.ok(e instanceof DomainError && e.code === "invalid");
     assert.match(e.message, /120,000자/);
@@ -202,7 +202,7 @@ test("cases 흐름: 사례 draft(answerTargets [], missingAtReveal [], outcome n
   assert.deepEqual(input.participants.map((p) => p.id), ["par_org", "par_be"]);
   const ev = list(ctx.db, "events", { targetId: runId, type: "ai.succeeded" })[0];
   assert.equal(ev.privateTo, null);
-  assert.equal(ev.payload.promptVersion, "cases-v2");
+  assert.equal(ev.payload.promptVersion, "cases-v3");
 });
 
 test("compare 흐름: Divergence candidate, evidenceChanged false, Ref는 현재 revision", async () => {
@@ -417,10 +417,10 @@ test("#6 공유 실행 실패: aiRuns.error·이벤트에 게이트웨이 본문
   assert.ok((r.error ?? "").includes(LEAK));
 });
 
-test("#28 DB 스키마 1 → 8: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 최신", () => {
-  assert.equal(SCHEMA_VERSION, 8);
+test("#28 DB 스키마 1 → 최신: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 최신", () => {
+  assert.equal(SCHEMA_VERSION, 9);
   const fresh = openDb(":memory:");
-  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
+  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
   const freshCols = (fresh.prepare("PRAGMA table_info(aiRuns)").all() as { name: string }[]).map((c) => c.name);
   assert.ok(freshCols.includes("skipped"));
 
@@ -431,7 +431,7 @@ test("#28 DB 스키마 1 → 8: aiRuns.skipped 열을 기본값 0으로 더하�
     PRAGMA user_version = 1;`);
   v1.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
   const row = get(db, "aiRuns", { id: "run_v1" })!;
   assert.equal(row.skipped, 0);
   assert.equal(row.created, 2);
@@ -450,7 +450,7 @@ test("DB 스키마 2인데 aiRuns.request가 없는 개발 DB(버전 1 중간에
     PRAGMA user_version = 2;`);
   old.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
   assert.deepEqual(get(db, "aiRuns", { id: "run_old" })!.request, {});
   insert(db, "aiRuns", { ...get(db, "aiRuns", { id: "run_old" })!, id: "run_new", request: { stage: "extract", artifactIds: ["art_1"] } });
   assert.deepEqual(get(db, "aiRuns", { id: "run_new" })!.request, { stage: "extract", artifactIds: ["art_1"] });
@@ -466,11 +466,11 @@ test("DB 스키마 3 → 4: meetings에 수집 창·정렬 상태 열을 더하�
   v3.close();
 
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
   const cols = (db.prepare("PRAGMA table_info(meetings)").all() as { name: string }[]).map((c) => c.name);
   assert.ok(cols.includes("collectionOpensAt") && cols.includes("collectionClosesAt") && cols.includes("alignState"));
   const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
-  for (const t of ["responses", "pastes", "summaries", "alignments"]) assert.ok(tables.includes(t), t);
+  for (const t of ["responses", "pastes", "summaries", "alignments", "briefViews"]) assert.ok(tables.includes(t), t);
   // 기존 행은 기본값 'manual'을 받는다.
   assert.equal(get(db, "meetings", { id: "mtg_old" })!.alignState, "manual");
   assert.equal(get(db, "meetings", { id: "mtg_old" })!.title, "옛 회의");
@@ -480,6 +480,27 @@ test("DB 스키마 3 → 4: meetings에 수집 창·정렬 상태 열을 더하�
   const again = openDb(path);
   assert.equal(get(again, "meetings", { id: "mtg_old" })!.alignState, "manual");
   again.close();
+});
+
+test("DB 스키마 8(제출 기록은 있는데 purgedAt 열이 없다)을 열면, 이미 제출한 참석자의 작업물 원문을 백필 파기한다", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "bm-mig-")), "v8.sqlite");
+  const old = new DatabaseSync(path);
+  old.exec(`CREATE TABLE artifacts (id TEXT PRIMARY KEY, participantId TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, content TEXT NOT NULL, sha256 TEXT NOT NULL, lineCount INTEGER NOT NULL, createdAt TEXT NOT NULL);
+    CREATE TABLE submissions (participantId TEXT PRIMARY KEY, submittedAt TEXT);
+    INSERT INTO artifacts VALUES ('art_done', 'par_1', 'doc', 'notes.md', '제출한_회의_원문_9c1f', 'h', 1, '2026-11-01T00:00:00.000Z');
+    INSERT INTO artifacts VALUES ('art_open', 'par_2', 'doc', 'draft.md', '아직_제출_전_원문_4b7e', 'h', 1, '2026-11-01T00:00:00.000Z');
+    INSERT INTO submissions VALUES ('par_1', '2026-11-02T00:00:00.000Z');
+    PRAGMA user_version = 8;`);
+  old.close();
+  const db = openDb(path);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
+  const done = get(db, "artifacts", { id: "art_done" })!;
+  assert.equal(done.content, "", "이미 제출한 회의의 원문은 마이그레이션에서 지운다");
+  assert.equal(done.purgedAt, "2026-11-02T00:00:00.000Z");
+  const open = get(db, "artifacts", { id: "art_open" })!;
+  assert.equal(open.content, "아직_제출_전_원문_4b7e", "제출 전 참석자의 원문은 그대로 둔다");
+  assert.equal(open.purgedAt, null);
+  db.close();
 });
 
 test("실패는 aiRuns에 오류 문장과 사용량으로 남고 throw하지 않는다", async () => {

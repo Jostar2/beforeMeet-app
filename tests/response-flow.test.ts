@@ -2,7 +2,7 @@ import { test } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openDb } from "@/server/db";
+import { openDb, SCHEMA_VERSION } from "@/server/db";
 import { FixtureTransport } from "@/ai/transport";
 import assert from "node:assert/strict";
 import { makeTestCtx } from "./helpers";
@@ -126,7 +126,7 @@ test("v6 마이그레이션: 제출한 답변만 연결하고 미완료 열람 �
     ctx.db.exec("PRAGMA user_version = 6");
     ctx.db.close();
     ctx.db = openDb(path);
-    assert.equal((ctx.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
+    assert.equal((ctx.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, SCHEMA_VERSION);
     assert.deepEqual(list(ctx.db, "cards").map((c) => c.text).sort(), ["과거 제출 답변", "과거 제출 질문", "신규 제출 답변"].sort());
     assert.equal(getMeetingView(ctx, developer).me.submitted, false);
     const input = JSON.stringify(buildInput(ctx.db, meetingId, organizer.participantId, { stage: "align", agendaId: agenda[0].id }));

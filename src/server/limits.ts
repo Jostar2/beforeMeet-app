@@ -26,6 +26,7 @@ export const AI_LIMITS = {
 
 export { isSensitiveName } from "@/domain/sensitive";
 import { isSensitiveName } from "@/domain/sensitive";
+import { isTextFileName } from "@/domain/file";
 
 /**
  * 줄 나누기 규칙. \r\n과 \n을 줄바꿈으로 보고, 끝이 줄바꿈이면 마지막 빈 줄은 세지 않는다.
@@ -55,8 +56,13 @@ export function checkArtifact(
   input: { name: string; content: string },
   existing: ExistingArtifacts,
 ): { bytes: number; sha256: string; lineCount: number } {
+  // 민감 이름을 먼저 본다. .env.local처럼 확장자 판정에서 먼저 걸리는 이름이 더 구체적인 사유로 거부되도록.
   if (isSensitiveName(input.name)) {
     throw invalid("비밀 정보가 담길 수 있는 파일 이름(.env, *.pem, id_rsa, *.key, .npmrc, .netrc, *.tfvars, secrets, credentials)은 올릴 수 없습니다.");
+  }
+  // 확장자 검사는 /api/participant/stance와 /api/command 두 경로를 동시에 막는다.
+  if (!isTextFileName(input.name)) {
+    throw invalid("텍스트 파일만 올릴 수 있습니다(.md .txt .json .ts 등). PDF·이미지·압축 파일은 지원하지 않습니다.");
   }
   if (!input.content.isWellFormed()) {
     throw invalid("UTF-8 텍스트가 아닌 내용이 있습니다. 텍스트 파일만 올릴 수 있습니다.");

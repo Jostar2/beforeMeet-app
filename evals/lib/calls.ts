@@ -73,7 +73,8 @@ export class Budget {
   }
 
   spent(): number {
-    return this.calls.reduce((sum, c) => sum + (c.costUsd ?? 0), 0);
+    // costUsd가 null인 호출은 비용을 모르지만 0원이 아니다. 프롬프트 글자 수로 하한을 더한다(보수적 상한 쪽).
+    return this.calls.reduce((sum, c) => sum + (c.costUsd ?? roughInputCostUsd(c.model, c.promptChars)), 0);
   }
 
   /** 호출 전에 부른다. 상한을 넘으면 false. */

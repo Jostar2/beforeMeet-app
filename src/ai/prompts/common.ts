@@ -30,8 +30,21 @@ export const CATEGORIES = [
   "- owner(결정권자 없음): 누가 정하는지가 없다. '누가 정하나'가 안건이 된다.",
 ].join("\n");
 
-export function systemPrompt(stageRules: string): string {
-  return [ROLE, DONTS, OUTPUT_RULES, CATEGORIES, stageRules].join("\n\n");
+/**
+ * 기준선 팔(evals/baseline-arm.ts) 전용 공통 규칙.
+ * 제품 규칙의 "입력에 있는 id·줄 번호만 고른다", "인용 문장은 쓰지 않는다"를 뺀다.
+ * 기준선 입력에는 카드 id도 줄 번호도 없고, 오히려 작업물 원문에서 문장을 그대로 옮겨야 하므로 두 줄이 정면으로 어긋난다.
+ */
+export const BASELINE_OUTPUT_RULES = [
+  "출력 규칙:",
+  "- 모든 문장은 한국어로 쓴다. 고유 명사·코드 식별자는 원문 그대로 둔다.",
+  "- 주어진 JSON 스키마를 정확히 따른다. 스키마 밖의 키를 넣지 않는다.",
+  "- 인용은 작업물 원문에서 글자 그대로 옮긴다. 고쳐 쓰거나 요약하지 않는다.",
+].join("\n");
+
+/** stageRules 뒤에 붙일 공통 규칙을 바꿀 수 있다(기본은 제품 규칙). */
+export function systemPrompt(stageRules: string, outputRules: string = OUTPUT_RULES): string {
+  return [ROLE, DONTS, outputRules, CATEGORIES, stageRules].join("\n\n");
 }
 
 /** 사용자 입력 데이터 블록. 지시와 데이터를 구분한다. */

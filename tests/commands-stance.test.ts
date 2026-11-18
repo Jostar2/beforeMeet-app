@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { makeTestCtx } from "./helpers";
 import { createMeeting } from "@/server/commands/meeting";
 import { dispatch, parseCommand } from "@/server/commands/dispatch";
@@ -127,9 +130,9 @@ test("add-artifact: 민감 이름·NUL·잘못된 UTF-16·크기·개수·중복
   assert.ok(overByBytes.length < ARTIFACT_LIMITS.fileBytes);
   assertDomainError(() => addArtifact(ctx, design, "big.md", overByBytes), "invalid", /2 MiB/);
   addArtifact(ctx, design, "exact.md", "a".repeat(ARTIFACT_LIMITS.fileBytes));
-  // 같은 이름 + 같은 내용
+  // 같은 이름 + 같은 내용은 새로 만들지 않고 이미 올린 것을 그대로 돌려준다(제출 실패 뒤 재시도 허용).
   addArtifact(ctx, design, "notes.md", "내용");
-  assertDomainError(() => addArtifact(ctx, design, "notes.md", "내용"), "invalid", /이미 올린 작업물입니다/);
+  assert.equal(list(ctx.db, "artifacts", { participantId: design.participantId }).filter((a) => a.name === "notes.md").length, 1);
   addArtifact(ctx, design, "notes.md", "다른 내용");
   addArtifact(ctx, design, "copy.md", "내용");
   // 다른 사람은 같은 이름·내용을 올릴 수 있다.
@@ -493,6 +496,103 @@ test("submit-stance: pending 후보가 있거나 목적 이해 카드가 없거�
   run(ctx, design, { type: "resolve-candidate", candidateId: c.id, action: "defer", text: null, kind: null, agendaId: null });
   run(ctx, design, { type: "submit-stance" });
   assertDomainError(() => run(ctx, design, { type: "submit-stance" }), "invalid", /이미 입장을 제출/);
+});
+
+// ── 제출할 때 원문 파기 ──────────────────────────────────
+
+test("submit-stance: 작업물 원문을 지우고 purgedAt을 남긴다. 이름·줄 수·후보 인용은 남는다", () => {
+  const { ctx, design, agenda } = setup();
+  const artifactId = addArtifact(ctx, design, "notes.md", "첫 줄\n둘째 줄\n");
+  const candidate = insertCandidate(ctx, design, { agendaId: agenda[0].id, evidence: [{ artifactId, startLine: 2, endLine: 2, quote: "둘째 줄" }] });
+  run(ctx, design, { type: "resolve-candidate", candidateId: candidate.id, action: "include", text: null, kind: null, agendaId: agenda[0].id });
+  goalCard(ctx, design);
+
+  const before = get(ctx.db, "artifacts", { id: artifactId });
+  assert.equal(before?.content, "첫 줄\n둘째 줄\n");
+  assert.equal(before?.purgedAt, null);
+
+  run(ctx, design, { type: "submit-stance" });
+
+  const after = get(ctx.db, "artifacts", { id: artifactId });
+  assert.equal(after?.content, "", "제출하면 원문은 서버에 남지 않는다");
+  assert.ok(after?.purgedAt, "지운 시각을 남긴다");
+  assert.deepEqual(
+    [after?.name, after?.lineCount, after?.sha256],
+    [before?.name, before?.lineCount, before?.sha256],
+    "무엇을 냈는지는 이름·줄 수·해시로 남는다",
+  );
+  // 후보의 근거 인용은 남는다(카드로 넘어가는 유일한 원문 조각).
+  assert.equal(get(ctx.db, "candidates", { id: candidate.id })?.evidence[0].quote, "둘째 줄");
+});
+
+test("submit-stance: 제출 뒤에는 작업물을 올릴 수 없고, 지운 작업물로 다시 뽑을 수 없다", () => {
+  const { ctx, design } = setup();
+  const artifactId = addArtifact(ctx, design, "notes.md", "첫 줄\n");
+  submit(ctx, design);
+
+  assertDomainError(() => addArtifact(ctx, design, "later.md", "제출 뒤 내용"), "invalid", /제출한 뒤에는 작업물 원문/);
+  assertDomainError(
+    () => run(ctx, design, { type: "run-extraction", artifactIds: [artifactId] }),
+    "invalid",
+    /원문은 제출할 때 지웠습니다/,
+  );
+});
+
+test("submit-stance: 추출이 돌고 있으면 제출을 거부한다(파기 전에 결과를 받게)", () => {
+  const { ctx, meetingId, design } = setup();
+  const artifactId = addArtifact(ctx, design, "notes.md", "첫 줄\n");
+  goalCard(ctx, design);
+  const now = ctx.now();
+  insert(ctx.db, "aiRuns", {
+    id: "run_live", meetingId,
+    stage: "extract", targetId: null, model: "claude-sonnet-5-5", effort: "low", status: "running", error: null,
+    actorId: design.participantId, privateTo: design.participantId, inputHash: "h", request: { artifactIds: [artifactId] },
+    staleInput: false, created: 1, dropped: 0, skipped: 0, inputChars: 0, usage: null, startedAt: now, finishedAt: null,
+  });
+  assertDomainError(() => run(ctx, design, { type: "submit-stance" }), "invalid", /뽑는 중입니다/);
+  assert.equal(get(ctx.db, "artifacts", { id: artifactId })?.content, "첫 줄\n");
+});
+
+test("원문 파기 & 파일 권한: submit-stance·submit-response 뒤 artifacts·pastes 원문은 DB/WAL 파일에 남지 않고 DB 파일 권한은 0600이다", () => {
+  const ART_MARKER = "SECRET_ARTIFACT_MARKER_9f3ac1";
+  const PASTE_MARKER = "SECRET_PASTE_MARKER_7d2be4";
+  const dir = mkdtempSync(join(tmpdir(), "bm-purge-"));
+  const path = join(dir, "beforemeet.sqlite");
+  try {
+    const ctx = makeTestCtx({ path });
+    for (const f of readdirSync(dir)) {
+      assert.equal(statSync(join(dir, f)).mode & 0o777, 0o600, `${f} 권한은 0600`);
+    }
+    const created = createMeeting(ctx, {
+      title: "파기 검증", scheduledAt: null, goal: "원문이 파일에 남는지 본다", nonGoals: null, successCriteria: null,
+      organizer: { name: "가람", roleLabel: "PM" }, participants: [{ name: "나래", roleLabel: "개발" }],
+      agenda: [{ question: "A안?", context: null, ownerIndex: 0, reversibility: "two-way" }],
+    });
+    const [org, dev] = created.participants.map((p) => resolveActor(ctx, p.token));
+    const agendaId = list(ctx.db, "agenda", { meetingId: created.meetingId })[0].id;
+
+    // 1. 작업물 경로 파기
+    addArtifact(ctx, org, "notes.md", `${ART_MARKER}\n둘째 줄\n`);
+    run(ctx, org, { type: "create-card", agendaId: null, kind: "goal", text: "목적" });
+    run(ctx, org, { type: "submit-stance" });
+    assert.equal(get(ctx.db, "artifacts", { name: "notes.md" })?.content, "");
+
+    // 2. 붙여넣기(pastes) 경로 파기
+    run(ctx, dev, { type: "add-paste", agendaId, label: "내부로그", content: `${PASTE_MARKER}\n민감 줄` });
+    run(ctx, dev, { type: "save-response", agendaId, thought: "A안 찬성", blocker: null, expectedRevision: null });
+    run(ctx, dev, { type: "submit-response", agendaId, expectedRevision: 1, expectedSummaryRevision: null });
+    assert.equal(list(ctx.db, "pastes", { participantId: dev.participantId })[0].content, null);
+
+    ctx.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    const files = readdirSync(dir);
+    for (const marker of [ART_MARKER, PASTE_MARKER]) {
+      const hits = files.filter((f) => readFileSync(join(dir, f)).includes(marker));
+      assert.deepEqual(hits, [], `${marker} 원문이 남은 파일: ${hits.join(", ")}`);
+    }
+    ctx.db.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // ── paraphrase-card ─────────────────────────────────────

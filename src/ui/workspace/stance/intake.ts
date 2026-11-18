@@ -140,7 +140,7 @@ export async function intake(
       excluded.push({ path: entry.path, reason: first ? `같은 내용 중복(${first})` : "이미 올린 것과 같은 내용" });
       continue;
     }
-    const name = artifactName(entry.path);
+    const name = artifactName(isParseFileName(entry.path) ? `${entry.path}.txt` : entry.path);
     seen.set(sha, name);
     count++;
     accepted.push({ key: `${name}:${sha.slice(0, 12)}`, name, kind: chatConverted ? "ai-chat" : guessKind(name), content, bytes, sha256: sha });

@@ -1,12 +1,12 @@
 // SQLite 열기와 스키마. 열 이름은 도메인 필드 이름(camelCase)과 같다.
 // 배열·객체 필드는 JSON 문자열, boolean은 0/1로 저장한다(repo.ts가 변환).
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 export type Db = DatabaseSync;
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 /** 버전 n → n+1 마이그레이션. 새 DB는 SCHEMA로 바로 최신 버전을 만든다. */
 /**
@@ -17,14 +17,20 @@ export const SCHEMA_VERSION = 8;
  * 5 → 6: aiRuns.inputChars(처리량 = AI에 보낸 입력 글자 수, 요금제 계량).
  * 6 → 7: 과거에 제출된 직접 답변을 공유 카드 근거 경로에 연결한다. 미확인 요약·초안·원문은 제외한다.
  * 7 → 8: 회의 생성 전 초안 실행의 계량·중복 방지 메타데이터(원문·초안 미저장).
+ * 8 → 9: 브리프 열람 계측(briefViews) + 작업물 원문 파기(artifacts.purgedAt) 및 기제출 참석자 백필 파기.
  */
 const MEETING_DRAFT_RUNS = `
 CREATE TABLE IF NOT EXISTS meetingDraftRuns (id TEXT PRIMARY KEY, inputHash TEXT NOT NULL, model TEXT NOT NULL, effort TEXT NOT NULL, status TEXT NOT NULL, inputChars INTEGER NOT NULL DEFAULT 0, usage TEXT, startedAt TEXT NOT NULL, finishedAt TEXT);
 CREATE INDEX IF NOT EXISTS meetingDraftRuns_started ON meetingDraftRuns(startedAt);
 `;
 
+/** 브리프 열람 한 줄. 같은 사람이 같은 게시본을 같은 날 여러 번 열어도 하루 한 줄만 남긴다(brief-view.ts). */
+const BRIEF_VIEWS_TABLE = `
+CREATE TABLE IF NOT EXISTS briefViews (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL, participantId TEXT NOT NULL, briefId TEXT NOT NULL, briefVersion INTEGER NOT NULL, viewedAt TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS briefViews_lookup ON briefViews(meetingId, participantId, viewedAt);
+`;
+
 const MIGRATIONS: Record<number, (db: Db) => void> = {
-  7: (db) => db.exec(MEETING_DRAFT_RUNS),
   1: (db) => addColumnIfMissing(db, "aiRuns", "skipped", "INTEGER NOT NULL DEFAULT 0"),
   2: (db) => {
     addColumnIfMissing(db, "aiRuns", "request", "TEXT NOT NULL DEFAULT '{}'");
@@ -63,6 +69,22 @@ const MIGRATIONS: Record<number, (db: Db) => void> = {
           (SELECT 1 FROM responses r WHERE r.agendaId = a.id AND r.participantId = p.id AND r.state = 'submitted'));
     `);
   },
+  7: (db) => db.exec(MEETING_DRAFT_RUNS),
+  8: (db) => {
+    db.exec(BRIEF_VIEWS_TABLE);
+    addColumnIfMissing(db, "artifacts", "purgedAt", "TEXT");
+    // 이 코드보다 먼저 제출한 회의의 작업물 원문을 백필 파기한다.
+    try {
+      const submitted = db.prepare("SELECT participantId, submittedAt FROM submissions WHERE submittedAt IS NOT NULL").all() as { participantId: string; submittedAt: string }[];
+      for (const s of submitted) {
+        db.prepare("UPDATE artifacts SET content = '', purgedAt = ? WHERE participantId = ? AND purgedAt IS NULL AND content != ''").run(s.submittedAt, s.participantId);
+      }
+    } catch { /* submissions·artifacts 테이블이 없는 부분 개발 DB는 건너뛴다 */ }
+    try {
+      db.exec(`UPDATE pastes SET content = NULL, purgedAt = COALESCE(purgedAt, (SELECT COALESCE(r.submittedAt, r.updatedAt) FROM responses r WHERE r.agendaId = pastes.agendaId AND r.participantId = pastes.participantId AND r.state = 'submitted'))
+        WHERE content IS NOT NULL AND EXISTS (SELECT 1 FROM responses r WHERE r.agendaId = pastes.agendaId AND r.participantId = pastes.participantId AND r.state = 'submitted')`);
+    } catch { /* pastes·responses 테이블이 없는 부분 개발 DB는 건너뛴다 */ }
+  },
 };
 
 /** 테이블이 없으면(마이그레이션 테스트가 일부 테이블만 만든 DB) 그대로 둔다. */
@@ -90,7 +112,7 @@ CREATE TABLE participants (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL REFERENC
 CREATE INDEX participants_meeting ON participants(meetingId);
 CREATE TABLE agenda (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL REFERENCES meetings(id), position INTEGER NOT NULL, question TEXT NOT NULL, context TEXT, ownerId TEXT, reversibility TEXT NOT NULL);
 CREATE INDEX agenda_meeting ON agenda(meetingId);
-CREATE TABLE artifacts (id TEXT PRIMARY KEY, participantId TEXT NOT NULL REFERENCES participants(id), kind TEXT NOT NULL, name TEXT NOT NULL, content TEXT NOT NULL, sha256 TEXT NOT NULL, lineCount INTEGER NOT NULL, createdAt TEXT NOT NULL);
+CREATE TABLE artifacts (id TEXT PRIMARY KEY, participantId TEXT NOT NULL REFERENCES participants(id), kind TEXT NOT NULL, name TEXT NOT NULL, content TEXT NOT NULL, sha256 TEXT NOT NULL, lineCount INTEGER NOT NULL, createdAt TEXT NOT NULL, purgedAt TEXT);
 CREATE INDEX artifacts_participant ON artifacts(participantId);
 CREATE TABLE candidates (id TEXT PRIMARY KEY, participantId TEXT NOT NULL REFERENCES participants(id), agendaId TEXT, kind TEXT NOT NULL, text TEXT NOT NULL, evidence TEXT NOT NULL, needsConfirmation INTEGER NOT NULL, status TEXT NOT NULL, aiRunId TEXT NOT NULL, createdAt TEXT NOT NULL);
 CREATE INDEX candidates_participant ON candidates(participantId);
@@ -120,14 +142,33 @@ CREATE INDEX events_meeting ON events(meetingId);
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ${COLLECTION_TABLES}
 ${MEETING_DRAFT_RUNS}
+${BRIEF_VIEWS_TABLE}
 `;
+
+/** DB 본 파일과 WAL·SHM 보조 파일 권한을 0600으로 잠근다. */
+export function secureDbPermissions(path: string): void {
+  if (path === ":memory:") return;
+  for (const file of [path, `${path}-wal`, `${path}-shm`]) {
+    try {
+      if (existsSync(file)) chmodSync(file, 0o600);
+    } catch { /* 파일시스템이 POSIX 권한을 지원하지 않으면 건너뛴다 */ }
+  }
+}
+
+/** 파기 트랜잭션 커밋 직후 SQLite free page와 WAL의 원문 바이트를 덮어쓴다. */
+export function purgeVacuum(db: Db): void {
+  try {
+    db.exec("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
+  } catch { /* VACUUM 실패는 제출 성공을 막지 않는다 */ }
+}
 
 /** path가 ":memory:"면 테스트용 메모리 DB. */
 export function openDb(path: string): Db {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
-  db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+  db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;");
   migrate(db);
+  secureDbPermissions(path);
   return db;
 }
 
@@ -153,6 +194,7 @@ function migrate(db: Db) {
     db.exec("ROLLBACK");
     throw error;
   }
+  if (from > 0) purgeVacuum(db);
 }
 
 /** 동기 트랜잭션. fn 안에서 await를 쓰지 않는다(AI 호출은 커밋 뒤에). */

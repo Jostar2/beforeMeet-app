@@ -325,7 +325,7 @@ test("단계: 나중 규칙이 앞 규칙을 이긴다", () => {
 
 test("준비도와 할 일: 결정·후속 작업·결정권자 지정·제출·후보", () => {
   const ctx = setup();
-  insert(ctx.db, "artifacts", { id: "art_q", participantId: Q, kind: "doc", name: "q.md", content: "x", sha256: "0".repeat(64), lineCount: 1, createdAt: ctx.now() });
+  insert(ctx.db, "artifacts", { id: "art_q", participantId: Q, kind: "doc", name: "q.md", content: "x", sha256: "0".repeat(64), lineCount: 1, createdAt: ctx.now(), purgedAt: null });
   insert(ctx.db, "candidates", { id: "cand_q", participantId: Q, agendaId: AG1, kind: "constraint", text: "후보", evidence: [], needsConfirmation: true, status: "pending", aiRunId: "run_x", createdAt: ctx.now() });
   submitted(ctx, O, P);
   decision(ctx, "dec_1", "draft");

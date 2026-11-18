@@ -3,6 +3,7 @@ import { conflict, forbidden, invalid, notFound } from "@/domain/errors";
 import type { AlignmentStatus, Paste, Response, StanceCard, Summary } from "@/domain/types";
 import { get, insert, list, remove, update } from "../repo";
 import { emit, type Ctx, type HandlerMap } from "../context";
+import { purgeVacuum } from "../db";
 
 function requireAgenda(ctx: Ctx, meetingId: string, agendaId: string) {
   const agenda = get(ctx.db, "agenda", { id: agendaId });
@@ -108,16 +109,27 @@ export const responseHandlers: HandlerMap = {
     // 안건 하나만 낸 뒤 남은 안건의 다른 답을 먼저 보지 않도록, 모든 안건을 제출해야 열람을 연다.
     const submittedAgendas = new Set(list(ctx.db, "responses", { participantId: actor.participantId, state: "submitted" }).map((r) => r.agendaId));
     const allSubmitted = list(ctx.db, "agenda", { meetingId: actor.meetingId }).every((a) => submittedAgendas.has(a.id));
+    let purgedArtifacts = false;
     if (allSubmitted) {
       const submission = get(ctx.db, "submissions", { participantId: actor.participantId });
       if (submission) update(ctx.db, "submissions", { participantId: actor.participantId }, { submittedAt: submission.submittedAt ?? now });
       else insert(ctx.db, "submissions", { participantId: actor.participantId, submittedAt: now });
+      for (const a of list(ctx.db, "artifacts", { participantId: actor.participantId })) {
+        if (a.purgedAt === null && a.content !== "") {
+          update(ctx.db, "artifacts", { id: a.id }, { content: "", purgedAt: now });
+          purgedArtifacts = true;
+        }
+      }
     }
 
     // 해당 안건의 이 참석자 paste 파기 (content NULL, purgedAt 기록)
     const pastes = list(ctx.db, "pastes", { agendaId: cmd.agendaId, participantId: actor.participantId });
+    let purgedPastes = 0;
     for (const p of pastes) {
-      if (p.content !== null) update(ctx.db, "pastes", { id: p.id }, { content: null, purgedAt: now });
+      if (p.content !== null) {
+        update(ctx.db, "pastes", { id: p.id }, { content: null, purgedAt: now });
+        purgedPastes++;
+      }
     }
 
     emit(ctx, {
@@ -125,7 +137,10 @@ export const responseHandlers: HandlerMap = {
       targetType: "response", targetId: existing.id,
       payload: { agendaId: cmd.agendaId, purged: pastes.length }, privateTo: actor.participantId,
     });
-    return { result: { responseId: existing.id, submittedAt: now } };
+    return {
+      result: { responseId: existing.id, submittedAt: now },
+      ...(purgedPastes > 0 || purgedArtifacts ? { afterCommit: [() => purgeVacuum(ctx.db)] } : {}),
+    };
   },
 
   "add-paste": (ctx, actor, cmd) => {

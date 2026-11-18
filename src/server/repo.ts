@@ -16,6 +16,8 @@ export interface EventRow extends DomainEvent { seq: number }
 export interface AiRunRow extends AiRun { request: Record<string, unknown> }
 export interface BriefRow { id: string; meetingId: string; version: number; content: BriefContent; organizerNote: string | null; publishedBy: string; publishedAt: string }
 export interface PrecedentLinkRow { meetingId: string; precedentId: string; linkedBy: string; linkedAt: string }
+/** 브리프 열람 기록 한 줄. 같은 사람·같은 게시본은 하루 한 줄만 남긴다(server/brief-view.ts). */
+export interface BriefViewRow { id: string; meetingId: string; participantId: string; briefId: string; briefVersion: number; viewedAt: string }
 
 export interface Tables {
   meetings: Meeting;
@@ -35,6 +37,7 @@ export interface Tables {
   actions: ActionRow;
   precedents: PrecedentRow;
   precedentLinks: PrecedentLinkRow;
+  briefViews: BriefViewRow;
   aiRuns: AiRunRow;
   events: EventRow;
   responses: Response;
@@ -63,6 +66,7 @@ const SPECS: Record<TableName, Spec> = {
   actions: { key: ["id"], json: [], bool: [] },
   precedents: { key: ["id"], json: ["snapshot"], bool: ["evidenceChanged"] },
   precedentLinks: { key: ["meetingId", "precedentId"], json: [], bool: [] },
+  briefViews: { key: ["id"], json: [], bool: [] },
   aiRuns: { key: ["id"], json: ["usage", "request"], bool: ["staleInput"] },
   events: { key: ["id"], json: ["payload"], bool: [] },
   responses: { key: ["id"], json: [], bool: [] },

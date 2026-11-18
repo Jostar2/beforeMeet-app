@@ -54,7 +54,7 @@ function seed(ctx: Ctx) {
   for (const w of PEOPLE) {
     const [art, artName, cand, candEx, quote, run, evt] = privateMarkers(w);
     const l = w.toLowerCase();
-    insert(db, "artifacts", { id: `art_${l}`, participantId: pid(w), kind: "doc", name: `${artName}.md`, content: `첫 줄\n${art}\n${quote}\n`, sha256: "0".repeat(64), lineCount: 3, createdAt: ctx.now() });
+    insert(db, "artifacts", { id: `art_${l}`, participantId: pid(w), kind: "doc", name: `${artName}.md`, content: `첫 줄\n${art}\n${quote}\n`, sha256: "0".repeat(64), lineCount: 3, createdAt: ctx.now(), purgedAt: null });
     insert(db, "aiRuns", {
       id: `run_${l}`, meetingId: MID, stage: "extract", targetId: null, model: "gpt-6-sol", effort: "low", status: "failed", error: run,
       actorId: pid(w), privateTo: pid(w), inputHash: `hash-${l}`, request: {}, staleInput: false, created: 2, dropped: 0, skipped: 0, inputChars: 0, usage: null, startedAt: ctx.now(), finishedAt: ctx.now(),

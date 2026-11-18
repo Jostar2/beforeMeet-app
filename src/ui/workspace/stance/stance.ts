@@ -1,42 +1,22 @@
 // 내 입장 탭의 순수 도우미: 파일 종류 추정, 후보 묶기, 제출 잠금 이유, 상대이해 요약.
 import type { AgendaItem, ArtifactKind, Paraphrase, ParaphraseStatus, StanceCandidate, StanceCard } from "@/domain/types";
+import { PARSE_EXTENSIONS, TEXT_EXTENSIONS, extensionOf, isParseFileName, isTextFileName, type ParseExtension } from "@/domain/file";
 
-/** 올릴 수 있는 텍스트 확장자(소문자, 점 포함). 바이너리는 v0 범위 밖. */
-export const TEXT_EXTENSIONS = [
-  ".md", ".markdown", ".txt", ".text", ".log", ".json", ".jsonl", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties",
-  ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".sql", ".css", ".scss", ".html", ".htm", ".csv", ".tsv", ".xml",
-  ".sh", ".bash", ".zsh", ".go", ".java", ".kt", ".kts", ".swift", ".rb", ".rs", ".php", ".c", ".h", ".cpp", ".hpp", ".cs",
-  ".vue", ".svelte", ".graphql", ".gql", ".proto", ".tf", ".dockerfile", ".gradle", ".r", ".scala", ".dart", ".lua",
-] as const;
+export { PARSE_EXTENSIONS, TEXT_EXTENSIONS, extensionOf, isParseFileName, isTextFileName };
+export type { ParseExtension };
 
-/** 서버 사이드 파싱이 필요한 바이너리 확장자. */
-export const PARSE_EXTENSIONS = [".docx", ".pdf"] as const;
 /** 무료 요금제(텍스트만)의 파일 고르기 accept. */
 export const TEXT_ACCEPT_ATTR = TEXT_EXTENSIONS.join(",");
-export type ParseExtension = (typeof PARSE_EXTENSIONS)[number];
-
-export const isParseFileName = (name: string): boolean =>
-  (PARSE_EXTENSIONS as readonly string[]).includes(extensionOf(name));
 
 export const ACCEPT_ATTR = [...TEXT_EXTENSIONS, ...PARSE_EXTENSIONS].join(",");
 
 const CODE = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".sql", ".css", ".scss", ".html", ".htm", ".sh", ".bash", ".zsh", ".go", ".java", ".kt", ".kts", ".swift", ".rb", ".rs", ".php", ".c", ".h", ".cpp", ".hpp", ".cs", ".vue", ".svelte", ".graphql", ".gql", ".proto", ".r", ".scala", ".dart", ".lua"]);
 const CONFIG = new Set([".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties", ".tf", ".dockerfile", ".gradle", ".xml"]);
 
-export function extensionOf(name: string): string {
-  const lower = name.toLowerCase();
-  if (lower === "dockerfile" || lower.endsWith("/dockerfile")) return ".dockerfile";
-  const dot = lower.lastIndexOf(".");
-  return dot > 0 ? lower.slice(dot) : "";
-}
-
-export const isTextFileName = (name: string) => (TEXT_EXTENSIONS as readonly string[]).includes(extensionOf(name));
-
-/** 파일 이름으로 종류를 짐작한다(사용자가 고칠 수 있다). */
+/** 파일 이름으로 종류를 짐작한다(사용자가 고칠 수 있다). 파일 이름만 보고 ai-chat으로 짐작하지는 않는다. */
 export function guessKind(name: string): ArtifactKind {
   const ext = extensionOf(name);
   const lower = name.toLowerCase();
-  if ((ext === ".json" || ext === ".jsonl" || ext === ".md" || ext === ".txt") && /(chat|conversation|대화|claude|gpt)/.test(lower)) return "ai-chat";
   if (CODE.has(ext)) return "code";
   if (CONFIG.has(ext) || ext === ".json") return "config";
   if (/(design|디자인|figma)/.test(lower)) return "design-note";

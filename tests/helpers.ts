@@ -8,12 +8,12 @@ export const NO_AI: AiRunner = {
   async drain() {},
 };
 
-export function makeTestCtx(options: { ai?: AiRunner; start?: string } = {}): Ctx {
+export function makeTestCtx(options: { ai?: AiRunner; start?: string; path?: string } = {}): Ctx {
   let tick = 0;
   const base = Date.parse(options.start ?? "2026-11-01T00:00:00.000Z");
   const counters = new Map<IdKind, number>();
   return {
-    db: openDb(":memory:"),
+    db: openDb(options.path ?? ":memory:"),
     now: () => new Date(base + (tick++) * 1000).toISOString(),
     newId: (kind) => {
       const n = (counters.get(kind) ?? 0) + 1;

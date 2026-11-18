@@ -10,7 +10,7 @@ import { DomainError } from "@/domain/errors";
 import { estimateMeetingDraft, generateMeetingDraft } from "@/server/meeting-draft";
 import { setPlan, setStageSettings } from "@/server/settings";
 import { monthChars } from "@/server/usage";
-import { openDb } from "@/server/db";
+import { openDb, SCHEMA_VERSION } from "@/server/db";
 import { AiCallError, FixtureTransport, type AiTransport } from "@/ai/transport";
 import { POST } from "@/app/api/meeting-draft/route";
 
@@ -115,7 +115,7 @@ test("v7→v8: 기존 회의를 유지하고 원문 없는 실행 계량 테이�
     db.prepare("INSERT INTO settings(key,value) VALUES (?,?)").run("preserved", "기존 값");
     db.exec("DROP TABLE meetingDraftRuns; PRAGMA user_version = 7");
     db.close(); db = openDb(path);
-    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 8);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, SCHEMA_VERSION);
     assert.equal((db.prepare("SELECT value FROM settings WHERE key='preserved'").get() as { value: string }).value, "기존 값");
     const cols = db.prepare("PRAGMA table_info(meetingDraftRuns)").all() as { name: string }[];
     assert.ok(!cols.some((c) => /content|files|draft|prompt|output/i.test(c.name)));

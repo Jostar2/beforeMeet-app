@@ -4,6 +4,7 @@ import type { Artifact, CardKind, Id, StanceCard } from "@/domain/types";
 import { get, insert, list, query, remove, update } from "../repo";
 import { emit, type Actor, type Ctx, type HandlerMap } from "../context";
 import { checkArtifact, type ExistingArtifacts } from "../limits";
+import { purgeVacuum } from "../db";
 import { createRun } from "@/ai/jobs";
 
 function requireAgenda(ctx: Ctx, meetingId: Id, agendaId: Id): void {
@@ -84,32 +85,47 @@ function cascadeCardChange(ctx: Ctx, card: StanceCard) {
   return { staleParaphrases: paraphrases.length, divergences: divergences.length, decisions, precedents };
 }
 
-/** 작업물 한 행을 검사해 넣는다. 같은 이름·내용이 이미 있으면 null. */
-function addArtifactRow(ctx: Ctx, actor: Actor, item: { name: string; kind: Artifact["kind"]; content: string }, existing: ExistingArtifacts, mine: Artifact[]): Artifact | null {
+/** 작업물 한 행을 검사해 넣는다. 같은 이름·내용이 이미 있으면 기존 행을 duplicate로 돌려준다. */
+function addArtifactRow(
+  ctx: Ctx,
+  actor: Actor,
+  item: { name: string; kind: Artifact["kind"]; content: string },
+  existing: ExistingArtifacts,
+  mine: Artifact[],
+): { added: Artifact | null; duplicate: Artifact | null } {
   const checked = checkArtifact({ name: item.name, content: item.content }, existing);
-  if (mine.some((a) => a.name === item.name && a.sha256 === checked.sha256)) return null;
+  const dup = mine.find((a) => a.name === item.name && a.sha256 === checked.sha256);
+  if (dup) return { added: null, duplicate: dup };
   const artifact: Artifact = {
     id: ctx.newId("artifact"), participantId: actor.participantId, kind: item.kind, name: item.name, content: item.content,
-    sha256: checked.sha256, lineCount: checked.lineCount, createdAt: ctx.now(),
+    sha256: checked.sha256, lineCount: checked.lineCount, createdAt: ctx.now(), purgedAt: null,
   };
   insert(ctx.db, "artifacts", artifact);
   emit(ctx, {
     meetingId: actor.meetingId, actorId: actor.participantId, type: "artifact.added", targetType: "artifact", targetId: artifact.id,
     payload: { name: artifact.name, kind: artifact.kind, lineCount: artifact.lineCount }, privateTo: actor.participantId,
   });
-  return artifact;
+  return { added: artifact, duplicate: null };
 }
 
 export const stanceHandlers: HandlerMap = {
   "add-artifact": (ctx, actor, cmd) => {
+    // 제출 뒤에는 원문을 두지 않는다(submit-stance가 지운다). 그 뒤에 올리면 지워지지 않은 채 남으므로 막는다.
+    if (isSubmitted(ctx, actor.participantId)) {
+      throw invalid("입장을 제출한 뒤에는 작업물 원문을 올릴 수 없습니다. 제출 전에만 올릴 수 있습니다.");
+    }
     const mine = list(ctx.db, "artifacts", { participantId: actor.participantId });
     const totalBytes = mine.reduce((sum, a) => sum + Buffer.byteLength(a.content, "utf8"), 0);
-    const added = addArtifactRow(ctx, actor, cmd, { count: mine.length, totalBytes }, mine);
-    if (!added) throw invalid("이미 올린 작업물입니다.");
-    return { result: { artifactId: added.id } };
+    const { added, duplicate } = addArtifactRow(ctx, actor, cmd, { count: mine.length, totalBytes }, mine);
+    // 같은 이름·같은 내용(sha256)이 이미 있으면 올린 것으로 친다(제출 실패 뒤 재시도 허용).
+    if (duplicate) return { result: { artifactId: duplicate.id } };
+    return { result: { artifactId: added!.id } };
   },
 
   "add-artifacts": (ctx, actor, cmd) => {
+    if (isSubmitted(ctx, actor.participantId)) {
+      throw invalid("입장을 제출한 뒤에는 작업물 원문을 올릴 수 없습니다. 제출 전에만 올릴 수 있습니다.");
+    }
     // 한 트랜잭션: 하나라도 거부되면 묶음 전체를 올리지 않고 그 파일 이름을 알린다.
     const mine = list(ctx.db, "artifacts", { participantId: actor.participantId });
     const existing = { count: mine.length, totalBytes: mine.reduce((sum, a) => sum + Buffer.byteLength(a.content, "utf8"), 0) };
@@ -118,7 +134,7 @@ export const stanceHandlers: HandlerMap = {
     for (const item of cmd.items) {
       let added: Artifact | null;
       try {
-        added = addArtifactRow(ctx, actor, item, existing, mine);
+        ({ added } = addArtifactRow(ctx, actor, item, existing, mine));
       } catch (error) {
         if (error instanceof DomainError) throw invalid(`${item.name}: ${error.message}`);
         throw error;
@@ -150,6 +166,9 @@ export const stanceHandlers: HandlerMap = {
     for (const artifactId of artifactIds) {
       const artifact = get(ctx.db, "artifacts", { id: artifactId });
       if (!artifact || artifact.participantId !== actor.participantId) throw notFound("작업물");
+      if (artifact.purgedAt !== null) {
+        throw invalid(`"${artifact.name}"의 원문은 제출할 때 지웠습니다. 다시 뽑으려면 파일을 다시 올리세요.`);
+      }
     }
     // 요청 이벤트는 createRun이 남긴다(ai.queued, 본인에게만).
     const runId = createRun(ctx, actor, { stage: "extract", artifactIds });
@@ -280,17 +299,30 @@ export const stanceHandlers: HandlerMap = {
     if (pending.length > 0) throw invalid(`확인하지 않은 입장 후보가 ${pending.length}개 남아 있습니다. 포함·제외·보류 중 하나를 고르세요.`);
     const cards = query(ctx.db, "cards", "participantId = ? AND status IN ('draft', 'shared')", [actor.participantId]);
     if (!cards.some((c) => c.kind === "goal")) throw invalid("이 회의의 목적을 내 말로 적은 목적 이해 카드가 1개 이상 있어야 제출할 수 있습니다.");
+    // 원문을 지운 뒤에는 후보를 다시 뽑을 수 없다. 돌고 있는 추출이 있으면 파기 전에 끝내도록 거부한다.
+    const extracting = query(ctx.db, "aiRuns", "actorId = ? AND stage = 'extract' AND status IN ('queued', 'running')", [actor.participantId]);
+    if (extracting.length > 0) throw invalid("입장 후보를 뽑는 중입니다. 끝난 뒤에 제출하세요. 제출하면 작업물 원문을 서버에서 지웁니다.");
 
     const now = ctx.now();
     const drafts = cards.filter((c) => c.status === "draft");
     for (const c of drafts) update(ctx.db, "cards", { id: c.id }, { status: "shared", updatedAt: now });
+    // 원칙: 제출하면 작업물·붙여넣기 원문은 서버에 두지 않는다(docs/spec/domain.md Artifact). 후보의 evidence.quote는 남는다.
+    for (const a of list(ctx.db, "artifacts", { participantId: actor.participantId })) {
+      if (a.purgedAt === null && a.content !== "") update(ctx.db, "artifacts", { id: a.id }, { content: "", purgedAt: now });
+    }
+    for (const p of list(ctx.db, "pastes", { participantId: actor.participantId })) {
+      if (p.content !== null) update(ctx.db, "pastes", { id: p.id }, { content: null, purgedAt: now });
+    }
     if (submission) update(ctx.db, "submissions", { participantId: actor.participantId }, { submittedAt: now });
     else insert(ctx.db, "submissions", { participantId: actor.participantId, submittedAt: now });
     emit(ctx, {
       meetingId: actor.meetingId, actorId: actor.participantId, type: "stance.submitted", targetType: "participant", targetId: actor.participantId,
       payload: { sharedCards: cards.length },
     });
-    return { result: { submittedAt: now, sharedCards: cards.length } };
+    return {
+      result: { submittedAt: now, sharedCards: cards.length },
+      afterCommit: [() => purgeVacuum(ctx.db)],
+    };
   },
 
   "paraphrase-card": (ctx, actor, cmd) => {
