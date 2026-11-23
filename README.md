@@ -71,7 +71,7 @@ docker compose up -d --build
 # 관리자 토큰 확인 (LAN/컨테이너 모드에서 회의 생성·설정 변경 시 x-admin-token으로 사용)
 docker compose exec beforemeet cat /app/.data/admin-token
 
-# 온라인 무중단 SQLite 백업 (VACUUM INTO + 무결성 검사 + 권한 0600)
+# 온라인 무중단 SQLite 백업 (VACUUM INTO + 사본의 작업물·붙여넣기 원문 비움 + 무결성 검사 + 권한 0600)
 npm run backup:db
 # 또는 컨테이너 내부 실행:
 docker compose exec beforemeet node scripts/backup-sqlite.mjs /app/.data/backups/manual.sqlite

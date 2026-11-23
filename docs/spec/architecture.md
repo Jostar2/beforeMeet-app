@@ -5,6 +5,7 @@
 - `npm run start:lan`: 같은 네트워크의 팀원이 링크로 들어올 때. `BM_LAN=1`, `BM_ADMIN=0`, `0.0.0.0` 바인딩. 관리자는 `x-admin-token` 헤더로만 된다. 시작 뒤 첫 요청 때 서버 콘솔에 `관리자 토큰 파일: <경로>`를 한 번 남긴다(토큰 값은 출력하지 않는다).
 - 데이터: `.data/`(gitignore, 컨테이너에서는 `/app/.data` 볼륨) 아래 `beforemeet.sqlite` (`SCHEMA_VERSION = 10`, WAL + `PRAGMA secure_delete = ON`, 권한 600), `secret`(링크 서명 및 Slack 설정 암호화 파생 키, 권한 600), `admin-token`(관리자 토큰, runtime 시작 때 없으면 randomBytes로 만든다, 권한 600).
 - 컨테이너 배포: `Dockerfile`(Node 24 slim 멀티스테이지), `docker-compose.yml`(`beforemeet_data:/app/.data`), 온라인 백업 `scripts/backup-sqlite.mjs`(`VACUUM INTO`).
+- 백업 파일에는 원문 본문을 두지 않는다: `scripts/backup-sqlite.mjs`는 `VACUUM INTO`로 임시 사본을 만들고, 그 사본에서 `artifacts.content = ''`, `pastes.content = NULL`(`purgedAt`이 비었으면 백업 시각)로 바꾼 뒤 `VACUUM`해 백업 이름으로 옮긴다. 원본 DB는 바꾸지 않는다. VM 일일 백업(`scripts/vm-bootstrap.sh` cron, 14일 보관)과 `scripts/pull-vm-backup.sh` 회수본도 이 스크립트를 쓴다. 이유: 백업 시점에 제출하지 않은 참석자가 나중에 제출하면 원본에서는 원문이 지워지는데, 백업에는 보관 기간 동안 남는다(domain.md "제출과 원문 파기"). 대가: 이 백업으로 복원하면 백업 시점에 제출하지 않은 참석자의 작업물·붙여넣기 원문은 돌아오지 않고 "원문 지움"으로 보인다. 그 참석자는 자료를 다시 올리거나 붙여넣는다(같은 파일은 "원문 지움" 항목을 지운 뒤 올린다). 뽑아 둔 입장 후보, 초안 카드, 저장한 답변 초안은 복원된다. 앱의 회의 JSON 내보내기(`GET /api/meetings/export`)는 처음부터 원문·초안을 넣지 않는다.
 
 ## 관리자
 - 관리자 = 서버를 `BM_ADMIN=1`로 띄움(`adminVia: "local"`) 또는 요청 헤더 `x-admin-token`이 `admin-token` 파일 값과 같음(timingSafeEqual, `adminVia: "token"`). Host 헤더는 보지 않는다(요청자가 바꿀 수 있다).

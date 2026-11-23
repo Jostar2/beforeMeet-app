@@ -1,5 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { makeTestCtx } from "./helpers";
 import { createMeeting } from "@/server/commands/meeting";
 import { dispatch, parseCommand } from "@/server/commands/dispatch";
@@ -129,4 +134,56 @@ test("판례 JSON 내보내기·가져오기: PrecedentDetail 포맷을 검증�
   // 손상된 JSON 거부
   assert.throws(() => importPrecedents(dstCtx, { snapshot: { broken: true } }, dstOrg), (e: unknown) => e instanceof DomainError && e.code === "invalid");
   assert.throws(() => importMeetingBundle(dstCtx, { format: "wrong" }), (e: unknown) => e instanceof DomainError && e.code === "invalid");
+});
+
+test("운영 백업(scripts/backup-sqlite.mjs): 사본에서 작업물·붙여넣기 원문을 비우고 VACUUM하며 원본 DB는 그대로 둔다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bm-backup-"));
+  try {
+    const ctx = makeTestCtx({ path: join(dir, "beforemeet.sqlite") });
+    const created = createMeeting(ctx, {
+      title: "운영 백업 회의", scheduledAt: null, goal: "출시 범위 결정", nonGoals: null, successCriteria: null,
+      organizer: { name: "가람", roleLabel: "PM" }, participants: [{ name: "나래", roleLabel: "개발" }],
+      agenda: [{ question: "결제를 포함할까요?", context: null, ownerIndex: 0, reversibility: "two-way" }],
+    });
+    const [org, dev] = created.participants.map((p) => resolveActor(ctx, p.token));
+    const agendaId = list(ctx.db, "agenda", { meetingId: created.meetingId })[0].id;
+    const run = (who: typeof org, cmd: Record<string, unknown>) => dispatch(ctx, who, parseCommand(cmd));
+    // 아직 제출하지 않은 참석자의 원문(백업 시점에는 원본 DB에 남아 있다)
+    run(dev, { type: "add-artifact", name: "draft.md", kind: "doc", content: "DRAFT_ARTIFACT_BODY_9q1\n둘째 줄" });
+    run(dev, { type: "add-paste", agendaId, label: "메모", content: "DRAFT_PASTE_BODY_4k7" });
+    // 제출한 참석자의 공유 카드는 백업에 남아야 한다(대조군)
+    run(org, { type: "create-card", agendaId: null, kind: "goal", text: "SHARED_GOAL_CARD_m2x" });
+    run(org, { type: "submit-stance" });
+
+    const dest = join(dir, "backups", "snap.sqlite");
+    execFileSync(process.execPath, ["scripts/backup-sqlite.mjs", dest], { env: { ...process.env, BM_DATA_DIR: dir }, stdio: "pipe" });
+
+    const bytes = readFileSync(dest);
+    for (const marker of ["DRAFT_ARTIFACT_BODY_9q1", "DRAFT_PASTE_BODY_4k7"]) {
+      assert.equal(bytes.includes(Buffer.from(marker)), false, `백업 파일 바이트에 ${marker}가 남았다`);
+    }
+    assert.ok(bytes.includes(Buffer.from("SHARED_GOAL_CARD_m2x")), "공유 카드는 백업에 남는다(검사 대조군)");
+    assert.equal(statSync(dest).mode & 0o777, 0o600);
+    assert.deepEqual(readdirSync(join(dir, "backups")), ["snap.sqlite"], "임시 파일·저널이 남지 않는다");
+
+    const copy = new DatabaseSync(dest, { readOnly: true });
+    try {
+      const art = copy.prepare("SELECT name, content, sha256, lineCount, purgedAt FROM artifacts").get() as { name: string; content: string; sha256: string; lineCount: number; purgedAt: string | null };
+      assert.equal(art.name, "draft.md");
+      assert.equal(art.content, "");
+      assert.equal(art.lineCount, 2, "메타데이터는 남긴다");
+      assert.ok(art.purgedAt, "복원하면 '원문 지움'으로 보이도록 purgedAt을 채운다");
+      const paste = copy.prepare("SELECT content, charCount, purgedAt FROM pastes").get() as { content: string | null; charCount: number; purgedAt: string | null };
+      assert.equal(paste.content, null);
+      assert.equal(paste.charCount, "DRAFT_PASTE_BODY_4k7".length);
+      assert.ok(paste.purgedAt);
+      assert.equal((copy.prepare("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check, "ok");
+    } finally { copy.close(); }
+
+    // 원본은 그대로: 제출 전 참석자는 계속 자기 원문으로 작업한다.
+    assert.equal(list(ctx.db, "artifacts")[0].content, "DRAFT_ARTIFACT_BODY_9q1\n둘째 줄");
+    assert.equal(list(ctx.db, "artifacts")[0].purgedAt, null);
+    assert.equal(list(ctx.db, "pastes")[0].content, "DRAFT_PASTE_BODY_4k7");
+    ctx.db.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
