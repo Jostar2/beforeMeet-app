@@ -30,6 +30,8 @@ if ! command -v docker >/dev/null 2>&1; then
   elif command -v dnf >/dev/null 2>&1; then
     ${SUDO} dnf install -y dnf-plugins-core curl
     ${SUDO} dnf config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
+    # Rocky 8.8처럼 $releasever가 마이너 버전이면 Docker 저장소가 404를 낸다. 메이저 버전으로 고정한다.
+    ${SUDO} sed -i "s/\$releasever/$(rpm -E %rhel)/g" /etc/yum.repos.d/docker-ce.repo
     ${SUDO} dnf install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
   else
     echo "[vm-bootstrap] 지원하지 않는 패키지 관리자입니다." >&2
