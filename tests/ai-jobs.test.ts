@@ -231,6 +231,29 @@ test("compare 흐름: Divergence candidate, evidenceChanged false, Ref는 현재
   assert.deepEqual(input.rejectedParaphrases.map((p) => p.id), ["para_1"]);
 });
 
+test("align: 거절된 바꿔 말하기를 인용한 정렬 항목은 Ref revision 1로 저장되고 저장 즉시 evidenceChanged가 아니다", async () => {
+  const { ctx } = setup(() => ({
+    alignments: [
+      { bucket: "decide", category: "term", summary: "한 번만 결제의 뜻이 다름", participantIds: ["par_org", "par_be"], citationIds: ["para_1", "card_be1"], route: "decide", inform: null },
+    ],
+    coverageNote: null,
+  }));
+  const at = "2026-11-01T00:00:00.000Z";
+  for (const pid of ["par_org", "par_be"]) {
+    insert(ctx.db, "responses", { id: `rsp_${pid}`, meetingId: "mtg_1", agendaId: "agd_1", participantId: pid, thought: "t", blocker: null, state: "submitted", submittedAt: at, revision: 1, createdAt: at, updatedAt: at });
+  }
+  const runId = run(ctx, ORG, { stage: "align", agendaId: "agd_1", force: true });
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  const r = get(ctx.db, "aiRuns", { id: runId })!;
+  assert.equal(r.status, "succeeded", r.error ?? "");
+  const alns = list(ctx.db, "alignments", { aiRunId: runId });
+  assert.equal(alns.length, 1);
+  assert.equal(alns[0].evidenceChanged, false, "실행 중 아무것도 바뀌지 않았으면 근거 변경이 아니다");
+  // domain.md Ref: 바꿔 말하기는 고칠 수 없으므로 그 Ref의 revision은 항상 1이다.
+  assert.deepEqual(alns[0].citations, [{ type: "paraphrase", id: "para_1", revision: 1 }, { type: "card", id: "card_be1", revision: 3 }]);
+});
+
 test("compare(목적): 목적 카드 2명 미만이면 invalid, 아니면 agendaId null 후보", async () => {
   const { ctx } = setup(() => ({ divergences: [{ category: "goal", summary: "목적 이해 차이", participantIds: ["par_org", "par_be"], citationIds: ["card_orgg", "card_beg"], caseIds: [], route: "clarify-goal", inform: null }] }));
   const runId = run(ctx, ORG, { stage: "compare", agendaId: null });

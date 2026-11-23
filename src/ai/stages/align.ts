@@ -74,8 +74,9 @@ export function buildAlignInput(snapshot: SharedSnapshot, agendaId: Id): AlignIn
         statements.push({ id: c.id, type: "card", kind: c.kind === "question" ? "decision-need" : "current-thought", text: c.text, revision: c.revision });
       for (const a of agendaAnswers.filter((a) => a.participantId === p.id))
         statements.push({ id: a.id, type: "answer", kind: "decision-need", text: a.answer, revision: a.revision });
+      // 바꿔 말하기는 고칠 수 없으므로 그 Ref의 revision은 항상 1이다(domain.md Ref).
       for (const pp of agendaParaphrases.filter((pp) => pp.authorId === p.id))
-        statements.push({ id: pp.id, type: "paraphrase", kind: "summary", text: pp.text, revision: 0 });
+        statements.push({ id: pp.id, type: "paraphrase", kind: "summary", text: pp.text, revision: 1 });
       return { id: p.id, name: p.name, roleLabel: p.roleLabel, statements };
     });
 
