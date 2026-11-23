@@ -54,7 +54,7 @@ npm run seed:demo -- http://127.0.0.1:3010 approved
   - 주민등록번호·API 비밀키(`sk-ant-...`, `sk-...`)·개인키 PEM 블록 본문 스캐너 차단 및 스트리밍 ZIP bomb 차단(누적 해제 상한 강제)
   - Slack 설정(`webhookUrl`, `botToken`, `signingSecret`) HKDF-SHA256 + AES-256-GCM 암호화 저장(`enc:v1:...`), 서명 미설정 시 `401` 즉시 차단, 참석자 계정 가로채기 방지
   - 참석자 토큰 판례집 스코프 격리(본인 회의 제출 후 + `precedentLinks` 연결 판례만 열람) 및 `/p/[token]` `HttpOnly; SameSite=Lax` 세션 쿠키 보호
-- **검증 체계:** 단위·통합 테스트 **520건** + MCP 서버 테스트 **9건** (총 **529건**), Playwright E2E **45건**(axe 접근성·시각 회귀 포함) + **70화면** UI 규칙 감사(`npm run ui:audit`), 정본 프리플라이트(`npm run check:ssot`)
+- **검증 체계:** 단위·통합 테스트 **522건** + MCP 서버 테스트 **9건** (총 **531건**), Playwright E2E **45건**(axe 접근성·시각 회귀 포함) + **70화면** UI 규칙 감사(`npm run ui:audit`), 정본 프리플라이트(`npm run check:ssot`)
 
 상세 개발 규칙은 [AGENTS.md](AGENTS.md), 도메인·아키텍처 명세는 `docs/spec/`을 참고하세요.
 
