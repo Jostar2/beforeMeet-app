@@ -667,6 +667,12 @@ describe("바꿔 말하기 거절 → 같은 말, 다른 뜻 초안(#37)", () =>
     assert.match(src, /같은 말, 다른 뜻으로 추가/);
     assert.match(src, /갈린 지점 찾기를 다시 돌리면 이 신호도 반영됩니다\./);
   });
+  test("옛 판 카드에 대한 거절 신호는 숨기지 않고 '판 N에 씀'을 붙인다", () => {
+    const src = readFileSync(new URL("../src/ui/workspace/triage/Queue.tsx", import.meta.url), "utf8");
+    assert.match(src, /const signals = view\.paraphrases\.filter\(\(p\) => p\.status === "rejected"\);/, "거절 신호는 판과 상관없이 목록에 둔다");
+    assert.match(src, /card && p\.cardRevision !== card\.revision \? `판 \$\{p\.cardRevision\}에 씀` : null/);
+    assert.match(src, /판 \$\{p\.cardRevision\}에 쓴 거절이라 카드가 고쳐진 뒤의 갈린 지점 찾기에는 반영되지 않습니다\./, "옛 판 거절 상세는 다시 돌려도 반영된다고 말하지 않는다");
+  });
 });
 
 describe("제출 전 잠금 문장 통일(#39)", () => {

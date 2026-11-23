@@ -66,7 +66,7 @@ const byCreated = <T extends { createdAt: string; id: string }>(a: T, b: T) => a
 // ── 입력 조립 ──────────────────────────────────────────────
 
 /**
- * 공유 단계(cases·compare·decision-draft)가 읽는 전부. shared 카드, 공개 사례·답, 거절된 바꿔 말하기,
+ * 공유 단계(cases·compare·decision-draft)가 읽는 전부. shared 카드, 공개 사례·답, 현재 카드 revision의 거절된 바꿔 말하기,
  * accepted 갈린 지점만 읽는다. artifacts·candidates 테이블은 읽지 않는다. 필드는 하나씩 골라 담는다.
  */
 export function loadSharedSnapshot(db: Db, meetingId: Id): SharedSnapshot {
@@ -76,14 +76,15 @@ export function loadSharedSnapshot(db: Db, meetingId: Id): SharedSnapshot {
   const participants = list(db, "participants", { meetingId, removedAt: null }).sort(byCreated);
   const pids = new Set(participants.map((p) => p.id));
   const cards = list(db, "cards", { meetingId, status: "shared" }).filter((c) => pids.has(c.participantId)).sort(byCreated);
-  const cardIds = new Set(cards.map((c) => c.id));
+  const cardRevision = new Map(cards.map((c) => [c.id, c.revision]));
   const cases = list(db, "cases", { meetingId, status: "revealed" }).sort(byCreated);
   const answers = cases
     .flatMap((c) => list(db, "answers", { caseId: c.id }))
     .filter((a) => pids.has(a.participantId))
     .sort((a, b) => a.caseId.localeCompare(b.caseId) || a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id));
+  // 거절은 그때의 카드 판에 묶인다. 카드가 고쳐진 뒤의 옛 판 거절은 넣지 않는다(domain.md 바꿔 말하기).
   const paraphrases = list(db, "paraphrases", { meetingId, status: "rejected" })
-    .filter((p) => pids.has(p.authorId) && cardIds.has(p.cardId))
+    .filter((p) => pids.has(p.authorId) && cardRevision.get(p.cardId) === p.cardRevision)
     .sort(byCreated);
   const divergences = list(db, "divergences", { meetingId, status: "accepted" }).sort(byCreated);
   const alignments = list(db, "alignments", { meetingId, status: "accepted" })
@@ -443,7 +444,7 @@ function loadRequest(db: Db, run: AiRun): RunRequest {
 }
 
 /**
- * 인용이 지금 DB에서도 그대로인지. 실행 중에 카드가 고쳐지거나 철회되고, 답이 바뀌면 false.
+ * 인용이 지금 DB에서도 그대로인지. 실행 중에 카드(바꿔 말하기면 그 대상 카드)가 고쳐지거나 철회되고, 답이 바뀌면 false.
  * 카드 수정 연쇄는 커밋된 분류 항목만 표시하므로, 실행 중에 바뀐 근거는 저장할 때 여기서 잡는다.
  */
 function citationCurrent(db: Db, meetingId: Id, ref: { type: string; id: Id; revision: number }): boolean {
@@ -457,7 +458,9 @@ function citationCurrent(db: Db, meetingId: Id, ref: { type: string; id: Id; rev
     return Boolean(answer && c && c.meetingId === meetingId && c.status === "revealed" && answer.revision === ref.revision);
   }
   const para = get(db, "paraphrases", { id: ref.id });
-  return Boolean(para && para.meetingId === meetingId && ref.revision === 1 && (para.status === "confirmed" || para.status === "rejected"));
+  const target = para ? get(db, "cards", { id: para.cardId }) : null;
+  return Boolean(para && target && para.meetingId === meetingId && ref.revision === 1 && (para.status === "confirmed" || para.status === "rejected")
+    && target.status === "shared" && target.revision === para.cardRevision);
 }
 
 /** 결과 행 저장. 저장한 수와 건너뛴 수(같은 문장 후보)를 돌려준다. */

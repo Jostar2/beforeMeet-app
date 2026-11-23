@@ -61,7 +61,7 @@ export function Queue({ view, items, selectedId, onSelect }: {
             <ListRow key={p.id} titleId={queueButtonId(p.id)} selected={p.id === selectedId} onSelect={() => onSelect(p.id)}
               leading={<MessageSquareX size={16} className={styles.warn} aria-hidden="true" />}
               title={<span className={[styles.clamp, styles.signalTitle].join(" ")}>{card ? card.text : "볼 수 없는 카드(철회됨)"}</span>}
-              meta={["바꿔 말하기 거절", `${personOf(view, p.authorId).name} → ${owner}`, card ? agendaLabel(view, card.agendaId) : null]} />
+              meta={["바꿔 말하기 거절", `${personOf(view, p.authorId).name} → ${owner}`, card ? agendaLabel(view, card.agendaId) : null, card && p.cardRevision !== card.revision ? `판 ${p.cardRevision}에 씀` : null]} />
           );
         })}
       </List>}
@@ -99,7 +99,7 @@ export function SignalDetail({ view, item, onPrefill, onBack }: { view: MeetingV
             </Button>
           </div>
         ) : null}
-        <p className={styles.muted}>갈린 지점 찾기를 다시 돌리면 이 신호도 반영됩니다.</p>
+        <p className={styles.muted}>{card && p.cardRevision !== card.revision ? `판 ${p.cardRevision}에 쓴 거절이라 카드가 고쳐진 뒤의 갈린 지점 찾기에는 반영되지 않습니다.` : "갈린 지점 찾기를 다시 돌리면 이 신호도 반영됩니다."}</p>
       </div>
     </section>
   );

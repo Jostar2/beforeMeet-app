@@ -8,6 +8,7 @@ import { transaction } from "@/server/db";
 import { get, insert, list, update } from "@/server/repo";
 import { setStageSettings } from "@/server/settings";
 import { DomainError } from "@/domain/errors";
+import { dispatch, parseCommand } from "@/server/commands/dispatch";
 import { AiCallError, AiOutputError } from "@/ai/transport";
 import { openDb, SCHEMA_VERSION } from "@/server/db";
 import { DatabaseSync } from "node:sqlite";
@@ -231,6 +232,14 @@ test("compare 흐름: Divergence candidate, evidenceChanged false, Ref는 현재
   assert.deepEqual(input.rejectedParaphrases.map((p) => p.id), ["para_1"]);
 });
 
+/** 정렬은 안건 답변 제출자가 있어야 돈다(align-mode). 여는 사람·백엔드가 agd_1에 답변을 제출한 상태로 만든다. */
+function submitAgendaResponses(ctx: Ctx) {
+  const at = "2026-11-01T00:00:00.000Z";
+  for (const pid of ["par_org", "par_be"]) {
+    insert(ctx.db, "responses", { id: `rsp_${pid}`, meetingId: "mtg_1", agendaId: "agd_1", participantId: pid, thought: "t", blocker: null, state: "submitted", submittedAt: at, revision: 1, createdAt: at, updatedAt: at });
+  }
+}
+
 test("align: 거절된 바꿔 말하기를 인용한 정렬 항목은 Ref revision 1로 저장되고 저장 즉시 evidenceChanged가 아니다", async () => {
   const { ctx } = setup(() => ({
     alignments: [
@@ -238,10 +247,7 @@ test("align: 거절된 바꿔 말하기를 인용한 정렬 항목은 Ref revisi
     ],
     coverageNote: null,
   }));
-  const at = "2026-11-01T00:00:00.000Z";
-  for (const pid of ["par_org", "par_be"]) {
-    insert(ctx.db, "responses", { id: `rsp_${pid}`, meetingId: "mtg_1", agendaId: "agd_1", participantId: pid, thought: "t", blocker: null, state: "submitted", submittedAt: at, revision: 1, createdAt: at, updatedAt: at });
-  }
+  submitAgendaResponses(ctx);
   const runId = run(ctx, ORG, { stage: "align", agendaId: "agd_1", force: true });
   ctx.ai.start(runId);
   await ctx.ai.drain();
@@ -252,6 +258,53 @@ test("align: 거절된 바꿔 말하기를 인용한 정렬 항목은 Ref revisi
   assert.equal(alns[0].evidenceChanged, false, "실행 중 아무것도 바뀌지 않았으면 근거 변경이 아니다");
   // domain.md Ref: 바꿔 말하기는 고칠 수 없으므로 그 Ref의 revision은 항상 1이다.
   assert.deepEqual(alns[0].citations, [{ type: "paraphrase", id: "para_1", revision: 1 }, { type: "card", id: "card_be1", revision: 3 }]);
+});
+
+test("카드가 고쳐지면 옛 판에 대한 거절은 rejected로 남지만 compare·align 입력에서 빠지고, 현재 판에 대한 거절만 들어간다", () => {
+  const { ctx } = setup(() => { throw new Error("호출하지 않는다"); });
+  const at = "2026-11-01T00:00:00.000Z";
+  // 현재 판(card_org1 rev 1)에 대한 거절
+  insert(ctx.db, "paraphrases", { id: "para_2", meetingId: "mtg_1", cardId: "card_org1", cardRevision: 1, authorId: "par_be", text: "화면만 바로 띄우자는 뜻", status: "rejected", reason: "결제 상태도 알려야 함", createdAt: at, respondedAt: at });
+  // card_be1을 rev 3 → 4로 고친다. para_1은 rev 3에 대한 거절이다.
+  dispatch(ctx, BE, parseCommand({ type: "update-card", cardId: "card_be1", kind: "constraint", text: "이중 결제는 서버가 막는다", expectedRevision: 3 }));
+  assert.equal(get(ctx.db, "cards", { id: "card_be1" })!.revision, 4);
+  assert.equal(get(ctx.db, "paraphrases", { id: "para_1" })!.status, "rejected", "거절 이력은 그대로 둔다(domain.md 카드 수정: stale은 pending·confirmed만)");
+
+  const compare = buildInput(ctx.db, "mtg_1", "par_org", { stage: "compare", agendaId: "agd_1" });
+  assert.equal(compare.stage, "compare");
+  if (compare.stage !== "compare") return;
+  assert.deepEqual(compare.input.rejectedParaphrases.map((p) => p.id), ["para_2"]);
+
+  const align = buildInput(ctx.db, "mtg_1", "par_org", { stage: "align", agendaId: "agd_1" });
+  assert.equal(align.stage, "align");
+  if (align.stage !== "align") return;
+  const paraIds = align.input.participants.flatMap((p) => p.statements).filter((s) => s.type === "paraphrase").map((s) => s.id);
+  assert.deepEqual(paraIds, ["para_2"]);
+});
+
+test("#10 align: 실행 중 바꿔 말하기의 대상 카드가 고쳐지면 그 바꿔 말하기를 인용한 항목은 evidenceChanged=true", async () => {
+  let ctxRef: Ctx | null = null;
+  const { ctx } = setup(() => {
+    // 모델이 답하는 사이에 카드 소유자가 para_1의 대상 카드를 고쳤다(rev 3 → 4).
+    update(ctxRef!.db, "cards", { id: "card_be1" }, { text: "바뀐 문장", revision: 4 });
+    return {
+      alignments: [
+        { bucket: "decide", category: "term", summary: "바꿔 말하기 근거 항목", participantIds: ["par_org"], citationIds: ["para_1"], route: "decide", inform: null },
+        { bucket: "decide", category: "priority", summary: "다른 카드 근거 항목", participantIds: ["par_org"], citationIds: ["card_org1"], route: "decide", inform: null },
+      ],
+      coverageNote: null,
+    };
+  });
+  ctxRef = ctx;
+  submitAgendaResponses(ctx);
+  const runId = run(ctx, ORG, { stage: "align", agendaId: "agd_1", force: true });
+  ctx.ai.start(runId);
+  await ctx.ai.drain();
+  const r = get(ctx.db, "aiRuns", { id: runId })!;
+  assert.equal(r.status, "succeeded", r.error ?? "");
+  const bySummary = new Map(list(ctx.db, "alignments", { aiRunId: runId }).map((a) => [a.summary, a]));
+  assert.equal(bySummary.get("바꿔 말하기 근거 항목")!.evidenceChanged, true);
+  assert.equal(bySummary.get("다른 카드 근거 항목")!.evidenceChanged, false, "바뀌지 않은 근거만 인용한 항목은 그대로");
 });
 
 test("compare(목적): 목적 카드 2명 미만이면 invalid, 아니면 agendaId null 후보", async () => {
