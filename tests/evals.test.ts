@@ -5,7 +5,8 @@ import { resolve } from "node:path";
 import { loadScenarios, checkScenario, parseScenario, toCreateMeetingInput, type Scenario } from "../evals/lib/scenario";
 import { judgePrompt, resolveJudgement, type JudgeOutput } from "../evals/lib/judge";
 import { validateSimAnswers } from "../evals/lib/sim";
-import { Budget, BudgetExceededError, RecordingTransport, describeInput, estimateCostUsd, mapPool } from "../evals/lib/calls";
+import { Budget, BudgetExceededError, PRICES, RecordingTransport, describeInput, estimateCostUsd, mapPool, roughInputCostUsd } from "../evals/lib/calls";
+import { MODEL_PRICES } from "@/ai/models";
 import { addCounts, countRun, rate, toMetrics } from "../evals/lib/metrics";
 import { evaluate, parseArgs, stampOf } from "../evals/lib/evaluate";
 import { DryTransport } from "../evals/lib/dry";
@@ -118,6 +119,11 @@ test("비용 추정·비율·인자·시각·입력 요약", () => {
   assert.ok(Math.abs(estimateCostUsd("gpt-6-astra", { inputTokens: 3642, outputTokens: 12, costUsd: null })! - 0.03702) < 1e-9);
   assert.equal(estimateCostUsd("gpt-6-sol", null), null);
   assert.equal(estimateCostUsd("모르는-모델", { inputTokens: 1, outputTokens: 1, costUsd: null }), null);
+  // 평가 단가표는 앱 단가표 하나를 같이 쓴다(현재 Claude 단가: sonnet 2/10, opus 4/20).
+  assert.equal(PRICES, MODEL_PRICES);
+  assert.equal(estimateCostUsd("claude-opus-5-5", { inputTokens: 1_000_000, outputTokens: 1_000_000, costUsd: null }), 24);
+  assert.equal(roughInputCostUsd("claude-sonnet-5-5", 2_000_000), 2);
+  assert.equal(roughInputCostUsd("모르는-모델", 2_000_000), 0);
   assert.equal(rate(1, 0), null);
   assert.deepEqual(parseArgs([]), { scenario: null, runs: 1, dry: false, budgetUsd: 3 });
   assert.deepEqual(parseArgs(["--dry", "--scenario", "x", "--runs", "2", "--budget", "0"]), { scenario: "x", runs: 2, dry: true, budgetUsd: null });

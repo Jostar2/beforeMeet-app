@@ -83,7 +83,7 @@ npm run eval:judge-reliability -- --input evals/results/<ts>.json --n 20
 - 예상 비용은 저장된 판정 호출의 실제 비용 평균으로 낸다(astra/high, 입력 약 2만 자 → 호출당 약 $0.25). 예산(`--budget`, 기본 $6)을 넘으면 호출 없이 멈춘다.
 
 ## 비용
-`claude -p --output-format json` 출력의 `total_cost_usd`가 있으면 그 값을 쓰고, 없으면 토큰 × 단가로 추정한다(`lib/calls.ts` `PRICES`). 예산 상한(`--budget`)을 넘을 호출은 보내지 않고 실패로 기록한다(결과의 `budgetRefused`).
+`claude -p --output-format json` 출력의 `total_cost_usd`가 있으면 그 값을 쓰고, 없으면 토큰 × 단가로 추정한다(`lib/calls.ts` `PRICES` = 앱과 같은 `src/ai/models.ts` `MODEL_PRICES`). 예산 상한(`--budget`)을 넘을 호출은 보내지 않고 실패로 기록한다(결과의 `budgetRefused`).
 
 ## 보안
 실제 AI 호출은 공식 Claude 구독 CLI(`ClaudeCliTransport`)로만 수행하며, 상용 API 키나 외부 중계 게이트웨이는 사용하지 않는다. 오류 문장은 `redact`를 거쳐 저장한다. 결과에는 원문 대신 입력 요약(역할·작업물 이름·줄 수·개수)을 남긴다. 단, 추출 후보 문장·공유 카드·사례·답은 결과 JSON에 들어간다(전부 합성 자료).

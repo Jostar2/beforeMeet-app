@@ -1,31 +1,22 @@
 // 호출 기록, 비용 추정, 예산 상한. 모든 평가 호출은 RecordingTransport를 지난다.
 // 오류 문장은 redact 후 저장한다.
 import { DomainError } from "@/domain/errors";
+import { MODEL_PRICES, estimateCostUsd as estimateModelCostUsd, modelPrice } from "@/ai/models";
 import { redact, type AiCallRequest, type AiCallResult, type AiTransport, type AiUsage } from "@/ai/transport";
 
 /**
- * 1M 토큰당 USD 추정 단가. CLI가 total_cost_usd를 주지 않을 때 토큰 수 기반 추정에 쓴다.
- * 과거 봉인 기준선(gpt-6-*) 단가도 비교 재계산 호환을 위해 함께 둔다.
+ * 1M 토큰당 USD 추정 단가. 앱과 같은 표(src/ai/models.ts MODEL_PRICES)를 그대로 쓴다.
+ * 결과 JSON의 pricesPerMTokUsd·보고서가 이 이름으로 기록하므로 이름을 남겨 둔다.
  */
-export const PRICES: Record<string, { input: number; output: number }> = {
-  "gpt-6-luna": { input: 0.1, output: 0.5 },
-  "gpt-6-sol": { input: 2, output: 10 },
-  "gpt-6-astra": { input: 10, output: 50 },
-  "claude-sonnet-5-5": { input: 3, output: 15 },
-  "claude-opus-5-5": { input: 15, output: 75 },
-  sonnet: { input: 3, output: 15 },
-  opus: { input: 15, output: 75 },
-};
+export const PRICES = MODEL_PRICES;
 
 export function estimateCostUsd(model: string, usage: AiUsage | null): number | null {
-  const p = PRICES[model];
-  if (!p || !usage || usage.inputTokens === null || usage.outputTokens === null) return null;
-  return (usage.inputTokens * p.input + usage.outputTokens * p.output) / 1_000_000;
+  return estimateModelCostUsd(model, usage);
 }
 
 /** 프롬프트 글자 수로 입력 비용 하한을 어림한다(한국어·JSON 혼합 약 2자/토큰). 예산 검사 전용. */
 export function roughInputCostUsd(model: string, chars: number): number {
-  const p = PRICES[model];
+  const p = modelPrice(model);
   return p ? (chars / 2) * p.input / 1_000_000 : 0;
 }
 

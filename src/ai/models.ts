@@ -76,9 +76,14 @@ export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
   opus: { input: 4, output: 20 },
 };
 
+/** 모델 이름(앞뒤 공백·대소문자 무시)의 단가. 단가표는 이것 하나다(evals/lib/calls.ts도 이걸 쓴다). 모르면 null. */
+export function modelPrice(model: string): { input: number; output: number } | null {
+  return MODEL_PRICES[model.trim().toLowerCase()] ?? null;
+}
+
 /** 토큰 × 단가. 모르는 모델이거나 토큰 수가 없으면 null. */
 export function estimateCostUsd(model: string, usage: { inputTokens: number | null; outputTokens: number | null } | null): number | null {
-  const p = MODEL_PRICES[model.trim().toLowerCase()];
+  const p = modelPrice(model);
   if (!p || !usage || usage.inputTokens === null || usage.outputTokens === null) return null;
   return (usage.inputTokens * p.input + usage.outputTokens * p.output) / 1_000_000;
 }
