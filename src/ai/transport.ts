@@ -1,9 +1,11 @@
-// AI 전송 계층: 공식 Claude Code 구독 CLI(`claude -p`) 헤드리스 호출 및 테스트 고정 응답.
-// 상용 API 키나 외부 중계 게이트웨이는 사용하지 않으며, 자식 프로세스 환경에서 API 키 변수를 제거해
-// 로컬에 로그인된 Claude 구독(claude.ai)으로만 실행한다.
+// AI 전송 계층: 공식 Claude Code 구독 CLI(`claude -p`) 헤드리스 호출(기본), 테스트 고정 응답,
+// 그리고 BM_AI_PROVIDER로 고르는 직접 API 호출(anthropic: Claude CLI가 없는 배포 서버용, openai).
+// 기본 모드는 상용 API 키를 읽지 않으며, 자식 프로세스 환경에서 API 키 변수를 제거해
+// 로컬에 로그인된 Claude 구독(claude.ai)으로만 실행한다. API 키는 해당 provider 모드에서만 읽는다.
 import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import Anthropic from "@anthropic-ai/sdk";
 import { DomainError } from "@/domain/errors";
 import type { Effort } from "@/domain/types";
 import type { ClaudeAuthStatus } from "@/domain/view-types";
@@ -56,9 +58,17 @@ export class AiOutputError extends Error {
   }
 }
 
-/** 재시도하지 않는 전송 실패. message는 자세한 문장(본인 전용 실행·서버 콘솔용), kind·status로 공유 문장을 만든다. */
+/**
+ * 재시도하지 않는 전송 실패. message는 자세한 문장(본인 전용 실행·서버 콘솔용), kind·status로 공유 문장을 만든다.
+ * usage: 실패했어도 과금된 호출(예: 거절된 API 응답)의 사용량. 계량에 합산한다.
+ */
 export class AiCallError extends DomainError {
-  constructor(message: string, public readonly kind: AiFailureKind, public readonly status: number | null = null) {
+  constructor(
+    message: string,
+    public readonly kind: AiFailureKind,
+    public readonly status: number | null = null,
+    public readonly usage: AiUsage | null = null,
+  ) {
     super("ai_failed", message);
     this.name = "AiCallError";
   }
@@ -549,15 +559,176 @@ export class OpenAiApiTransport implements AiTransport {
   }
 }
 
+// ── 선택형 Anthropic Messages API transport (BM_AI_PROVIDER=anthropic, Claude CLI가 없는 배포 서버용) ──
+
+/** 서버 측 거절 fallback 베타. 안전 분류기 거절만 같은 호출 안에서 다른 Claude 모델로 다시 돌린다. */
+export const ANTHROPIC_FALLBACK_BETA = "server-side-fallback-2026-07-01";
+/** 스트리밍 출력 한도. 생각(thinking) 토큰도 여기에 든다. 실제 과금은 쓴 만큼이다. */
+export const ANTHROPIC_MAX_TOKENS = 64_000;
+const ANTHROPIC_BASE_URL = "https://api.anthropic.com";
+
+export interface AnthropicApiOptions {
+  apiKey?: () => string | null;
+  baseUrl?: string;
+  fetch?: typeof fetch;
+  /** SDK 자동 재시도 횟수(408·409·429·5xx·529·연결 오류, retry-after 준수). 기본 2. */
+  maxRetries?: number;
+  maxTokens?: number;
+  /** 서버 측 거절 fallback(`fallbacks: "default"`). 기본 켬, 환경변수 BM_ANTHROPIC_FALLBACK=0이면 끔. */
+  fallbacks?: boolean;
+}
+
+/** 단계 설정에 저장된 Claude 모델 ID를 Messages API 모델 ID로 쓴다. CLI 별칭은 5.5 ID로 바꾼다. */
+export function toAnthropicModel(model: string): string {
+  const name = model.trim().toLowerCase();
+  if (!name) throw aiFailed("모델 이름이 비어 있습니다.", "config");
+  if (name === "opus") return "claude-opus-5-5";
+  if (name === "sonnet") return "claude-sonnet-5-5";
+  const bare = name.startsWith("anthropic/") ? name.slice("anthropic/".length) : name;
+  if (bare.startsWith("claude-")) return bare;
+  throw aiFailed(`BM_AI_PROVIDER=anthropic 모드에서는 Claude 모델만 호출합니다(받은 모델: ${model.trim().slice(0, 80)}).`, "config");
+}
+
+type AnthropicUsage = Anthropic.Beta.Messages.BetaUsage;
+type AnthropicHop = Anthropic.Beta.Messages.BetaMessageIterationUsage | Anthropic.Beta.Messages.BetaFallbackMessageIterationUsage;
+
+function anthropicInputTokens(u: { input_tokens: number | null; cache_creation_input_tokens: number | null; cache_read_input_tokens: number | null }): number {
+  return (num(u.input_tokens) ?? 0) + (num(u.cache_creation_input_tokens) ?? 0) + (num(u.cache_read_input_tokens) ?? 0);
+}
+
+/**
+ * Messages API usage → AiUsage. 입력 토큰은 캐시 생성·읽기를 포함한다(extractCliUsage와 같은 기준).
+ * fallback이 돌았으면 최상위 usage는 마지막 시도만 담으므로 usage.iterations의 시도별 값을 합하고, 비용도 시도한 모델 단가로 각각 계산한다.
+ */
+export function extractAnthropicUsage(usage: AnthropicUsage | null | undefined, model: string): AiUsage | null {
+  if (!usage) return null;
+  const hops = (usage.iterations ?? []).filter((it): it is AnthropicHop => it.type === "message" || it.type === "fallback_message");
+  if (hops.length === 0) {
+    return fillCost({ inputTokens: anthropicInputTokens(usage), outputTokens: num(usage.output_tokens), costUsd: null }, model);
+  }
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let costUsd: number | null = 0;
+  for (const hop of hops) {
+    const hopIn = anthropicInputTokens(hop);
+    const hopOut = num(hop.output_tokens) ?? 0;
+    inputTokens += hopIn;
+    outputTokens += hopOut;
+    const hopCost = estimateCostUsd(hop.model ?? model, { inputTokens: hopIn, outputTokens: hopOut });
+    costUsd = costUsd === null || hopCost === null ? null : costUsd + hopCost;
+  }
+  return { inputTokens, outputTokens, costUsd };
+}
+
+export class AnthropicApiTransport implements AiTransport {
+  private readonly apiKey: () => string | null;
+  private readonly baseUrl: string;
+  private readonly fetchImpl: typeof fetch | undefined;
+  private readonly maxRetries: number;
+  private readonly maxTokens: number;
+  private readonly fallbacks: boolean;
+
+  constructor(options: AnthropicApiOptions = {}) {
+    this.apiKey = options.apiKey ?? (() => process.env.ANTHROPIC_API_KEY?.trim() || null);
+    this.baseUrl = (options.baseUrl ?? ANTHROPIC_BASE_URL).replace(/\/+$/, "");
+    this.fetchImpl = options.fetch;
+    this.maxRetries = options.maxRetries ?? 2;
+    this.maxTokens = options.maxTokens ?? ANTHROPIC_MAX_TOKENS;
+    this.fallbacks = options.fallbacks ?? process.env.BM_ANTHROPIC_FALLBACK?.trim() !== "0";
+  }
+
+  async callStructured(req: AiCallRequest): Promise<AiCallResult> {
+    const key = this.apiKey();
+    if (!key) throw aiFailed("BM_AI_PROVIDER=anthropic 모드에는 ANTHROPIC_API_KEY 환경변수가 필요합니다.", "config");
+    const targetModel = toAnthropicModel(req.model);
+    if (req.signal?.aborted) throw aiFailed("Anthropic API 호출이 취소되었습니다.", "cancel");
+
+    // 전체 마감(SDK 재시도·스트림 수신 포함). SDK timeout은 응답 헤더를 받을 때까지만 재므로 따로 둔다.
+    const deadline = new AbortController();
+    const timer = req.timeoutMs > 0 ? setTimeout(() => deadline.abort(), req.timeoutMs) : null;
+    timer?.unref?.();
+    const signal = req.signal ? AbortSignal.any([deadline.signal, req.signal]) : deadline.signal;
+
+    const client = new Anthropic({
+      apiKey: key, // 키를 넘기면 SDK는 ANTHROPIC_AUTH_TOKEN·프로필·연합 인증 변수를 읽지 않는다.
+      baseURL: this.baseUrl, // 명시해 ANTHROPIC_BASE_URL을 읽지 않는다.
+      maxRetries: this.maxRetries,
+      openTelemetry: false, // 회의 자료가 추적 span에 실리지 않게 한다.
+      ...(this.fetchImpl ? { fetch: this.fetchImpl } : {}),
+    });
+
+    let message: Anthropic.Beta.Messages.BetaMessage;
+    try {
+      // 긴 입력·출력과 9분 제한 때문에 스트리밍으로 받고 finalMessage()로 모은다.
+      const stream = client.beta.messages.stream({
+        model: targetModel,
+        max_tokens: this.maxTokens,
+        system: req.system,
+        messages: [{ role: "user", content: req.user }],
+        thinking: { type: "adaptive" },
+        output_config: { effort: req.effort, format: { type: "json_schema", schema: req.jsonSchema } },
+        ...(this.fallbacks ? { betas: [ANTHROPIC_FALLBACK_BETA], fallbacks: "default" as const } : {}),
+      }, { signal, ...(req.timeoutMs > 0 ? { timeout: req.timeoutMs } : {}) });
+      message = await stream.finalMessage();
+    } catch (err) {
+      throw anthropicFailure(err, req, deadline.signal.aborted, key);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+
+    const resolvedModel = typeof message.model === "string" && message.model.trim() ? message.model : targetModel;
+    const usage = extractAnthropicUsage(message.usage, targetModel);
+    if (message.stop_reason === "refusal") {
+      const category = message.stop_details?.category ?? "없음";
+      throw new AiCallError(`Claude가 요청을 거절했습니다(stop_reason=refusal, 분류: ${category}, 모델: ${resolvedModel}).`, "model", null, usage);
+    }
+    if (message.stop_reason === "max_tokens" || message.stop_reason === "model_context_window_exceeded") {
+      throw new AiOutputError(`모델 출력이 끝나기 전에 잘렸습니다(stop_reason=${message.stop_reason}, max_tokens=${this.maxTokens}).`, usage, "stream");
+    }
+    if (message.stop_reason === null) {
+      throw new AiOutputError("Anthropic API 응답 스트림이 끝 표시 없이 끊겼습니다.", usage, "stream");
+    }
+    // 스트리밍 중 거절로 fallback이 돌면 fallback 모델이 앞 부분 출력에 이어 쓴다. 그래서 text 블록을 차례로 잇는다.
+    const text = message.content.map((block) => (block.type === "text" ? block.text : "")).join("");
+    return { output: parseJsonText(text, usage), usage, model: resolvedModel };
+  }
+}
+
+/** SDK 오류 → 전송 실패 분류. 하위 클래스부터 본다(APIConnectionTimeoutError ⊂ APIConnectionError ⊂ APIError). */
+function anthropicFailure(err: unknown, req: AiCallRequest, timedOut: boolean, key: string): AiCallError | AiOutputError {
+  if (req.signal?.aborted) return aiFailed("Anthropic API 호출이 취소되었습니다.", "cancel");
+  if (timedOut || err instanceof Anthropic.APIConnectionTimeoutError) {
+    return aiFailed(`Anthropic API 응답이 ${Math.max(1, Math.round(req.timeoutMs / 1000))}초 안에 끝나지 않았습니다.`, "timeout");
+  }
+  if (err instanceof Anthropic.APIUserAbortError) return aiFailed("Anthropic API 호출이 취소되었습니다.", "cancel");
+  if (err instanceof Anthropic.APIConnectionError) return aiFailed("Anthropic API 서버에 연결하지 못했습니다.", "network");
+  const clean = (text: string) => redact(text, [key]).replace(/\s+/g, " ").trim().slice(0, 240);
+  if (err instanceof Anthropic.APIError) {
+    const rid = err.requestID ? ` (request-id ${err.requestID})` : "";
+    if (typeof err.status === "number") {
+      return new AiCallError(`Anthropic API가 HTTP ${err.status}로 응답했습니다${rid}: ${clean(err.message)}`, "http", err.status);
+    }
+    // 스트림 도중 온 error 이벤트(예: overloaded_error). 출력이 끊긴 것으로 보고 단계가 1회 다시 부르게 한다.
+    return new AiOutputError(`Anthropic API 응답 스트림이 오류로 끊겼습니다${rid}: ${clean(err.message)}`, null, "stream");
+  }
+  if (err instanceof Anthropic.AnthropicError || err instanceof SyntaxError) {
+    return new AiOutputError(`Anthropic API 응답 스트림을 읽지 못했습니다: ${clean(err.message)}`, null, "stream");
+  }
+  return aiFailed(`Anthropic API 호출에 실패했습니다: ${clean(err instanceof Error ? err.message : String(err))}`, "network");
+}
+
 /**
  * 서버가 쓸 transport를 고르는 유일한 곳.
  * 1) 테스트 모드(BM_TEST_MODE=1 & BM_AI_TRANSPORT=fixture) → FixtureTransport
- * 2) BM_AI_PROVIDER=openai → OpenAiApiTransport (향후 OPENAI_API_KEY 연결 시 무수정 전환용)
- * 3) 기본값 → 공식 Claude 구독 CLI(ClaudeCliTransport)
+ * 2) BM_AI_PROVIDER=anthropic → AnthropicApiTransport (Claude CLI가 없는 배포 서버, ANTHROPIC_API_KEY)
+ * 3) BM_AI_PROVIDER=openai → OpenAiApiTransport (OPENAI_API_KEY)
+ * 4) 기본값(미지정·claude-cli) → 공식 Claude 구독 CLI(ClaudeCliTransport)
  */
 export function createDefaultTransport(): AiTransport {
   if (isTestMode()) return new FixtureTransport();
-  if (process.env.BM_AI_PROVIDER?.trim().toLowerCase() === "openai") return new OpenAiApiTransport();
+  const provider = process.env.BM_AI_PROVIDER?.trim().toLowerCase();
+  if (provider === "anthropic") return new AnthropicApiTransport();
+  if (provider === "openai") return new OpenAiApiTransport();
   return new ClaudeCliTransport();
 }
 

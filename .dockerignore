@@ -15,3 +15,6 @@ ui-audit
 evals/results
 *.log
 .DS_Store
+# 키가 든 환경 파일(deploy/vm/.env.vm 등)을 빌드 컨텍스트에 보내지 않는다
+.env*
+**/.env*

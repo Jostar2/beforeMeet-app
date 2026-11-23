@@ -27,6 +27,7 @@
     "ui:vision": "node scripts/ui-vision.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.12.0",
     "fflate": "0.8.3",
     "lucide-react": "1.17.0",
     "mammoth": "^1.8.0",

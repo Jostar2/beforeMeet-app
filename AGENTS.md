@@ -12,7 +12,8 @@
 7. `docs/spec/harness.md` — 검증 단계와 완료 기준
 
 ## 지켜야 할 것
-- AI 호출은 로컬에 로그인된 공식 Claude Code 구독 CLI(`src/ai/transport.ts`의 `ClaudeCliTransport`, `claude -p --output-format json --json-schema ... --no-session-persistence --safe-mode`)로만 한다. 폐기된 외부 게이트웨이나 상용 API 키(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`)는 읽지 않으며 자식 프로세스 환경에서도 제거한다.
+- AI 호출은 기본으로 로컬에 로그인된 공식 Claude Code 구독 CLI(`src/ai/transport.ts`의 `ClaudeCliTransport`, `claude -p --output-format json --json-schema ... --no-session-persistence --safe-mode`)로 한다. 폐기된 외부 게이트웨이는 쓰지 않는다. 기본 모드(`BM_AI_PROVIDER` 미지정 또는 `claude-cli`)는 상용 API 키(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`)를 읽지 않으며 CLI 자식 프로세스 환경에서도 제거한다.
+  - 키 격리 예외(이 모드 한정): Claude CLI가 없는 배포 서버는 `BM_AI_PROVIDER=anthropic`으로 `AnthropicApiTransport`(공식 `@anthropic-ai/sdk`, Messages API 스트리밍 + `output_config.format` JSON 스키마)를 쓴다. 이 모드에서만 `ANTHROPIC_API_KEY`를 호출 시점에 읽고, `ANTHROPIC_AUTH_TOKEN`·`ANTHROPIC_BASE_URL`·SDK 프로필·연합 인증 변수는 읽지 않는다. `BM_AI_PROVIDER=openai`(`OpenAiApiTransport`)도 같은 방식으로 `OPENAI_API_KEY`만 읽는다. 켜는 절차는 `docs/DEPLOY_LAB_VM.md`.
 - AI는 합의를 만들지 않는다. AI 결과는 `pending`/`candidate`/`proposed`/`draft`까지만이며 확정 전이는 사람 명령에만 둔다. 주요 화면에는 AI 기본법 제31조 안내(`생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다`)를 유지한다.
 - 작업물 원문, 입장 후보, 근거 인용은 소유자만 본다. 서버의 `view.ts`가 거르며 제출 시 작업물·붙여넣기 원문은 파기(`purgedAt` + `VACUUM`)한다.
 - 승인·확인은 대상 revision에 묶는다. 판례는 고치지 않고 대체한다. 참석자 토큰은 본인 회의(제출 후) 및 `precedentLinks` 연결 판례만 열람한다.

@@ -23,7 +23,7 @@
 
 ## 빠른 시작 (로컬 실행)
 
-**요구 사항:** Node.js 24 LTS 이상, 공식 [Claude Code CLI](https://claude.com/claude-code) 로그인 상태 (`claude auth login`)
+**요구 사항:** Node.js 24 LTS 이상, 공식 [Claude Code CLI](https://claude.com/claude-code) 로그인 상태 (`claude auth login`). Claude CLI가 없는 배포 서버는 `BM_AI_PROVIDER=anthropic`과 `ANTHROPIC_API_KEY`로 Anthropic API를 직접 호출합니다([배포 가이드](docs/DEPLOY_LAB_VM.md)).
 
 ```bash
 # 의존성 설치
@@ -48,6 +48,7 @@ npm run seed:demo -- http://127.0.0.1:3010 approved
 
 - **스택:** Next.js 16 App Router, React 19, TypeScript strict, Node.js 내장 `node:sqlite` (`SCHEMA_VERSION = 9`)
 - **AI 전송 계층 (`ClaudeCliTransport`):** 상용 API 키나 외부 프록시 게이트웨이 없이 로컬에 로그인된 공식 `claude` 구독 CLI(`claude -p --output-format json --json-schema ... --no-session-persistence --safe-mode`)를 자식 프로세스로 호출합니다. 자식 환경에서 외부 API 키 변수를 명시적으로 제거해 구독 인증으로만 동작합니다. 테스트 모드(`BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture`)에서는 `FixtureTransport`가 고정 응답을 반환합니다.
+- **배포 서버용 선택 전송 (`AnthropicApiTransport`, `BM_AI_PROVIDER=anthropic`):** 공식 `@anthropic-ai/sdk`로 Messages API를 스트리밍 호출하고 `output_config.format`(JSON 스키마)으로 구조화 출력을 강제합니다. 단계 설정의 모델 ID(`claude-sonnet-5-5`, `claude-opus-5-5`)와 추론 강도(`output_config.effort`)를 그대로 보내고, 응답 `usage`의 입력·출력 토큰을 AI 실행 기록에 남깁니다. 이 모드에서만 `ANTHROPIC_API_KEY`를 읽습니다(그 밖의 Anthropic 인증·주소 변수는 읽지 않음).
 - **보안·프라이버시:**
   - 제출 시 작업물(`artifacts`)·붙여넣기(`pastes`) 원문 즉시 파기 및 `PRAGMA secure_delete = ON` + `VACUUM` 적용, DB·시크릿 파일 권한 `0600` 강제
   - 주민등록번호·API 비밀키(`sk-ant-...`, `sk-...`)·개인키 PEM 블록 본문 스캐너 차단 및 스트리밍 ZIP bomb 차단(누적 해제 상한 강제)

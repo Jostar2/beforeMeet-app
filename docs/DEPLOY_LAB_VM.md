@@ -34,16 +34,45 @@ cd /Users/jostar2/Documents/Personal/Project/BeforeMeet/beforeMeet
 
 ## 3단계: (추후) AI 프로바이더 연결 및 종료 전 백업 회수
 
-### 추후 `OPENAI_API_KEY` 연결 시 (코드 수정 불필요)
-VM 내 `/opt/beforemeet/app/deploy/vm/.env.vm` 파일에 아래 두 줄만 채운 뒤 재기동합니다.
+배포 컨테이너에는 Claude CLI가 없어서 기본값(`BM_AI_PROVIDER=claude-cli`)으로는 AI 단계가 실패합니다. 프롬프트가 Claude 모델에 맞춰져 있으므로 Anthropic API 직접 호출을 권장합니다. 키는 해당 모드에서만 읽고, 다른 모드에서는 읽지 않습니다. 항목 설명은 `deploy/vm/.env.vm.example`에 있습니다.
+
+### Anthropic API 연결 (`BM_AI_PROVIDER=anthropic`)
+전제: VM 이미지가 `AnthropicApiTransport`가 들어간 코드로 빌드돼 있어야 합니다. 아니면 먼저 2단계 배포 명령을 다시 실행합니다(`.env.vm`은 이미 있으면 덮어쓰지 않습니다).
+
+1. Claude Console에서 API 키(`sk-ant-...`)를 만듭니다.
+2. VM에 접속해 `.env.vm`을 편집기로 엽니다. 키가 셸 기록에 남지 않도록 `echo`로 쓰지 않습니다.
+   ```bash
+   ssh -i ~/.ssh/<발급받은키.pem> ubuntu@<공인IP>
+   cd /opt/beforemeet/app/deploy/vm
+   nano .env.vm
+   ```
+3. `BM_AI_PROVIDER=claude-cli` 줄을 아래처럼 바꾸고 키 줄을 추가합니다(따옴표 없이, 같은 이름 줄이 두 개 생기지 않게).
+   ```bash
+   BM_AI_PROVIDER=anthropic
+   ANTHROPIC_API_KEY=sk-ant-...
+   ```
+4. 권한을 확인하고 앱 컨테이너를 다시 만듭니다. 환경변수는 컨테이너를 다시 만들어야 반영됩니다(이미지 재빌드는 필요 없음).
+   ```bash
+   chmod 600 .env.vm
+   sudo docker compose -f /opt/beforemeet/app/deploy/vm/docker-compose.vm.yml up -d --force-recreate beforemeet
+   ```
+5. 확인합니다. 첫 줄은 `anthropic true`가 나와야 합니다. 이어서 화면에서 AI 단계(예: `/new` 자료에서 시작)를 한 번 실행하고, 로그에 `[ai] ... 실패(...)`가 없는지 봅니다.
+   ```bash
+   sudo docker exec beforemeet node -e "console.log(process.env.BM_AI_PROVIDER, Boolean(process.env.ANTHROPIC_API_KEY))"
+   sudo docker logs --tail 50 beforemeet
+   ```
+
+- 설정 화면의 "연결 점검"은 Claude CLI 로그인 상태만 봅니다. 이 모드에서는 CLI가 없다고 나와도 AI 호출과 무관합니다.
+- 호출마다 입력·출력 토큰이 AI 실행 기록(`aiRuns.usage`, `meetingDraftRuns.usage`)에 남습니다. 비용 정산은 이 토큰 수와 Claude Console 사용량을 대조합니다.
+- 안전 분류기 거절 시 서버 측 fallback(베타)이 다른 Claude 모델로 다시 돌립니다. 끄려면 `.env.vm`에 `BM_ANTHROPIC_FALLBACK=0`을 넣고 4번을 다시 실행합니다.
+- 되돌리기: `BM_AI_PROVIDER=claude-cli`로 바꾸고 4번을 다시 실행합니다.
+
+### OpenAI API 연결 (`BM_AI_PROVIDER=openai`)
+같은 방법으로 `.env.vm`에 아래 두 줄을 넣고 위 4번을 실행합니다. 단계 설정의 Claude 모델 ID는 `BM_OPENAI_MODEL`(기본 `gpt-5-mini`)로 바뀝니다.
 
 ```bash
 BM_AI_PROVIDER=openai
 OPENAI_API_KEY=sk-...
-```
-
-```bash
-sudo docker compose -f /opt/beforemeet/app/deploy/vm/docker-compose.vm.yml up -d
 ```
 
 ### 12/11 과제 종료 전 데이터 로컬 회수

@@ -107,7 +107,10 @@ export async function callValidated<T>(
         lastKind = error.kind;
         continue;
       }
-      if (error instanceof AiCallError) throw new AiStageError(error.message, usage, error.kind, error.status, calls);
+      if (error instanceof AiCallError) {
+        usage = addUsage(usage, error.usage); // 거절처럼 과금됐지만 실패한 호출도 계량에 넣는다
+        throw new AiStageError(error.message, usage, error.kind, error.status, calls);
+      }
       if (error instanceof DomainError) throw new AiStageError(error.message, usage, "config", null, calls);
       throw error;
     }

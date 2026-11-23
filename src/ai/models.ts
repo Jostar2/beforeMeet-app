@@ -9,6 +9,7 @@ export const AI_STAGES = ["extract", "cases", "compare", "decision-draft", "comp
 /**
  * 제품 AI는 Claude Sonnet 5.5 이상만 쓴다. 설정에서 고를 수 있는 모델도 이 둘뿐이다.
  * 실제 호출 시 ClaudeCliTransport가 "sonnet" / "opus" 별칭으로 공식 Claude 구독 CLI에 전달한다.
+ * BM_AI_PROVIDER=anthropic이면 AnthropicApiTransport가 이 ID를 그대로 Messages API 모델 ID로 보낸다.
  */
 export const SELECTABLE_MODELS = ["claude-sonnet-5-5", "claude-opus-5-5"] as const;
 
