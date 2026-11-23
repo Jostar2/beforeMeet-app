@@ -36,7 +36,7 @@ COPY --from=builder --chown=node:node /app/mcp-server/package.json ./mcp-server/
 COPY --from=builder --chown=node:node /app/mcp-server/node_modules ./mcp-server/node_modules
 COPY --from=builder --chown=node:node /app/mcp-server/dist ./mcp-server/dist
 
-RUN mkdir -p /app/.data && chown -R node:node /app/.data && chmod 700 /app/.data
+RUN mkdir -p /app/.data /backups && chown -R node:node /app/.data /backups && chmod 700 /app/.data /backups
 
 USER node
 VOLUME ["/app/.data"]
