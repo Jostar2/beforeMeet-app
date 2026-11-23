@@ -6,6 +6,7 @@
 - 서버 로컬 SQLite(`node:sqlite`, 파일 `.data/beforemeet.sqlite`, gitignore). 테스트는 `:memory:`.
 - 모든 쓰기는 `dispatch(actor, command)` 한 곳으로 들어온다. 한 명령 = 한 트랜잭션 = 1개 이상의 이벤트.
 - id는 접두사 + UUID(`mtg_`, `par_`, `agd_`, `art_`, `cand_`, `card_`, `para_`, `case_`, `ans_`, `div_`, `con_`, `brf_`, `dec_`, `act_`, `prc_`, `run_`, `evt_`). 시각은 ISO 문자열.
+- 참석자 순서는 `createdAt`, 그다음 id다(AI 입력의 `participants[]`, 브리프, 사례 답 대상, 백업). id는 무작위라 같은 시각이면 순서가 매번 달라지므로, 회의 생성 때 함께 만드는 참석자는 입력 순서(여는 사람 먼저)대로 `createdAt`을 1ms씩 늘린다.
 - 수정 가능한 공유 객체(입장 카드, 사례, 결정)는 `revision`을 갖는다. 수정 명령은 `expectedRevision`을 받고 다르면 `ConflictError`.
 
 ## 엔티티

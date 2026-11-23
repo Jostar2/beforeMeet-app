@@ -245,14 +245,17 @@ export function createMeeting(ctx: Ctx, input: CreateMeetingInput): CreatedMeeti
       createdAt,
     });
 
-    const rows: ParticipantRow[] = people.map((person) => ({
+    // 참석자 순서는 createdAt·id 순이다(AI 입력, 브리프, 사례 대상, 백업). 한 시각을 같이 쓰면 무작위 id가 순서를 정하므로
+    // 입력 순서(여는 사람 먼저)대로 1ms씩 늘린다. 최대 LIMITS.participants - 1ms 차이다.
+    const base = Date.parse(createdAt);
+    const rows: ParticipantRow[] = people.map((person, index) => ({
       id: ctx.newId("participant"),
       meetingId,
       name: person.name,
       roleLabel: person.roleLabel,
       isOrganizer: person.isOrganizer,
       tokenVersion: 1,
-      createdAt,
+      createdAt: index === 0 ? createdAt : new Date(base + index).toISOString(),
       removedAt: null,
     }));
     for (const row of rows) {

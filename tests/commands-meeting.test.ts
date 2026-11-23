@@ -9,6 +9,10 @@ import { DomainError, type ErrorCode } from "@/domain/errors";
 import { get, insert, list } from "@/server/repo";
 import type { Actor, Ctx } from "@/server/context";
 import type { CreateMeetingInput } from "@/domain/commands";
+import { ID_PREFIX } from "@/domain/ids";
+import { loadSharedSnapshot } from "@/ai/jobs";
+import { activeParticipants } from "@/server/commands/cases";
+import { exportMeetingBundle } from "@/server/backup";
 
 const INPUT: CreateMeetingInput = {
   title: "출시 범위 회의",
@@ -68,6 +72,31 @@ test("createMeeting: 회의·참석자·안건·제출 행·이벤트를 만들�
   assert.deepEqual(eventTypes(ctx, created.meetingId), ["meeting.created"]);
   assert.equal(created.participants.length, 3);
   for (const p of created.participants) assert.equal(resolveActor(ctx, p.token).participantId, p.participantId);
+});
+
+test("createMeeting: 참석자 순서는 id와 무관하게 입력 순서(여는 사람 먼저)다. AI 입력·사례 대상·뷰·백업이 같은 순서를 쓴다", () => {
+  const ctx = makeTestCtx();
+  // 실제 id는 무작위 UUID다. 나중에 만든 id가 사전순으로 앞서게 해, id가 순서를 정하면 반드시 걸리게 한다.
+  let n = 10_000;
+  ctx.newId = (kind) => `${ID_PREFIX[kind]}_${String(--n).padStart(5, "0")}`;
+  const created = createMeeting(ctx, { ...INPUT, participants: [...INPUT.participants, { name: "라온", roleLabel: "인프라" }] });
+  const expected = ["가람", "나래", "다솜", "라온"];
+  const ids = created.participants.map((p) => p.participantId);
+  assert.deepEqual([...ids].sort(), [...ids].reverse(), "전제: id 사전순은 입력 순서의 반대");
+
+  const organizer = resolveActor(ctx, created.participants[0].token);
+  assert.deepEqual(loadSharedSnapshot(ctx.db, created.meetingId).participants.map((p) => p.name), expected, "AI 공유 단계 입력($participants[n])");
+  assert.deepEqual(activeParticipants(ctx, created.meetingId).map((p) => p.name), expected, "사례 답 대상·제출자 순서");
+  assert.deepEqual(getMeetingView(ctx, organizer).participants.map((p) => p.name), expected, "화면 참석자 순서");
+  assert.deepEqual(exportMeetingBundle(ctx, organizer).participants.map((p) => p.name), expected, "백업 내보내기 순서");
+
+  const rows = list(ctx.db, "participants", { meetingId: created.meetingId });
+  const byInput = ids.map((id) => rows.find((r) => r.id === id)!);
+  const meeting = get(ctx.db, "meetings", { id: created.meetingId })!;
+  assert.equal(byInput[0].createdAt, meeting.createdAt, "여는 사람은 회의 생성 시각 그대로");
+  for (let i = 1; i < byInput.length; i++) {
+    assert.ok(byInput[i - 1].createdAt < byInput[i].createdAt, `createdAt이 입력 순서대로 늘어야 한다: ${byInput.map((r) => r.createdAt).join(", ")}`);
+  }
 });
 
 test("createMeeting: 범위를 벗어난 ownerIndex와 형식 오류는 invalid이고 아무것도 남기지 않는다", () => {

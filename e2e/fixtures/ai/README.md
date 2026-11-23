@@ -22,7 +22,7 @@
 
 ## 단계별 입력 형태 (경로의 뿌리)
 - extract: `purpose{goal,nonGoals,successCriteria}`, `agenda[]{id,question,context}`(position 순), `me{participantId,roleLabel}`, `artifacts[]{id,name,kind,lines[]}`(요청한 순서).
-- cases: `purpose`, `agenda{id,question,context}`, `participants[]{id,name,roleLabel,cards[],goalCards[]}`. 그 안건에 shared 카드가 있는 참석자만, 참석자 createdAt·id 순. `cards[]{id,kind,text,revision}`.
+- cases: `purpose`, `agenda{id,question,context}`, `participants[]{id,name,roleLabel,cards[],goalCards[]}`. 그 안건에 shared 카드가 있는 참석자만, 참석자 createdAt·id 순(회의 생성 때 입력한 순서, 여는 사람 먼저. 다른 단계의 `participants[]`도 같다). `cards[]{id,kind,text,revision}`.
 - compare(안건): `scope:"agenda"`, `purpose`, `agenda`, `participants[]{id,name,roleLabel,cards[]}`(그 안건 카드가 있거나, 공개된 답·거절된 바꿔 말하기를 쓴 참석자), `cases[]{id,scenario,question,answers[]{id,participantId,stance,answer,reason,cardIds,revision}}`(revealed만), `rejectedParaphrases[]`.
 - compare(목적): `scope:"goal"`, `purpose`, `agenda:null`, `participants[]{…,cards[]}`(목적 이해 카드가 있는 참석자), `cases:[]`.
 - decision-draft: `agenda{id,question,context,ownerId}`, `divergences[]`(그 안건의 accepted), `participants[]`, `cards[]`, `answers[]`(인용된 것만). 이 파일은 id 자리표시자가 없다.
