@@ -447,7 +447,8 @@ function computeTodos(t: TodoInput): Todo[] {
     // 여는 사람이 돌려야 다음 단계로 가는 AI 작업. 제출 전에는 visibleCases·sharedCards·allDivergences가 비어 있어 나오지 않는다.
     for (const a of t.agenda) {
       const agendaCases = t.visibleCases.filter((c) => c.agendaId === a.id);
-      const hasShared = t.sharedCards.some((c) => c.agendaId === a.id);
+      // 사례는 서로 다른 두 사람 이상의 입장을 비교하므로, 이 안건에 카드를 공유한 사람이 2명 이상일 때만 권한다.
+      const hasShared = new Set(t.sharedCards.filter((c) => c.agendaId === a.id).map((c) => c.participantId)).size >= 2;
       if (t.submittedCount >= 2 && hasShared && agendaCases.length === 0) {
         todos.push({ kind: "generate-cases", label: `사례 만들기: ${a.question}`, tab: "cases", targetId: a.id });
       }

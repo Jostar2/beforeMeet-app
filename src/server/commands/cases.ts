@@ -141,6 +141,8 @@ export const caseHandlers: HandlerMap = {
     const active = new Set(activeParticipants(ctx, actor.meetingId).map((p) => p.id));
     const cards = list(ctx.db, "cards", { meetingId: actor.meetingId, agendaId: cmd.agendaId, status: "shared" }).filter((c) => active.has(c.participantId));
     if (cards.length === 0) throw invalid("이 안건에 공유된 입장 카드가 없어 사례를 만들 수 없습니다. 참석자가 입장을 제출한 뒤 다시 시도하세요.");
+    // 비교할 상대가 없으면 AI가 사례를 한 건도 만들지 못해 '형식 오류'로 실패한다. 호출하기 전에 이유를 알려 준다.
+    if (new Set(cards.map((c) => c.participantId)).size < 2) throw invalid("이 안건에 입장 카드를 공유한 참석자가 1명뿐이라 비교할 사례를 만들 수 없습니다. 다른 참석자가 이 안건의 입장을 제출한 뒤 다시 시도하세요.");
     const runId = createRun(ctx, actor, { stage: "cases", agendaId: cmd.agendaId });
     return { result: { runId }, afterCommit: [() => ctx.ai.start(runId)] };
   },

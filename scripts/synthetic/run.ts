@@ -23,7 +23,8 @@ async function call(path: string, init: { token?: string; body?: unknown } = {})
       ...(adminToken && !init.token ? { "x-admin-token": adminToken } : {}),
     },
     body: init.body ? JSON.stringify(init.body) : undefined,
-  });
+    signal: AbortSignal.timeout(90_000),
+  }).catch((e) => { throw new Error(`${path} 요청 실패: ${e instanceof Error ? `${e.name} ${(e.cause as { code?: string } | undefined)?.code ?? e.message}` : String(e)}`); });
   const json = (await res.json()) as Json;
   if (!json.ok) throw new Error(`${path} ${res.status}: ${JSON.stringify(json.error)}`);
   return json;

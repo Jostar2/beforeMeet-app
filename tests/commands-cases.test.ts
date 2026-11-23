@@ -113,6 +113,13 @@ test("generate-cases 거부: 다른 회의 안건, shared 카드 없는 안건, 
   rejects(() => run(ctx, actor("par_b"), { type: "generate-cases", agendaId: "agd_1" }), "forbidden");
 });
 
+test("generate-cases 거부: 이 안건에 입장 카드를 공유한 참석자가 1명뿐이면 AI를 부르지 않는다", () => {
+  const ctx = setup();
+  insert(ctx.db, "cards", { id: "card_org2", participantId: "par_org", meetingId: "mtg_1", agendaId: "agd_2", kind: "constraint", text: "card_org2 문장", origin: "manual", candidateId: null, revision: 1, status: "shared", createdAt: T0, updatedAt: T0 });
+  rejects(() => run(ctx, ORG, { type: "generate-cases", agendaId: "agd_2" }), "invalid", /1명뿐/);
+  assert.equal(list(ctx.db, "aiRuns").length, 0);
+});
+
 test("generate-cases 성공: runId를 돌려주고 커밋 뒤 AI 실행을 시작한다", { todo: AI_TODO }, () => {
   const started: string[] = [];
   const ctx = setup();

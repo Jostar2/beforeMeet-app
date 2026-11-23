@@ -445,6 +445,9 @@ test("여는 사람 할 일: 사례 만들기(제출 2명+·shared 카드·사�
   const ctx = setup();
   card(ctx, "card_p1", P, "shared");
   card(ctx, "card_p2", P, "shared", { agendaId: AG2 });
+  // 사례는 서로 다른 두 사람 이상의 카드를 비교하므로 안건마다 두 참석자의 카드가 있어야 권한다.
+  card(ctx, "card_o1", O, "shared");
+  card(ctx, "card_o2", O, "shared", { agendaId: AG2 });
   submitted(ctx, O);
   const kinds = (v: ReturnType<typeof getMeetingView>) => v.todos.filter((t) => t.kind === "generate-cases" || t.kind === "run-comparison").map((t) => [t.kind, t.targetId, t.tab, t.label]);
   assert.deepEqual(kinds(getMeetingView(ctx, act(O, true))), [], "제출자 1명: 아직 아님");
