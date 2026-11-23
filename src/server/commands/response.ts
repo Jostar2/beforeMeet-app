@@ -149,6 +149,10 @@ export const responseHandlers: HandlerMap = {
 
     const existing = get(ctx.db, "responses", { agendaId: cmd.agendaId, participantId: actor.participantId });
     if (existing?.state === "submitted") throw invalid("제출 후에는 자료를 붙여넣을 수 없습니다.");
+    // 제출(일괄 submit-stance 또는 모든 안건 제출)로 원문을 지운 뒤에 붙이면 지워지지 않은 채 남으므로 막는다(add-artifact와 같다).
+    if (get(ctx.db, "submissions", { participantId: actor.participantId })?.submittedAt) {
+      throw invalid("입장을 제출한 뒤에는 자료를 붙여넣을 수 없습니다. 답변은 직접 적어 주세요.");
+    }
     if (cmd.content.length > 20000) throw invalid("자료는 20,000자를 넘을 수 없습니다.");
     const sensitiveReason = scanSensitiveContent(cmd.content);
     if (sensitiveReason) throw invalid(sensitiveReason);

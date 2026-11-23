@@ -39,6 +39,7 @@ export function ResponsePanel({ view, send }: Pick<TabProps, "view" | "send">) {
             agenda={agenda}
             response={byAgenda.get(agenda.id) ?? null}
             pastes={view.myPastes.filter((p) => p.agendaId === agenda.id)}
+            pasteLocked={view.me.submitted}
             expanded={openAgenda === agenda.id}
             onToggle={() => setOpenAgenda(openAgenda === agenda.id ? null : agenda.id)}
             pending={pending}
@@ -63,11 +64,13 @@ export function ResponsePanel({ view, send }: Pick<TabProps, "view" | "send">) {
   );
 }
 
-function ResponseCard({ index, agenda, response, pastes, expanded, onToggle, pending, onSave, onSubmit, onAddPaste, onDeletePaste, onCompress, onUpdateSummary }: {
+function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, onToggle, pending, onSave, onSubmit, onAddPaste, onDeletePaste, onCompress, onUpdateSummary }: {
   index: number;
   agenda: AgendaItem;
   response: MyResponseView | null;
   pastes: MyPasteView[];
+  /** 입장을 제출했으면 원문을 새로 두지 않으므로(서버도 거부) 붙여넣기를 보이지 않는다. */
+  pasteLocked: boolean;
   expanded: boolean;
   onToggle: () => void;
   pending: boolean;
@@ -150,7 +153,7 @@ function ResponseCard({ index, agenda, response, pastes, expanded, onToggle, pen
         />
       )}
 
-      {!submitted && (
+      {!submitted && !pasteLocked && (
         <PasteSection
           pastes={pastes}
           pending={pending}

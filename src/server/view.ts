@@ -195,11 +195,14 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
   const runs: AiRun[] = [...recentRuns, ...activeRuns.filter((r) => !runIds.has(r.id))]
     .sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0))
     .map(({ request: _request, ...run }) => { void _request; return run; });
-  // 제출 전: 내 이벤트와 회의 구성 이벤트만.
+  // 제출 전: 내 이벤트, 회의 구성 이벤트, 남의 제출 사실만.
   const timelineScope = gate
     ? "(privateTo IS NULL OR privateTo = ?)"
     : "(privateTo = ? OR (privateTo IS NULL AND (type LIKE 'meeting.%' OR type LIKE 'agenda.%' OR type LIKE 'participant.%' OR type = 'stance.submitted')))";
-  const timeline: DomainEvent[] = query(db, "events", `meetingId = ? AND ${timelineScope}`, [mid, meId], `ORDER BY seq DESC LIMIT ${TIMELINE_MAX}`).map(toEvent);
+  // 제출 이벤트의 payload(카드 수)는 남의 입장에서 나온 개수라 제출 전에는 비운다. 누가 제출했는지는 남긴다.
+  const timeline: DomainEvent[] = query(db, "events", `meetingId = ? AND ${timelineScope}`, [mid, meId], `ORDER BY seq DESC LIMIT ${TIMELINE_MAX}`)
+    .map(toEvent)
+    .map((e) => (!gate && e.type === "stance.submitted" ? { ...e, payload: {} } : e));
 
   // ---- 인용 해석 ----
   const refs: Ref[] = [];

@@ -163,6 +163,42 @@ test("add-paste: 제출한 뒤에는 자료를 붙일 수 없다", () => {
   }), "invalid");
 });
 
+test("add-paste: 입장을 일괄 제출(submit-stance)한 뒤에는 어느 안건에도 자료를 붙일 수 없다(파기되지 않은 원문이 남지 않게)", () => {
+  const { ctx, dev, agenda } = setup();
+  // 제출 전에 임시 저장만 한 안건(response draft)과 답변이 없는 안건 둘 다 막혀야 한다.
+  run(ctx, dev, { type: "save-response", agendaId: agenda[0].id, thought: "임시 생각", blocker: null, expectedRevision: null });
+  run(ctx, dev, { type: "create-card", agendaId: null, kind: "goal", text: "배포 범위를 정하는 회의" });
+  run(ctx, dev, { type: "submit-stance" });
+  assert.ok(get(ctx.db, "submissions", { participantId: dev.participantId })?.submittedAt);
+
+  for (const a of agenda) {
+    assertDomainError(() => run(ctx, dev, {
+      type: "add-paste", agendaId: a.id, label: "늦은 자료", content: "제출 뒤에 붙인 원문",
+    }), "invalid", /제출한 뒤에는 자료를 붙여넣을 수 없습니다/);
+  }
+  assert.deepEqual(list(ctx.db, "pastes", { participantId: dev.participantId }), [], "제출 뒤 원문이 저장되지 않는다");
+});
+
+test("add-paste: 모든 안건을 제출해 열람이 열린 뒤 새로 생긴 안건에도 붙일 수 없다. 직접 답변은 그대로 된다", () => {
+  const { ctx, organizer, dev, agenda } = setup();
+  for (const a of agenda) {
+    run(ctx, dev, { type: "save-response", agendaId: a.id, thought: `${a.question} 생각`, blocker: null, expectedRevision: null });
+    run(ctx, dev, { type: "submit-response", agendaId: a.id, expectedRevision: 1, expectedSummaryRevision: null });
+  }
+  assert.ok(get(ctx.db, "submissions", { participantId: dev.participantId })?.submittedAt);
+  const added = run(ctx, organizer, {
+    type: "add-agenda", question: "새 안건?", context: null, ownerId: null, reversibility: "unknown",
+  }).agendaId as string;
+
+  assertDomainError(() => run(ctx, dev, {
+    type: "add-paste", agendaId: added, label: "늦은 자료", content: "열람이 열린 뒤 붙인 원문",
+  }), "invalid", /제출한 뒤에는 자료를 붙여넣을 수 없습니다/);
+  assert.equal(list(ctx.db, "pastes", { participantId: dev.participantId, agendaId: added }).length, 0);
+  run(ctx, dev, { type: "save-response", agendaId: added, thought: "새 안건 생각", blocker: null, expectedRevision: null });
+  run(ctx, dev, { type: "submit-response", agendaId: added, expectedRevision: 1, expectedSummaryRevision: null });
+  assert.equal(get(ctx.db, "responses", { agendaId: added, participantId: dev.participantId })?.state, "submitted");
+});
+
 test("delete-paste: 남의 자료는 지울 수 없다", () => {
   const { ctx, dev, design, agenda } = setup();
   run(ctx, dev, { type: "add-paste", agendaId: agenda[0].id, label: "내 자료", content: "내용" });

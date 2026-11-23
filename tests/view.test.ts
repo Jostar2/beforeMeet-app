@@ -228,6 +228,33 @@ test("타임라인: privateTo null 또는 나, seq 내림차순 100개, seq 열�
   assert.ok(q.timeline.some((e) => e.privateTo === Q));
 });
 
+test("제출 전 타임라인: 남의 stance.submitted는 누가 제출했는지만 보이고 카드 수(payload)는 빠진다", () => {
+  const ctx = setup();
+  card(ctx, "card_p1", P, "shared");
+  card(ctx, "card_p2", P, "shared");
+  card(ctx, "card_p3", P, "shared");
+  submitted(ctx, P);
+  // submit-stance 처리기가 남기는 것과 같은 모양의 공개 이벤트(payload.sharedCards = 제출한 카드 수).
+  insert(ctx.db, "events", {
+    id: "evt_sub_p", seq: nextSeq(ctx.db, "events"), meetingId: MID, actorId: P, type: "stance.submitted", targetType: "participant", targetId: P,
+    revision: null, payload: { sharedCards: 3 }, privateTo: null, at: ctx.now(),
+  });
+
+  for (const viewer of [act(O, true), act(Q)]) {
+    const v = getMeetingView(ctx, viewer);
+    const e = v.timeline.find((x) => x.id === "evt_sub_p");
+    assert.ok(e, `${viewer.participantId}: 제출 사실은 제출 전에도 보인다`);
+    assert.deepEqual([e.type, e.actorId, e.targetId], ["stance.submitted", P, P]);
+    assert.deepEqual(e.payload, {}, `${viewer.participantId}: 제출 전인데 남의 카드 수가 나왔다`);
+    assert.ok(!JSON.stringify(v.timeline).includes("sharedCards"), `${viewer.participantId}: 타임라인에 카드 수 키`);
+  }
+
+  submitted(ctx, Q);
+  const q = getMeetingView(ctx, act(Q));
+  assert.deepEqual(q.timeline.find((x) => x.id === "evt_sub_p")?.payload, { sharedCards: 3 }, "제출하면 개수가 보인다");
+  assert.deepEqual(getMeetingView(ctx, act(P)).timeline.find((x) => x.id === "evt_sub_p")?.payload, { sharedCards: 3 }, "본인 제출 이벤트");
+});
+
 test("인용 색인: stale·철회·볼 수 없는 카드·답의 cardIds·원문 없음", () => {
   const ctx = setup();
   card(ctx, "card_p1", P, "shared", { revision: 3 });
