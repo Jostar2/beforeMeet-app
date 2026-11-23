@@ -195,7 +195,7 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
 
     <Dialog open={!!confirmation} title="이 자료로 초안을 만들까요?" confirmLabel="확인하고 초안 만들기" loading={busy === "generate"} confirmDisabled={!!confirmation?.estimate.blocked} onCancel={() => setConfirmation(null)} onConfirm={() => void generate()}>
       {confirmation ? <div className={styles.estimate}>
-        <p className={styles.note}>{settings?.testMode ? "테스트 모드에서는 외부 AI를 호출하지 않고 고정된 초안을 보여줍니다. " : "아래 자료의 텍스트를 모두의 AI 실험실 게이트웨이로 보내 분석합니다. "}원문과 초안은 서버에 저장하지 않으며, 이 화면을 나가면 사라집니다.</p>
+        <p className={styles.note}>{settings?.testMode ? "테스트 모드에서는 외부 AI를 호출하지 않고 고정된 초안을 보여줍니다. " : "아래 자료의 텍스트를 서버에 설정된 AI 서비스(Claude 구독 CLI, Anthropic API 또는 OpenAI API)로 보내 분석합니다. "}원문과 초안은 서버에 저장하지 않으며, 이 화면을 나가면 사라집니다.</p>
         <ul>{confirmation.input.files.map((f, i) => <li key={i}>{f.name} · {f.content.length.toLocaleString("ko-KR")}자</li>)}</ul>
         {confirmation.input.instruction ? <div><p className={styles.note}>이번에 논의할 범위</p><p className={styles.instructionPreview}>{confirmation.input.instruction}</p></div> : null}
         <dl><div><dt>이번 처리량</dt><dd>{confirmation.estimate.runChars.toLocaleString("ko-KR")}자</dd></div><div><dt>실행 후 이번 달 남는 양</dt><dd>{confirmation.estimate.monthRemainingAfter.toLocaleString("ko-KR")}자</dd></div><div><dt>예상 추가 요금</dt><dd>{confirmation.estimate.overageKRW.toLocaleString("ko-KR")}원 · 실제 청구 없음</dd></div></dl>

@@ -171,7 +171,7 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
       <Section id="settings-privacy" className={styles.settingSection} title="자료와 공유" description="내 자료와 팀에 공유하는 내용은 구분됩니다.">
         <div className={styles.privacyRows}>
           <div><ShieldCheck size={20} aria-hidden="true" /><div><h3>원문과 입장 후보는 본인만</h3><p className={styles.muted}>팀에 공유되는 것은 직접 제출한 입장입니다. AI가 만든 제안은 본인이 확인한 뒤 제출합니다.</p></div></div>
-          <div><KeyRound size={20} aria-hidden="true" /><div><h3>공식 Claude 구독 CLI로 처리</h3><p className={styles.muted}>외부 중계 게이트웨이나 상용 API 키 없이 로컬 Claude 구독으로 처리합니다. 비밀값이나 공유할 수 없는 자료는 입력하지 마세요.</p></div></div>
+          <div><KeyRound size={20} aria-hidden="true" /><div><h3>AI 처리 경로</h3><p className={styles.muted}>외부 중계 게이트웨이 없이, 서버에 설정된 Claude 구독 CLI 또는 Anthropic·OpenAI API로 직접 처리합니다. 비밀값이나 공유할 수 없는 자료는 입력하지 마세요.</p></div></div>
         </div>
       </Section>
       <Collapsible title="Slack 연결" summary="알림 채널과 연결 정보" level={2} className={styles.advanced}>
