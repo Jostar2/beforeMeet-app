@@ -65,6 +65,8 @@
 ## 직접 답변의 정렬 입력 (2026-11-13)
 사람이 `submit-response`로 확인한 답변·결정 요청·압축문은 실제 shared 카드로 저장된다. `align`은 기존 `loadSharedSnapshot`/`buildAlignInput` 경로로 이 카드들을 읽고 실제 카드 ID·revision을 인용한다. 제출하지 않은 response·summary와 paste 원문은 이 경로에 포함되지 않는다. 관련 회귀 검증은 `tests/response-flow.test.ts`에 있다.
 
+정렬 실행 여부(full/partial/insufficient, `src/domain/align-mode.ts`)의 안건별 제출자는 그 안건 답변을 제출한 참석자와, 일괄 제출(`submit-stance`, `submissions.submittedAt`)을 마치고 그 안건에 shared 카드가 있는 참석자다. 카드 경로는 responses를 만들지 않지만 그 카드는 위 경로로 정렬 입력에 들어가므로 같은 기준으로 센다. 일괄 제출했어도 그 안건에 카드가 없으면 입력에 없으므로 세지 않는다. 화면의 수집 현황(`collection`)은 직접 답변만 센다(screens.md "준비·비교 흐름의 상태 보존").
+
 압축은 저장된 미제출 답변에만 요청할 수 있다. 실행 중 답변이 제출되거나 입력이 바뀌면 늦게 도착한 압축문을 저장하지 않는다. 직접 공유할 압축문은 제출 확인 창에 표시한 revision에 묶으며 자동으로 새 요약을 공유하지 않는다.
 ## 회의 생성 전 자료 초안 (2026-11-13)
 

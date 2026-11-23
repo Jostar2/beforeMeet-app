@@ -200,3 +200,51 @@ test("직접 답변 → 고정 AI 정렬 → 근거 수정 → 다시 정렬은 
     assert.equal(JSON.stringify(getMeetingView(ctx, organizer).brief.draft).includes(active[0].summary), false, "철회한 근거의 수락 항목은 새 브리프 초안에서 빠진다");
   } finally { await ctx.ai.drain(); ctx.db.close(); }
 });
+
+test("정렬 제출자 집계: 카드 경로로 일괄 제출(submit-stance)한 참석자도 그 안건에 공유 카드가 있으면 제출자로 센다", async () => {
+  const ctx = makeTestCtx();
+  ctx.ai = createAiRunner({ getCtx: () => ctx, transport: new FixtureTransport(join(process.cwd(), "e2e/fixtures/ai")) });
+  try {
+    const meeting = createMeeting(ctx, { title: "섞인 준비", scheduledAt: null, goal: "출시 범위 결정", nonGoals: null, successCriteria: null,
+      organizer: { name: "가람", roleLabel: "PM" }, participants: [{ name: "나래", roleLabel: "개발" }, { name: "다솜", roleLabel: "디자인" }],
+      agenda: [
+        { question: "결제를 포함할까요?", context: null, ownerIndex: 0, reversibility: "two-way" },
+        { question: "다국어를 포함할까요?", context: null, ownerIndex: 0, reversibility: "two-way" },
+      ],
+    });
+    const [organizer, developer, designer] = meeting.participants.map((p) => resolveActor(ctx, p.token));
+    const agenda = list(ctx.db, "agenda", { meetingId: meeting.meetingId }, "position");
+    const run = (actor: Actor, command: Record<string, unknown>) => dispatch(ctx, actor, parseCommand(command));
+    // 여는 사람은 직접 답변, 나머지 둘은 카드 경로(첫 안건에만 카드)로 일괄 제출한다.
+    for (const a of agenda) {
+      run(organizer, { type: "save-response", agendaId: a.id, thought: `가람의 ${a.question} 답변`, blocker: null, expectedRevision: null });
+      run(organizer, { type: "submit-response", agendaId: a.id, expectedRevision: 1, expectedSummaryRevision: null });
+    }
+    for (const [actor, text] of [[developer, "결제는 서버 검증 뒤에 넣는다"], [designer, "결제 화면은 다음 배포로 미룬다"]] as const) {
+      run(actor, { type: "create-card", agendaId: null, kind: "goal", text: "출시 범위를 정한다" });
+      run(actor, { type: "create-card", agendaId: agenda[0].id, kind: "constraint", text });
+      run(actor, { type: "submit-stance" });
+    }
+    assert.equal(list(ctx.db, "responses", { agendaId: agenda[0].id, state: "submitted" }).length, 1, "카드 경로는 responses를 만들지 않는다");
+
+    // 첫 안건: 정렬 입력에 카드 경로 두 사람의 공유 카드가 들어가므로 3명 전원 제출(full)로 실행한다.
+    const input = buildInput(ctx.db, meeting.meetingId, organizer.participantId, { stage: "align", agendaId: agenda[0].id });
+    assert.equal(input.stage, "align");
+    if (input.stage !== "align") return;
+    assert.deepEqual(input.input.participants.map((p) => p.statements.map((s) => s.text)), [
+      ["가람의 결제를 포함할까요? 답변"], ["결제는 서버 검증 뒤에 넣는다"], ["결제 화면은 다음 배포로 미룬다"],
+    ]);
+    assert.deepEqual(input.input.missing, []);
+    run(organizer, { type: "run-align", agendaId: agenda[0].id });
+    await ctx.ai.drain();
+    const runRow = list(ctx.db, "aiRuns", { stage: "align" })[0];
+    assert.equal(runRow.status, "succeeded", runRow.error ?? "");
+    const aligned = list(ctx.db, "alignments", { agendaId: agenda[0].id });
+    assert.equal(aligned.length, 1);
+    assert.equal(aligned[0].confidence, "normal");
+    assert.equal(aligned[0].note, null, "전원 제출이면 참여율 안내를 붙이지 않는다");
+
+    // 둘째 안건: 카드 경로 두 사람은 이 안건에 카드가 없어 정렬 입력에 없다. 제출자는 여는 사람 1명이라 강제로도 돌지 않는다.
+    assert.throws(() => run(organizer, { type: "run-align", agendaId: agenda[1].id, force: true }), /1명뿐/);
+  } finally { await ctx.ai.drain(); ctx.db.close(); }
+});

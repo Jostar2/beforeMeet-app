@@ -279,13 +279,17 @@ function authorize(ctx: Ctx, actor: Actor, request: RunRequest): void {
 
 /**
  * 안건 하나의 참여율을 세어 정렬 모드를 정한다. 아키텍처.md 4.1.
- * 제출자 수는 responses(state "submitted") 기준. 삭제된 참석자는 분모에서 뺀다.
+ * 제출자: 그 안건 답변을 제출(responses state "submitted")했거나, 일괄 제출(submissions.submittedAt)을 마치고
+ * 그 안건에 shared 카드가 있는 참석자. 카드 경로(submit-stance)는 responses를 만들지 않지만 그 카드는 정렬 입력에 들어간다.
+ * 삭제된 참석자는 분모에서 뺀다.
  */
 function agendaAlignMode(ctx: Ctx, meetingId: Id, agendaId: Id, forced = false) {
   const participants = list(ctx.db, "participants", { meetingId, removedAt: null });
-  const submitted = list(ctx.db, "responses", { agendaId, state: "submitted" });
   const active = new Set(participants.map((p) => p.id));
-  const submitterIds = submitted.map((r) => r.participantId).filter((id) => active.has(id));
+  const responded = list(ctx.db, "responses", { agendaId, state: "submitted" }).map((r) => r.participantId);
+  const carded = list(ctx.db, "cards", { agendaId, status: "shared" }).map((c) => c.participantId)
+    .filter((pid) => Boolean(get(ctx.db, "submissions", { participantId: pid })?.submittedAt));
+  const submitterIds = [...new Set([...responded, ...carded])].filter((id) => active.has(id));
   const result = alignMode({ participantCount: participants.length, submitterCount: submitterIds.length, forced });
   return { ...result, missing: missingSubmitters(participants.map((p) => ({ id: p.id, name: p.name })), submitterIds) };
 }
