@@ -136,6 +136,29 @@ test("회의 만들기: BM_ADMIN=1 실행이면 헤더 없이 된다(LAN 실행�
   assert.equal(crossWithToken.status, 403, "토큰이 맞아도 다른 출처는 거부");
 });
 
+test("연결 시험: BM_AI_PROVIDER=anthropic이면 키 설정 여부만 돌려주고 키 값은 응답에 없다", async () => {
+  const saved = { provider: process.env.BM_AI_PROVIDER, key: process.env.ANTHROPIC_API_KEY };
+  const secret = "sk-ant-api03-ROUTE-TEST-0123456789";
+  const post = () => r.settingsTest.POST(new Request(`${BASE}/api/settings/test`, { method: "POST", headers: { "x-admin-token": token } }));
+  try {
+    process.env.BM_AI_PROVIDER = "anthropic";
+    process.env.ANTHROPIC_API_KEY = secret;
+    const res = await post();
+    assert.equal(res.status, 200);
+    const text = await res.text();
+    assert.equal(text.includes(secret), false, "키 값을 응답에 넣지 않는다");
+    const status = (JSON.parse(text) as { status: { ok: boolean; provider?: string; authMethod: string | null } }).status;
+    assert.deepEqual([status.ok, status.provider, status.authMethod], [true, "anthropic", "ANTHROPIC_API_KEY"]);
+
+    delete process.env.ANTHROPIC_API_KEY;
+    const missing = (await (await post()).json()) as { status: { ok: boolean; provider?: string } };
+    assert.deepEqual([missing.status.ok, missing.status.provider], [false, "anthropic"]);
+  } finally {
+    if (saved.provider === undefined) delete process.env.BM_AI_PROVIDER; else process.env.BM_AI_PROVIDER = saved.provider;
+    if (saved.key === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = saved.key;
+  }
+});
+
 test("설정: PUT·연결 시험은 관리자만. GET은 요청 기준 admin·adminVia·lan", async () => {
   process.env.BM_LAN = "1";
   assert.equal((await r.settings.PUT(putReq({ host: "localhost:3010" }))).status, 403);

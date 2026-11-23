@@ -5,7 +5,7 @@
 - 예외: `BM_AI_PROVIDER=anthropic`이면 `AnthropicApiTransport`가 공식 `@anthropic-ai/sdk`로 Messages API(`POST /v1/messages`, 스트리밍)를 직접 부른다(Claude CLI가 없는 배포 서버용). 이 모드에서만 `ANTHROPIC_API_KEY`를 읽는다. 요청: 단계 모델 ID 그대로(`sonnet`/`opus` 별칭은 `claude-sonnet-5-5`/`claude-opus-5-5`), `thinking: {type: "adaptive"}`, `output_config: {effort, format: {type: "json_schema", schema}}`, `max_tokens` 64000, 서버 측 거절 fallback(`fallbacks: "default"`, 베타 `server-side-fallback-2026-07-01`, `BM_ANTHROPIC_FALLBACK=0`이면 끔). SDK가 429·5xx·529·연결 오류를 2회까지 재시도하고, 호출 제한 시간은 재시도·스트림 수신을 합친 전체 마감이다. `stop_reason=refusal`은 재시도하지 않는 `model` 실패, `max_tokens`·스트림 끊김은 `stream` 형식 오류(1회 재시도)로 본다. 사용량은 `usage`(fallback이 돌았으면 `usage.iterations` 합계)의 입력(캐시 포함)·출력 토큰이다.
 - 실행 바이너리: `process.env.BM_CLAUDE_BIN` → `/Users/jostar2/.local/bin/claude` → `"claude"`.
 - 호출 인자: `["-p", "--output-format", "json", "--json-schema", JSON.stringify(req.jsonSchema), "--system-prompt", req.system, "--model", toCliModel(req.model), "--effort", req.effort, "--tools", "", "--no-session-persistence", "--safe-mode"]`, 사용자 프롬프트는 `stdin`으로 전달한다.
-- CLI 출력 끝의 ANSI 이스케이프 시퀀스를 제거한 뒤 JSON을 파싱하고, 연결 점검(`POST /api/settings/test`)은 `claude auth status`로 수행한다.
+- CLI 출력 끝의 ANSI 이스케이프 시퀀스를 제거한 뒤 JSON을 파싱하고, 연결 점검(`POST /api/settings/test`, `checkAiConnection`)은 `claude auth status`로 수행한다. `BM_AI_PROVIDER=anthropic`·`openai`면 해당 키 환경변수가 비어 있지 않은지만 보고(키 값 비노출, API 호출 없음) 응답에 `provider`를 붙인다.
 
 ## 구조화 출력 및 모델 매핑
 | 설정 모델명 | CLI `--model` | 처리량 가중치 | 구조화 방식 | 추론 강도 |

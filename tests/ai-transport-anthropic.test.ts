@@ -9,9 +9,11 @@ import {
   AiOutputError,
   AnthropicApiTransport,
   ClaudeCliTransport,
+  checkAiConnection,
   createDefaultTransport,
   toAnthropicModel,
   type AiCallRequest,
+  type ClaudeAuthStatus,
 } from "@/ai/transport";
 import { SCHEMAS } from "@/ai/schemas";
 import { AiStageError, callValidated } from "@/ai/stages/shared";
@@ -334,4 +336,32 @@ test("Anthropic 거절: stop_reason=refusal은 재시도하지 않는 model 실�
     (e: unknown) => e instanceof AiStageError && e.kind === "model" && e.calls === 1 && e.usage?.inputTokens === 1200 && e.usage.outputTokens === 0,
   );
   assert.equal(captured.length, 2);
+});
+
+test("연결 점검: anthropic·openai는 키 설정 여부만(값 비노출·호출 없음), 기본은 claude auth status 그대로", async () => {
+  const cliStatus: ClaudeAuthStatus = { ok: true, loggedIn: true, authMethod: "claude.ai", subscriptionType: "max", planTier: null, email: null, latencyMs: 5, error: null };
+  let cliCalls = 0;
+  const cli = async () => { cliCalls++; return cliStatus; };
+
+  const okA = await checkAiConnection({ BM_AI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: KEY }, cli);
+  assert.deepEqual(okA, { ok: true, loggedIn: true, authMethod: "ANTHROPIC_API_KEY", subscriptionType: null, planTier: null, email: null, latencyMs: null, error: null, provider: "anthropic" });
+  assert.equal(JSON.stringify(okA).includes(KEY), false, "키 값을 돌려주지 않는다");
+
+  const missingA = await checkAiConnection({ BM_AI_PROVIDER: " Anthropic ", ANTHROPIC_API_KEY: "  ", OPENAI_API_KEY: "sk-openai-xyz" }, cli);
+  assert.equal(missingA.ok, false);
+  assert.equal(missingA.provider, "anthropic");
+  assert.match(missingA.error ?? "", /ANTHROPIC_API_KEY 환경변수가 필요합니다/);
+
+  const okO = await checkAiConnection({ BM_AI_PROVIDER: "openai", OPENAI_API_KEY: "sk-openai-xyz" }, cli);
+  assert.deepEqual([okO.ok, okO.provider, okO.authMethod, okO.error], [true, "openai", "OPENAI_API_KEY", null]);
+  assert.equal(JSON.stringify(okO).includes("sk-openai-xyz"), false);
+  const missingO = await checkAiConnection({ BM_AI_PROVIDER: "openai", ANTHROPIC_API_KEY: KEY }, cli);
+  assert.deepEqual([missingO.ok, missingO.provider], [false, "openai"]);
+  assert.equal(cliCalls, 0, "API 모드에서는 CLI를 부르지 않는다");
+
+  // 기본(미지정·claude-cli·모르는 값)은 CLI 점검 결과를 그대로 돌려준다. 키가 있어도 보지 않는다.
+  for (const env of [{}, { BM_AI_PROVIDER: "claude-cli", ANTHROPIC_API_KEY: KEY }, { BM_AI_PROVIDER: "gemini" }]) {
+    assert.equal(await checkAiConnection(env, cli), cliStatus);
+  }
+  assert.equal(cliCalls, 3);
 });

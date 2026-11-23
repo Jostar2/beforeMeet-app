@@ -62,7 +62,7 @@ cd /Users/jostar2/Documents/Personal/Project/BeforeMeet/beforeMeet
    sudo docker logs --tail 50 beforemeet
    ```
 
-- 설정 화면의 "연결 점검"은 Claude CLI 로그인 상태만 봅니다. 이 모드에서는 CLI가 없다고 나와도 AI 호출과 무관합니다.
+- 설정 화면의 "연결 시험"은 이 모드에서 `ANTHROPIC_API_KEY`가 설정됐는지만 봅니다(키 값은 보이지 않고 API도 부르지 않음). 키가 유효한지는 실제 AI 실행으로 확인합니다. 같은 화면의 "CLI 상태"가 CLI를 찾지 못했다고 나와도 이 모드와 무관합니다.
 - 호출마다 입력·출력 토큰이 AI 실행 기록(`aiRuns.usage`, `meetingDraftRuns.usage`)에 남습니다. 비용 정산은 이 토큰 수와 Claude Console 사용량을 대조합니다.
 - 안전 분류기 거절 시 서버 측 fallback(베타)이 다른 Claude 모델로 다시 돌립니다. 끄려면 `.env.vm`에 `BM_ANTHROPIC_FALLBACK=0`을 넣고 4번을 다시 실행합니다.
 - 되돌리기: `BM_AI_PROVIDER=claude-cli`로 바꾸고 4번을 다시 실행합니다.

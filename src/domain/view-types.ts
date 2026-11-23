@@ -236,6 +236,8 @@ export interface ClaudeAuthStatus {
   email: string | null;
   latencyMs: number | null;
   error: string | null;
+  /** 점검한 직접 API 전송(BM_AI_PROVIDER). 없으면 Claude 구독 CLI(claude auth status). API 모드는 키 설정 여부만 본다. */
+  provider?: "anthropic" | "openai";
 }
 
 export interface SettingsView {

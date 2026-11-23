@@ -67,6 +67,11 @@ const ADMIN_VIA_LABEL: Record<NonNullable<SettingsView["adminVia"]>, string> = {
   token: "관리자(관리자 토큰)",
 };
 
+const PROVIDER_LABEL: Record<NonNullable<ClaudeAuthStatus["provider"]>, string> = {
+  anthropic: "Anthropic API",
+  openai: "OpenAI API",
+};
+
 function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: (s: SettingsView) => void }) {
   const [askToken, setAskToken] = useState<string | null>(null);
   const reload = async () => {
@@ -138,12 +143,17 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
               <LiveRegion>
                 {authError ? <Alert tone="error" announce={false} title="구독 상태 확인을 실행하지 못했습니다">{authError}</Alert> : null}
                 {authStatus && !authStatus.ok ? (
-                  <Alert tone="error" announce={false} title="Claude 구독 연결을 확인하지 못했습니다">
+                  <Alert tone="error" announce={false} title={authStatus.provider ? `${PROVIDER_LABEL[authStatus.provider]} 키가 설정되지 않았습니다` : "Claude 구독 연결을 확인하지 못했습니다"}>
                     {authStatus.error ?? "로그인 상태를 확인해 주세요."}
                     {authStatus.latencyMs !== null ? ` (${formatLatency(authStatus.latencyMs)} 걸림)` : ""}
                   </Alert>
                 ) : null}
-                {authStatus?.ok ? (
+                {authStatus?.ok && authStatus.provider ? (
+                  <Alert tone="success" announce={false} title={`${PROVIDER_LABEL[authStatus.provider]} 키 설정됨`}>
+                    {authStatus.authMethod} 환경변수가 있습니다. 키가 유효한지는 실제 AI 실행에서 확인됩니다(이 시험은 API를 부르지 않습니다).
+                  </Alert>
+                ) : null}
+                {authStatus?.ok && !authStatus.provider ? (
                   <Alert tone="success" announce={false} title="Claude 구독 연결됨">
                     인증 {authStatus.authMethod ?? "claude.ai"}
                     {authStatus.subscriptionType ? ` · 구독 ${authStatus.subscriptionType}` : ""}

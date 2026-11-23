@@ -259,11 +259,12 @@ export async function putSettings(change: { stages?: StageSetting[]; plan?: Plan
 
 export type { ClaudeAuthStatus };
 
-/** Claude 구독 CLI 연결 상태 확인(POST /api/settings/test 응답의 status). 연결 실패도 ok:false로 온다. */
+/** 연결 시험(POST /api/settings/test 응답의 status). 기본은 Claude 구독 CLI, provider가 있으면 API 키 설정 여부. 연결 실패도 ok:false로 온다. */
 export async function testClaudeAuth(signal?: AbortSignal): Promise<ClaudeAuthStatus> {
   const v = unwrap<unknown>(await request("/api/settings/test", { method: "POST", signal, admin: true }), "status");
   const p = isObject(v) ? v : {};
   return {
+    ...(p.provider === "anthropic" || p.provider === "openai" ? { provider: p.provider } : {}),
     ok: p.ok === true,
     loggedIn: p.loggedIn === true,
     authMethod: typeof p.authMethod === "string" ? p.authMethod : null,

@@ -358,6 +358,16 @@ describe("API 래퍼", () => {
       ok: false, loggedIn: false, authMethod: null, subscriptionType: null, planTier: null, email: null, latencyMs: 50, error: "로그인 필요",
     });
   });
+
+  test("연결 시험 provider: anthropic·openai만 받아 넘기고, 모르는 값·없음은 CLI 결과로 본다", async () => {
+    const base = { ok: true, loggedIn: true, authMethod: "ANTHROPIC_API_KEY", subscriptionType: null, planTier: null, email: null, latencyMs: null, error: null };
+    stubFetch(200, { ok: true, status: { ...base, provider: "anthropic" } });
+    assert.deepEqual(await testClaudeAuth(), { ...base, provider: "anthropic" });
+    stubFetch(200, { ok: true, status: { ...base, authMethod: "OPENAI_API_KEY", provider: "openai" } });
+    assert.equal((await testClaudeAuth()).provider, "openai");
+    stubFetch(200, { ok: true, status: { ...base, provider: "gemini" } });
+    assert.deepEqual(await testClaudeAuth(), base);
+  });
 });
 
 // ── 독립 검토 재현 결함의 회귀 테스트(F3) ─────────────────────

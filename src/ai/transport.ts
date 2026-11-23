@@ -732,6 +732,35 @@ export function createDefaultTransport(): AiTransport {
   return new ClaudeCliTransport();
 }
 
+// ── 설정 화면용 연결 점검 ──────────────────────────────────
+
+const PROVIDER_KEY_ENV = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" } as const;
+
+/**
+ * 설정 화면 "연결 시험". BM_AI_PROVIDER가 anthropic·openai면 그 키 환경변수가 비어 있지 않은지만 본다
+ * (키 값은 돌려주지 않고 API도 부르지 않는다). 그 밖(미지정·claude-cli)은 지금처럼 `claude auth status`.
+ */
+export async function checkAiConnection(
+  env: Record<string, string | undefined> = process.env,
+  checkCli: () => Promise<ClaudeAuthStatus> = () => checkClaudeAuthStatus(),
+): Promise<ClaudeAuthStatus> {
+  const provider = env.BM_AI_PROVIDER?.trim().toLowerCase();
+  if (provider !== "anthropic" && provider !== "openai") return checkCli();
+  const keyEnv = PROVIDER_KEY_ENV[provider];
+  const present = Boolean(env[keyEnv]?.trim());
+  return {
+    ok: present,
+    loggedIn: present,
+    authMethod: keyEnv,
+    subscriptionType: null,
+    planTier: null,
+    email: null,
+    latencyMs: null,
+    error: present ? null : `BM_AI_PROVIDER=${provider} 모드에는 ${keyEnv} 환경변수가 필요합니다.`,
+    provider,
+  };
+}
+
 // ── 설정 화면용 Claude 구독 연결 상태 점검 ────────────────
 
 export interface AuthCheckOptions extends ClaudeCliOptions {
