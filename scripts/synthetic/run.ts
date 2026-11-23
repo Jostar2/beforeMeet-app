@@ -1,6 +1,6 @@
 // 합성 시나리오 자체 테스트. 실제 서버(AI 켜짐)에 회의를 만들고 끝까지 진행한다. 실제 사람·회사 자료를 넣지 않는다.
 // 사용: BM_ADMIN_TOKEN=... OPENAI_API_KEY=... npx tsx scripts/synthetic/run.ts <서버 주소> <시나리오.json> [출력 링크 파일]
-// 제목은 시나리오의 "[합성]" 표시를 그대로 쓴다. 사용 기록 집계에서는 --exclude-title 합성 으로 거른다.
+// 제목은 시나리오의 "[페르소나 테스트]"(또는 "[합성]") 표시를 그대로 쓴다. 사용 기록 집계에서는 --exclude-title 합성,페르소나 로 거른다.
 // 참석자 답은 시나리오의 페르소나를 받은 시뮬레이션 참석자(evals/lib/sim.ts)가 낸다. 사람이 입력한 기록이 아니다.
 import { readFileSync, writeFileSync } from "node:fs";
 import { OpenAiApiTransport } from "@/ai/transport";
@@ -32,11 +32,11 @@ async function call(path: string, init: { token?: string; body?: unknown } = {})
 type View = {
   me: { participantId: string };
   participants: { id: string; name: string; roleLabel: string }[];
-  agenda: { id: string; question: string; context: string | null }[];
+  agenda: { id: string; question: string; context: string | null; ownerId: string | null }[];
   candidates: { id: string; status: string; agendaId: string | null }[];
   myCards: { id: string; kind: string; text: string; status: string; agendaId: string | null }[];
   cases: { id: string; status: string; agendaId: string; scenario: string; question: string; answerTargets: string[] }[];
-  divergences: { id: string; status: string; route: string }[];
+  divergences: { id: string; status: string; route: string; agendaId: string | null }[];
   decisions: { id: string; agendaId: string; revision: number }[];
   brief: { draft: { inputHash: string } | null };
   runs: { id: string; status: string; error: string | null }[];
@@ -67,7 +67,7 @@ async function main() {
       ...scenario.meeting,
       organizer: { name: organizer.name, roleLabel: organizer.role },
       participants: others.map((r) => ({ name: r.name, roleLabel: r.role })),
-      agenda: agendaDefs.map((a) => ({ question: a.question, context: a.context, ownerIndex: roles.findIndex((r) => r.role === a.owner), reversibility: a.reversibility })),
+      agenda: agendaDefs.map((a) => ({ question: a.question, context: a.context, ownerIndex: [organizer, ...others].findIndex((r) => r.role === a.owner), reversibility: a.reversibility })),
     },
   });
   log(`회의 생성: ${scenario.meeting.title}`);
@@ -100,8 +100,17 @@ async function main() {
 
   // 2) 경계 사례 생성·열기
   for (const agendaId of agendaIds) {
-    const gen = await cmd(orgToken, { type: "generate-cases", agendaId });
-    await waitRun(orgToken, gen.result.runId as string);
+    // 사용자도 AI 실행이 실패하면 버튼을 다시 누른다. 실패 횟수는 로그에 남긴다.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const gen = await cmd(orgToken, { type: "generate-cases", agendaId });
+        await waitRun(orgToken, gen.result.runId as string);
+        break;
+      } catch (e) {
+        if (attempt >= 2 || !String(e).includes("AI 실행 실패")) throw e;
+        log(`경계 사례 생성 실패, 다시 시도: ${String(e).slice(0, 120)}`);
+      }
+    }
   }
   const drafts = (await view(orgToken)).cases.filter((c) => c.status === "draft");
   for (const c of drafts) await cmd(orgToken, { type: "open-case", caseId: c.id, answerTargets: null });
@@ -146,10 +155,15 @@ async function main() {
   const draft = (await view(orgToken)).brief.draft;
   if (draft) await cmd(orgToken, { type: "publish-brief", organizerNote: "회의 첫 10분은 브리프를 읽고 갈린 지점부터 정합니다.", expectedInputHash: draft.inputHash });
   for (const agendaId of agendaIds) {
-    const dd = await cmd(orgToken, { type: "draft-decision", agendaId });
-    await waitRun(orgToken, dd.result.runId as string);
-    const dec = (await view(orgToken)).decisions.find((d) => d.agendaId === agendaId)!;
-    await cmd(orgToken, { type: "approve-decision", decisionId: dec.id, expectedRevision: dec.revision });
+    // 결정 초안·승인은 그 안건의 결정권자만 할 수 있다. 결정권자가 없으면 여는 사람이 한다.
+    const ownerId = orgView.agenda.find((x) => x.id === agendaId)?.ownerId ?? null;
+    const decider = people.find((p) => p.id === ownerId)?.token ?? orgToken;
+    const accepted = (await view(orgToken)).divergences.filter((d) => d.status === "accepted" && d.agendaId === agendaId).length;
+    if (accepted === 0) { log("갈린 지점이 없어 결정 초안을 만들지 않음(낮은 갈등 안건)"); continue; }
+    const dd = await cmd(decider, { type: "draft-decision", agendaId });
+    await waitRun(decider, dd.result.runId as string);
+    const dec = (await view(decider)).decisions.find((d) => d.agendaId === agendaId)!;
+    await cmd(decider, { type: "approve-decision", decisionId: dec.id, expectedRevision: dec.revision });
   }
   log("완료");
   const out = { title: scenario.meeting.title, participants: people.map((p) => ({ name: p.name, roleLabel: p.roleLabel, link: `/p/${p.token}` })) };
