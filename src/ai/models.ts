@@ -63,16 +63,17 @@ export const FAMILY_INFO: Record<ModelFamily, { endpoint: string; structured: st
 
 /**
  * 1M 토큰당 USD 추정 단가(입력/출력). CLI가 total_cost_usd를 주지 않을 때 토큰 수 기반 추정에 쓴다.
+ * Claude 단가는 claude-api 스킬의 모델 가격 표(Anthropic 1st-party API 정가) 기준, 2026-11-23 확인.
  * 과거 봉인 평가 기준선(gpt-6-*) 단가도 비교 재계산 호환을 위해 함께 유지한다.
  */
 export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
   "gpt-6-luna": { input: 0.1, output: 0.5 },
   "gpt-6-sol": { input: 2, output: 10 },
   "gpt-6-astra": { input: 10, output: 50 },
-  "claude-sonnet-5-5": { input: 3, output: 15 },
-  "claude-opus-5-5": { input: 15, output: 75 },
-  sonnet: { input: 3, output: 15 },
-  opus: { input: 15, output: 75 },
+  "claude-sonnet-5-5": { input: 2, output: 10 },
+  "claude-opus-5-5": { input: 4, output: 20 },
+  sonnet: { input: 2, output: 10 },
+  opus: { input: 4, output: 20 },
 };
 
 /** 토큰 × 단가. 모르는 모델이거나 토큰 수가 없으면 null. */

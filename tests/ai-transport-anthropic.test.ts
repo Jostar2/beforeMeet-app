@@ -150,10 +150,10 @@ test("Anthropic 성공: 요청 형태(스트리밍·JSON 스키마·effort·adap
 
   assert.deepEqual(res.output, OUT);
   assert.equal(res.model, "claude-sonnet-5-5");
-  // 입력 = 1200 + 캐시 읽기 100, 출력 300. 비용은 MODEL_PRICES(claude-sonnet-5-5: 3/15 USD per 1M).
+  // 입력 = 1200 + 캐시 읽기 100, 출력 300. 비용은 MODEL_PRICES(claude-sonnet-5-5: 2/10 USD per 1M).
   assert.equal(res.usage?.inputTokens, 1300);
   assert.equal(res.usage?.outputTokens, 300);
-  assert.ok(Math.abs((res.usage?.costUsd ?? 0) - (1300 * 3 + 300 * 15) / 1_000_000) < 1e-12);
+  assert.ok(Math.abs((res.usage?.costUsd ?? 0) - (1300 * 2 + 300 * 10) / 1_000_000) < 1e-12);
 
   assert.equal(captured.length, 1);
   const c = captured[0];

@@ -413,9 +413,12 @@ test("단계 설정: 기본값, 부분 저장, 형식 검사", () => {
 });
 
 test("단가표 추정: MODEL_PRICES가 있는 모델은 토큰 × 단가로 계산하고 모르는 모델은 null", () => {
-  assert.deepEqual(MODEL_PRICES["claude-sonnet-5-5"], { input: 3, output: 15 });
-  assert.deepEqual(MODEL_PRICES["claude-opus-5-5"], { input: 15, output: 75 });
-  assert.equal(estimateCostUsd("claude-opus-5-5", { inputTokens: 1_000_000, outputTokens: 1_000_000 }), 90);
+  assert.deepEqual(MODEL_PRICES["claude-sonnet-5-5"], { input: 2, output: 10 });
+  assert.deepEqual(MODEL_PRICES["claude-opus-5-5"], { input: 4, output: 20 });
+  assert.deepEqual(MODEL_PRICES.sonnet, MODEL_PRICES["claude-sonnet-5-5"], "CLI 별칭은 5.5 단가와 같다");
+  assert.deepEqual(MODEL_PRICES.opus, MODEL_PRICES["claude-opus-5-5"]);
+  assert.equal(estimateCostUsd("claude-opus-5-5", { inputTokens: 1_000_000, outputTokens: 1_000_000 }), 24);
+  assert.equal(estimateCostUsd("claude-sonnet-5-5", { inputTokens: 1_000_000, outputTokens: 1_000_000 }), 12);
   assert.equal(estimateCostUsd("claude-fable-5-1", { inputTokens: 10, outputTokens: 10 }), null);
   assert.equal(estimateCostUsd("claude-sonnet-5-5", { inputTokens: null, outputTokens: 10 }), null);
 });
