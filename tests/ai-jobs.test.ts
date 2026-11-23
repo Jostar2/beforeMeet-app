@@ -12,7 +12,7 @@ import { dispatch, parseCommand } from "@/server/commands/dispatch";
 import { AiCallError, AiOutputError } from "@/ai/transport";
 import { openDb, SCHEMA_VERSION } from "@/server/db";
 import { DatabaseSync } from "node:sqlite";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -494,9 +494,9 @@ test("#6 공유 실행 실패: aiRuns.error·이벤트에 게이트웨이 본문
 });
 
 test("#28 DB 스키마 1 → 최신: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 최신", () => {
-  assert.equal(SCHEMA_VERSION, 9);
+  assert.equal(SCHEMA_VERSION, 10);
   const fresh = openDb(":memory:");
-  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
+  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10);
   const freshCols = (fresh.prepare("PRAGMA table_info(aiRuns)").all() as { name: string }[]).map((c) => c.name);
   assert.ok(freshCols.includes("skipped"));
 
@@ -507,7 +507,7 @@ test("#28 DB 스키마 1 → 최신: aiRuns.skipped 열을 기본값 0으로 더
     PRAGMA user_version = 1;`);
   v1.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10);
   const row = get(db, "aiRuns", { id: "run_v1" })!;
   assert.equal(row.skipped, 0);
   assert.equal(row.created, 2);
@@ -526,7 +526,7 @@ test("DB 스키마 2인데 aiRuns.request가 없는 개발 DB(버전 1 중간에
     PRAGMA user_version = 2;`);
   old.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10);
   assert.deepEqual(get(db, "aiRuns", { id: "run_old" })!.request, {});
   insert(db, "aiRuns", { ...get(db, "aiRuns", { id: "run_old" })!, id: "run_new", request: { stage: "extract", artifactIds: ["art_1"] } });
   assert.deepEqual(get(db, "aiRuns", { id: "run_new" })!.request, { stage: "extract", artifactIds: ["art_1"] });
@@ -542,7 +542,7 @@ test("DB 스키마 3 → 4: meetings에 수집 창·정렬 상태 열을 더하�
   v3.close();
 
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10);
   const cols = (db.prepare("PRAGMA table_info(meetings)").all() as { name: string }[]).map((c) => c.name);
   assert.ok(cols.includes("collectionOpensAt") && cols.includes("collectionClosesAt") && cols.includes("alignState"));
   const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
@@ -569,7 +569,7 @@ test("DB 스키마 8(제출 기록은 있는데 purgedAt 열이 없다)을 열�
     PRAGMA user_version = 8;`);
   old.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 9);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10);
   const done = get(db, "artifacts", { id: "art_done" })!;
   assert.equal(done.content, "", "이미 제출한 회의의 원문은 마이그레이션에서 지운다");
   assert.equal(done.purgedAt, "2026-11-02T00:00:00.000Z");
@@ -577,6 +577,50 @@ test("DB 스키마 8(제출 기록은 있는데 purgedAt 열이 없다)을 열�
   assert.equal(open.content, "아직_제출_전_원문_4b7e", "제출 전 참석자의 원문은 그대로 둔다");
   assert.equal(open.purgedAt, null);
   db.close();
+});
+
+test("DB 스키마 9 → 10: 제출을 마친 참석자에게 남은 붙여넣기 원문을 파기한다. 다시 열어도 바뀌지 않는다", () => {
+  // 9까지는 일괄 제출(submit-stance)이나 모든 안건 제출 뒤에도 add-paste가 열려 있어 파기되지 않은 원문이 남을 수 있었다.
+  const LEFT = "제출_뒤_붙인_원문_e51d";
+  const OPEN = "제출_전_원문_7a20";
+  const NOSUB = "제출_행_없는_원문_3c88";
+  const dir = mkdtempSync(join(tmpdir(), "bm-mig-"));
+  const path = join(dir, "v9.sqlite");
+  try {
+    const old = new DatabaseSync(path);
+    old.exec(`CREATE TABLE submissions (participantId TEXT PRIMARY KEY, submittedAt TEXT);
+      CREATE TABLE pastes (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL, agendaId TEXT NOT NULL, participantId TEXT NOT NULL, label TEXT NOT NULL, content TEXT, purgedAt TEXT, charCount INTEGER NOT NULL, createdAt TEXT NOT NULL);
+      INSERT INTO submissions VALUES ('par_done', '2026-11-02T00:00:00.000Z');
+      INSERT INTO submissions VALUES ('par_open', NULL);
+      INSERT INTO pastes VALUES ('paste_left', 'mtg_1', 'agd_1', 'par_done', '늦은 자료', '${LEFT}', NULL, 10, '2026-11-03T00:00:00.000Z');
+      INSERT INTO pastes VALUES ('paste_purged', 'mtg_1', 'agd_2', 'par_done', '지운 자료', NULL, '2026-11-02T00:00:00.000Z', 5, '2026-11-01T00:00:00.000Z');
+      INSERT INTO pastes VALUES ('paste_open', 'mtg_1', 'agd_1', 'par_open', '제출 전 자료', '${OPEN}', NULL, 9, '2026-11-03T00:00:00.000Z');
+      INSERT INTO pastes VALUES ('paste_nosub', 'mtg_1', 'agd_1', 'par_none', '제출 행 없음', '${NOSUB}', NULL, 9, '2026-11-03T00:00:00.000Z');
+      PRAGMA user_version = 9;`);
+    old.close();
+
+    const db = openDb(path);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10);
+    const left = get(db, "pastes", { id: "paste_left" })!;
+    assert.equal(left.content, null, "제출을 마친 참석자의 남은 원문은 지운다");
+    assert.ok(left.purgedAt && left.purgedAt >= left.createdAt, `지운 시각은 붙인 시각 뒤다: ${left.purgedAt}`);
+    assert.deepEqual([left.label, left.charCount], ["늦은 자료", 10], "무엇을 붙였는지(이름·길이)는 남는다");
+    assert.equal(get(db, "pastes", { id: "paste_purged" })!.purgedAt, "2026-11-02T00:00:00.000Z", "이미 지운 행의 시각은 그대로");
+    assert.deepEqual([get(db, "pastes", { id: "paste_open" })!.content, get(db, "pastes", { id: "paste_open" })!.purgedAt], [OPEN, null], "제출 전 참석자는 그대로");
+    assert.equal(get(db, "pastes", { id: "paste_nosub" })!.content, NOSUB, "제출 기록이 없는 참석자는 그대로");
+    db.close();
+    // 마이그레이션 뒤 VACUUM으로 디스크에서도 원문 바이트가 없다.
+    const hits = readdirSync(dir).filter((f) => readFileSync(join(dir, f)).includes(LEFT));
+    assert.deepEqual(hits, [], `지운 원문이 남은 파일: ${hits.join(", ")}`);
+
+    // 멱등: 다시 열어도 지운 시각·남긴 원문이 바뀌지 않는다.
+    const again = openDb(path);
+    assert.equal(get(again, "pastes", { id: "paste_left" })!.purgedAt, left.purgedAt);
+    assert.equal(get(again, "pastes", { id: "paste_open" })!.content, OPEN);
+    again.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("실패는 aiRuns에 오류 문장과 사용량으로 남고 throw하지 않는다", async () => {

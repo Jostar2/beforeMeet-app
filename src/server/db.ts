@@ -6,7 +6,7 @@ import { dirname } from "node:path";
 
 export type Db = DatabaseSync;
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 /** 버전 n → n+1 마이그레이션. 새 DB는 SCHEMA로 바로 최신 버전을 만든다. */
 /**
@@ -18,6 +18,7 @@ export const SCHEMA_VERSION = 9;
  * 6 → 7: 과거에 제출된 직접 답변을 공유 카드 근거 경로에 연결한다. 미확인 요약·초안·원문은 제외한다.
  * 7 → 8: 회의 생성 전 초안 실행의 계량·중복 방지 메타데이터(원문·초안 미저장).
  * 8 → 9: 브리프 열람 계측(briefViews) + 작업물 원문 파기(artifacts.purgedAt) 및 기제출 참석자 백필 파기.
+ * 9 → 10: 제출을 마친 참석자(submissions.submittedAt)에게 남은 붙여넣기 원문 백필 파기(제출 뒤 add-paste가 열려 있던 동안 붙인 것).
  */
 const MEETING_DRAFT_RUNS = `
 CREATE TABLE IF NOT EXISTS meetingDraftRuns (id TEXT PRIMARY KEY, inputHash TEXT NOT NULL, model TEXT NOT NULL, effort TEXT NOT NULL, status TEXT NOT NULL, inputChars INTEGER NOT NULL DEFAULT 0, usage TEXT, startedAt TEXT NOT NULL, finishedAt TEXT);
@@ -84,6 +85,14 @@ const MIGRATIONS: Record<number, (db: Db) => void> = {
       db.exec(`UPDATE pastes SET content = NULL, purgedAt = COALESCE(purgedAt, (SELECT COALESCE(r.submittedAt, r.updatedAt) FROM responses r WHERE r.agendaId = pastes.agendaId AND r.participantId = pastes.participantId AND r.state = 'submitted'))
         WHERE content IS NOT NULL AND EXISTS (SELECT 1 FROM responses r WHERE r.agendaId = pastes.agendaId AND r.participantId = pastes.participantId AND r.state = 'submitted')`);
     } catch { /* pastes·responses 테이블이 없는 부분 개발 DB는 건너뛴다 */ }
+  },
+  9: (db) => {
+    // 제출 뒤에 붙였으므로 제출 시각이 아니라 지금 지운 시각을 남긴다. content IS NOT NULL 조건이라 다시 돌아도 바뀌지 않는다.
+    try {
+      db.prepare(`UPDATE pastes SET content = NULL, purgedAt = COALESCE(purgedAt, ?)
+        WHERE content IS NOT NULL AND EXISTS (SELECT 1 FROM submissions s WHERE s.participantId = pastes.participantId AND s.submittedAt IS NOT NULL)`)
+        .run(new Date().toISOString());
+    } catch { /* pastes·submissions 테이블이 없는 부분 개발 DB는 건너뛴다 */ }
   },
 };
 

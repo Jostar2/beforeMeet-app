@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 정본(SSOT) 프리플라이트 검사:
 // 1) 소스·활성 문서에 폐기된 브랜드명(# Align) 및 폐기된 게이트웨이 문자열(gateway.aitestbed.kr, aitestbed-team-key) 잔존 여부 검사
-// 2) DB SCHEMA_VERSION >= 9 확인
+// 2) DB SCHEMA_VERSION >= 10 확인
 // 3) mcp-server 빌드·타입체크·단위 테스트 통과 확인
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -74,12 +74,12 @@ for (const file of files) {
   }
 }
 
-// SCHEMA_VERSION >= 9 검증
+// SCHEMA_VERSION >= 10 검증
 const dbTs = readFileSync(join(ROOT, "src/server/db.ts"), "utf8");
 const verMatch = /export\s+const\s+SCHEMA_VERSION\s*=\s*(\d+)/.exec(dbTs);
 const schemaVer = verMatch ? Number(verMatch[1]) : 0;
-if (schemaVer < 9) {
-  violations.push(`src/server/db.ts — SCHEMA_VERSION이 9 미만입니다(현재 ${schemaVer}).`);
+if (schemaVer < 10) {
+  violations.push(`src/server/db.ts — SCHEMA_VERSION이 10 미만입니다(현재 ${schemaVer}).`);
 }
 
 if (violations.length > 0) {

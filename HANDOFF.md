@@ -8,12 +8,12 @@
 |---|---|---|
 | 정본 브랜치 | `main` (`redesign/pre-meeting`과 동기화) | `git log -1 --oneline main` |
 | 안전 백업 태그 | `backup/pre-unify-20261118` (`c3fcec9`) | `git tag -l 'backup/*'` |
-| DB 스키마 | `SCHEMA_VERSION = 9` (`node:sqlite`, WAL + `secure_delete = ON`, 권한 `0600`) | `src/server/db.ts` |
+| DB 스키마 | `SCHEMA_VERSION = 10` (`node:sqlite`, WAL + `secure_delete = ON`, 권한 `0600`) | `src/server/db.ts` |
 | AI 전송 계층 | 공식 Claude Code 구독 CLI (`ClaudeCliTransport`, `claude -p --safe-mode`) / 테스트 모드 `FixtureTransport` | `src/ai/transport.ts` |
 | 선택 가능 모델 | `claude-sonnet-5-5` (가중치 1.0x), `claude-opus-5-5` (가중치 2.0x) | `src/ai/models.ts`, `src/domain/plan.ts` |
 | 단위·통합·MCP 테스트 | 508건 통과 (앱 499건 + `mcp-server` 9건) | `npm test` |
 | 브라우저 E2E·UI 감사 | Playwright E2E 45/45 통과 · UI 규칙 감사 70/70 통과 | `npm run test:e2e`, `npm run ui:audit` |
-| 정본 프리플라이트 | 폐기 브랜드·게이트웨이 문자열 0건 + 스키마 v9 + MCP 빌드/테스트 | `npm run check:ssot` |
+| 정본 프리플라이트 | 폐기 브랜드·게이트웨이 문자열 0건 + 스키마 v10 + MCP 빌드/테스트 | `npm run check:ssot` |
 | 배포 패키징 | `Dockerfile`, `docker-compose.yml`, `scripts/backup-sqlite.mjs` (`/app/.data` 단일 볼륨) | `npm run backup:db` |
 
 ## 핵심 아키텍처·보안 반영 사항
