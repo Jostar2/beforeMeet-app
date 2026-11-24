@@ -37,8 +37,8 @@ type View = {
   candidates: { id: string; status: string; agendaId: string | null }[];
   myCards: { id: string; kind: string; text: string; status: string; agendaId: string | null }[];
   cases: { id: string; status: string; agendaId: string; scenario: string; question: string; answerTargets: string[] }[];
-  divergences: { id: string; status: string; route: string; agendaId: string | null }[];
-  decisions: { id: string; agendaId: string; revision: number }[];
+  divergences: { id: string; status: string; route: string; category: string; agendaId: string | null }[];
+  decisions: { id: string; agendaId: string; revision: number; status: string; divergenceIds: string[] }[];
   brief: { draft: { inputHash: string } | null };
   runs: { id: string; status: string; error: string | null }[];
 };
@@ -161,12 +161,17 @@ async function main() {
     // 결정 초안·승인은 그 안건의 결정권자만 할 수 있다. 결정권자가 없으면 여는 사람이 한다.
     const ownerId = orgView.agenda.find((x) => x.id === agendaId)?.ownerId ?? null;
     const decider = people.find((p) => p.id === ownerId)?.token ?? orgToken;
-    const accepted = (await view(orgToken)).divergences.filter((d) => d.status === "accepted" && d.agendaId === agendaId).length;
-    if (accepted === 0) { log("갈린 지점이 없어 결정 초안을 만들지 않음(낮은 갈등 안건)"); continue; }
-    const dd = await cmd(decider, { type: "draft-decision", agendaId });
-    await waitRun(decider, dd.result.runId as string);
-    const dec = (await view(decider)).decisions.find((d) => d.agendaId === agendaId)!;
-    await cmd(decider, { type: "approve-decision", decisionId: dec.id, expectedRevision: dec.revision });
+    // 결정할 내용 항목(처리 경로 결정, 유형이 목적·결정권자가 아닌 것)마다 결정을 따로 쓰고 따로 승인한다.
+    const targets = (await view(orgToken)).divergences.filter((d) => d.agendaId === agendaId && d.status === "accepted" && d.route === "decide" && d.category !== "owner" && d.category !== "goal");
+    if (targets.length === 0) { log("결정할 내용 항목이 없어 결정 초안을 만들지 않음(알림·결정권자 항목뿐이거나 낮은 갈등 안건)"); continue; }
+    for (const t of targets) {
+      const dd = await cmd(decider, { type: "draft-decision", agendaId, divergenceIds: [t.id] });
+      await waitRun(decider, dd.result.runId as string);
+      const dec = (await view(decider)).decisions.find((d) => d.status === "draft" && d.divergenceIds.includes(t.id));
+      if (!dec) throw new Error("결정 초안이 만들어지지 않음");
+      await cmd(decider, { type: "approve-decision", decisionId: dec.id, expectedRevision: dec.revision });
+    }
+    log(`결정 ${targets.length}건 승인`);
   }
   log("완료");
   const out = { title: scenario.meeting.title, participants: people.map((p) => ({ name: p.name, roleLabel: p.roleLabel, link: `/p/${p.token}` })) };
