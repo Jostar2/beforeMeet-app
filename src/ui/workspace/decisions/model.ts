@@ -13,6 +13,13 @@ export function currentDecision(decisions: readonly Decision[], agendaId: Id): D
 
 export const isLive = (d: Decision | null) => !!d && (d.status === "draft" || d.status === "approved");
 
+/** 안건의 결정 전부(만든 순서). 한 안건에 결정을 여러 건 둘 수 있다. */
+export function decisionsOfAgenda<T extends Decision>(decisions: readonly T[], agendaId: Id): T[] {
+  return decisions
+    .filter((d) => d.agendaId === agendaId)
+    .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1));
+}
+
 export interface Blocking {
   decision: Concern[];
   divergence: Concern[];

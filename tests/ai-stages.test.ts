@@ -6,7 +6,7 @@ import { DomainError } from "@/domain/errors";
 import { buildExtractInput, cutQuote, runExtract, type ExtractInput } from "@/ai/stages/extract";
 import { runCases, type CasesInput } from "@/ai/stages/cases";
 import { runCompare, type CompareInput } from "@/ai/stages/compare";
-import { runDecisionDraft, stripIdRefs, type DecisionDraftInput } from "@/ai/stages/decision-draft";
+import { buildDecisionDraftInput, runDecisionDraft, stripIdRefs, type DecisionDraftInput } from "@/ai/stages/decision-draft";
 import { AiStageError } from "@/ai/stages/shared";
 
 const SETTING = { model: "gpt-6-sol", effort: "low" as const };
@@ -420,4 +420,27 @@ test("#26 재시도해도 스트림이 끊기면 AiStageError kind stream", asyn
   const t = new Scripted([cut(), cut()]);
   await assert.rejects(runExtract(t, SETTING, extractInput()), (e: unknown) => e instanceof AiStageError && e.kind === "stream" && e.calls === 2);
   assert.equal(t.calls.length, 2);
+});
+
+test("decision-draft 입력: 알림·목적 명확화·결정권자 유형 항목은 빠지고, 고른 항목만 남는다", () => {
+  const snapshot = {
+    agenda: [{ id: "agd_1", question: "q", context: null, ownerId: "par_1" }],
+    purpose: { goal: "g", nonGoals: null, successCriteria: null },
+    participants: [{ id: "par_1", name: "가", roleLabel: "PO" }],
+    cards: [
+      { id: "card_1", participantId: "par_1", agendaId: "agd_1", kind: "priority", text: "일정", revision: 1, status: "shared" },
+      { id: "card_2", participantId: "par_1", agendaId: "agd_1", kind: "constraint", text: "한도", revision: 1, status: "shared" },
+    ],
+    answers: [],
+    divergences: [
+      { id: "div_decide", agendaId: "agd_1", category: "priority", route: "decide", summary: "a", participantIds: ["par_1"], citations: [{ type: "card", id: "card_1", revision: 1 }], inform: null },
+      { id: "div_decide2", agendaId: "agd_1", category: "term", route: "decide", summary: "b", participantIds: ["par_1"], citations: [{ type: "card", id: "card_2", revision: 1 }], inform: null },
+      { id: "div_inform", agendaId: "agd_1", category: "constraint", route: "inform", summary: "c", participantIds: ["par_1"], citations: [{ type: "card", id: "card_2", revision: 1 }], inform: null },
+      { id: "div_owner", agendaId: "agd_1", category: "owner", route: "decide", summary: "d", participantIds: ["par_1"], citations: [{ type: "card", id: "card_1", revision: 1 }], inform: null },
+      { id: "div_goal", agendaId: "agd_1", category: "goal", route: "clarify-goal", summary: "e", participantIds: ["par_1"], citations: [{ type: "card", id: "card_1", revision: 1 }], inform: null },
+    ],
+  } as unknown as Parameters<typeof buildDecisionDraftInput>[0];
+  assert.deepEqual(buildDecisionDraftInput(snapshot, "agd_1").divergences.map((d) => d.id), ["div_decide", "div_decide2"]);
+  assert.deepEqual(buildDecisionDraftInput(snapshot, "agd_1", ["div_decide2", "div_inform"]).divergences.map((d) => d.id), ["div_decide2"]);
+  assert.deepEqual(buildDecisionDraftInput(snapshot, "agd_1", ["div_decide2"]).cards.map((c) => c.id), ["card_2"], "고른 항목이 인용한 카드만 보낸다");
 });

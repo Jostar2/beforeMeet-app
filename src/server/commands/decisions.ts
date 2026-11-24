@@ -8,6 +8,7 @@ import { buildPrecedentSnapshot } from "../precedent-snapshot";
 import { loadAgenda } from "./cases";
 import { createRun } from "@/ai/jobs";
 import { briefItemKeys } from "@/domain/brief";
+import { contentTargetIds, freeTargetIds, overlappingLive } from "../decision-targets";
 import { conflict, forbidden, invalid, notFound } from "@/domain/errors";
 import { precedentCode } from "@/domain/ids";
 import type { AgendaItem, Concern, Decision, Id } from "@/domain/types";
@@ -40,30 +41,27 @@ function loadConcern(ctx: Ctx, actor: Actor, concernId: Id): Concern {
   return c;
 }
 
-/** 같은 안건에 진행 중(draft)이거나 승인된 결정. */
-function liveDecisions(ctx: Ctx, meetingId: Id, agendaId: Id, exceptId: Id | null = null): Decision[] {
-  return list(ctx.db, "decisions", { meetingId, agendaId })
-    .filter((d) => d.id !== exceptId && (d.status === "draft" || d.status === "approved"));
-}
-
 /**
- * 같은 안건에 작성 중인 결정이 있으면 막는다. 승인된 결정도 막되, supersedes가 그 승인된 결정의 판례를 가리키면
- * 대체하려는 새 결정이므로 허용한다(이미 대체된 옛 판례의 결정도 막지 않는다).
+ * 같은 근거(갈린 지점·정렬 항목)에 이미 작성 중인 결정이 있으면 막는다. 승인된 결정도 막되, supersedes가 그 승인된 결정의
+ * 판례를 가리키면 대체하려는 새 결정이므로 허용한다(이미 대체된 옛 판례의 결정도 막지 않는다).
+ * 한 안건에 결정을 여러 건 둘 수 있으므로 같은 안건이라는 이유만으로는 막지 않는다. 연결 대상이 비어 있는 결정은 안건 전체에 해당한다.
  */
-function requireNoLiveDecision(ctx: Ctx, meetingId: Id, agendaId: Id, exceptId: Id | null = null, supersedes: Id | null = null): void {
-  requireNoBlockingApproved(ctx, meetingId, agendaId, exceptId, supersedes);
-  if (liveDecisions(ctx, meetingId, agendaId, exceptId).some((d) => d.status === "draft")) throw invalid("이 안건에는 이미 작성 중인 결정이 있습니다.");
+function requireNoLiveDecision(ctx: Ctx, meetingId: Id, agendaId: Id, divergenceIds: readonly Id[], exceptId: Id | null = null, supersedes: Id | null = null): void {
+  requireNoBlockingApproved(ctx, meetingId, agendaId, divergenceIds, exceptId, supersedes);
+  if (overlappingLive(ctx.db, meetingId, agendaId, divergenceIds, exceptId).some((d) => d.status === "draft")) {
+    throw invalid("이 안건의 같은 갈린 지점에 이미 작성 중인 결정이 있습니다. 그 결정을 고치거나, 다른 갈린 지점을 연결하세요.");
+  }
 }
 
-function requireNoBlockingApproved(ctx: Ctx, meetingId: Id, agendaId: Id, exceptId: Id | null, supersedes: Id | null): void {
-  const blocking = liveDecisions(ctx, meetingId, agendaId, exceptId).filter((d) => {
+function requireNoBlockingApproved(ctx: Ctx, meetingId: Id, agendaId: Id, divergenceIds: readonly Id[], exceptId: Id | null, supersedes: Id | null): void {
+  const blocking = overlappingLive(ctx.db, meetingId, agendaId, divergenceIds, exceptId).filter((d) => {
     if (d.status !== "approved") return false;
     if (supersedes === null) return true;
     if (d.precedentId === supersedes) return false;
     const p = d.precedentId ? get(ctx.db, "precedents", { id: d.precedentId }) : null;
     return !(p && p.status === "superseded");
   });
-  if (blocking.length > 0) throw invalid("이 안건에는 이미 승인된 결정이 있습니다. 바꾸려면 그 결정의 판례를 대체하는 새 결정을 쓰세요.");
+  if (blocking.length > 0) throw invalid("같은 갈린 지점에 이미 승인된 결정이 있습니다. 바꾸려면 그 결정의 판례를 대체하는 새 결정을 쓰세요.");
 }
 
 /**
@@ -214,9 +212,19 @@ export const decisionHandlers: HandlerMap = {
 
   "draft-decision": (ctx, actor, cmd) => {
     requireOwner(ctx, actor, cmd.agendaId);
-    if (acceptedDecisionBasisIds(ctx, actor.meetingId, cmd.agendaId).size === 0) throw invalid("이 안건에 수락된 갈린 지점이 없어 AI 초안을 만들 수 없습니다.");
-    requireNoLiveDecision(ctx, actor.meetingId, cmd.agendaId);
-    const runId = createRun(ctx, actor, { stage: "decision-draft", agendaId: cmd.agendaId });
+    const targets = contentTargetIds(ctx.db, actor.meetingId, cmd.agendaId);
+    const free = freeTargetIds(ctx.db, actor.meetingId, cmd.agendaId);
+    if (targets.length === 0) {
+      const ownerItems = list(ctx.db, "divergences", { meetingId: actor.meetingId, agendaId: cmd.agendaId, status: "accepted" }).filter((d) => d.category === "owner").length;
+      throw invalid(ownerItems > 0
+        ? `이 안건에는 결정할 내용 항목이 없고, 결정권자가 정해지지 않았다는 항목 ${ownerItems}개가 있습니다. 먼저 누가 정할지부터 정하세요.`
+        : "이 안건에는 결정할 내용 항목(처리 경로가 결정인 갈린 지점)이 없어 AI 초안을 만들 수 없습니다. 알릴 항목은 알리면 풀립니다.");
+    }
+    const chosen = cmd.divergenceIds ? [...new Set(cmd.divergenceIds)] : free;
+    if (chosen.length === 0) throw invalid("이 안건의 결정할 내용 항목이 모두 이미 결정에 연결돼 있습니다.");
+    if (chosen.some((id) => !targets.includes(id))) throw invalid("AI 초안은 이 안건의 수락된 내용 결정 항목에 대해서만 만들 수 있습니다.");
+    if (chosen.some((id) => !free.includes(id))) throw invalid("고른 항목 중 이미 다른 결정에 연결된 것이 있습니다.");
+    const runId = createRun(ctx, actor, { stage: "decision-draft", agendaId: cmd.agendaId, divergenceIds: chosen });
     return { result: { runId }, afterCommit: [() => ctx.ai.start(runId)] };
   },
 
@@ -237,7 +245,7 @@ export const decisionHandlers: HandlerMap = {
     const now = ctx.now();
 
     if (cmd.decisionId === null) {
-      requireNoLiveDecision(ctx, actor.meetingId, cmd.agendaId, null, cmd.supersedes);
+      requireNoLiveDecision(ctx, actor.meetingId, cmd.agendaId, divergenceIds, null, cmd.supersedes);
       const id = ctx.newId("decision");
       insert(ctx.db, "decisions", {
         id, meetingId: actor.meetingId, agendaId: cmd.agendaId, ...fields, origin: "manual", aiRunId: null,
@@ -252,9 +260,9 @@ export const decisionHandlers: HandlerMap = {
     if (d.agendaId !== cmd.agendaId) throw invalid("결정의 안건이 맞지 않습니다.");
     if (d.status === "approved") throw invalid("승인된 결정은 고칠 수 없습니다. 새 결정으로 판례를 대체하세요.");
     if (cmd.expectedRevision === null || d.revision !== cmd.expectedRevision) throw conflict();
-    if (d.status !== "draft") requireNoLiveDecision(ctx, actor.meetingId, cmd.agendaId, d.id, cmd.supersedes);
+    if (d.status !== "draft") requireNoLiveDecision(ctx, actor.meetingId, cmd.agendaId, divergenceIds, d.id, cmd.supersedes);
     // draft를 고칠 때도 대체 대상을 빼면 승인된 결정과 겹치므로 막는다.
-    else requireNoBlockingApproved(ctx, actor.meetingId, cmd.agendaId, d.id, cmd.supersedes);
+    else requireNoBlockingApproved(ctx, actor.meetingId, cmd.agendaId, divergenceIds, d.id, cmd.supersedes);
     const revision = d.revision + 1;
     update(ctx.db, "decisions", { id: d.id }, {
       ...fields, status: "draft", revision, origin: d.origin === "ai-draft" ? "ai-edited" : d.origin,
@@ -270,7 +278,7 @@ export const decisionHandlers: HandlerMap = {
     if (d.status === "approved") throw invalid("승인된 결정의 상태는 바꿀 수 없습니다.");
     if (d.revision !== cmd.expectedRevision) throw conflict();
     if (d.status === cmd.status) throw invalid("이미 그 상태입니다.");
-    if (cmd.status === "draft") requireNoLiveDecision(ctx, actor.meetingId, d.agendaId, d.id, d.supersedes);
+    if (cmd.status === "draft") requireNoLiveDecision(ctx, actor.meetingId, d.agendaId, d.divergenceIds, d.id, d.supersedes);
     // 내용이 바뀌지 않으므로 revision은 그대로 둔다.
     update(ctx.db, "decisions", { id: d.id }, { status: cmd.status, updatedAt: ctx.now() });
     emit(ctx, { meetingId: actor.meetingId, actorId: actor.participantId, type: "decision.status-changed", targetType: "decision", targetId: d.id, revision: d.revision, payload: { from: d.status, to: cmd.status } });
@@ -291,7 +299,7 @@ export const decisionHandlers: HandlerMap = {
     // 저장 뒤 연결이 풀렸을 수 있으므로 승인할 때도 범위를 다시 본다.
     const old = d.supersedes ? loadSupersedable(ctx, d.meetingId, d.supersedes) : null;
     if (old && old.status !== "active") throw invalid("대체할 판례가 이미 대체되었습니다. 결정을 다시 저장하세요.");
-    requireNoBlockingApproved(ctx, d.meetingId, d.agendaId, d.id, d.supersedes);
+    requireNoBlockingApproved(ctx, d.meetingId, d.agendaId, d.divergenceIds, d.id, d.supersedes);
 
     const now = ctx.now();
     const approved: Decision = { ...d, status: "approved", approvedRevision: d.revision, approvedAt: now };

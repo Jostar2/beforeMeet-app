@@ -15,6 +15,12 @@
 /* 안건 질문(h3)이 섹션의 기준점(16/600 ink), 그 아래 결정문(h4)은 14/600. 여러 결정을 훑을 때 무엇의 결정인지 먼저 보인다 */
 .agendaTitle { flex: 1 1 260px; min-width: 0; font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 
+/* 한 안건의 결정 여러 건: 건 사이는 가는 구분선, 건 제목은 14/600 */
+.block { display: grid; gap: var(--space-3); min-width: 0; }
+.newBlock { display: grid; gap: var(--space-3); min-width: 0; padding-top: var(--space-4); border-top: 1px solid var(--line-subtle); }
+.blockHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
+.blockTitle { flex: 1 1 220px; min-width: 0; margin: 0; font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+
 /* 갈린 지점(상자 없음, 행 구분선) */
 .divList { display: grid; margin: 0; padding: 0; list-style: none; }
 .divItem { display: grid; gap: 2px; padding: var(--space-2) 0; }

@@ -6,6 +6,7 @@ import { computeDraftBrief } from "./brief-input";
 import { planView } from "./usage";
 import { forbidden, notFound } from "@/domain/errors";
 import { alignMode, missingSubmitters } from "@/domain/align-mode";
+import { uncoveredTargets, type BasisLike } from "@/domain/decision-basis";
 import { refKey } from "@/domain/ids";
 import type {
   ActionItem, AgendaItem, AiRun, Alignment, CaseAnswer, Concern, Decision, Divergence, DomainEvent, Id, Paraphrase, Ref, StanceCard, Summary,
@@ -482,7 +483,17 @@ function computeTodos(t: TodoInput): Todo[] {
     const hasBasis = t.allDivergences.some((d) => d.agendaId === a.id && d.status === "accepted")
       || t.alignments.some((aln) => aln.agendaId === a.id && aln.bucket === "decide" && aln.status === "accepted" && !aln.evidenceChanged);
     if (!hasBasis) continue;
-    if (t.decisions.some((d) => d.agendaId === a.id && (d.status === "draft" || d.status === "approved"))) continue;
+    const live = t.decisions.filter((d) => d.agendaId === a.id && (d.status === "draft" || d.status === "approved"));
+    if (live.length > 0) {
+      // 한 안건에 결정을 여러 건 둘 수 있다. 아직 어떤 결정에도 연결되지 않은 내용 결정 항목이 남아 있으면 이어서 쓰게 한다.
+      const items: BasisLike[] = [
+        ...t.allDivergences.filter((d) => d.agendaId === a.id && d.status === "accepted"),
+        ...t.alignments.filter((aln) => aln.agendaId === a.id && aln.bucket === "decide" && aln.status === "accepted" && !aln.evidenceChanged),
+      ].map((x) => ({ id: x.id, category: x.category, route: x.route }));
+      const left = uncoveredTargets(items, live).length;
+      if (left > 0) todos.push({ kind: "write-decision", label: `남은 결정 쓰기(${left}개): ${a.question}`, tab: "decisions", targetId: a.id });
+      continue;
+    }
     todos.push({ kind: "write-decision", label: `결정문 쓰기: ${a.question}`, tab: "decisions", targetId: a.id });
   }
 

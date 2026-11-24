@@ -185,9 +185,9 @@ test("draft-decision 거부: 결정권자 아님, 결정권자 없는 안건, ac
   rejects(() => run(ctx, ORG, { type: "draft-decision", agendaId: "agd_1" }), "forbidden");
   rejects(() => run(ctx, ORG, { type: "draft-decision", agendaId: "agd_3" }), "invalid", /결정권자가 없는/);
   ctx.db.prepare("UPDATE divergences SET status = 'candidate' WHERE id = 'div_2'").run();
-  rejects(() => run(ctx, OWN, { type: "draft-decision", agendaId: "agd_2" }), "invalid", /수락된 갈린 지점이 없어/);
+  rejects(() => run(ctx, OWN, { type: "draft-decision", agendaId: "agd_2" }), "invalid", /결정할 내용 항목/);
   save(ctx);
-  rejects(() => run(ctx, OWN, { type: "draft-decision", agendaId: "agd_1" }), "invalid", /작성 중인 결정/);
+  rejects(() => run(ctx, OWN, { type: "draft-decision", agendaId: "agd_1" }), "invalid", /이미 결정에 연결/);
 });
 
 test("draft-decision 성공: decision-draft 실행을 만들고 커밋 뒤 시작한다", { todo: AI_TODO }, () => {
@@ -525,4 +525,70 @@ test("정렬(alignments) 통합: decide-aln·inform-aln 열린 이의 차단 및
   const approved = approve(ctx, decisionId);
   const snap = get(ctx.db, "precedents", { id: approved.precedentId })!.snapshot;
   assert.deepEqual(snap.divergences, [{ category: "constraint", route: "decide", summary: "정렬로 찾은 기한 충돌" }]);
+});
+
+// ── 한 안건에 결정 여러 건: 근거(갈린 지점)가 겹치지 않으면 따로 쓰고 따로 승인한다 ──
+
+test("한 안건에 결정 여러 건: 겹치지 않는 갈린 지점이면 각각 쓰고, 겹치면 거부한다", () => {
+  const ctx = setup();
+  divergence(ctx, "div_1b", { agendaId: "agd_1", category: "term" });
+  const a = save(ctx, { divergenceIds: ["div_1"], statement: "완료는 배포까지" });
+  const b = save(ctx, { divergenceIds: ["div_1b"], statement: "용어 '완료'는 릴리스 노트에 쓴다" });
+  assert.notEqual(a.decisionId, b.decisionId);
+  assert.equal(list(ctx.db, "decisions", { agendaId: "agd_1" }).length, 2);
+  rejects(() => save(ctx, { divergenceIds: ["div_1", "div_1b"] }), "invalid", /같은 갈린 지점에 이미 작성 중/);
+  rejects(() => save(ctx, { divergenceIds: [] }), "invalid", /작성 중/);
+});
+
+test("한 안건에 결정 여러 건: 다른 결정에 건 이의는 승인을 막지 않고, 승인마다 판례가 하나씩 생긴다", () => {
+  const ctx = setup();
+  divergence(ctx, "div_1b", { agendaId: "agd_1", category: "term" });
+  const a = save(ctx, { divergenceIds: ["div_1"], statement: "완료는 배포까지" });
+  const b = save(ctx, { divergenceIds: ["div_1b"], statement: "용어 '완료'는 릴리스 노트에 쓴다" });
+  const concern = raise(ctx, B, "decision", b.decisionId);
+  const first = approve(ctx, a.decisionId);
+  assert.match(first.code, /^BM-\d+$/);
+  rejects(() => approve(ctx, b.decisionId), "invalid", /열린 이의가 1개/);
+  run(ctx, B, { type: "resolve-concern", concernId: concern });
+  const second = approve(ctx, b.decisionId);
+  assert.notEqual(first.precedentId, second.precedentId);
+  assert.equal(list(ctx.db, "precedents").length, 2);
+  // 승인된 결정이 가리키는 갈린 지점을 새 결정이 다시 가리킬 수 없다(대체하는 경우만 가능)
+  rejects(() => save(ctx, { divergenceIds: ["div_1"] }), "invalid", /이미 승인된 결정/);
+});
+
+// ── AI 결정 초안: 결정할 내용(처리 경로 결정, 유형이 결정권자가 아닌 것)만 ──
+
+test("draft-decision: 알림·결정권자 유형 항목은 결정 입력에서 빠지고, 고르지 않으면 남은 내용 결정 항목 전부를 쓴다", () => {
+  const ctx = setup();
+  ctx.ai = { start: () => {}, drain: async () => {} };
+  divergence(ctx, "div_1inform", { agendaId: "agd_1", category: "constraint", route: "inform", inform: { fromId: "par_b", toIds: ["par_own"], what: "한도" } });
+  divergence(ctx, "div_1owner", { agendaId: "agd_1", category: "owner" });
+  divergence(ctx, "div_1c", { agendaId: "agd_1", category: "priority" });
+  const r = run(ctx, OWN, { type: "draft-decision", agendaId: "agd_1" }) as { runId: string };
+  const request = get(ctx.db, "aiRuns", { id: r.runId })!.request as { divergenceIds?: string[] };
+  assert.deepEqual([...(request.divergenceIds ?? [])].sort(), ["div_1", "div_1c"]);
+});
+
+test("draft-decision: 고른 항목만, 이미 결정에 연결된 항목·내용 결정 항목이 아닌 것은 거부한다", () => {
+  const ctx = setup();
+  ctx.ai = { start: () => {}, drain: async () => {} };
+  divergence(ctx, "div_1inform", { agendaId: "agd_1", category: "constraint", route: "inform", inform: { fromId: "par_b", toIds: ["par_own"], what: "한도" } });
+  divergence(ctx, "div_1c", { agendaId: "agd_1", category: "priority" });
+  const one = run(ctx, OWN, { type: "draft-decision", agendaId: "agd_1", divergenceIds: ["div_1c"] }) as { runId: string };
+  assert.deepEqual((get(ctx.db, "aiRuns", { id: one.runId })!.request as { divergenceIds?: string[] }).divergenceIds, ["div_1c"]);
+  rejects(() => run(ctx, OWN, { type: "draft-decision", agendaId: "agd_1", divergenceIds: ["div_1inform"] }), "invalid", /내용 결정 항목/);
+  // 같은 안건의 AI 초안은 한 번에 하나만 돈다. 첫 실행이 끝난 것으로 보고 다음을 요청한다.
+  ctx.db.prepare("UPDATE aiRuns SET status = 'succeeded' WHERE id = ?").run(one.runId);
+  save(ctx, { divergenceIds: ["div_1c"] });
+  rejects(() => run(ctx, OWN, { type: "draft-decision", agendaId: "agd_1", divergenceIds: ["div_1c"] }), "invalid", /이미 다른 결정/);
+  const rest = run(ctx, OWN, { type: "draft-decision", agendaId: "agd_1" }) as { runId: string };
+  assert.deepEqual((get(ctx.db, "aiRuns", { id: rest.runId })!.request as { divergenceIds?: string[] }).divergenceIds, ["div_1"]);
+});
+
+test("draft-decision: 내용 결정 항목이 없고 결정권자 불명 항목만 있으면 먼저 정할 것을 알려 준다", () => {
+  const ctx = setup();
+  ctx.db.prepare("UPDATE divergences SET status = 'declined' WHERE id = 'div_2'").run();
+  divergence(ctx, "div_2owner", { agendaId: "agd_2", category: "owner" });
+  rejects(() => run(ctx, OWN, { type: "draft-decision", agendaId: "agd_2" }), "invalid", /누가 정할지부터/);
 });

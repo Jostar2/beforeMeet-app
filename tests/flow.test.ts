@@ -622,7 +622,8 @@ test("흐름 전체(dispatch): 등록부터 판례 대체까지, 매 단계 모�
   rejects(() => run(ctx, A.백엔드, { type: "raise-concern", targetType: "divergence", targetId: c4.id, text: "x" }), "not_found");
   rejects(() => run(ctx, A.PM, { type: "raise-concern", targetType: "divergence", targetId: c4.id, text: "x" }), "invalid", /수락된 갈린 지점에만/);
   const con1 = run(ctx, A.백엔드, { type: "raise-concern", targetType: "brief-item", targetId: `decide:${a1}`, text: "결제사 한도를 빠뜨렸다" }).concernId as string;
-  const con2 = run(ctx, A.인프라, { type: "raise-concern", targetType: "divergence", targetId: c1.id, text: "큐 대기 시간도 알려야 한다" }).concernId as string;
+  // 결정에 연결된 갈린 지점(c2)에 건 이의가 승인을 막는다. AI 초안은 알림 항목(c1)을 연결하지 않으므로 c1에 건 이의는 이 결정을 막지 않는다.
+  const con2 = run(ctx, A.인프라, { type: "raise-concern", targetType: "divergence", targetId: c2.id, text: "큐 대기 시간도 알려야 한다" }).concernId as string;
   rejects(() => run(ctx, A.디자인, { type: "resolve-concern", concernId: con1 }), "forbidden");
   rejects(() => run(ctx, A.디자인, { type: "dismiss-concern", concernId: con2, reason: "x" }), "forbidden");
   v = snap("이의");
@@ -641,8 +642,8 @@ test("흐름 전체(dispatch): 등록부터 판례 대체까지, 매 단계 모�
   const decision = list(ctx.db, "decisions", { meetingId: created.meetingId })[0];
   assert.equal(decision.origin, "ai-draft");
   assert.equal(decision.status, "draft", "AI는 draft까지만");
-  assert.deepEqual(decision.divergenceIds, [c1.id, c2.id]);
-  rejects(() => run(ctx, A.PM, { type: "draft-decision", agendaId: a1 }), "invalid", /이미 작성 중/);
+  assert.deepEqual(decision.divergenceIds, [c2.id], "AI 초안은 내용 결정 항목(c2)만 받는다. 알림 항목(c1)은 결정 입력에 넣지 않는다");
+  rejects(() => run(ctx, A.PM, { type: "draft-decision", agendaId: a1 }), "invalid", /이미 결정에 연결/);
   v = snap("결정 초안");
   assert.equal(v.PM.readiness.phase, "deciding");
   assert.ok(v.PM.todos.some((t) => t.kind === "approve-decision" && t.targetId === decision.id));

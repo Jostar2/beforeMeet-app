@@ -1,5 +1,6 @@
 // 결정문 초안. 입력은 안건, accepted 갈린 지점, 그 인용 카드·답뿐(권한 경계). 결과는 Decision draft(origin ai-draft).
 import type { Id } from "@/domain/types";
+import { isContentDecision } from "@/domain/decision-basis";
 import { notFound } from "@/domain/errors";
 import type { StageSetting } from "@/domain/view-types";
 import type { AiTransport } from "../transport";
@@ -30,7 +31,11 @@ export interface DraftDecision {
   confirmation: string | null;
 }
 
-export function buildDecisionDraftInput(snapshot: SharedSnapshot, agendaId: Id): DecisionDraftInput {
+/**
+ * 입력은 내용 결정 항목만(알림·목적 명확화·결정권자 유형은 제외). divergenceIds가 있으면 그 가운데서만 고른다.
+ * 알림 항목까지 한 결정에 섞으면 하나의 문장이 여러 쟁점을 한꺼번에 확정하거나, 결정권자가 정해지지 않은 쟁점의 내용을 확정하게 된다.
+ */
+export function buildDecisionDraftInput(snapshot: SharedSnapshot, agendaId: Id, divergenceIds?: readonly Id[]): DecisionDraftInput {
   const agenda = snapshot.agenda.find((a) => a.id === agendaId);
   if (!agenda) throw notFound("안건");
   const decideAlns = (snapshot.alignments ?? [])
@@ -45,7 +50,9 @@ export function buildDecisionDraftInput(snapshot: SharedSnapshot, agendaId: Id):
       citations: a.citations,
       inform: a.inform,
     }));
-  const divs = [...snapshot.divergences.filter((d) => d.agendaId === agendaId), ...decideAlns];
+  const pick = divergenceIds ? new Set(divergenceIds) : null;
+  const divs = [...snapshot.divergences.filter((d) => d.agendaId === agendaId), ...decideAlns]
+    .filter((d) => isContentDecision(d) && (pick === null || pick.has(d.id)));
   const cited = new Set(divs.flatMap((d) => d.citations.map((r) => `${r.type}:${r.id}`)));
   const cards = snapshot.cards
     .filter((c) => cited.has(`card:${c.id}`))

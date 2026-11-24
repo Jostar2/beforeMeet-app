@@ -7,6 +7,7 @@ import { DomainError, forbidden, invalid, notFound } from "@/domain/errors";
 import type { Db } from "@/server/db";
 import { transaction } from "@/server/db";
 import { get, insert, list, query, update } from "@/server/repo";
+import { contentTargetIds, overlappingLive } from "@/server/decision-targets";
 import { getPlan, getStageSetting } from "@/server/settings";
 import { meetingChars, monthChars } from "@/server/usage";
 import { judgeUsage, modelUsageWeight, weightedChars, type UsageEstimate } from "@/domain/plan";
@@ -41,7 +42,7 @@ export type RunRequest =
   | { stage: "extract"; artifactIds: Id[] }
   | { stage: "cases"; agendaId: Id }
   | { stage: "compare"; agendaId: Id | null } // null = 회의 목적 비교
-  | { stage: "decision-draft"; agendaId: Id }
+  | { stage: "decision-draft"; agendaId: Id; divergenceIds?: Id[] }
   | { stage: "compress"; agendaId: Id }
   | { stage: "align"; agendaId: Id; force?: boolean };
 
@@ -136,7 +137,7 @@ export function buildInput(db: Db, meetingId: Id, actorId: Id, request: RunReque
     case "compare":
       return { stage: "compare", input: buildCompareInput(loadSharedSnapshot(db, meetingId), request.agendaId) };
     case "decision-draft":
-      return { stage: "decision-draft", input: buildDecisionDraftInput(loadSharedSnapshot(db, meetingId), request.agendaId) };
+      return { stage: "decision-draft", input: buildDecisionDraftInput(loadSharedSnapshot(db, meetingId), request.agendaId, request.divergenceIds) };
     case "compress": {
       const meeting = get(db, "meetings", { id: meetingId });
       if (!meeting) throw notFound("회의");
@@ -231,10 +232,6 @@ function loadAgenda(ctx: Ctx, actor: Actor, agendaId: Id) {
   return agenda;
 }
 
-function hasOpenDecision(db: Db, agendaId: Id): boolean {
-  return list(db, "decisions", { agendaId }).some((d) => d.status === "draft" || d.status === "approved");
-}
-
 function authorize(ctx: Ctx, actor: Actor, request: RunRequest): void {
   switch (request.stage) {
     case "extract": {
@@ -260,7 +257,9 @@ function authorize(ctx: Ctx, actor: Actor, request: RunRequest): void {
       const agenda = loadAgenda(ctx, actor, request.agendaId);
       if (!agenda.ownerId) throw invalid("결정권자가 없는 안건은 결정을 쓸 수 없습니다. 여는 사람이 결정권자를 정하면 풀립니다.");
       if (agenda.ownerId !== actor.participantId) throw forbidden("이 안건의 결정권자만 AI 초안을 요청할 수 있습니다.");
-      if (hasOpenDecision(ctx.db, agenda.id)) throw invalid("이미 작성 중이거나 승인된 결정이 있습니다. 그 결정을 고치세요.");
+      // 어떤 항목을 결정할지는 draft-decision 명령이 정해 request에 담는다. 담지 않은 요청은 이 안건의 내용 결정 항목 전부로 본다.
+      const targets = request.divergenceIds ?? contentTargetIds(ctx.db, actor.meetingId, agenda.id);
+      if (targets.length > 0 && overlappingLive(ctx.db, actor.meetingId, agenda.id, targets, null).length > 0) throw invalid("같은 갈린 지점에 이미 작성 중이거나 승인된 결정이 있습니다. 그 결정을 고치세요.");
       return;
     }
     case "compress": {
@@ -307,7 +306,7 @@ function checkPreconditions(si: StageInput): void {
       if (si.input.scope === "goal" && si.input.participants.length < 2) throw invalid("목적 이해 카드를 낸 참석자가 2명 이상이어야 목적을 비교할 수 있습니다.");
       return;
     case "decision-draft":
-      if (si.input.divergences.length === 0) throw invalid("이 안건에 수락된 갈린 지점이 없어 AI 초안을 만들 수 없습니다. 결정문을 직접 쓰세요.");
+      if (si.input.divergences.length === 0) throw invalid("이 안건에 결정할 내용 항목이 없어 AI 초안을 만들 수 없습니다. 결정문을 직접 쓰세요.");
       return;
     case "compress":
       if (si.input.materials.length === 0) throw invalid("이 안건에 쓴 답변이나 붙여넣은 자료가 없어 압축할 수 없습니다.");
@@ -515,7 +514,7 @@ function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean
       const d = result.output;
       const agenda = get(ctx.db, "agenda", { id: d.agendaId });
       if (!agenda || agenda.ownerId !== run.actorId) throw invalid("실행 중 결정권자가 바뀌어 초안을 저장하지 않았습니다.");
-      if (hasOpenDecision(ctx.db, d.agendaId)) throw invalid("이미 작성 중인 결정이 있습니다");
+      if (overlappingLive(ctx.db, run.meetingId, d.agendaId, d.divergenceIds, null).length > 0) throw invalid("그 사이 같은 갈린 지점에 작성 중이거나 승인된 결정이 생겨 초안을 저장하지 않았습니다.");
       // 실행 중 입력이 바뀌었거나 연결한 갈린 지점·정렬 항목의 근거가 바뀌었으면 승인 전에 다시 확인하게 한다.
       const evidenceChanged = staleInput || d.divergenceIds.some((id) =>
         get(ctx.db, "divergences", { id })?.evidenceChanged === true
@@ -692,7 +691,7 @@ export function runRequestOf(command: Command): RunRequest | null {
     case "run-align": return { stage: "align", agendaId: command.agendaId, ...(command.force ? { force: true } : {}) };
     case "generate-cases": return { stage: "cases", agendaId: command.agendaId };
     case "run-comparison": return { stage: "compare", agendaId: command.agendaId };
-    case "draft-decision": return { stage: "decision-draft", agendaId: command.agendaId };
+    case "draft-decision": return { stage: "decision-draft", agendaId: command.agendaId, ...(command.divergenceIds ? { divergenceIds: [...new Set(command.divergenceIds)] } : {}) };
     default: return null;
   }
 }

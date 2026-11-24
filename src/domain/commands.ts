@@ -110,7 +110,8 @@ export const CommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("dismiss-concern"), concernId: id, reason: text(1000) }),
 
   // 결정 (결정권자)
-  z.strictObject({ type: z.literal("draft-decision"), agendaId: id }),
+  // divergenceIds: AI 초안으로 결정할 내용 결정 항목. 없으면 아직 결정에 연결되지 않은 내용 결정 항목 전부.
+  z.strictObject({ type: z.literal("draft-decision"), agendaId: id, divergenceIds: z.array(id).min(1).max(30).optional() }),
   z.strictObject({ type: z.literal("save-decision"), agendaId: id, decisionId: id.nullable(), expectedRevision: rev.nullable(), divergenceIds: z.array(id).max(30), statement: z.string().trim().max(4000), rationale: z.string().trim().max(4000), dissent: optText(4000), consequences: optText(4000), confirmation: optText(4000), reviewAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), appliesWhen: optText(2000), supersedes: id.nullable() }),
   z.strictObject({ type: z.literal("set-decision-status"), decisionId: id, status: z.enum(["rejected", "postponed", "draft"]), expectedRevision: rev }),
   z.strictObject({ type: z.literal("approve-decision"), decisionId: id, expectedRevision: rev }),

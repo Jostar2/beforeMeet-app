@@ -21,7 +21,7 @@ import { NextAction } from "../../kit/NextAction";
 import { DecisionOriginTag } from "../../kit/OriginTag";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { RunStatus } from "../../kit/RunStatus";
-import { CATEGORY_LABEL, DECISION_STATUS_LABEL } from "../../labels";
+import { CATEGORY_LABEL, DECISION_STATUS_LABEL, ROUTE_LABEL } from "../../labels";
 import type { TabProps } from "../types";
 import { blockingConcerns, isLive } from "./model";
 import styles from "./decisions.module.css";
@@ -38,7 +38,7 @@ interface Form {
   divergenceIds: string[];
 }
 
-function formOf(d: Decision | null, divergences: Divergence[]): Form {
+function formOf(d: Decision | null, divergences: Divergence[], defaultIds?: string[]): Form {
   return {
     statement: d?.statement ?? "",
     rationale: d?.rationale ?? "",
@@ -48,7 +48,7 @@ function formOf(d: Decision | null, divergences: Divergence[]): Form {
     reviewAt: d?.reviewAt ?? "",
     appliesWhen: d?.appliesWhen ?? "",
     supersedes: d?.supersedes ?? "",
-    divergenceIds: d ? [...d.divergenceIds] : divergences.map((x) => x.id),
+    divergenceIds: d ? [...d.divergenceIds] : (defaultIds ?? divergences.map((x) => x.id)),
   };
 }
 
@@ -90,7 +90,12 @@ function approveReasons(decision: Decision, agenda: AgendaItem, view: MeetingVie
 export interface DecisionEditorProps {
   agenda: AgendaItem;
   decision: Decision | null;
+  /** 이 결정에 연결할 수 있는 갈린 지점·정렬 항목(다른 결정에 이미 연결된 것은 뺀다). */
   divergences: Divergence[];
+  /** 새 결정의 처음 선택: 결정할 내용 항목만(알림·목적·결정권자 항목은 직접 고를 때만 연결). */
+  defaultIds?: string[];
+  /** AI 초안을 받을 수 있는 항목(내용 결정 항목). 비면 AI 초안 버튼이 없다. */
+  draftTargetIds?: string[];
   view: MeetingView;
   send: TabProps["send"];
   precedents: PrecedentListItem[] | null;
@@ -99,9 +104,10 @@ export interface DecisionEditorProps {
   onApproved: (result: { code?: string; precedentId?: string }) => void;
 }
 
-export function DecisionEditor({ agenda, decision, divergences, view, send, precedents, precedentsError, run, onApproved }: DecisionEditorProps) {
-  const baseKey = decision ? `${decision.id}:${decision.revision}:${decision.status}` : "new";
-  const base = formOf(decision, divergences);
+export function DecisionEditor({ agenda, decision, divergences, defaultIds, draftTargetIds, view, send, precedents, precedentsError, run, onApproved }: DecisionEditorProps) {
+  // 새 결정은 연결할 수 있는 항목이 바뀌면(다른 결정을 저장한 뒤 등) 선택을 새 값으로 맞춘다.
+  const baseKey = decision ? `${decision.id}:${decision.revision}:${decision.status}` : `new:${divergences.map((d) => d.id).join(",")}`;
+  const base = formOf(decision, divergences, defaultIds);
   const [form, setForm] = useState<Form>(base);
   const [synced, setSynced] = useState<{ key: string; base: Form }>({ key: baseKey, base });
   const [remoteChanged, setRemoteChanged] = useState(false);
@@ -110,7 +116,7 @@ export function DecisionEditor({ agenda, decision, divergences, view, send, prec
   const [confirming, setConfirming] = useState(false);
   const [reviewDateError, setReviewDateError] = useState<string | null>(null);
   const [optionalOpen, setOptionalOpen] = useState(() => OPTIONAL.some(({ key }) => (base[key] as string).trim()));
-  const reviewDateId = `decision-review-date-${agenda.id}`;
+  const reviewDateId = `decision-review-date-${decision?.id ?? "new"}-${agenda.id}`;
 
   // 서버 쪽 결정이 바뀌면(저장, AI 초안 도착, 다른 탭) 고치던 것이 없을 때만 양식을 새 값으로 맞춘다.
   if (synced.key !== baseKey) {
@@ -125,6 +131,8 @@ export function DecisionEditor({ agenda, decision, divergences, view, send, prec
   }
 
   const dirty = !sameForm(form, base);
+  // AI 초안 요청은 연결 항목을 고르는 것과 무관하게, 적던 글이 있을 때만 막는다.
+  const textDirty = !sameForm({ ...form, divergenceIds: base.divergenceIds }, base);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
   const activeRun = !!run && (run.status === "queued" || run.status === "running");
   const meId = view.me.participantId;
@@ -170,15 +178,24 @@ export function DecisionEditor({ agenda, decision, divergences, view, send, prec
     }), "저장했습니다.");
   };
 
-  const requestDraft = () => act("draft", () => send({ type: "draft-decision", agendaId: agenda.id }), null);
+  // AI 초안은 고른 항목 가운데 내용 결정 항목에 대해서만 받는다(알림·목적·결정권자 항목은 서버가 받지 않는다).
+  const draftTargets = draftTargetIds ?? divergences.map((d) => d.id);
+  const pickedForDraft = form.divergenceIds.filter((id) => draftTargets.includes(id));
+  const requestDraft = () => {
+    if (pickedForDraft.length === 0) {
+      setMessage({ tone: "warn", text: "AI 초안을 받으려면 '연결할 갈린 지점'에서 결정할 내용 항목을 하나 이상 고르세요." });
+      return Promise.resolve(false);
+    }
+    return act("draft", () => send({ type: "draft-decision", agendaId: agenda.id, divergenceIds: pickedForDraft }), null);
+  };
   const setStatus = (status: "rejected" | "postponed" | "draft") => decision && act(`status:${status}`, () => send({ type: "set-decision-status", decisionId: decision.id, status, expectedRevision: decision.revision }), `${status === "draft" ? "초안으로 되돌렸습니다" : `${DECISION_STATUS_LABEL[status]}으로 바꿨습니다`}.`);
 
   // AI 초안: 진행 중이거나 승인된 결정이 없고, 수락된 갈린 지점이 있을 때만(서버 조건)
   const draftBlocked = isLive(decision) ? null
-    : divergences.length === 0 ? "이 안건에 수락된 갈린 지점이 없어 AI 초안을 받을 수 없습니다."
-    : dirty ? "적던 내용을 저장하거나 지운 뒤 AI 초안을 받을 수 있습니다."
+    : draftTargets.length === 0 ? "이 안건에는 결정할 내용 항목이 없어 AI 초안을 받을 수 없습니다. 알릴 항목은 알리면 풀리고, 결정권자 항목은 누가 정할지부터 정합니다."
+    : textDirty ? "적던 내용을 저장하거나 지운 뒤 AI 초안을 받을 수 있습니다."
     : null;
-  const canAskDraft = !isLive(decision) && divergences.length > 0;
+  const canAskDraft = !isLive(decision) && draftTargets.length > 0;
 
   const superOptions = (precedents ?? []).filter((p) => p.status === "active" && p.id !== decision?.precedentId);
   const pickedSuper = form.supersedes && !superOptions.some((p) => p.id === form.supersedes) ? form.supersedes : null;
@@ -191,7 +208,7 @@ export function DecisionEditor({ agenda, decision, divergences, view, send, prec
   if (!decision) {
     next = {
       status: canAskDraft ? "결정문 없음 · 다음: AI 초안 받기 또는 직접 쓰기" : "결정문 없음 · 다음: 아래에 직접 쓰기",
-      detail: draftBlocked ?? (canAskDraft ? "이 안건의 수락된 갈린 지점과 인용만 보냅니다. 승인은 직접 합니다." : null),
+      detail: draftBlocked ?? (canAskDraft ? "고른 결정할 내용 항목과 그 인용만 보냅니다. 승인은 직접 합니다." : null),
       action: canAskDraft ? (
         <Button variant="primary" icon={<Sparkles size={14} aria-hidden="true" />} onClick={() => void requestDraft()} loading={busy === "draft" || activeRun} loadingLabel="AI 초안 만드는 중" disabled={!!draftBlocked}>
           AI 초안 받기
@@ -266,7 +283,7 @@ export function DecisionEditor({ agenda, decision, divergences, view, send, prec
               <legend className="sr-only">연결할 갈린 지점</legend>
               <ul className={styles.divList}>
                 {divergences.map((d) => {
-                  const id = `pick-${d.id}`;
+                  const id = `pick-${decision?.id ?? "new"}-${d.id}`;
                   return (
                     <li key={d.id} className={styles.divPick}>
                       <input
@@ -277,7 +294,7 @@ export function DecisionEditor({ agenda, decision, divergences, view, send, prec
                       />
                       <div className={styles.divPickBody}>
                         <label htmlFor={id}>{d.summary}</label>
-                        <Meta items={[CATEGORY_LABEL[d.category], d.evidenceChanged ? "근거 변경됨" : null]} />
+                        <Meta items={[CATEGORY_LABEL[d.category], ROUTE_LABEL[d.route], d.evidenceChanged ? "근거 변경됨" : null]} />
                         {d.citations.length > 0 ? (
                           <CitationList label={`${d.summary} 근거`}>
                             {d.citations.map((r) => <CitationChip key={refKey(r)} citation={view.refIndex[refKey(r)]} />)}

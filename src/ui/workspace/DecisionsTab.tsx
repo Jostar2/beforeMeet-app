@@ -10,7 +10,7 @@ import { EmptyState } from "../kit/EmptyState";
 import { Meta } from "../kit/Meta";
 import { peopleOf, useFocusTarget } from "./brief/shared";
 import { AgendaDecision } from "./decisions/AgendaDecision";
-import { currentDecision, precedentCodeOf } from "./decisions/model";
+import { precedentCodeOf } from "./decisions/model";
 import { resolveFocusId } from "./lock";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
@@ -24,7 +24,7 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
   // 판례 목록이 필요한 때: 내가 결정권자인 안건에 쓸 수 있는 결정이 있거나(대체할 판례 고르기),
   // 승인된 결정의 판례 코드를 타임라인에서 못 찾을 때.
   const needsList = view.me.submitted && (
-    agenda.some((a) => a.ownerId === meId && currentDecision(view.decisions, a.id)?.status !== "approved")
+    agenda.some((a) => a.ownerId === meId)
     || view.decisions.some((d) => d.status === "approved" && !precedentCodeOf(d, view.timeline, null))
   );
   const approvedKey = view.decisions.filter((d) => d.status === "approved").map((d) => d.id).join(",");
@@ -44,7 +44,7 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
   if (agenda.length === 0) return <EmptyState message="안건이 없습니다. 여는 사람이 개요에서 안건을 추가하면 안건별 결정 카드가 생깁니다." />;
 
   const people = peopleOf(view);
-  const decided = agenda.filter((a) => currentDecision(view.decisions, a.id)?.status === "approved").length;
+  const decided = agenda.filter((a) => view.decisions.some((d) => d.agendaId === a.id && d.status === "approved")).length;
   const mine = agenda.filter((a) => a.ownerId === meId).length;
 
   return (

@@ -5,7 +5,8 @@ import { Lock } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { refKey } from "@/domain/ids";
-import type { AgendaItem, Divergence } from "@/domain/types";
+import { coveredByLive, isContentDecision, uncoveredTargets } from "@/domain/decision-basis";
+import type { AgendaItem, AiRun, Decision, Divergence } from "@/domain/types";
 import type { MeetingView, PrecedentListItem } from "@/domain/view-types";
 import { casebookPath, latestRun } from "../../format";
 import { Alert } from "../../kit/Alert";
@@ -23,7 +24,7 @@ import type { TabProps } from "../types";
 import { ActionList } from "./ActionList";
 import { DecisionEditor } from "./DecisionEditor";
 import { DecisionRead } from "./DecisionRead";
-import { blockingConcerns, currentDecision, precedentCodeOf } from "./model";
+import { blockingConcerns, decisionsOfAgenda, precedentCodeOf } from "./model";
 import styles from "./decisions.module.css";
 
 export interface AgendaDecisionProps {
@@ -40,7 +41,7 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
   const meId = view.me.participantId;
   const ownerPresent = !!agenda.ownerId && view.participants.some((p) => p.id === agenda.ownerId);
   const isOwner = ownerPresent && agenda.ownerId === meId;
-  const decision = currentDecision(view.decisions, agenda.id);
+  const decisions = decisionsOfAgenda(view.decisions, agenda.id);
   const decideAlnsAsDivs: Divergence[] = view.alignments
     .filter((a) => a.agendaId === agenda.id && a.bucket === "decide" && a.status === "accepted" && !a.evidenceChanged)
     .map((a) => ({
@@ -68,38 +69,32 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
     ...view.divergences.filter((d) => d.agendaId === agenda.id && d.status === "accepted"),
     ...decideAlnsAsDivs,
   ];
+  // 한 안건에 결정을 여러 건 둘 수 있다. 어떤 결정에도 연결되지 않은 "결정할 내용 항목"이 남아 있는지 본다.
+  const left = uncoveredTargets(divergences, decisions);
+  const covered = coveredByLive(decisions);
+  const newChoices = covered.all ? [] : divergences.filter((d) => !covered.ids.has(d.id));
+  const newDefaults = newChoices.filter((d) => isContentDecision(d)).map((d) => d.id);
   const run = latestRun(view.runs, "decision-draft", agenda.id);
-  const showRun = run && (run.status === "queued" || run.status === "running" || run.status === "failed" || (decision?.aiRunId === run.id && decision.status === "draft"));
-  const [approved, setApproved] = useState<string | null>(null);
-  const readHeading = useRef<HTMLHeadingElement>(null);
-
-  const approvedDecision = decision?.status === "approved" ? decision : null;
-  const code = approvedDecision ? precedentCodeOf(approvedDecision, view.timeline, precedents) ?? approved : null;
-  const supersedesCode = decision?.supersedes
-    ? precedents?.find((p) => p.id === decision.supersedes)?.code ?? view.precedentLinks.find((l) => l.precedentId === decision.supersedes)?.code ?? null
-    : null;
-  const editable = isOwner && decision?.status !== "approved";
+  const runActive = !!run && (run.status === "queued" || run.status === "running" || run.status === "failed");
+  const showNew = isOwner && (decisions.length === 0 || left.length > 0 || runActive);
+  const approvedCount = decisions.filter((d) => d.status === "approved").length;
+  const draftCount = decisions.filter((d) => d.status === "draft").length;
+  // 결정이 한 건뿐이면 라벨을 안건 제목 줄에 둔다(여럿이면 건마다 자기 제목 줄에).
+  const singleDecision = decisions.length === 1 && !showNew ? decisions[0] : null;
   const titleId = `${agenda.id}-title`;
 
   return (
     <article id={agenda.id} tabIndex={-1} className={styles.agenda} aria-labelledby={titleId}>
       <div className={styles.agendaHead}>
         <h3 id={titleId} className={styles.agendaTitle}>{agenda.question}</h3>
-        {approvedDecision && code ? (
-          <Label tone="success" title="결정승인">
-            <span className="sr-only">결정승인: </span>승인됨 <Link href={casebookPath(code)} className={styles.code}>{code}</Link>
-            {approvedDecision.evidenceChanged ? " · 근거 변경됨" : null}
-          </Label>
-        ) : decision && !editable ? (
-          <ApprovalStatus status={decision.status} evidenceChanged={decision.evidenceChanged} code={code} />
-        ) : !decision && !editable && ownerPresent ? (
-          <Label>결정문 없음</Label>
-        ) : null}
+        {singleDecision ? decisionLabel(singleDecision, view, precedents, isOwner) : decisions.length === 0 && !isOwner && ownerPresent ? <Label>결정문 없음</Label> : null}
       </div>
       <Meta
         items={[
           ownerPresent ? `결정권자 ${people.short(agenda.ownerId)}${isOwner ? " · 나" : ""}` : null,
           REVERSIBILITY_LABEL[agenda.reversibility],
+          decisions.length > 1 ? `결정 ${decisions.length}건 · 승인 ${approvedCount}건${draftCount > 0 ? ` · 작성 중 ${draftCount}건` : ""}` : null,
+          decisions.length > 0 && left.length > 0 ? `아직 결정에 연결되지 않은 내용 결정 항목 ${left.length}개` : null,
         ]}
       />
 
@@ -113,37 +108,46 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
         />
       ) : (
         <>
-          {approved && approvedDecision ? (
-            <Alert tone="success" title="승인했습니다" onDismiss={() => setApproved(null)}>
-              판례 <Link href={casebookPath(code ?? approved)}>{code ?? approved}</Link>가 판례집에 올라갔습니다.
-            </Alert>
-          ) : null}
-
-          {editable ? (
-            <DecisionEditor
-              agenda={agenda}
+          {decisions.map((decision, index) => (
+            <DecisionBlock
+              key={decision.id}
               decision={decision}
-              divergences={divergences}
+              index={index}
+              agenda={agenda}
               view={view}
               send={send}
+              navigate={navigate}
+              people={people}
               precedents={precedents}
               precedentsError={precedentsError}
-              run={showRun ? run : null}
-              onApproved={(r) => {
-                setApproved(r.code ?? "");
-                requestAnimationFrame(() => readHeading.current?.focus());
-              }}
-            />
-          ) : decision ? (
-            <DecisionRead
-              decision={decision}
+              isOwner={isOwner}
               divergences={divergences}
-              people={people}
-              supersedesCode={supersedesCode}
-              headingRef={readHeading}
-              evidence={<DivergenceList divergences={divergences.filter((d) => decision.divergenceIds.includes(d.id))} view={view} />}
+              decisions={decisions}
+              multiple={decisions.length > 1 || showNew}
+              run={run && decision.aiRunId === run.id && decision.status === "draft" ? run : null}
             />
-          ) : (
+          ))}
+
+          {showNew ? (
+            <section className={decisions.length > 0 ? styles.newBlock : styles.block} aria-label={decisions.length > 0 ? `새 결정: ${agenda.question}` : undefined}>
+              {decisions.length > 0 ? <h4 className={styles.blockTitle}>남은 항목의 결정</h4> : null}
+              <DecisionEditor
+                agenda={agenda}
+                decision={null}
+                divergences={newChoices}
+                defaultIds={newDefaults}
+                draftTargetIds={left.map((d) => d.id)}
+                view={view}
+                send={send}
+                precedents={precedents}
+                precedentsError={precedentsError}
+                run={runActive ? run : null}
+                onApproved={() => undefined}
+              />
+            </section>
+          ) : null}
+
+          {decisions.length === 0 && !isOwner ? (
             <>
               <p className={styles.muted}>결정권자가 쓰고 승인하면 여기에 결정문이 나옵니다.</p>
               {divergences.length > 0 ? (
@@ -152,13 +156,108 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
                 </Collapsible>
               ) : null}
             </>
-          )}
-
-          {decision ? <DecisionConcerns decision={decision} view={view} send={send} navigate={navigate} people={people} isOwner={isOwner} /> : null}
-          {decision ? <ActionList decision={decision} view={view} send={send} people={people} isOwner={isOwner} /> : null}
+          ) : null}
         </>
       )}
     </article>
+  );
+}
+
+/** 결정의 상태 라벨. 승인되면 판례 코드, 결정권자가 아니면 상태 글자. */
+function decisionLabel(decision: Decision, view: MeetingView, precedents: PrecedentListItem[] | null, isOwner: boolean, fallbackCode: string | null = null) {
+  const editable = isOwner && decision.status !== "approved";
+  const code = decision.status === "approved" ? precedentCodeOf(decision, view.timeline, precedents) ?? fallbackCode : null;
+  if (decision.status === "approved" && code) {
+    return (
+      <Label tone="success" title="결정승인">
+        <span className="sr-only">결정승인: </span>승인됨 <Link href={casebookPath(code)} className={styles.code}>{code}</Link>
+        {decision.evidenceChanged ? " · 근거 변경됨" : null}
+      </Label>
+    );
+  }
+  return editable ? null : <ApprovalStatus status={decision.status} evidenceChanged={decision.evidenceChanged} code={code} />;
+}
+
+interface DecisionBlockProps {
+  decision: Decision;
+  index: number;
+  agenda: AgendaItem;
+  view: MeetingView;
+  send: TabProps["send"];
+  navigate: TabProps["navigate"];
+  people: People;
+  precedents: PrecedentListItem[] | null;
+  precedentsError: string | null;
+  isOwner: boolean;
+  /** 이 안건의 수락된 갈린 지점·정렬 항목 전부 */
+  divergences: Divergence[];
+  /** 이 안건의 결정 전부 */
+  decisions: Decision[];
+  /** 결정이 여러 건이면 건마다 제목을 붙인다 */
+  multiple: boolean;
+  /** 이 결정을 만든 AI 초안 실행(작성 중인 AI 초안일 때만) */
+  run: AiRun | null;
+}
+
+/** 결정 한 건: 작성(결정권자)·읽기, 이의, 후속 작업. 결정마다 따로 승인한다. */
+function DecisionBlock({ decision, index, agenda, view, send, navigate, people, precedents, precedentsError, isOwner, divergences, decisions, multiple, run }: DecisionBlockProps) {
+  const [approved, setApproved] = useState<string | null>(null);
+  const readHeading = useRef<HTMLHeadingElement>(null);
+  const approvedDecision = decision.status === "approved" ? decision : null;
+  const code = approvedDecision ? precedentCodeOf(approvedDecision, view.timeline, precedents) ?? approved : null;
+  const supersedesCode = decision.supersedes
+    ? precedents?.find((p) => p.id === decision.supersedes)?.code ?? view.precedentLinks.find((l) => l.precedentId === decision.supersedes)?.code ?? null
+    : null;
+  const editable = isOwner && decision.status !== "approved";
+  // 이 결정에 연결할 수 있는 항목: 이 결정의 항목 + 다른 결정에 연결되지 않은 항목
+  const others = coveredByLive(decisions.filter((d) => d.id !== decision.id));
+  const available = divergences.filter((d) => decision.divergenceIds.includes(d.id) || (!others.all && !others.ids.has(d.id)));
+  const linked = divergences.filter((d) => decision.divergenceIds.includes(d.id));
+  const label = multiple ? decisionLabel(decision, view, precedents, isOwner, approved) : null;
+
+  return (
+    <section className={index > 0 ? styles.newBlock : styles.block} aria-label={multiple ? `결정 ${index + 1}: ${decision.statement || "작성 중"}` : undefined}>
+      {multiple ? (
+        <div className={styles.blockHead}>
+          {multiple ? <h4 className={styles.blockTitle}>{`결정 ${index + 1}`}{decision.statement ? ` · ${decision.statement.length > 60 ? `${decision.statement.slice(0, 60)}…` : decision.statement}` : ""}</h4> : null}
+          {label}
+        </div>
+      ) : null}
+      {approved && approvedDecision ? (
+        <Alert tone="success" title="승인했습니다" onDismiss={() => setApproved(null)}>
+          판례 <Link href={casebookPath(code ?? approved)}>{code ?? approved}</Link>가 판례집에 올라갔습니다.
+        </Alert>
+      ) : null}
+
+      {editable ? (
+        <DecisionEditor
+          agenda={agenda}
+          decision={decision}
+          divergences={available}
+          view={view}
+          send={send}
+          precedents={precedents}
+          precedentsError={precedentsError}
+          run={run}
+          onApproved={(r) => {
+            setApproved(r.code ?? "");
+            requestAnimationFrame(() => readHeading.current?.focus());
+          }}
+        />
+      ) : (
+        <DecisionRead
+          decision={decision}
+          divergences={divergences}
+          people={people}
+          supersedesCode={supersedesCode}
+          headingRef={readHeading}
+          evidence={<DivergenceList divergences={linked} view={view} />}
+        />
+      )}
+
+      <DecisionConcerns decision={decision} view={view} send={send} navigate={navigate} people={people} isOwner={isOwner} />
+      <ActionList decision={decision} view={view} send={send} people={people} isOwner={isOwner} />
+    </section>
   );
 }
 
@@ -183,7 +282,7 @@ export function DivergenceList({ divergences, view }: { divergences: Divergence[
 }
 
 function DecisionConcerns({ decision, view, send, navigate, people, isOwner }: {
-  decision: NonNullable<ReturnType<typeof currentDecision>>; view: MeetingView; send: TabProps["send"]; navigate: TabProps["navigate"]; people: People; isOwner: boolean;
+  decision: Decision; view: MeetingView; send: TabProps["send"]; navigate: TabProps["navigate"]; people: People; isOwner: boolean;
 }) {
   const own = view.concerns.filter((c) => c.targetType === "decision" && c.targetId === decision.id);
   const agendaAlnIds = view.alignments.filter((a) => a.agendaId === decision.agendaId).map((a) => a.id);

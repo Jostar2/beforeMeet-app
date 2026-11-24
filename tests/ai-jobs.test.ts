@@ -357,7 +357,7 @@ test("decision-draft: 실행 중에 결정권자가 직접 초안을 만들면 A
   await ctx.ai.drain();
   const r = get(ctx.db, "aiRuns", { id: runId })!;
   assert.equal(r.status, "failed");
-  assert.equal(r.error, "이미 작성 중인 결정이 있습니다");
+  assert.equal(r.error, "그 사이 같은 갈린 지점에 작성 중이거나 승인된 결정이 생겨 초안을 저장하지 않았습니다.");
   assert.deepEqual(list(ctx.db, "decisions", { agendaId: "agd_1" }).map((d) => d.id), ["dec_manual"]);
 });
 
