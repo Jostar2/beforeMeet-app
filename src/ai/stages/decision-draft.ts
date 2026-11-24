@@ -69,6 +69,16 @@ export function buildDecisionDraftInput(snapshot: SharedSnapshot, agendaId: Id):
 
 const nullIfBlank = (v: string | null) => (v && v.trim() ? v : null);
 
+// 모델이 문장 안에 입력의 카드·답 id를 그대로 적는 일이 있다(근거 표시는 앱이 따로 붙인다). 사람이 읽는 본문에서는 뺀다.
+const ID_TOKEN = "(?:card|ans|div|case|par|art|agd|cand)_[0-9a-z]{6,}";
+const ID_GROUP = new RegExp(`\\s*[(（\\[]\\s*${ID_TOKEN}(?:\\s*[,，、;]\\s*${ID_TOKEN})*\\s*[)）\\]]`, "g");
+const ID_BARE = new RegExp(`\\s*${ID_TOKEN}`, "g");
+export function stripIdRefs(text: string): string {
+  const cleaned = text.replace(ID_GROUP, "").replace(ID_BARE, "").replace(/[ \t]{2,}/g, " ").replace(/\s+([.,。])/g, "$1").trim();
+  return cleaned.length > 0 ? cleaned : text.trim();
+}
+const cleanOrNull = (v: string | null) => { const t = nullIfBlank(v); return t === null ? null : stripIdRefs(t); };
+
 export async function runDecisionDraft(
   transport: AiTransport,
   setting: Pick<StageSetting, "model" | "effort">,
@@ -81,11 +91,11 @@ export async function runDecisionDraft(
     output: {
       agendaId: input.agenda.id,
       divergenceIds: input.divergences.map((d) => d.id),
-      statement: value.statement,
-      rationale: value.rationale,
-      dissent: nullIfBlank(value.dissent),
-      consequences: nullIfBlank(value.consequences),
-      confirmation: nullIfBlank(value.confirmation),
+      statement: stripIdRefs(value.statement),
+      rationale: stripIdRefs(value.rationale),
+      dissent: cleanOrNull(value.dissent),
+      consequences: cleanOrNull(value.consequences),
+      confirmation: cleanOrNull(value.confirmation),
     },
     dropped: 0,
     usage,

@@ -2,7 +2,7 @@
 import type { DecisionDraftInput } from "../stages/decision-draft";
 import { dataBlock, systemPrompt } from "./common";
 
-export const DECISION_DRAFT_PROMPT_VERSION = "decision-draft-v2";
+export const DECISION_DRAFT_PROMPT_VERSION = "decision-draft-v3";
 
 const RULES = [
   "이번 단계: 결정문 초안.",
@@ -14,6 +14,7 @@ const RULES = [
   "- consequences: 이 선택으로 손해를 보거나 일이 늘어나는 역할과 내용. 없으면 null.",
   "- confirmation: 이 결정이 맞았는지 나중에 확인할 방법. 모르면 null.",
   "- 근거에 없는 일정·숫자·사람을 만들지 않는다.",
+  "- 본문에 cardId·answerId 같은 식별자(card_…, ans_…)를 쓰지 않는다. 근거는 사람이 읽는 말('백엔드의 카드', '디자인의 답')로 가리킨다.",
 ].join("\n");
 
 export function decisionDraftPrompt(input: DecisionDraftInput): { system: string; user: string } {

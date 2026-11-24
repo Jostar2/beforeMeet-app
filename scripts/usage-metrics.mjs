@@ -42,7 +42,14 @@ console.log(`| 사례 응답 수 | ${answers} |`);
 console.log(`| 갈린 지점 후보 수 | ${divergenceTotal} |`);
 for (const r of divergences) console.log(`| └ 상태 ${r.status} | ${r.n} |`);
 console.log(`| 결정 초안 / 승인된 결정 | ${decisions.n} / ${decisions.approved ?? 0} |`);
-console.log("\n## AI 실행\n\n| 단계 | 모델 | 상태 | 건수 |\n|---|---|---|---|");
+// aiRuns.model은 단계 설정에서 요청한 모델(요금 가중치의 기준)이다. 실제로 호출한 모델은 성공 이벤트(ai.succeeded)의 payload.model에 남는다.
+const actual = {};
+for (const e of all(`SELECT payload FROM events WHERE type = 'ai.succeeded' AND meetingId IN ${inList}`, ...ids)) {
+  try { const p = JSON.parse(e.payload); const k = `${p.stage}\t${p.model}`; actual[k] = (actual[k] ?? 0) + 1; } catch { /* 형식이 다른 이벤트는 건너뛴다 */ }
+}
+console.log("\n## AI 실행\n\n| 단계 | 요청 설정 모델 | 상태 | 건수 |\n|---|---|---|---|");
 for (const r of aiRuns) console.log(`| ${r.stage} | ${r.model} | ${r.status} | ${r.n} |`);
+console.log("\n## 실제 호출한 모델 (성공 이벤트 기준)\n\n| 단계 | 실제 모델 | 성공 건수 |\n|---|---|---|");
+for (const [k, n] of Object.entries(actual).sort()) { const [stage, model] = k.split("\t"); console.log(`| ${stage} | ${model} | ${n} |`); }
 console.log("\n회의 목록(제목은 참고용, 보고서에는 익명 번호로 쓸 것):");
 meetings.forEach((m, i) => console.log(`  회의 ${i + 1}: ${m.createdAt}`));

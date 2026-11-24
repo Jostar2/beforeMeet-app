@@ -108,6 +108,7 @@ async function main() {
         await waitRun(orgToken, gen.result.runId as string);
         break;
       } catch (e) {
+        if (String(e).includes("1명뿐")) { log(`입장을 공유한 참석자가 1명뿐인 안건은 사례를 만들지 않음: ${agendaId}`); break; }
         if (attempt >= 2 || !String(e).includes("AI 실행 실패")) throw e;
         log(`경계 사례 생성 실패, 다시 시도: ${String(e).slice(0, 120)}`);
       }
@@ -144,6 +145,7 @@ async function main() {
 
   // 4) 비교 → 갈린 지점 수락 → 브리프 → 결정 초안 → 승인
   for (const agendaId of agendaIds) {
+    if (!(await view(orgToken)).cases.some((c) => c.agendaId === agendaId && c.status === "revealed")) continue;
     const cmp = await cmd(orgToken, { type: "run-comparison", agendaId });
     await waitRun(orgToken, cmp.result.runId as string);
   }

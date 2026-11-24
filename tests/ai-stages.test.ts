@@ -6,7 +6,7 @@ import { DomainError } from "@/domain/errors";
 import { buildExtractInput, cutQuote, runExtract, type ExtractInput } from "@/ai/stages/extract";
 import { runCases, type CasesInput } from "@/ai/stages/cases";
 import { runCompare, type CompareInput } from "@/ai/stages/compare";
-import { runDecisionDraft, type DecisionDraftInput } from "@/ai/stages/decision-draft";
+import { runDecisionDraft, stripIdRefs, type DecisionDraftInput } from "@/ai/stages/decision-draft";
 import { AiStageError } from "@/ai/stages/shared";
 
 const SETTING = { model: "gpt-6-sol", effort: "low" as const };
@@ -235,6 +235,29 @@ test("decision-draft: 갈린 지점 id는 입력에서 앱이 붙이고, 빈 선
   const r = await runDecisionDraft(t, { model: "gpt-6-luna", effort: "low" }, input);
   assert.deepEqual(r.output, { agendaId: "agd_1", divergenceIds: ["div_1"], statement: "일정을 먼저 지킨다", rationale: "목적", dissent: null, consequences: null, confirmation: "다음 회의" });
   assert.equal(r.dropped, 0);
+});
+
+test("decision-draft: 본문에 적힌 카드·답 id는 지운다(괄호 묶음, 쉼표 나열, 맨 id)", async () => {
+  const input: DecisionDraftInput = {
+    agenda: { id: "agd_1", question: "q", context: null, ownerId: "par_1" },
+    divergences: [{ id: "div_1", category: "priority", route: "decide", summary: "일정 대 품질", participantIds: ["par_1"], citationIds: ["card_1"], inform: null }],
+    participants: [{ id: "par_1", name: "가", roleLabel: "PO" }],
+    cards: [{ id: "card_1", participantId: "par_1", kind: "priority", text: "일정", revision: 1 }],
+    answers: [],
+  };
+  const id1 = "card_378abb2657d64d34a397eafc0a276bda", id2 = "ans_e1378d057dba4f99af09fa76de0b6e40";
+  const t = new Scripted([{
+    statement: `일정을 먼저 지킨다 (${id1}, ${id2}).`,
+    rationale: `운영은 1회 판정 시 안내만 보내는 기준을 제시했다. (${id1}, ${id2}) 다만 반대 의견도 있다 ${id1}`,
+    dissent: `백엔드는 상태 확인 전 재시도를 반대했다 ${id2}`, consequences: "인프라는 재시도 제한 설정을 추가로 만들어야 한다 (card_deadbeef12)", confirmation: "다음 회의 때 확인한다",
+  }]);
+  const r = await runDecisionDraft(t, { model: "gpt-6-luna", effort: "low" }, input);
+  assert.equal(r.output.statement, "일정을 먼저 지킨다.");
+  assert.equal(r.output.rationale, "운영은 1회 판정 시 안내만 보내는 기준을 제시했다. 다만 반대 의견도 있다");
+  assert.equal(r.output.dissent, "백엔드는 상태 확인 전 재시도를 반대했다");
+  assert.equal(r.output.consequences, "인프라는 재시도 제한 설정을 추가로 만들어야 한다");
+  assert.equal(r.output.confirmation, "다음 회의 때 확인한다");
+  assert.equal(stripIdRefs(id2), id2, "id만 있는 문장은 비우지 않고 그대로 둔다(내용을 지어내지 않는다)");
 });
 
 test("고정 응답 파일이 실제 검증·근거 검증을 그대로 통과한다", async () => {
