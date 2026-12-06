@@ -41,9 +41,9 @@
   --text-body: 14px;
   --lh-body: 22px;
   --text-section: 20px;
-  --lh-section: 28px;
+  --lh-section: 25px;
   --text-title: 28px;
-  --lh-title: 38px;
+  --lh-title: 34px;
   --text-xs: 12px;
   --text-sm: 14px;
   --text-md: 16px;
@@ -53,6 +53,8 @@
   --text-2xl: 36px;
   --weight-regular: 400;
   --weight-strong: 600;
+  /* 700: 화면 제목(h1)·섹션 제목(h2)·첫 사용 핵심 문장·핵심 수치·결정 문장에만. 본문·라벨은 400/600 그대로. */
+  --weight-bold: 700;
   --tracking-title: -.025em;
   --tracking-display: -.035em;
 
@@ -71,9 +73,17 @@
   --radius-sm: 6px;
   --radius-lg: var(--radius-panel);
   --focus: 2px solid var(--accent);
-  --shadow-dialog: 0 16px 48px rgb(45 50 57 / 14%), 0 2px 8px rgb(45 50 57 / 8%);
-  --shadow-layer: 0 12px 36px rgb(45 50 57 / 12%), 0 2px 8px rgb(45 50 57 / 6%);
-  --shadow-card: 0 1px 2px rgb(45 50 57 / 2%), 0 4px 16px rgb(45 50 57 / 2.5%);
+  /* 그림자는 1층·알파 0.12 이하, 팝업 레이어(대화상자·메뉴·선택 목록·달력·툴팁)에만. 카드·버튼은 1px 테두리. */
+  --shadow-dialog: 0 16px 40px rgb(45 50 57 / 12%);
+  --shadow-layer: 0 8px 24px rgb(45 50 57 / 10%);
+  --shadow-card: none;
+
+  /* 움직임(ui-rules 6절 "움직임"): 가만히 있을 때 움직이는 것 0(로딩 표시만 예외). hover는 색·배경·테두리만 100~200ms.
+     곡선은 ease-out 계열만(오버슈트 금지). 등장은 이동 12px 이하·300ms 이하·1회, 움직임 줄이기 설정이면 생략. */
+  --ease-out: cubic-bezier(.25, 1, .5, 1);
+  --duration-hover: 150ms;
+  --duration-enter: 240ms;
+  --enter-distance: 8px;
   --control-h: 44px;
   --control-h-sm: 32px;
   --sidebar-w: 224px;
@@ -116,7 +126,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 input, select, textarea {
   min-width: 0; max-width: 100%; color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius);
   background: var(--surface); padding: 10px 14px; font-size: var(--text-body); line-height: var(--lh-body);
-  transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+  transition: border-color var(--duration-hover) var(--ease-out), background-color var(--duration-hover) var(--ease-out);
 }
 input:not([type="checkbox"]):not([type="radio"]), select { min-height: var(--control-h); }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 2px; border-color: var(--accent); }
@@ -145,15 +155,17 @@ input::-webkit-inner-spin-button, input::-webkit-outer-spin-button, input[type="
 summary { cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 summary::marker { content: ""; }
-summary::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 10px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: translateY(-1px) rotate(-45deg); transition: transform .16s ease; }
+summary::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 10px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: translateY(-1px) rotate(-45deg); transition: transform var(--duration-hover) var(--ease-out); }
 details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
 fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
 legend { padding: 0; font-weight: var(--weight-strong); }
 h1, h2, h3, h4, p { margin: 0; }
 p, label, li, td, th { word-break: keep-all; overflow-wrap: anywhere; }
 h1, h2, h3, h4, h5, h6 { font-weight: var(--weight-strong); word-break: keep-all; overflow-wrap: anywhere; }
-h1 { font-size: var(--text-title); line-height: var(--lh-title); letter-spacing: var(--tracking-title); }
-h2 { font-size: var(--text-section); line-height: var(--lh-section); letter-spacing: -.02em; }
+/* 화면 제목·섹션 제목만 700. 작은 글자로 쓰는 h2(알림 제목, 속성 칸 이름)는 자기 모듈에서 600으로 둔다. */
+h1, h2 { font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
+h1 { font-size: var(--text-title); line-height: var(--lh-title); }
+h2 { font-size: var(--text-section); line-height: var(--lh-section); }
 h3, h4, h5, h6 { font-size: var(--text-body); line-height: var(--lh-body); }
 /* Keep emphasis consistent across native controls and content. */
 b, strong, th, optgroup { font-weight: var(--weight-strong); }
@@ -168,7 +180,15 @@ svg { display: block; flex-shrink: 0; }
 /* 숫자 열 맞춤 */
 .num { font-variant-numeric: tabular-nums; }
 
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+/* 등장 1회(공개된 답처럼 상태가 바뀐 순간에만). 투명도는 바꾸지 않는다(대비 검사 중에도 글자가 흐려지지 않게). */
+@keyframes enter-rise { from { transform: translateY(var(--enter-distance)); } }
+.enter-rise { animation: enter-rise var(--duration-enter) var(--ease-out) 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .enter-rise { animation: none; }
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
 
 :target { scroll-margin-top: 80px; }
 @media (max-width: 767px) { input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; } }

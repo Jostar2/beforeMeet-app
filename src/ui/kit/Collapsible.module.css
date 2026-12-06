@@ -5,12 +5,12 @@
 .toggle {
   display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; width: 100%; min-width: 0; min-height: 48px; padding: 12px 4px;
   border: 0; border-radius: 8px; background: transparent; color: var(--ink); text-align: left; font-size: var(--text-body); line-height: var(--lh-body);
-  transition: background .16s, color .16s;
+  transition: background var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
 }
 .toggle:hover { background: var(--surface-hover); }
 .toggle:hover .title, .toggle:focus-visible .title { color: var(--accent-text); }
 .toggle:focus-visible { outline-offset: -2px; }
-.chevron { align-self: center; color: var(--muted); transition: transform .16s, color .16s; }
+.chevron { align-self: center; color: var(--muted); transition: transform var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out); }
 .open .chevron { transform: rotate(90deg); color: var(--accent-text); }
 .title { font-weight: var(--weight-strong); }
 .summary { min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }

@@ -6,7 +6,7 @@
 .code { display: inline-block; margin-right: 10px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-weight: 400; white-space: nowrap; }
 .statement { font-size: 16px; line-height: 1.6; font-weight: 600; letter-spacing: var(--tracking-title); }
 .changed { color: var(--attention-text); }
-.filters { display: grid; gap: 18px; min-width: 0; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-card); }
+.filters { display: grid; gap: 18px; min-width: 0; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
 .search { display: flex; align-items: center; position: relative; min-width: 0; }
 .search > svg { position: absolute; left: 16px; color: var(--muted); pointer-events: none; }
 .search > input { width: 100%; min-width: 0; min-height: 52px; padding-left: 46px; }

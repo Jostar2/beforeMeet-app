@@ -19,6 +19,6 @@
 .quote { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .source { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
-.chevron { color: var(--muted); transition: transform .12s; }
+.chevron { color: var(--muted); transition: transform var(--duration-hover) var(--ease-out); }
 .chip[aria-expanded="true"] .chevron { transform: rotate(180deg); }
 .list { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 2px 12px; min-width: 0; }

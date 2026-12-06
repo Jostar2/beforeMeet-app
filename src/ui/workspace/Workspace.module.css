@@ -27,7 +27,7 @@
 }
 .noticeIcon { align-self: flex-start; margin-top: 3px; color: var(--muted); }
 .noticeText { display: grid; gap: 2px; flex: 1 1 280px; min-width: 0; }
-.noticeTitle { font-size: var(--text-body); line-height: var(--lh-body); }
+.noticeTitle { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); letter-spacing: 0; }
 /* 제목과 설명을 한 흐름으로(넓으면 한 줄) */
 .noticeLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); min-width: 0; }
 .noticeLine > p { min-width: 0; }
