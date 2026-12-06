@@ -67,8 +67,16 @@ export function issuedPeople(created: Json, view: Pick<SeedView, "participants">
   });
 }
 
+export interface SeedOptions {
+  /**
+   * 첫 사례(화면 순서)만 공개하고 둘째 사례는 마지막 사람(인프라)의 답 없이 잠가 둔다.
+   * 비교 입력의 사례가 하나뿐이라 고정 응답의 갈린 지점이 붙는 사례가 실행마다 같다(화면 기준선용).
+   */
+  revealOnlyFirstCase?: boolean;
+}
+
 /** scripts/seed-demo.ts와 같은 합성 회의를 target 단계까지 진행한다. */
-export async function seedMeeting(api: APIRequestContext, target: Stage): Promise<Seeded> {
+export async function seedMeeting(api: APIRequestContext, target: Stage, opts: SeedOptions = {}): Promise<Seeded> {
   const reached = (s: Stage) => STAGES.indexOf(target) >= STAGES.indexOf(s);
   const created = await call(api, "/api/meetings", {
     body: {
@@ -112,9 +120,12 @@ export async function seedMeeting(api: APIRequestContext, target: Stage): Promis
   }
   if (!reached("revealed")) return result();
 
+  const firstCaseId = (await getView(api, orgToken)).cases[0]?.id;
+  const lastPerson = people[people.length - 1];
   for (const p of people) {
     const v = await getView(api, p.token);
     for (const c of v.cases.filter((x) => x.status === "open" && x.answerTargets.includes(v.me.participantId))) {
+      if (opts.revealOnlyFirstCase && p === lastPerson && c.id !== firstCaseId) continue;
       const card = v.myCards.find((x) => x.agendaId === c.agendaId && x.status === "shared");
       await cmd(api, p.token, {
         type: "answer-case", caseId: c.id, stance: "answer",
@@ -130,9 +141,9 @@ export async function seedMeeting(api: APIRequestContext, target: Stage): Promis
   const goal = await cmd(api, orgToken, { type: "run-comparison", agendaId: null });
   await waitRun(api, orgToken, goal.result.runId as string);
   const ov = await getView(api, orgToken);
-  const [p0, p1] = ov.participants;
+  const [p0, , p2] = ov.participants;
   for (const d of ov.divergences.filter((x) => x.status === "candidate")) {
-    const inform = d.route === "inform" ? { fromId: p1.id, toIds: [p0.id], what: "결제사 응답은 최대 10초까지 기다린다는 제약" } : null;
+    const inform = d.route === "inform" ? { fromId: p2.id, toIds: [p0.id], what: "결제사 응답은 최대 10초까지 기다린다는 제약" } : null;
     await cmd(api, orgToken, { type: "triage-divergence", divergenceId: d.id, action: "accept", category: null, route: null, summary: null, inform, reason: null, mergeInto: null });
   }
   if (!reached("published")) return result();

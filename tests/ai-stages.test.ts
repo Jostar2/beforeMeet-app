@@ -271,9 +271,14 @@ test("고정 응답 파일이 실제 검증·근거 검증을 그대로 통과�
   assert.equal(cs.output.length, 2);
   assert.equal(cs.dropped, 0);
   assert.deepEqual(cs.output.map((c) => c.discriminating), [true, false]);
-  const cp = await runCompare(fx, SETTING, compareInput());
+  // 고정 응답의 1번 후보는 첫 답과 세 번째 답을 인용한다(e2e/fixtures/ai/README.md "답 3개 이상").
+  const ci = compareInput();
+  ci.participants.push({ id: "par_3", name: "다", roleLabel: "인프라", cards: [{ id: "card_3", kind: "constraint", text: "t3", revision: 1 }] });
+  ci.cases[0].answers.push({ id: "ans_3", participantId: "par_3", stance: "answer", answer: "아니오", reason: "r", cardIds: ["card_3"], revision: 1 });
+  const cp = await runCompare(fx, SETTING, ci);
   assert.equal(cp.output.length, 2);
   assert.equal(cp.dropped, 0);
+  assert.deepEqual(cp.output[0].citations.map((r) => r.id), ["ans_1", "ans_3"]);
   const goal: CompareInput = { ...compareInput(), scope: "goal", agenda: null, cases: [], participants: compareInput().participants.map((p) => ({ ...p, cards: [{ ...p.cards[0], kind: "goal" }] })) };
   const cg = await runCompare(fx, SETTING, goal);
   assert.equal(cg.output.length, 1);
