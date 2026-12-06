@@ -67,10 +67,10 @@ evals/           합성 시나리오, 평가 실행기
 | `GET /api/casebook` | Bearer(아무 회의든 유효 링크) | 판례 목록(쿼리 status: active/superseded/all, category, q). 역할 필터는 화면에서. 범위는 domain.md "판례집 열람 범위" |
 | `GET /api/casebook/[code]` | Bearer | 판례 상세. `?format=md`면 Markdown. 범위 밖이면 `not_found` |
 | `POST /api/estimate` | Bearer | 본문 AI 명령. 실행하지 않고 처리량 예상 `estimate`(이번 처리량, 회의·월 누적, 실행 뒤 남는 월 처리량, team 초과 요금, 막히면 `blocked{code,message}`) |
-| `POST /api/parse` | 관리자 또는 유효 참석자 | 같은 출처의 multipart `file`. DOCX·PDF·AI 대화 JSON → 텍스트. team 요금제만. 파일 상한+64KiB까지 스트림으로 읽고 원본은 저장하지 않는다 |
+| `POST /api/parse` | 관리자 또는 유효 참석자 | 같은 출처의 multipart `file`. DOCX·PDF·AI 대화 JSON → 텍스트. team 요금제만. 파일 상한+64KiB까지 스트림으로 읽고 원본은 저장하지 않는다. 체험 회의의 링크면 본문을 읽기 전에 `invalid` |
 | `GET /api/meetings/export` | Bearer(여는 사람) | 공유 산출물만 담은 회의 백업 JSON 내보내기(원문·초안 제외). 체험 회의는 `invalid` |
-| `POST /api/meetings/import` | 관리자 | 내보낸 회의 JSON 검증·복원(새 ID 재매핑 및 새 링크 발급) |
-| `POST /api/casebook/import` | 관리자 또는 여는 사람 | 내보낸 판례 JSON(`PrecedentDetail`) 검증·복원(여는 사람 호출 시 해당 회의에 자동 연결) |
+| `POST /api/meetings/import` | 관리자 | 내보낸 회의 JSON 검증·복원(새 ID 재매핑 및 새 링크 발급). 체험 회의의 링크(Bearer·세션 쿠키)를 함께 보내면 관리자 검사 전에 `invalid` |
+| `POST /api/casebook/import` | 관리자 또는 여는 사람 | 내보낸 판례 JSON(`PrecedentDetail`) 검증·복원(여는 사람 호출 시 해당 회의에 자동 연결). 체험 회의의 링크면 본문을 읽기 전에 `invalid` |
 | `GET /api/settings` | 없음 | 단계별 설정, Claude 구독 CLI 연결 요약, 이 요청의 관리자 여부(`admin`, `adminVia`), `lan`, 테스트 모드, 요금제·이번 달 처리량(`plan`), 고를 수 있는 모델 |
 | `PUT /api/settings` | 관리자 | 단계별 모델·강도(`stages`), 요금제(`plan`: free/team) 저장 |
 | `POST /api/settings/test` | 관리자 | Claude 구독 CLI(`claude auth status`) 연결 상태 점검 |
@@ -100,4 +100,5 @@ AI 명령(`run-extraction`, `generate-cases`, `run-comparison`, `draft-decision`
 - 처리량: `aiRuns.inputChars`(만들 때 예상값, 실행 뒤 재시도까지 실제로 보낸 글자 수로 고침, 대기·실행 중도 센다). 회의당 합이 `perMeetingChars`를 넘으면 `invalid`, free는 이번 달(서울 달력 월, 서버 전체) 합이 `monthlyChars`를 넘으면 `rate_limited`. 문장은 이미 쓴 양·이번 양·뺄 작업물(extract, 큰 것부터)을 알린다. team은 월 한도를 넘어도 실행하고 초과 요금만 계산해 보인다.
 - 참석자: free는 3명을 넘기는 회의 생성·참석자 추가를 `invalid`로 거부. team은 허용하고 뷰 `plan.extraParticipantFeeKRW`에 추가 요금을 보인다.
 - AI 호출 한도: 참석자당 최근 1시간 30회, 회의당 최근 1시간 120회, 서버 전체 최근 1시간 400회(체험 회의의 재생 실행은 세지 않는다), 회의당 동시 4개. 넘으면 `rate_limited`. 같은 회의·단계·대상(extract는 행위자)의 실행이 queued/running이면 `invalid`.
-- 체험 회의 만들기(`POST /api/demo`, 서버 전체, `src/server/demo/lifecycle.ts` DEMO_LIMITS): 최근 1시간 20개, 최근 24시간 150개, 보관 중 300개. 넘으면 `rate_limited`("체험 회의가 잠시 많이 만들어졌습니다. 잠시 뒤 다시 시도해 주세요."). 보관 7일, 서버 시작·새 체험 생성 때 지난 것을 지운다(domain.md "혼자 체험 회의").
+- 체험 회의 만들기(`POST /api/demo`, 서버 전체, `src/server/demo/lifecycle.ts` DEMO_LIMITS): 최근 1시간 60개, 최근 24시간 600개. 넘으면 `rate_limited`("체험 회의가 잠시 많이 만들어졌습니다. 잠시 뒤 다시 시도해 주세요."). 보관 중 300개가 차면 만든 지 1시간이 지난 가장 오래된 체험부터 지우고 만들며, 지울 것이 없으면 같은 `rate_limited`. 수는 DB(표식과 생성 기록)로 세어 재시작해도 유지된다. 보관 7일, 서버 시작·새 체험 생성 때 지난 것을 지운다(domain.md "혼자 체험 회의").
+- 체험 생성에는 요청자별 한도를 두지 않는다. 앱은 요청자 주소를 읽지 않고(`X-Forwarded-For`를 믿는 곳이 없다), 앞단 프록시가 그 헤더를 덮어쓰는지와 앱 포트(3010)가 외부에 닫혀 있는지를 앱이 보장하지 못한다. 세션 쿠키는 요청자가 버리면 그만이다. 헤더를 그대로 믿는 한도는 우회되므로 넣지 않는다.

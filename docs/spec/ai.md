@@ -50,7 +50,7 @@
 
 ## 전송 계층 (테스트 경계)
 - `AiTransport` 인터페이스 하나. 실제 구현 `ClaudeCliTransport`. 테스트 구현 `FixtureTransport`는 `BM_TEST_MODE=1`이고 `BM_AI_TRANSPORT=fixture`일 때만 서버가 고른다. 이때 모든 화면 상단에 "테스트 모드: 고정 AI 응답" 띠가 보인다.
-- 체험 회의 재생 `DemoReplayTransport`(`src/ai/demo-replay.ts`): 실행마다 전송을 고르는 `jobs.ts transportForRun`이 그 실행의 회의에 체험 표식이 있을 때만 고른다(주입된 전송이 있어도 체험 회의는 재생만 쓴다). 체험이 아닌 회의는 이 전송을 만들지 않고 기존 선택(`createDefaultTransport` 또는 테스트가 주입한 전송)을 그대로 쓴다. 재생은 `cases`·`compare`·`decision-draft`만 하며, 합성 시나리오(`src/server/demo/scenario.ts`)의 문장에 합성 참석자의 카드·공개 답 id를 단계 입력에서 찾아 넣는다(방문자 카드 id에 기대지 않는다). 결과는 실제 출력과 같은 zod 검증·근거 검증·저장 경로를 거친다. 실행 기록은 `model = "demo-replay"`, `inputChars = 0`, `usage = null`이고 화면에는 항상 "합성 예시"로 보인다(product.md "혼자 체험").
+- 체험 회의 재생 `DemoReplayTransport`(`src/ai/demo-replay.ts`): 실행마다 전송을 고르는 `jobs.ts transportForRun`이 그 실행의 회의에 체험 표식이 있을 때만 고른다(주입된 전송이 있어도 체험 회의는 재생만 쓴다). 체험이 아닌 회의는 이 전송을 만들지 않고 기존 선택(`createDefaultTransport` 또는 테스트가 주입한 전송)을 그대로 쓴다. 재생은 `cases`·`compare`·`decision-draft`만 하며, 합성 시나리오(`src/server/demo/scenario.ts`)의 문장에 합성 참석자의 카드·공개 답 id를 단계 입력에서 찾아 넣는다(방문자 카드 id에 기대지 않는다). 답은 대본 사례의 대본 답과 문장이 같은 공개 답만 인용하고, 그런 답이 없으면(그 사례를 공개하지 않았거나 열기 전에 문구를 바꿈) 카드만 인용한다. 결정 초안은 대본의 결정 항목이 인용하는 합성 카드를 입력의 결정 항목이 모두 인용할 때만 재생하고, 아니면 실행을 실패로 닫는다("결정을 직접 써 주세요"). 결과는 실제 출력과 같은 zod 검증·근거 검증·저장 경로를 거친다. 실행 기록은 `model = "demo-replay"`, `inputChars = 0`, `usage = null`이고 화면에는 항상 "합성 예시"로 보인다(product.md "혼자 체험").
 - 단위 테스트는 transport를 직접 주입한다.
 
 ## 평가 (`npm run eval`)
