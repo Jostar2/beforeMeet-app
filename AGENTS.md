@@ -17,7 +17,7 @@
 - AI는 합의를 만들지 않는다. AI 결과는 `pending`/`candidate`/`proposed`/`draft`까지만이며 확정 전이는 사람 명령에만 둔다. 주요 화면에는 AI 기본법 제31조 안내(`생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다`)를 유지한다.
 - 작업물 원문, 입장 후보, 근거 인용은 소유자만 본다. 서버의 `view.ts`가 거르며 제출 시 작업물·붙여넣기 원문은 파기(`purgedAt` + `VACUUM`)한다.
 - 승인·확인은 대상 revision에 묶는다. 판례는 고치지 않고 대체한다. 참석자 토큰은 본인 회의(제출 후) 및 `precedentLinks` 연결 판례만 열람한다.
-- 실제 흐름에 가짜 결과를 넣지 않는다. 고정 AI 응답(`FixtureTransport`)은 테스트 모드에서만, 화면 상단 띠와 함께 사용한다.
+- 실제 흐름에 가짜 결과를 넣지 않는다. 고정 AI 응답(`FixtureTransport`)은 테스트 모드에서만, 화면 상단 띠와 함께 사용한다. 예외는 혼자 체험 회의 하나다: 체험 표식이 있는 회의에 한해 미리 만든 결과를 재생(`DemoReplayTransport`)하고 화면에 합성 예시로 표시하며, 체험이 아닌 회의에는 재생 결과가 들어가지 않는다.
 - 로고 SVG와 윤곽선 워드마크는 그대로 쓴다. 폰트로 대체하지 않는다(`docs/BRAND.md`).
 - 이 Next.js는 16이다. 코드를 쓰기 전에 `node_modules/next/dist/docs/`의 해당 가이드를 읽는다. route handler는 `runtime = "nodejs"`, `dynamic = "force-dynamic"`. 미들웨어 파일명은 `src/proxy.ts`를 쓴다.
 - `src/ui/`는 `src/server/`, `src/ai/`, `node:*`를 import하지 않는다.

@@ -542,7 +542,7 @@ function miniView(over: Partial<MeetingView> = {}): MeetingView {
     divergences: [], concerns: [], decisions: [], actions: [],
     brief: { published: null, draft: null, draftDiffersFromPublished: false },
     precedentLinks: [], runs: [], refIndex: {}, timeline: [],
-    readiness: { phase: "setup", submitted: 0, participants: 3, agendas: [] }, todos: [], testMode: true,
+    readiness: { phase: "setup", submitted: 0, participants: 3, agendas: [] }, todos: [], testMode: true, demo: null,
     plan: { ...PLANS.team, formats: [...PLANS.team.formats], month: "2026-11", monthChars: 0, monthRemaining: PLANS.team.monthlyChars, monthOverageKRW: 0, meetingChars: 0, participants: 3, extraParticipants: 0, extraParticipantFeeKRW: 0 },
     collection: { alignState: "manual", opensAt: null, closesAt: null, agendas: [] },
     myResponses: [], myPastes: [], alignments: [],

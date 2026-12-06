@@ -112,6 +112,17 @@ export function requireActor(ctx: Ctx, request: Request): Actor {
   return resolveActor(ctx, token);
 }
 
+/** 링크(Bearer 또는 세션 쿠키)가 가리키는 행위자. 링크가 없거나 유효하지 않으면 null(던지지 않는다: 관리자 경로의 판정을 바꾸지 않게). */
+export function optionalActor(ctx: Ctx, request: Request): Actor | null {
+  const token = bearerToken(request);
+  if (!token) return null;
+  try {
+    return resolveActor(ctx, token);
+  } catch {
+    return null;
+  }
+}
+
 /** 브라우저가 Origin을 보냈다면 이 서버의 Host와 같아야 한다(다른 사이트에서 보낸 요청 차단). */
 export function assertSameOrigin(request: Request): void {
   const origin = request.headers.get("origin");

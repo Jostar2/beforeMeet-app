@@ -22,7 +22,8 @@
 ## 테스트 층
 - **domain 순수 함수** (`tests/brief.test.ts`, `tests/permissions.test.ts`, `tests/readiness.test.ts`): 입력 스냅샷 → 출력.
 - **명령 통합** (`tests/commands-*.test.ts`): `:memory:` DB + `dispatch`. 흐름 전체를 한 테스트로 끝까지 도는 `tests/flow.test.ts`가 있어야 한다(등록 → 추출 → 제출 → 사례 → 답 → 공개 → 비교 → 분류 → 게시 → 결정 → 판례 → 대체).
-- **개인정보 불변 조건** (`tests/privacy.test.ts`): 흐름의 매 단계에서 모든 참석자의 뷰를 JSON으로 직렬화해 다른 사람의 작업물 내용·후보 문장·근거 인용 문자열이 들어 있지 않은지 문자열 검색으로 확인한다. 제출 전 남의 카드, 공개 전 남의 답도 같은 방식.
+- **개인정보 불변 조건** (`tests/privacy.test.ts`): 흐름의 매 단계에서 모든 참석자의 뷰를 JSON으로 직렬화해 다른 사람의 작업물 내용·후보 문장·근거 인용 문자열이 들어 있지 않은지 문자열 검색으로 확인한다. 제출 전 남의 카드, 공개 전 남의 답도 같은 방식. 뷰의 `demo` 필드가 모든 참석자에게 같고 토큰·비공개 표식이 없는지도 본다(체험 표식이 있는 회의와 없는 회의 둘 다).
+- **혼자 체험** (`tests/demo.test.ts`): `:memory:` DB + `dispatch`로 체험 생성 → 방문자 제출 → 사례(재생) → 열기·합성 답 → 방문자 답·공개 → 비교(재생) → 분류 → 게시 → 결정 초안(재생) → 승인 → 판례, route 판(`BM_ADMIN=0`의 `POST /api/demo`), 거부(꺼짐 404, 한도 429와 그 HTTP 판, 보관 한도에서 1시간 지난 가장 오래된 체험 밀어내기와 1시간 미만 보호, 밀어내도 시간당·하루 수가 줄지 않음, 재생 불가 AI 422, 체험 행위자의 자료·붙여넣기·참석자 추가·안건 4종·수동 사례·갈린 지점 명령 422, 판례·회의 가져오기·파일 해석 422(Bearer·쿠키·관리자 토큰 동반)와 거부 뒤 회의·판례 수 불변, 일반 회의의 재생 전송 미선택, 공개 전 합성 답 비노출, 응답의 합성 토큰 없음), 재생 내용(대본 답이 아닌 답은 인용하지 않음, 대본 결정 항목이 없으면 결정 초안 재생 안 함), 정리(회의 범위 24개 테이블 전부에 행을 채운 상태에서 체험 회의만 지우고 남은 id 0·외래키 검사 통과·일반 회의 행 수 불변, 서버 시작 때 정리, 깨진 표식).
 - **AI 단계** (`tests/ai-*.test.ts`): 고정 transport로 정상 출력, 스키마 위반(재시도 후 실패), 존재하지 않는 id·줄 범위(버림), 권한 경계(공유 단계 입력에 작업물이 없는지) 확인. `ClaudeCliTransport` 인자·환경변수 격리·ANSI 제거·타임아웃 처리도 단위 테스트로 확인.
 - **e2e** (`e2e/*.spec.ts`): 두 브라우저 컨텍스트 이상(여는 사람 + 참석자)으로 실제 화면을 끝까지 돈다. 고정 AI 응답은 `e2e/fixtures/ai/*.json`.
   - 실행: **빌드가 먼저 돼 있어야 한다**(`npm run build` 뒤 `npm run test:e2e`, `npm run verify`는 이 순서로 돈다). `playwright.config.ts`의 webServer는 `rm -rf .e2e-data && BM_ADMIN=1 BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture BM_DATA_DIR=.e2e-data npx next start -H 127.0.0.1 --port 3020`만 한다. 빌드가 없거나 옛 빌드면 그 빌드로 돈다. `reuseExistingServer`는 끈다(테스트 모드가 아닌 서버를 재사용하지 않게). chromium 하나, 순서대로(`fullyParallel: false`, worker 1).
@@ -35,6 +36,7 @@
 ## 테스트용 AI 응답 규칙
 - 고정 응답은 `BM_TEST_MODE=1` + `BM_AI_TRANSPORT=fixture`에서만. 이때 화면에 띠가 보인다. 실제 흐름 코드에 분기로 가짜 결과를 넣지 않는다.
 - 고정 응답 파일도 실제 스키마 검증과 근거 검증을 그대로 통과해야 한다.
+- 예외는 혼자 체험 회의의 재생(`DemoReplayTransport`) 하나다. 체험 표식이 있는 회의에 한해 미리 만든 결과를 재생하고, 화면에 항상 "합성 예시"로 표시한다(뷰 `demo`). 체험이 아닌 회의에는 재생 결과가 절대 들어가지 않는다. `tests/demo.test.ts`가 체험 생성부터 판례까지의 흐름, 일반 회의에서 재생 전송이 선택되지 않음, 정리가 일반 회의를 지우지 않음을 확인한다.
 
 ## 에이전트 작업 규칙
 - 작업 전에 `AGENTS.md`, `docs/spec/product.md`, 맡은 영역의 spec을 읽는다. Next 코드를 쓰기 전에 `node_modules/next/dist/docs/`의 해당 가이드를 읽는다.

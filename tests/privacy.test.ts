@@ -11,6 +11,8 @@ import type { Actor, Ctx } from "@/server/context";
 import { getMeetingView } from "@/server/view";
 import { computeDraftBrief } from "@/server/brief-input";
 import { issueToken } from "@/server/auth";
+import { setDemoMarker } from "@/server/demo/marker";
+import type { DemoView } from "@/domain/view-types";
 
 type Who = "A" | "B" | "C";
 const PEOPLE: Who[] = ["A", "B", "C"];
@@ -41,6 +43,8 @@ interface State {
   paraphrased: boolean;
   draftCase: boolean;
   divergence: "none" | "candidate" | "accepted";
+  /** 이 회의의 체험 표시(뷰의 demo 필드). 체험이 아니면 null. */
+  demo?: DemoView | null;
 }
 
 function seed(ctx: Ctx) {
@@ -114,6 +118,13 @@ function checkAll(ctx: Ctx, s: State, stage: string) {
     for (const marker of must) assert.ok(json.includes(marker), `[${stage}] ${viewer}의 뷰에 ${marker}가 없다(검사 대조군)`);
     // 링크는 누구의 뷰에도 없다(발급 응답에서만). 토큰 문자열로 확인한다.
     for (const w of PEOPLE) assert.ok(!json.includes(issueToken(ctx.secret, pid(w), 1)), `[${stage}] ${viewer}의 뷰에 ${w}의 링크`);
+    // 체험 표시는 모든 참석자에게 같은 값이고 토큰·비공개 내용을 담지 않는다.
+    assert.deepEqual(view.demo, s.demo ?? null, `[${stage}] ${viewer}: demo 필드`);
+    const demoJson = JSON.stringify(view.demo);
+    for (const w of PEOPLE) {
+      assert.ok(!demoJson.includes(issueToken(ctx.secret, pid(w), 1)), `[${stage}] ${viewer}: demo에 ${w}의 링크`);
+      for (const marker of [...privateMarkers(w), ...cardMarkers(w), ...answerMarkers(w)]) assert.ok(!demoJson.includes(marker), `[${stage}] ${viewer}: demo에 ${marker}`);
+    }
     assert.ok(view.participants.every((p) => !("link" in p)), `[${stage}] ${viewer}: 참석자 link 필드`);
     // 구조로도 확인: 남의 작업물·후보·비공개 실행·이벤트가 배열에 없다.
     const me = pid(viewer);
@@ -150,10 +161,18 @@ function answer(ctx: Ctx, w: Who, caseId: string, cardIds: string[]) {
   insert(ctx.db, "answers", { id: `ans_${w.toLowerCase()}`, caseId, participantId: pid(w), stance: "answer", answer: text, reason: why, cardIds, revision: 1, submittedAt: ctx.now() });
 }
 
-test("흐름 매 단계에서 누구의 뷰에도 남의 원문·후보·인용·비공개 실행·이벤트, 제출 전 카드, 공개 전 답이 없다", () => {
+for (const withDemo of [false, true]) test(`흐름 매 단계에서 누구의 뷰에도 남의 원문·후보·인용·비공개 실행·이벤트, 제출 전 카드, 공개 전 답이 없다${withDemo ? "(체험 표식이 있는 회의)" : ""}`, () => {
   const ctx = makeTestCtx();
   seed(ctx);
-  const s: State = { submitted: new Set(), answered: new Set(), revealed: false, paraphrased: false, draftCase: false, divergence: "none" };
+  const s: State = { submitted: new Set(), answered: new Set(), revealed: false, paraphrased: false, draftCase: false, divergence: "none", demo: null };
+  if (withDemo) {
+    const expiresAt = "2026-11-08T00:00:00.000Z";
+    setDemoMarker(ctx.db, MID, {
+      v: 1, scenarioId: "privacy", visitorId: pid("A"), syntheticParticipantIds: [pid("B"), pid("C")], agendaIds: [AGD],
+      createdAt: "2026-11-01T00:00:00.000Z", expiresAt,
+    });
+    s.demo = { syntheticParticipantIds: [pid("B"), pid("C")], aiReplayed: true, expiresAt };
+  }
   checkAll(ctx, s, "S0 아무도 제출 안 함");
 
   // B만 제출: 여는 사람 A도 제출 전이라 B 카드를 못 본다.

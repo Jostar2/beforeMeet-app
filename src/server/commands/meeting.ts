@@ -212,8 +212,8 @@ export interface CreatedMeeting {
   participants: { participantId: string; name: string; roleLabel: string; isOrganizer: boolean; token: string }[];
 }
 
-/** 명령이 아닌 진입점(행위자 없음). 회의·참석자·안건·제출 행·이벤트를 한 트랜잭션에 만든다. */
-export function createMeeting(ctx: Ctx, input: CreateMeetingInput): CreatedMeeting {
+/** 회의 생성 입력 검증(형식, 결정권자 위치). 요금제 참석자 한도는 부르는 쪽이 본다. */
+export function parseCreateMeeting(input: CreateMeetingInput): CreateMeetingInput {
   // 신뢰 경계: route가 검증하지 않았어도 여기서 다시 막는다.
   const parsed = CreateMeetingSchema.safeParse(input);
   if (!parsed.success) {
@@ -221,68 +221,25 @@ export function createMeeting(ctx: Ctx, input: CreateMeetingInput): CreatedMeeti
     throw invalid(`요청 형식이 맞지 않습니다: ${issue ? `${issue.path.join(".") || "(본문)"} ${issue.message}` : "알 수 없는 오류"}`);
   }
   const data = parsed.data;
-  const people = [{ ...data.organizer, isOrganizer: true }, ...data.participants.map((p) => ({ ...p, isOrganizer: false }))];
+  const count = 1 + data.participants.length;
   for (const item of data.agenda) {
-    if (item.ownerIndex !== null && item.ownerIndex >= people.length) {
+    if (item.ownerIndex !== null && item.ownerIndex >= count) {
       throw invalid("결정권자는 이 회의의 참석자 중에서 골라야 합니다.");
     }
   }
-  const overPlan = participantLimitMessage(getPlan(ctx.db), people.length);
+  return data;
+}
+
+/** 명령이 아닌 진입점(행위자 없음). 회의·참석자·안건·제출 행·이벤트를 한 트랜잭션에 만든다. */
+export function createMeeting(ctx: Ctx, input: CreateMeetingInput): CreatedMeeting {
+  const data = parseCreateMeeting(input);
+  const overPlan = participantLimitMessage(getPlan(ctx.db), 1 + data.participants.length);
   if (overPlan) throw invalid(overPlan);
 
   return transaction(ctx.db, () => {
-    const createdAt = ctx.now();
-    const meetingId = ctx.newId("meeting");
-    insert(ctx.db, "meetings", {
-      id: meetingId,
-      title: data.title,
-      scheduledAt: data.scheduledAt,
-      goal: orNull(data.goal),
-      nonGoals: orNull(data.nonGoals),
-      successCriteria: orNull(data.successCriteria),
-      collectionOpensAt: data.collectionOpensAt ?? null,
-      collectionClosesAt: data.collectionClosesAt ?? null,
-      createdAt,
-    });
-
-    // 참석자 순서는 createdAt·id 순이다(AI 입력, 브리프, 사례 대상, 백업). 한 시각을 같이 쓰면 무작위 id가 순서를 정하므로
-    // 입력 순서(여는 사람 먼저)대로 1ms씩 늘린다. 최대 LIMITS.participants - 1ms 차이다.
-    const base = Date.parse(createdAt);
-    const rows: ParticipantRow[] = people.map((person, index) => ({
-      id: ctx.newId("participant"),
-      meetingId,
-      name: person.name,
-      roleLabel: person.roleLabel,
-      isOrganizer: person.isOrganizer,
-      tokenVersion: 1,
-      createdAt: index === 0 ? createdAt : new Date(base + index).toISOString(),
-      removedAt: null,
-    }));
-    for (const row of rows) {
-      insert(ctx.db, "participants", row);
-      insert(ctx.db, "submissions", { participantId: row.id, submittedAt: null });
-    }
-
-    data.agenda.forEach((item, position) => {
-      insert(ctx.db, "agenda", {
-        id: ctx.newId("agenda"),
-        meetingId,
-        position,
-        question: item.question,
-        context: orNull(item.context),
-        ownerId: item.ownerIndex === null ? null : rows[item.ownerIndex].id,
-        reversibility: item.reversibility,
-      });
-    });
-
-    const organizer = rows[0];
-    emit(ctx, {
-      meetingId, actorId: organizer.id, type: "meeting.created", targetType: "meeting", targetId: meetingId,
-      payload: { participants: rows.length, agenda: data.agenda.length },
-    });
-
+    const rows = insertMeetingRows(ctx, data);
     return {
-      meetingId,
+      meetingId: rows[0].meetingId,
       participants: rows.map((row) => ({
         participantId: row.id,
         name: row.name,
@@ -292,5 +249,63 @@ export function createMeeting(ctx: Ctx, input: CreateMeetingInput): CreatedMeeti
       })),
     };
   });
+}
+
+/**
+ * 트랜잭션 안에서 부른다. 검증을 마친 입력으로 회의·참석자·안건·제출 행·이벤트를 넣고 참석자 행(여는 사람 먼저)을 돌려준다.
+ * 링크는 만들지 않는다(부르는 쪽이 내보낼 링크만 발급한다).
+ */
+export function insertMeetingRows(ctx: Ctx, data: CreateMeetingInput): ParticipantRow[] {
+  const people = [{ ...data.organizer, isOrganizer: true }, ...data.participants.map((p) => ({ ...p, isOrganizer: false }))];
+  const createdAt = ctx.now();
+  const meetingId = ctx.newId("meeting");
+  insert(ctx.db, "meetings", {
+    id: meetingId,
+    title: data.title,
+    scheduledAt: data.scheduledAt,
+    goal: orNull(data.goal),
+    nonGoals: orNull(data.nonGoals),
+    successCriteria: orNull(data.successCriteria),
+    collectionOpensAt: data.collectionOpensAt ?? null,
+    collectionClosesAt: data.collectionClosesAt ?? null,
+    createdAt,
+  });
+
+  // 참석자 순서는 createdAt·id 순이다(AI 입력, 브리프, 사례 대상, 백업). 한 시각을 같이 쓰면 무작위 id가 순서를 정하므로
+  // 입력 순서(여는 사람 먼저)대로 1ms씩 늘린다. 최대 LIMITS.participants - 1ms 차이다.
+  const base = Date.parse(createdAt);
+  const rows: ParticipantRow[] = people.map((person, index) => ({
+    id: ctx.newId("participant"),
+    meetingId,
+    name: person.name,
+    roleLabel: person.roleLabel,
+    isOrganizer: person.isOrganizer,
+    tokenVersion: 1,
+    createdAt: index === 0 ? createdAt : new Date(base + index).toISOString(),
+    removedAt: null,
+  }));
+  for (const row of rows) {
+    insert(ctx.db, "participants", row);
+    insert(ctx.db, "submissions", { participantId: row.id, submittedAt: null });
+  }
+
+  data.agenda.forEach((item, position) => {
+    insert(ctx.db, "agenda", {
+      id: ctx.newId("agenda"),
+      meetingId,
+      position,
+      question: item.question,
+      context: orNull(item.context),
+      ownerId: item.ownerIndex === null ? null : rows[item.ownerIndex].id,
+      reversibility: item.reversibility,
+    });
+  });
+
+  const organizer = rows[0];
+  emit(ctx, {
+    meetingId, actorId: organizer.id, type: "meeting.created", targetType: "meeting", targetId: meetingId,
+    payload: { participants: rows.length, agenda: data.agenda.length },
+  });
+  return rows;
 }
 

@@ -10,6 +10,7 @@ import { list, update, get } from "./repo";
 import { getSlackSettings, sendWebhook } from "./slack";
 import { collectNotice, reminderNotice } from "@/domain/slack-blocks";
 import { alignMode } from "@/domain/align-mode";
+import { isDemoMeeting } from "./demo/marker";
 
 /** 리마인더를 보내는 시점: 마감 몇 시간 전. */
 export const REMINDER_LEAD_MS = 12 * 60 * 60 * 1000;
@@ -40,6 +41,8 @@ export function findDueNotifications(db: Db, now: string): DueNotification[] {
   const due: DueNotification[] = [];
 
   for (const m of meetings) {
+    // 체험 회의에는 외부 알림을 보내지 않는다.
+    if (isDemoMeeting(db, m.id)) continue;
     const state = m.alignState ?? "manual";
     if (state !== "collecting" && state !== "manual") continue;
     if (!m.collectionOpensAt) continue; // 수집 창이 없으면 알림 대상이 아니다
@@ -163,6 +166,7 @@ export async function sendNow(
 ): Promise<{ ok: boolean; error: string | null }> {
   const meeting = get(ctx.db, "meetings", { id: meetingId });
   if (!meeting) return { ok: false, error: "회의를 찾지 못했습니다." };
+  if (isDemoMeeting(ctx.db, meetingId)) return { ok: false, error: "체험 회의에는 알림을 보내지 않습니다." };
 
   const settings = getSlackSettings(ctx.db);
   if (!settings.webhookUrl) return { ok: false, error: "Slack Webhook이 설정되지 않았습니다." };

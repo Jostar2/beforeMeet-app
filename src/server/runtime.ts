@@ -8,6 +8,7 @@ import { update } from "./repo";
 import { makeIdFactory, type AiRunner, type Ctx } from "./context";
 import { isTestMode } from "./settings";
 import { createAiRunner } from "@/ai/jobs";
+import { cleanupExpiredDemos } from "./demo/lifecycle";
 import type { Id } from "@/domain/types";
 
 const SECRET_BYTES = 32;
@@ -124,6 +125,12 @@ function createRuntime(): Ctx {
     ai: lazyAiRunner(() => createAiRunner({ getCtx }), getCtx),
     testMode: isTestMode(),
   };
+  // 보관 기간이 지난 체험 회의를 지운다(체험 표식이 있는 회의만). 실패해도 서버 시작을 막지 않는다.
+  try {
+    cleanupExpiredDemos(ctx);
+  } catch (error) {
+    console.error(`[demo] 시작 때 체험 회의 정리 실패: ${error instanceof Error ? error.message : "알 수 없는 오류"}`);
+  }
   return ctx;
 }
 
