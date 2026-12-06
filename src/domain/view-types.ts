@@ -182,7 +182,22 @@ export interface MeetingView {
   readiness: Readiness;
   todos: Todo[];
   testMode: boolean;
+  /** 혼자 체험 회의 표시. 체험이 아닌 회의는 항상 null. 모든 참석자에게 같은 값이다. */
+  demo: DemoView | null;
   plan: PlanView;
+}
+
+/**
+ * 혼자 체험 회의(POST /api/demo로 만든 회의). 다른 참석자는 합성 예시이고 AI 결과는 미리 만든 예시를 재생한다.
+ * 토큰·비공개 내용을 담지 않는다. testMode(서버 전체 고정 응답)와 뜻이 다르다.
+ */
+export interface DemoView {
+  /** 합성 참석자 id */
+  syntheticParticipantIds: Id[];
+  /** 이 회의의 AI 결과는 미리 만든 예시를 재생한 것이다. */
+  aiReplayed: true;
+  /** 자동 정리 예정 시각(ISO) */
+  expiresAt: IsoTime;
 }
 
 export interface PrecedentListItem {

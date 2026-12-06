@@ -4,6 +4,7 @@ import type { Actor, Ctx } from "./context";
 import { get, query, type BriefRow, type CaseRow, type EventRow, type ParticipantRow } from "./repo";
 import { computeDraftBrief } from "./brief-input";
 import { planView } from "./usage";
+import { demoView } from "./demo/marker";
 import { forbidden, notFound } from "@/domain/errors";
 import { alignMode, missingSubmitters } from "@/domain/align-mode";
 import { uncoveredTargets, type BasisLike } from "@/domain/decision-basis";
@@ -304,6 +305,7 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
     myPastes,
     alignments,
     testMode: ctx.testMode,
+    demo: demoView(db, mid),
     plan: planView(db, mid, ctx.now()),
   };
 }
