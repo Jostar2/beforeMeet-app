@@ -20,10 +20,13 @@ import { JUDGE_SCHEMA, judgePrompt, resolveJudgement, type CandidateResult, type
 import { mapPool } from "./calls";
 import { FULL_PLAN, buildCandidates, type ArmPlan } from "./arm";
 
-/** 평가 실행기 전용 호출(제품 단계가 아님). */
+/**
+ * 평가 실행기 전용 호출(제품 단계가 아님). 제품 단계 모델을 바꿔도 모든 실행에서 구독 CLI의 Sonnet으로 고정한다.
+ * 예전 이름(gpt-6-luna, gpt-6-astra)도 CLI 전송의 toCliModel이 sonnet으로 바꿔 불렀다. 실제 호출과 같게 이름을 맞췄다.
+ */
 export const EVAL_MODELS = {
-  sim: { model: "gpt-6-luna", effort: "low" as Effort },
-  judge: { model: "gpt-6-astra", effort: "high" as Effort },
+  sim: { model: "claude-sonnet-5-5", effort: "low" as Effort },
+  judge: { model: "claude-sonnet-5-5", effort: "high" as Effort },
 };
 
 /** 회의당 동시 AI 실행 한도(src/server/limits.ts AI_LIMITS.concurrentPerMeeting)에 맞춰 묶는다. */
@@ -85,7 +88,9 @@ export interface PlantedTrace {
 export interface RunOptions {
   scenario: Scenario;
   run: number;
-  transport: AiTransport; // RecordingTransport로 감싼 것
+  transport: AiTransport; // 제품 단계용. RecordingTransport로 감싼 것
+  /** 시뮬레이션 참석자·판정기용(RecordingTransport로 감싼 것). 없으면 transport를 같이 쓴다(기존 동작). */
+  evalTransport?: AiTransport;
   testMode: boolean;
   log: (line: string) => void;
   /** Ablation 팔이 건너뛸 단계. 없으면 전체 파이프라인(기존 동작 그대로). */
@@ -102,6 +107,7 @@ function summarizeRun(run: AiRun | undefined): RunSummary {
 
 export async function runScenario(opts: RunOptions): Promise<ScenarioRun> {
   const { scenario: s, transport, log } = opts;
+  const evalTransport = opts.evalTransport ?? transport;
   const startedAt = new Date().toISOString();
   const holder: { ai: AiRunner | null } = { ai: null };
   const ctx: Ctx = {
@@ -266,7 +272,7 @@ export async function runScenario(opts: RunOptions): Promise<ScenarioRun> {
       cases: t.open.map((c) => ({ caseId: c.id, scenario: c.scenario, question: c.question })),
     };
     try {
-      const { value } = await callValidated(transport, EVAL_MODELS.sim, simPrompt(input), SIM_SCHEMA, input);
+      const { value } = await callValidated(evalTransport, EVAL_MODELS.sim, simPrompt(input), SIM_SCHEMA, input);
       const { answers, issues } = validateSimAnswers(value, input);
       return { t, ok: true, error: null as string | null, issues, answers };
     } catch (e) {
@@ -363,7 +369,7 @@ export async function runScenario(opts: RunOptions): Promise<ScenarioRun> {
   let judgeOut: JudgeOutput | null = null;
   let judgeError: string | null = null;
   try {
-    judgeOut = (await callValidated(transport, EVAL_MODELS.judge, judgePrompt(judgeInput), JUDGE_SCHEMA, judgeInput)).value;
+    judgeOut = (await callValidated(evalTransport, EVAL_MODELS.judge, judgePrompt(judgeInput), JUDGE_SCHEMA, judgeInput)).value;
   } catch (e) {
     judgeError = errText(e);
   }

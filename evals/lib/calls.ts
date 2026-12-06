@@ -24,8 +24,13 @@ export interface CallRecord {
   seq: number;
   scenarioId: string;
   run: number;
+  /** product: 제품 단계(평가 대상), evaluator: 시뮬레이션 참석자·판정기. 이 구분이 없는 실행기도 있다. */
+  side?: CallSide;
   schema: string; // extract | cases | compare | sim-answer | judge
+  /** 요청한 모델(단가·예산 계산 기준). */
   model: string;
+  /** 전송이 돌려준 실제 응답 모델. 실패하면 null. */
+  resolvedModel: string | null;
   effort: string;
   promptChars: number;
   /** 입력 요약(역할·안건·개수). 원문은 넣지 않는다. */
@@ -40,17 +45,29 @@ export interface CallRecord {
   costSource: "header" | "estimate" | null;
 }
 
+export type CallSide = "product" | "evaluator";
+
 export class Budget {
   readonly calls: CallRecord[] = [];
   private reserved = 0;
   private seq = 0;
   refused = 0;
+  /** 호출 수 상한(maxCalls)으로 보내지 않은 호출 수. */
+  callLimitRefused = 0;
 
   private active = 0;
   private readonly waiting: (() => void)[] = [];
 
-  /** maxConcurrent: 게이트웨이에 동시에 보내는 호출 수 상한(시나리오를 함께 돌릴 때). */
-  constructor(readonly limitUsd: number | null, readonly maxConcurrent = 6) {}
+  /**
+   * maxConcurrent: 동시에 보내는 호출 수 상한(시나리오를 함께 돌릴 때).
+   * maxCalls: 보낼 호출 수 상한. 단가를 모르는 모델은 예산이 막지 못하므로 이것으로 폭주를 막는다. null이면 없음.
+   */
+  constructor(readonly limitUsd: number | null, readonly maxConcurrent = 6, readonly maxCalls: number | null = null) {}
+
+  /** 보낸 호출 수가 상한 아래인지. 보낸 호출마다 nextSeq()가 1씩 올리므로 seq가 곧 보낸 수다. */
+  withinCallLimit(): boolean {
+    return this.maxCalls === null || this.seq < this.maxCalls;
+  }
 
   async acquire(): Promise<void> {
     if (this.active < this.maxConcurrent) {
@@ -94,12 +111,19 @@ export class BudgetExceededError extends DomainError {
   }
 }
 
-/** 안쪽 transport를 감싸 호출마다 지연·토큰·비용·오류를 남긴다. 시나리오·실행 번호를 붙인다. */
+export class CallLimitError extends DomainError {
+  constructor(limit: number) {
+    super("ai_failed", `평가 호출 상한 ${limit}회에 닿아 호출하지 않았습니다(--max-calls).`);
+    this.name = "CallLimitError";
+  }
+}
+
+/** 안쪽 transport를 감싸 호출마다 지연·토큰·비용·오류를 남긴다. 시나리오·실행 번호(와 제품/평가 구분)를 붙인다. */
 export class RecordingTransport implements AiTransport {
   constructor(
     private readonly inner: AiTransport,
     private readonly budget: Budget,
-    private readonly tag: { scenarioId: string; run: number },
+    private readonly tag: { scenarioId: string; run: number; side?: CallSide },
   ) {}
 
   async callStructured(req: AiCallRequest): Promise<AiCallResult> {
@@ -113,6 +137,10 @@ export class RecordingTransport implements AiTransport {
 
   private async record(req: AiCallRequest): Promise<AiCallResult> {
     const promptChars = req.system.length + req.user.length;
+    if (!this.budget.withinCallLimit()) {
+      this.budget.callLimitRefused++;
+      throw new CallLimitError(this.budget.maxCalls ?? 0);
+    }
     const hold = roughInputCostUsd(req.model, promptChars);
     if (!this.budget.reserve(hold)) {
       this.budget.refused++;
@@ -129,7 +157,7 @@ export class RecordingTransport implements AiTransport {
       const header = res.usage?.costUsd ?? null;
       const est = estimateCostUsd(req.model, res.usage);
       this.budget.calls.push({
-        ...base, latencyMs: Date.now() - t0, ok: true, error: null, usage: res.usage,
+        ...base, resolvedModel: res.model, latencyMs: Date.now() - t0, ok: true, error: null, usage: res.usage,
         costUsd: header ?? est, costSource: header !== null ? "header" : est !== null ? "estimate" : null,
       });
       return res;
@@ -137,12 +165,39 @@ export class RecordingTransport implements AiTransport {
       const usage = (error as { usage?: AiUsage | null }).usage ?? null;
       const est = estimateCostUsd(req.model, usage);
       const message = error instanceof Error ? redact(error.message).slice(0, 300) : "알 수 없는 오류";
-      this.budget.calls.push({ ...base, latencyMs: Date.now() - t0, ok: false, error: message, usage, costUsd: est, costSource: est !== null ? "estimate" : null });
+      this.budget.calls.push({ ...base, resolvedModel: null, latencyMs: Date.now() - t0, ok: false, error: message, usage, costUsd: est, costSource: est !== null ? "estimate" : null });
       throw error;
     } finally {
       this.budget.release(hold);
     }
   }
+}
+
+export interface CallTotals {
+  calls: number;
+  failedCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  /** 아는 비용의 합. 비용을 아는 호출이 하나도 없으면(단가표에 없는 모델) null. */
+  costUsd: number | null;
+  /** 비용을 모르는 호출 수. 이 호출들은 costUsd 합에 없다. */
+  costUnknownCalls: number;
+  /** 전송이 돌려준 실제 응답 모델(중복 없이). */
+  respondedModels: string[];
+}
+
+/** 호출 묶음의 토큰·비용 합계. 단가를 몰라도 토큰 합계는 늘 낸다. */
+export function totalsOf(calls: CallRecord[]): CallTotals {
+  const known = calls.filter((c) => c.costUsd !== null);
+  return {
+    calls: calls.length,
+    failedCalls: calls.filter((c) => !c.ok).length,
+    inputTokens: calls.reduce((n, c) => n + (c.usage?.inputTokens ?? 0), 0),
+    outputTokens: calls.reduce((n, c) => n + (c.usage?.outputTokens ?? 0), 0),
+    costUsd: calls.length > 0 && known.length === 0 ? null : known.reduce((n, c) => n + (c.costUsd ?? 0), 0),
+    costUnknownCalls: calls.length - known.length,
+    respondedModels: [...new Set(calls.map((c) => c.resolvedModel).filter((m): m is string => m !== null))],
+  };
 }
 
 type Loose = Record<string, unknown> | null | undefined;
