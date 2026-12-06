@@ -15,9 +15,12 @@ import { transaction } from "./db";
 import { buildPrecedentSnapshot } from "./precedent-snapshot";
 import { get, insert, list, nextSeq, query, update } from "./repo";
 import { getPlan } from "./settings";
+import { DEMO_UNSUPPORTED_MESSAGE, isDemoMeeting } from "./demo/marker";
 
 export function exportMeetingBundle(ctx: Ctx, actor: Actor): MeetingExportBundle {
   if (!actor.isOrganizer) throw forbidden("회의를 연 사람만 백업을 내보낼 수 있습니다.");
+  // 체험 회의의 재생 결과가 가져오기로 체험이 아닌 회의에 들어가지 않게 한다.
+  if (isDemoMeeting(ctx.db, actor.meetingId)) throw invalid(DEMO_UNSUPPORTED_MESSAGE);
   const meeting = get(ctx.db, "meetings", { id: actor.meetingId });
   if (!meeting) throw notFound("회의");
 
