@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 화면 규칙 감사(docs/spec/ui-rules.md 9절). 테스트 모드 서버에 합성 회의(created·submitted·approved)를 만들고
-// 주요 화면을 1280·390px에서 열어 글자 크기·굵기 종류, Label 수, 첫 화면 버튼 수, 상자 중첩, 같은 이름 버튼, 페이지 높이를 잰다.
+// 주요 화면을 1280·390px에서 열어 글자 크기·굵기 종류, Label 수, 첫 화면 버튼 수, 상자 중첩, 같은 이름 버튼, 페이지 높이,
+// 가만히 있을 때 도는 무한 반복 애니메이션(로딩 표시 제외), hover에서 본체를 움직이거나 그림자를 바꾸는 규칙을 잰다.
 // 결과(JSON, 전체 페이지 jpeg)는 ui-audit/results/<ISO>/에 둔다. 기준을 하나라도 넘으면 exit 1.
 //
 // 사용: npm run ui:audit -- [--screens org-approved,new] [--no-build] [--dist .next-audit] [--port 3390] [--out ui-audit/results] [--rea]
@@ -53,8 +54,8 @@ function parseArgs(argv) {
 const RULES = {
   allowedSizes: [12, 14, 16, 20, 28, 36],
   maxSizeKinds: 6,
-  allowedWeights: [400, 600],
-  maxWeightKinds: 2,
+  allowedWeights: [400, 600, 700], // 700은 화면·섹션 제목, 첫 사용 핵심 문장, 핵심 수치, 결정 문장
+  maxWeightKinds: 3,
   labelsInFold: 8, // 1280 첫 화면
   labelsTotal: 20, // 1280 화면 전체
   buttonsInFold: 6, // 1280 첫 화면, 탭 제외
@@ -186,6 +187,29 @@ function measurePage(clipH) {
   const labelTexts = new Map(); labels.forEach((b) => tally(labelTexts, (b.innerText || "").trim().slice(0, 24)));
 
   const headings = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].filter(isVis).map((h) => `${h.tagName}:${h.innerText.trim().slice(0, 30)}`);
+
+  // 움직임(ui-rules 6절 "움직임"): 가만히 있을 때 도는 무한 반복 애니메이션. 로딩 표시(aria-busy·status 안, spinner)는 예외.
+  const isLoading = (el) => !!el && (!!el.closest('[aria-busy="true"], [role="status"], [role="progressbar"]') || mods(el).some((m) => /\.spinner$/.test(m)));
+  const infiniteAnimations = document.getAnimations()
+    .filter((a) => a.effect?.getTiming?.().iterations === Infinity && !isLoading(a.effect.target))
+    .map((a) => `${a.animationName ?? "animation"} @ ${a.effect.target ? chainOf(a.effect.target) : "?"}`);
+  // hover에서 본체를 움직이거나(transform·translate·scale·rotate) 그림자를 바꾸는 규칙(불러온 스타일시트를 훑는다).
+  // 값이 var(--x)면 :root 값으로 풀어 none이면(그림자 없음) 통과로 본다.
+  const rootCss = getComputedStyle(document.documentElement);
+  const resolveVar = (v) => v.replace(/var\((--[\w-]+)[^)]*\)/g, (_, n) => rootCss.getPropertyValue(n).trim() || "none");
+  const hoverMotion = [];
+  const walk = (rules) => {
+    for (const r of rules) {
+      if (r instanceof CSSStyleRule && r.selectorText.includes(":hover")) {
+        for (const prop of ["transform", "translate", "scale", "rotate", "box-shadow"]) {
+          const v = r.style.getPropertyValue(prop);
+          if (v && resolveVar(v) !== "none") hoverMotion.push(`${r.selectorText.slice(0, 80)} { ${prop}: ${v} }`);
+        }
+      }
+      if (r.cssRules?.length) walk(r.cssRules);
+    }
+  };
+  for (const sheet of document.styleSheets) { try { walk(sheet.cssRules); } catch { /* 다른 출처 스타일시트 */ } }
   const doc = document.documentElement;
   return {
     url: location.pathname.replace(/\/p\/[^/?]+/, "/p/<token>") + location.search, vw, vh,
@@ -199,6 +223,8 @@ function measurePage(clipH) {
     sameNameButtons: sortMap(dup).filter(([, c]) => c > 1),
     labels: labels.length, labelsInFold: labels.filter(inFold).length, labelTexts: sortMap(labelTexts).slice(0, 12),
     headings, clipH,
+    infiniteAnimations: infiniteAnimations.slice(0, 8), infiniteAnimationCount: infiniteAnimations.length,
+    hoverMotion: [...new Set(hoverMotion)].slice(0, 8), hoverMotionCount: new Set(hoverMotion).size,
   };
 }
 
@@ -216,8 +242,10 @@ function check(name, w, m) {
   if (px.length > RULES.maxSizeKinds) fails.push({ rule: "글자 크기 종류", detail: `${px.length}종 > ${RULES.maxSizeKinds}` });
   const wt = m.fontWeights.map(([x]) => Number(x));
   const badWeights = [...new Set(wt.filter((x) => !RULES.allowedWeights.includes(x)))];
-  if (badWeights.length) fails.push({ rule: "굵기", detail: `허용(400·600) 밖: ${badWeights.join(", ")}`, samples: badWeights.flatMap((x) => m.weightSamples[String(x)] ?? []).slice(0, 4) });
+  if (badWeights.length) fails.push({ rule: "굵기", detail: `허용(${RULES.allowedWeights.join("·")}) 밖: ${badWeights.join(", ")}`, samples: badWeights.flatMap((x) => m.weightSamples[String(x)] ?? []).slice(0, 4) });
   if (wt.length > RULES.maxWeightKinds) fails.push({ rule: "굵기 종류", detail: `${wt.length}종 > ${RULES.maxWeightKinds}` });
+  if (m.infiniteAnimationCount > 0) fails.push({ rule: "무한 반복 움직임", detail: `가만히 있을 때 도는 애니메이션 ${m.infiniteAnimationCount}개(로딩 표시 제외)`, samples: m.infiniteAnimations.slice(0, 4) });
+  if (m.hoverMotionCount > 0) fails.push({ rule: "hover 움직임", detail: `hover에서 transform·그림자를 바꾸는 규칙 ${m.hoverMotionCount}개`, samples: m.hoverMotion.slice(0, 4) });
   if (m.maxBoxDepth > RULES.maxBoxDepth) fails.push({ rule: "상자 중첩", detail: `깊이 ${m.maxBoxDepth} > ${RULES.maxBoxDepth}: ${m.deepestChain}`, samples: m.nestedChains.slice(0, 4) });
   if (w === 1280) {
     if (m.labelsInFold > RULES.labelsInFold) fails.push({ rule: "첫 화면 Label", detail: `${m.labelsInFold} > ${RULES.labelsInFold}` });
@@ -487,10 +515,11 @@ async function main() {
           vp.w === 1280 ? `${mark(r, "첫 화면 Label", m.labelsInFold)}/${mark(r, "전체 Label", m.labels)}` : `${m.labelsInFold}/${m.labels}`,
           vp.w === 1280 ? mark(r, "첫 화면 버튼", m.buttonsInFold) : String(m.buttonsInFold),
           mark(r, "상자 중첩", m.maxBoxDepth), vp.w === 1280 ? mark(r, "같은 이름", dupMax) : String(dupMax),
+          `${mark(r, "무한 반복", m.infiniteAnimationCount)}/${mark(r, "hover 움직임", m.hoverMotionCount)}`,
         ];
       });
-      const broken = results.filter((r) => r.w === vp.w && !r.measure).map((r) => [r.name, "오류", "-", "-", "-", "-", "-", "-", "-"]);
-      reports.push(`## ${vp.w}px (창 높이 ${vp.h})\n\n` + table([...rows, ...broken], ["화면", "판정", "높이(화면)", "크기 종류", "굵기 종류", "Label 첫/전체", "첫 화면 버튼", "상자 깊이", "같은 이름 최다"]));
+      const broken = results.filter((r) => r.w === vp.w && !r.measure).map((r) => [r.name, "오류", "-", "-", "-", "-", "-", "-", "-", "-"]);
+      reports.push(`## ${vp.w}px (창 높이 ${vp.h})\n\n` + table([...rows, ...broken], ["화면", "판정", "높이(화면)", "크기 종류", "굵기 종류", "Label 첫/전체", "첫 화면 버튼", "상자 깊이", "같은 이름 최다", "무한/hover 움직임"]));
     }
     const failLines = results.filter((r) => !r.pass).flatMap((r) => r.fails.map((f) => `- ${r.id} · ${f.rule}: ${f.detail}${f.samples?.length ? `\n    예: ${f.samples.join(" | ")}` : ""}`));
     const passN = results.filter((r) => r.pass).length;
