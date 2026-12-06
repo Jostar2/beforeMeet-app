@@ -41,6 +41,8 @@ export interface AiCallResult {
 
 export interface AiTransport {
   callStructured(request: AiCallRequest): Promise<AiCallResult>;
+  /** true면 처리량(aiRuns.inputChars)에 넣지 않는다. 체험 회의 재생 전송(src/ai/demo-replay.ts)만 쓴다. */
+  readonly unmetered?: boolean;
 }
 
 /**
@@ -718,7 +720,7 @@ function anthropicFailure(err: unknown, req: AiCallRequest, timedOut: boolean, k
 }
 
 /**
- * 서버가 쓸 transport를 고르는 유일한 곳.
+ * 서버가 쓸 기본 transport를 고르는 곳(체험 회의는 이 함수를 거치지 않는다: jobs.ts transportForRun이 재생 전송을 고른다).
  * 1) 테스트 모드(BM_TEST_MODE=1 & BM_AI_TRANSPORT=fixture) → FixtureTransport
  * 2) BM_AI_PROVIDER=anthropic → AnthropicApiTransport (Claude CLI가 없는 배포 서버, ANTHROPIC_API_KEY)
  * 3) BM_AI_PROVIDER=openai → OpenAiApiTransport (OPENAI_API_KEY)

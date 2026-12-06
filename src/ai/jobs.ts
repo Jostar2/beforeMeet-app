@@ -13,6 +13,8 @@ import { meetingChars, monthChars } from "@/server/usage";
 import { judgeUsage, modelUsageWeight, weightedChars, type UsageEstimate } from "@/domain/plan";
 import { AI_LIMITS } from "@/server/limits";
 import { createDefaultTransport, redact, type AiTransport, type AiUsage } from "./transport";
+import { DEMO_REPLAY_MODEL, DemoReplayTransport } from "./demo-replay";
+import { DEMO_MEETING_IDS_SQL, DEMO_NOT_PREPARED_MESSAGE, DEMO_REPLAYABLE_STAGES, DEMO_UNSUPPORTED_MESSAGE, getDemoMarker, isDemoMeeting } from "@/server/demo/marker";
 import { PROMPT_VERSION } from "./prompts";
 import { extractPrompt, artifactPromptLength } from "./prompts/extract";
 import { casesPrompt } from "./prompts/cases";
@@ -317,7 +319,8 @@ function checkPreconditions(si: StageInput): void {
   }
 }
 
-function checkRateLimit(ctx: Ctx, actor: Actor, now: string): void {
+/** demo: 체험 회의. 재생은 실제 AI를 부르지 않으므로 서버 전체 한도에 세지 않고 그 한도에 막히지도 않는다. */
+function checkRateLimit(ctx: Ctx, actor: Actor, now: string, demo = false): void {
   const since = new Date(Date.parse(now) - 60 * 60 * 1000).toISOString();
   const recent = query(ctx.db, "aiRuns", `"actorId" = ? AND "startedAt" > ?`, [actor.participantId, since]).length;
   if (recent >= AI_LIMITS.callsPerParticipantPerHour) {
@@ -327,10 +330,13 @@ function checkRateLimit(ctx: Ctx, actor: Actor, now: string): void {
   if (meetingRecent >= AI_COST_LIMITS.runsPerMeetingPerHour) {
     throw new DomainError("rate_limited", `AI 실행은 한 회의에서 1시간에 ${AI_COST_LIMITS.runsPerMeetingPerHour}회까지입니다. 잠시 뒤 다시 시도하세요.`);
   }
-  const draftRecent = (ctx.db.prepare("SELECT COUNT(*) AS n FROM meetingDraftRuns WHERE startedAt > ?").get(since) as { n: number }).n;
-  const serverRecent = query(ctx.db, "aiRuns", `"startedAt" > ?`, [since]).length + draftRecent;
-  if (serverRecent >= AI_COST_LIMITS.runsPerServerPerHour) {
-    throw new DomainError("rate_limited", `이 서버의 AI 실행은 1시간에 ${AI_COST_LIMITS.runsPerServerPerHour}회까지입니다. 잠시 뒤 다시 시도하세요.`);
+  if (!demo) {
+    const draftRecent = (ctx.db.prepare("SELECT COUNT(*) AS n FROM meetingDraftRuns WHERE startedAt > ?").get(since) as { n: number }).n;
+    // 체험 회의의 재생 실행은 실제 AI 호출이 아니므로 서버 전체 비용 한도에 세지 않는다.
+    const serverRecent = query(ctx.db, "aiRuns", `"startedAt" > ? AND "meetingId" NOT IN (${DEMO_MEETING_IDS_SQL})`, [since]).length + draftRecent;
+    if (serverRecent >= AI_COST_LIMITS.runsPerServerPerHour) {
+      throw new DomainError("rate_limited", `이 서버의 AI 실행은 1시간에 ${AI_COST_LIMITS.runsPerServerPerHour}회까지입니다. 잠시 뒤 다시 시도하세요.`);
+    }
   }
   const active = query(ctx.db, "aiRuns", `"meetingId" = ? AND "status" IN ('queued', 'running')`, [actor.meetingId]).length;
   if (active >= AI_LIMITS.concurrentPerMeeting) {
@@ -363,9 +369,17 @@ function checkDuplicate(ctx: Ctx, actor: Actor, request: RunRequest): void {
 
 /** 실행 전 검사 공통(createRun·estimateRun). 입력과 처리량 판정을 돌려준다. */
 function prepare(ctx: Ctx, actor: Actor, request: RunRequest): { si: StageInput; chars: number; setting: ReturnType<typeof getStageSetting>; estimate: UsageEstimate } {
+  // 체험 회의: 재생할 결과가 있는 단계만 받는다. 실제 AI를 부르지 않으므로 처리량을 세지 않고 요금제 한도에 막히지 않는다.
+  const demo = isDemoMeeting(ctx.db, actor.meetingId);
+  if (demo) {
+    if (!DEMO_REPLAYABLE_STAGES.has(request.stage)) throw invalid(DEMO_UNSUPPORTED_MESSAGE);
+    // 재생할 결과는 체험 회의를 만들 때 준비한 안건에만 있다(방문자가 더한 안건은 없다). 목적 비교(agendaId null)는 된다.
+    const agendaId = "agendaId" in request ? request.agendaId : null;
+    if (agendaId !== null && !getDemoMarker(ctx.db, actor.meetingId)?.agendaIds.includes(agendaId)) throw invalid(DEMO_NOT_PREPARED_MESSAGE);
+  }
   authorize(ctx, actor, request);
   checkDuplicate(ctx, actor, request);
-  checkRateLimit(ctx, actor, ctx.now());
+  checkRateLimit(ctx, actor, ctx.now(), demo);
   // 정렬은 참여율이 모자라면 실행하지 않는다(아키텍처.md 4.1). 강제 실행은 여는 사람이 force: true로 넘긴다.
   if (request.stage === "align") {
     const mode = agendaAlignMode(ctx, actor.meetingId, request.agendaId, Boolean(request.force));
@@ -375,6 +389,11 @@ function prepare(ctx: Ctx, actor: Actor, request: RunRequest): { si: StageInput;
   checkPreconditions(si);
   const chars = promptChars(si);
   checkSize(si, chars);
+  if (demo) {
+    const stage = getStageSetting(ctx.db, request.stage);
+    const estimate = judgeUsage(getPlan(ctx.db), { runChars: 0, meetingChars: 0, monthChars: monthChars(ctx.db, ctx.now()) });
+    return { si, chars: 0, setting: { ...stage, model: DEMO_REPLAY_MODEL }, estimate: { ...estimate, blocked: null } };
+  }
   const setting = getStageSetting(ctx.db, request.stage);
   return { si, chars, setting, estimate: judge(ctx, actor.meetingId, si, chars, setting.model) };
 }
@@ -611,9 +630,10 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
   let usage: AiUsage | null = null;
   // 처리량은 실제로 보낸 입력(재시도 포함)으로 고쳐 적는다. 보내기 전에 실패하면 0.
   let sentChars = 0;
+  const metered = transport.unmetered !== true;
   const counted: AiTransport = {
     callStructured(req) {
-      sentChars += req.system.length + req.user.length;
+      if (metered) sentChars += req.system.length + req.user.length;
       return transport.callStructured(req);
     },
   };
@@ -665,6 +685,17 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
   }
 }
 
+/**
+ * 실행 하나의 전송을 고르는 유일한 곳.
+ * - 체험 표식이 있는 회의의 실행 → DemoReplayTransport(주입된 전송이 있어도 재생만 쓴다: 체험 회의는 실제 AI를 부르지 않는다).
+ * - 그 밖의 회의 → 주입된 전송(테스트) 또는 createDefaultTransport(). 재생 전송은 이 경로에서 만들지 않는다.
+ */
+export function transportForRun(ctx: Ctx, runId: Id, injected?: AiTransport): AiTransport {
+  const run = get(ctx.db, "aiRuns", { id: runId });
+  if (run && isDemoMeeting(ctx.db, run.meetingId)) return new DemoReplayTransport(getDemoMarker(ctx.db, run.meetingId));
+  return injected ?? createDefaultTransport();
+}
+
 /** 실제 실행기를 만든다. getCtx는 실행 시점의 Ctx(같은 DB)를 준다. transport는 테스트가 주입한다. */
 export function createAiRunner(deps: { getCtx: () => Ctx; transport?: AiTransport }): AiRunner {
   const pending = new Set<Promise<void>>();
@@ -672,7 +703,10 @@ export function createAiRunner(deps: { getCtx: () => Ctx; transport?: AiTranspor
     start(runId: Id) {
       // 호출자의 트랜잭션·스택 밖에서 시작한다.
       const p: Promise<void> = Promise.resolve()
-        .then(() => execute(deps.getCtx(), runId, deps.transport ?? createDefaultTransport()))
+        .then(() => {
+          const ctx = deps.getCtx();
+          return execute(ctx, runId, transportForRun(ctx, runId, deps.transport));
+        })
         .catch(() => console.error(`[ai] ${runId} 실행기를 시작하지 못함`))
         .finally(() => pending.delete(p));
       pending.add(p);
