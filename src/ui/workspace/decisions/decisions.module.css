@@ -30,7 +30,7 @@
 
 /* 결정 읽기: 결정 문장이 이 탭의 가장 큰 위계(승인 28/34·700, 작성 중 20/25·700). 이유는 읽기 본문 16/24. */
 .read { display: grid; gap: var(--space-3); min-width: 0; padding-top: var(--space-2); }
-.kicker { color: var(--coral-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); margin-bottom: -8px; }
+.kicker { color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); margin-bottom: -8px; }
 .kickerQuiet { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); margin-bottom: -8px; }
 .statement { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); white-space: pre-wrap; overflow-wrap: anywhere; }
 .statementLarge { font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
