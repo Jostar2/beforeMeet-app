@@ -75,7 +75,7 @@ export function DesignSystemScreen() {
         <div className={styles.swatchText}><strong>{color.name}</strong><span>{color.role}</span><code>{color.token}</code></div>
       </div>)}</div>
       <Card className={styles.typeSheet}>
-        <div className={styles.specimenHead}><h3>SUIT Variable</h3><span>Regular 400 · Semibold 600</span></div>
+        <div className={styles.specimenHead}><h3>SUIT Variable</h3><span>Regular 400 · Semibold 600 · Bold 700(제목·핵심 수치)</span></div>
         <div className={styles.typeRows}>{TYPE.map(type => <div className={styles.typeRow} key={type.size}>
           <div className={styles.typeMeta}><strong>{type.size}</strong><span>{type.name}</span></div>
           <p style={{ "--sample-size": `${type.size}px` } as CSSProperties} className={type.size >= 20 ? styles.typeHeading : styles.typeBody}>{type.sample}</p>
