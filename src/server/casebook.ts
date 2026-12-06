@@ -6,6 +6,7 @@ import type { Db } from "./db";
 import type { Actor } from "./context";
 import { get, list, query, type PrecedentRow } from "./repo";
 import { notFound } from "@/domain/errors";
+import { DEMO_MEETING_IDS_SQL, isDemoMeeting } from "./demo/marker";
 import type { DivergenceCategory, Precedent, PrecedentStatus } from "@/domain/types";
 import type { PrecedentDetail, PrecedentListItem } from "@/domain/view-types";
 
@@ -36,8 +37,14 @@ export function casebookScope(db: Db, actor: Actor, options: { isAdmin?: boolean
   };
 }
 
+/** 체험 회의의 판례는 그 체험 회의 안에서만 보인다(관리자 전체 열람·다른 회의의 연결 후보에도 나오지 않는다). */
+function demoHidden(db: Db, row: Pick<Precedent, "meetingId">, scope: CasebookScope): boolean {
+  return row.meetingId !== scope.linkedMeetingId && isDemoMeeting(db, row.meetingId);
+}
+
 function isInScope(db: Db, row: Pick<Precedent, "id" | "meetingId">, scope: CasebookScope): boolean {
   if (scope.hiddenMeetingId && row.meetingId === scope.hiddenMeetingId) return false;
+  if (demoHidden(db, row, scope)) return false;
   if (scope.allMeetings !== false) return true;
   if (scope.ownMeetingId && row.meetingId === scope.ownMeetingId) return true;
   if (scope.linkedMeetingId && get(db, "precedentLinks", { meetingId: scope.linkedMeetingId, precedentId: row.id }) !== null) {
@@ -65,6 +72,9 @@ export function listPrecedents(
     where.push("meetingId != ?");
     params.push(scope.hiddenMeetingId);
   }
+  // 체험 회의의 판례는 그 회의의 참석자에게만 보인다.
+  where.push(`(meetingId = ? OR meetingId NOT IN (${DEMO_MEETING_IDS_SQL}))`);
+  params.push(scope.linkedMeetingId ?? "");
   if (scope.allMeetings === false) {
     if (scope.ownMeetingId && scope.linkedMeetingId) {
       where.push("(meetingId = ? OR EXISTS (SELECT 1 FROM precedentLinks pl WHERE pl.meetingId = ? AND pl.precedentId = precedents.id))");

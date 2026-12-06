@@ -1,6 +1,8 @@
 // POST /api/meetings/import : 내보낸 회의 JSON 번들을 검증해 새 회의와 링크 토큰으로 복원한다(관리자 전용).
+// 체험 회의의 링크(Bearer·세션 쿠키)로 보낸 요청은 관리자 검사 전에 invalid(체험 행위자는 가져오지 못한다).
 import { importMeetingBundle } from "@/server/backup";
-import { createRateLimiter, handle, ok, readJson, requireAdmin } from "@/server/http";
+import { rejectDemoActor } from "@/server/demo/marker";
+import { assertSameOrigin, createRateLimiter, handle, ok, optionalActor, readJson, requireAdmin } from "@/server/http";
 import { getRuntime } from "@/server/runtime";
 
 export const runtime = "nodejs";
@@ -14,12 +16,15 @@ const limiter = createRateLimiter({
 
 export async function POST(request: Request) {
   return handle(async () => {
+    assertSameOrigin(request);
+    const ctx = getRuntime();
+    rejectDemoActor(ctx.db, optionalActor(ctx, request));
     requireAdmin(request);
     limiter.check();
     const body = await readJson(request);
     const raw = typeof body === "object" && body !== null && "bundle" in body ? (body as { bundle: unknown }).bundle : body;
     limiter.check();
-    const imported = importMeetingBundle(getRuntime(), raw);
+    const imported = importMeetingBundle(ctx, raw);
     limiter.record();
     return ok({ ...imported });
   });

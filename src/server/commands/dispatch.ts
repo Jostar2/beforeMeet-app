@@ -9,6 +9,8 @@ import { stanceHandlers } from "./stance";
 import { caseHandlers } from "./cases";
 import { decisionHandlers } from "./decisions";
 import { responseHandlers } from "./response";
+import { guardDemoCommand } from "../demo/marker";
+import { plannedSyntheticAnswers } from "../demo/answers";
 
 export const HANDLERS: HandlerMap = {
   ...meetingHandlers,
@@ -48,26 +50,55 @@ export interface DispatchResult {
   result: unknown;
 }
 
+function handlerOf(command: Command): Handler<typeof command.type> {
+  const handler = HANDLERS[command.type] as Handler<typeof command.type> | undefined;
+  if (!handler) throw new DomainError("internal", `처리기가 없는 명령: ${command.type}`);
+  return handler;
+}
+
+/**
+ * 트랜잭션 안에서 부른다: 참석자가 여전히 유효한지, 권한, 제출 여부, 체험 회의 규칙을 확인하고 처리기를 돌린다.
+ * dispatch와 체험 회의 만들기(합성 참석자의 카드·제출)가 같은 검사를 거치게 하려고 따로 둔다.
+ */
+export function applyCommand(ctx: Ctx, actor: Actor, command: Command): { result: unknown; afterCommit: (() => void)[] } {
+  const handler = handlerOf(command);
+  const me = get(ctx.db, "participants", { id: actor.participantId });
+  if (!me || me.removedAt || me.meetingId !== actor.meetingId) throw forbidden("이 링크는 더 이상 유효하지 않습니다.");
+  const fresh: Actor = { participantId: me.id, meetingId: me.meetingId, isOrganizer: me.isOrganizer };
+  if (organizerOnly.has(command.type) && !fresh.isOrganizer) throw forbidden("회의를 연 사람만 할 수 있습니다.");
+  if (SUBMITTED_ONLY.has(command.type) && !get(ctx.db, "submissions", { participantId: fresh.participantId })?.submittedAt) {
+    throw forbidden("먼저 내 입장을 제출해야 합니다.");
+  }
+  guardDemoCommand(ctx.db, fresh, command);
+  const out = handler(ctx, fresh, command as never) ?? {};
+  return { result: out.result ?? null, afterCommit: out.afterCommit ?? [] };
+}
+
 /**
  * actor는 auth.ts가 토큰으로 해석한 값. 트랜잭션 안에서 참석자가 여전히 유효한지 다시 확인한다.
  * 처리기는 동기 함수이고, AI 시작 같은 일은 afterCommit으로 돌려준다.
  */
 export function dispatch(ctx: Ctx, actor: Actor, command: Command): DispatchResult {
-  const handler = HANDLERS[command.type] as Handler<typeof command.type> | undefined;
-  if (!handler) throw new DomainError("internal", `처리기가 없는 명령: ${command.type}`);
-
-  const { result, afterCommit } = transaction(ctx.db, () => {
-    const me = get(ctx.db, "participants", { id: actor.participantId });
-    if (!me || me.removedAt || me.meetingId !== actor.meetingId) throw forbidden("이 링크는 더 이상 유효하지 않습니다.");
-    const fresh: Actor = { participantId: me.id, meetingId: me.meetingId, isOrganizer: me.isOrganizer };
-    if (organizerOnly.has(command.type) && !fresh.isOrganizer) throw forbidden("회의를 연 사람만 할 수 있습니다.");
-    if (SUBMITTED_ONLY.has(command.type) && !get(ctx.db, "submissions", { participantId: fresh.participantId })?.submittedAt) {
-      throw forbidden("먼저 내 입장을 제출해야 합니다.");
-    }
-    const out = handler(ctx, fresh, command as never) ?? {};
-    return { result: out.result ?? null, afterCommit: out.afterCommit ?? [] };
-  });
+  handlerOf(command);
+  const { result, afterCommit } = transaction(ctx.db, () => applyCommand(ctx, actor, command));
 
   for (const fn of afterCommit) fn();
+  if (command.type === "open-case") answerAsSyntheticParticipants(ctx, actor.meetingId, command.caseId);
   return { result };
+}
+
+/**
+ * 체험 회의에서 사례가 열린 뒤(커밋 뒤) 합성 참석자의 답을 대본대로 넣는다. 체험이 아니면 아무것도 하지 않는다.
+ * 각 답은 그 합성 참석자를 행위자로 한 answer-case 명령이다(같은 검사·이벤트·자동 공개 규칙). 방문자의 답은 넣지 않는다.
+ * 실패해도 방문자의 open-case는 이미 커밋됐으므로 되돌리지 않고 서버 콘솔에만 남긴다(방문자는 강제 공개할 수 있다).
+ */
+function answerAsSyntheticParticipants(ctx: Ctx, meetingId: string, caseId: string): void {
+  const planned = plannedSyntheticAnswers(ctx.db, meetingId, caseId);
+  if (planned.length === 0) return;
+  try {
+    const after = transaction(ctx.db, () => planned.flatMap(({ actor, command }) => applyCommand(ctx, actor, command).afterCommit));
+    for (const fn of after) fn();
+  } catch (error) {
+    console.error(`[demo] ${caseId} 합성 참석자 답을 넣지 못함: ${error instanceof Error ? error.message : "알 수 없는 오류"}`);
+  }
 }
