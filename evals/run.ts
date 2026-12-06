@@ -5,7 +5,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { checkClaudeAuthStatus } from "@/ai/transport";
-import { defaultMaxCalls, evaluate, parseArgs, stampOf } from "./lib/evaluate";
+import { defaultMaxCalls, evaluate, exitCodeFor, parseArgs, stampOf } from "./lib/evaluate";
 import { createEvalSetup, type EvalSetup } from "./lib/providers";
 import { renderMarkdown } from "./lib/report";
 import { loadScenarios } from "./lib/scenario";
@@ -59,6 +59,11 @@ async function main() {
     `제품 단계 ${p.provider}/${p.model ?? "단계 설정"}: 토큰 입력 ${result.totals.product.inputTokens}/출력 ${result.totals.product.outputTokens} · ${result.totals.product.costUsd === null ? "비용 모름" : `$${result.totals.product.costUsd.toFixed(3)}`}`,
     `재현율 ${pct(m.recall)} (${m.plantedMatched}/${m.plantedJudged}) · 분류 정확도 ${pct(m.categoryAccuracy)} · 정답 밖 후보 ${m.extraCandidates} · 근거 유효율 ${pct(m.evidenceValidity)} · 판별력 ${pct(m.discriminatingRate)}`,
   ].join("\n"));
+  for (const mm of result.modelMismatches) console.error(`경고: 실제 응답 모델이 요청과 다릅니다(${mm.side ?? "?"} ${mm.requested} → ${mm.responded}, ${mm.calls}회).`);
+  if (result.incomplete) {
+    console.error(`불완전한 평가: ${result.incomplete.reasons.join("; ")}. 지표를 다른 실행과 비교하지 마세요.`);
+    process.exitCode = exitCodeFor(result);
+  }
 }
 
 main().catch((e) => {

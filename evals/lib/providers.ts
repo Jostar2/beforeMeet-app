@@ -26,10 +26,12 @@ export interface ProductInfo {
   model: string | null;
   /** 단가표(MODEL_PRICES)에 있어 비용을 추정할 수 있는지. false면 비용은 null, 토큰만 적는다. */
   priced: boolean;
-  /** 평가 실행기가 감싼 재시도(429·5xx). 전송 자체 재시도는 여기 없다. */
+  /** 평가 실행기가 감싼 재시도(429·5xx). 전송 자체 재시도는 끈다(시도마다 상한·예산 검사·기록). */
   retry: RetryPolicy | null;
-  /** OpenAI 호출 주소(origin+path). 그 밖은 null. */
+  /** OpenAI 호출 주소의 origin만(경로·쿼리·사용자 정보는 적지 않는다). 그 밖은 null. */
   endpoint: string | null;
+  /** Anthropic 서버 측 대체 모델(fallbacks). 평가에서는 끈다(false). Anthropic이 아니면 null. */
+  serverFallback: boolean | null;
 }
 
 /** 결과에 적는 시뮬레이션 참석자·판정기 전송·모델. */
@@ -45,8 +47,11 @@ export interface RetryPolicy {
   baseDelayMs: number;
 }
 
-/** OpenAiApiTransport는 429·5xx를 재시도하지 않는다. 평가 실행기에서만 짧게 감싼다(2초, 4초). */
-export const OPENAI_RETRY: RetryPolicy = { maxRetries: 2, baseDelayMs: 2_000 };
+/**
+ * API 전송(OpenAI·Anthropic)의 429·5xx 재시도. 평가 실행기에서만 기록기 바깥을 감싼다(2초, 4초).
+ * OpenAiApiTransport는 원래 재시도가 없고, AnthropicApiTransport는 SDK 재시도를 maxRetries: 0으로 끈다.
+ */
+export const HTTP_RETRY: RetryPolicy = { maxRetries: 2, baseDelayMs: 2_000 };
 
 const MODEL_NAME = /^[A-Za-z0-9._:/-]{1,80}$/;
 const KEY_ENV = { openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY" } as const;
@@ -91,7 +96,11 @@ function readKey(provider: keyof typeof KEY_ENV, env: Record<string, string | un
   return value;
 }
 
-function openAiEndpoint(env: Record<string, string | undefined>): string {
+/**
+ * 호출 주소. baseUrl은 전송에만 넘기고(제품과 같은 주소), 결과에는 origin만 적는다.
+ * 경로·쿼리·사용자 정보에 비밀값이 섞여도 결과 파일에 남지 않게 한다.
+ */
+function openAiBase(env: Record<string, string | undefined>): { baseUrl: string; endpoint: string } {
   const raw = env.BM_OPENAI_BASE_URL?.trim() || OPENAI_DEFAULT_BASE;
   let url: URL;
   try {
@@ -99,8 +108,7 @@ function openAiEndpoint(env: Record<string, string | undefined>): string {
   } catch {
     throw new Error("BM_OPENAI_BASE_URL이 URL 형식이 아닙니다.");
   }
-  if (url.username || url.password || url.search) throw new Error("BM_OPENAI_BASE_URL에는 계정 정보·쿼리를 넣지 않습니다.");
-  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+  return { baseUrl: raw, endpoint: url.origin };
 }
 
 export interface EvalSetup {
@@ -118,12 +126,13 @@ export interface EvalSetup {
  * 구독 CLI 자식 프로세스 환경에서 상용 키를 지우는 것은 ClaudeCliTransport가 그대로 한다.
  */
 export function createEvalSetup(
-  opts: { provider: ProductProvider; model: string | null; dry: boolean },
+  /** fetch: API 전송에 넘길 HTTP 함수(테스트가 가짜 HTTP를 주입). 없으면 전송 기본값. */
+  opts: { provider: ProductProvider; model: string | null; dry: boolean; fetch?: typeof fetch },
   env: Record<string, string | undefined> = process.env,
 ): EvalSetup {
   checkProductModel(opts.provider, opts.model);
   const model = normalizeModel(opts.provider, opts.model);
-  const base = { provider: opts.provider, model, priced: isPriced(model) };
+  const base = { provider: opts.provider, model, priced: isPriced(model), serverFallback: opts.provider === "anthropic" ? false : null };
   if (opts.dry) {
     return {
       product: new DryTransport(),
@@ -139,21 +148,22 @@ export function createEvalSetup(
   };
   if (opts.provider === "openai") {
     const key = readKey("openai", env);
-    const endpoint = openAiEndpoint(env);
+    const { baseUrl, endpoint } = openAiBase(env);
     return {
-      product: new OpenAiApiTransport({ apiKey: () => key, baseUrl: endpoint, defaultModel: model! }),
+      product: new OpenAiApiTransport({ apiKey: () => key, baseUrl, defaultModel: model!, ...(opts.fetch ? { fetch: opts.fetch } : {}) }),
       evaluator: new ClaudeCliTransport(),
-      productInfo: { ...base, transport: "OpenAiApiTransport", retry: OPENAI_RETRY, endpoint },
+      productInfo: { ...base, transport: "OpenAiApiTransport", retry: HTTP_RETRY, endpoint },
       evaluatorInfo,
     };
   }
   if (opts.provider === "anthropic") {
     const key = readKey("anthropic", env);
-    // AnthropicApiTransport는 SDK가 429·5xx를 2회 재시도하므로 실행기에서 다시 감싸지 않는다.
+    // SDK 재시도(maxRetries)를 끄고 실행기 재시도(HTTP_RETRY)로 감싼다. 그래야 시도마다 상한·예산을 검사하고 기록한다.
+    // 서버 측 대체 모델(fallbacks)도 끈다. 거절 때 다른 Claude 모델이 답하면 모델 비교가 섞인다. 둘 다 이 프로세스의 생성자 옵션일 뿐이다.
     return {
-      product: new AnthropicApiTransport({ apiKey: () => key }),
+      product: new AnthropicApiTransport({ apiKey: () => key, maxRetries: 0, fallbacks: false, ...(opts.fetch ? { fetch: opts.fetch } : {}) }),
       evaluator: new ClaudeCliTransport(),
-      productInfo: { ...base, transport: "AnthropicApiTransport", retry: null, endpoint: null },
+      productInfo: { ...base, transport: "AnthropicApiTransport", retry: HTTP_RETRY, endpoint: null },
       evaluatorInfo,
     };
   }
@@ -201,9 +211,19 @@ export class RetryTransport implements AiTransport {
   }
 }
 
+/**
+ * 요청 모델과 실제 응답 모델이 같은지. 날짜가 붙은 스냅샷 이름(요청 이름 + "-...")은 같은 모델로 본다.
+ * 다르면 서버가 다른 모델로 답한 것이라 결과에 경고를 적는다.
+ */
+export function sameModel(requested: string, responded: string): boolean {
+  const a = requested.trim().toLowerCase();
+  const b = responded.trim().toLowerCase();
+  return a === b || b.startsWith(`${a}-`);
+}
+
 /** --provider·--model 없이 넘어온 evaluate() 호출(테스트·기존 호출)용 기본 기록값. */
 export function defaultProductInfo(dry: boolean): ProductInfo {
-  return { provider: "claude-cli", transport: dry ? "DryTransport" : "ClaudeCliTransport", model: null, priced: isPriced(null), retry: null, endpoint: null };
+  return { provider: "claude-cli", transport: dry ? "DryTransport" : "ClaudeCliTransport", model: null, priced: isPriced(null), retry: null, endpoint: null, serverFallback: null };
 }
 
 export function defaultEvaluatorInfo(dry: boolean): EvaluatorInfo {

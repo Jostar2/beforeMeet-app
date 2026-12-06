@@ -6,6 +6,10 @@ import type { EvaluatorInfo, ProductInfo } from "./providers";
 import type { StageSetting } from "@/domain/view-types";
 
 export interface EvalResult {
+  /** 불완전한 평가: 호출 상한·예산으로 보내지 못한 호출이 있다. 지표를 다른 실행과 비교하지 않는다. 없으면 null. */
+  incomplete: { reasons: string[] } | null;
+  /** 실제 응답 모델이 요청 모델과 다른 호출(--dry 제외). 비어 있어야 정상이다. */
+  modelMismatches: { side: string | null; requested: string; responded: string; calls: number }[];
   startedAt: string;
   finishedAt: string;
   /** dry이거나 제품 단계 전송(provider). */
@@ -137,10 +141,12 @@ export function renderMarkdown(res: EvalResult): string {
   const lines: string[] = [
     `# beforeMeet 평가 ${res.startedAt}`,
     "",
-    ...(res.mode === "dry" ? ["> **--dry**: AI를 부르지 않았다. 고정 응답·기계 판정이라 품질 지표가 아니다(파이프라인 확인용).", ""] : []),
+    ...(res.incomplete ? [`> **불완전한 평가**: ${res.incomplete.reasons.map(cell).join("; ")}. 빠진 호출이 있어 지표를 다른 실행과 비교하지 않는다.`, ""] : []),
+    ...(res.modelMismatches.length ? [`> **경고: 실제 응답 모델이 요청과 다르다**: ${res.modelMismatches.map((m) => `${m.side ?? "?"} ${m.requested} → ${m.responded} ${m.calls}회`).map(cell).join("; ")}.`, ""] : []),
+    ...(res.mode === "dry" ?["> **--dry**: AI를 부르지 않았다. 고정 응답·기계 판정이라 품질 지표가 아니다(파이프라인 확인용).", ""] : []),
     `- 모드: ${res.mode}, 실행 ${res.options.runs}회${res.options.scenario ? `, 시나리오 ${res.options.scenario}` : ""}, git ${res.gitHead ?? "?"}`,
     `- 프롬프트: ${Object.entries(res.promptVersions).map(([k, v]) => `${k}=${v}`).join(", ")}`,
-    `- 제품 단계(평가 대상): 전송 ${p.provider} (${p.transport}${p.endpoint ? `, ${p.endpoint}` : ""}), 모델 ${p.model ?? "단계 설정 그대로"}${p.retry ? `, 429·5xx 재시도 최대 ${p.retry.maxRetries}회` : ""}`,
+    `- 제품 단계(평가 대상): 전송 ${p.provider} (${p.transport}${p.endpoint ? `, ${p.endpoint}` : ""}), 모델 ${p.model ?? "단계 설정 그대로"}${p.retry ? `, 429·5xx 재시도 최대 ${p.retry.maxRetries}회(실행기, 시도마다 기록)` : ""}${p.serverFallback === false ? ", 서버 대체 모델 끔" : ""}`,
     `- 제품 단계 모델: ${res.stageSettings.map((s) => `${s.stage}=${p.model ?? s.model}/${s.effort}`).join(", ")}`,
     `- 평가 전용(sim·judge, 모든 실행 같음): 전송 ${e.provider} (${e.transport}), ${Object.entries(res.evalModels).map(([k, v]) => `${k}=${v.model}/${v.effort}`).join(", ")}${e.cliModel ? ` → CLI --model ${e.cliModel.sim}/${e.cliModel.judge}` : ""}`,
     `- 호출 ${res.calls.length}회(실패 ${res.calls.filter((c) => !c.ok).length})${res.budgetUsd !== null ? `, 예산 $${res.budgetUsd}` : ""}${res.budgetRefused ? `, 예산으로 거절 ${res.budgetRefused}회` : ""}${res.maxCalls !== null ? `, 호출 상한 ${res.maxCalls}회` : ""}${res.callLimitRefused ? `, 상한으로 거절 ${res.callLimitRefused}회` : ""}`,

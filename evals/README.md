@@ -22,12 +22,15 @@ npm run eval -- --provider openai --model gpt-6.1-terra   # 제품 단계만 Ope
 |---|---|
 | `--provider claude-cli` (기본) | 제품 단계를 `ClaudeCliTransport`로. `--model`은 `claude-sonnet-5-5`·`claude-opus-5-5`만(CLI가 다른 이름을 sonnet으로 바꾸므로 거부) |
 | `--provider openai` | 제품 단계를 `OpenAiApiTransport`로. `--model` 필수(예: `gpt-6.1-terra`), `BM_OPENAI_MODEL`은 쓰지 않는다. Claude 이름은 거부. 429·5xx는 실행기가 최대 2회(2초, 4초 뒤) 다시 보낸다 |
-| `--provider anthropic` | 제품 단계를 `AnthropicApiTransport`로. `--model`은 위 Claude 두 이름. 재시도는 SDK가 한다 |
+| `--provider anthropic` | 제품 단계를 `AnthropicApiTransport`로. `--model`은 위 Claude 두 이름. SDK 재시도(`maxRetries: 0`)와 서버 측 대체 모델(`fallbacks: false`)을 이 평가 프로세스의 생성자 옵션으로 끄고, 429·5xx는 OpenAI와 같이 실행기가 최대 2회 다시 보낸다 |
 | `--model <이름>` | 모든 제품 단계 요청의 모델을 이 이름으로 바꾼다. 단계 설정(DB)과 effort는 그대로라 제품의 나머지 동작은 같다(배포 서버의 `BM_AI_PROVIDER=openai` + `BM_OPENAI_MODEL`과 같은 꼴) |
 
-- 결과 JSON의 `product`(제품 단계 전송·모델·재시도·주소), `evaluator`(sim·judge 전송, CLI `--model` 값), `calls[].side`(product/evaluator), `calls[].resolvedModel`(전송이 돌려준 실제 응답 모델), `totals`(제품·평가 전용·전체 토큰과 비용)에 적는다. md 머리에도 같은 내용을 쓴다.
+- 결과 JSON의 `product`(제품 단계 전송·모델·재시도·호출 주소 origin·서버 대체 모델), `evaluator`(sim·judge 전송, CLI `--model` 값), `calls[].side`(product/evaluator), `calls[].resolvedModel`(전송이 돌려준 실제 응답 모델), `totals`(제품·평가 전용·전체 토큰과 비용)에 적는다. md 머리에도 같은 내용을 쓴다. 호출 주소는 origin만 적는다(경로·쿼리·사용자 정보는 적지 않는다).
+- 실제 응답 모델이 요청 모델과 다르면(날짜 붙은 스냅샷 이름은 같은 모델로 본다) `modelMismatches`와 md 머리 경고, 표준 오류에 적는다.
+- 재시도는 기록기 바깥에서 하므로 시도마다 호출 상한·예산을 검사하고 한 번씩 기록한다(실제 요청 수 = 기록 수).
 - 키 격리: `OPENAI_API_KEY`는 `--provider openai`, `ANTHROPIC_API_KEY`는 `--provider anthropic`인 실제 실행에서만 읽는다. 없으면 AI를 부르기 전에 한 줄 오류로 끝낸다. `--dry`는 어떤 키도 읽지 않는다. 키 값은 로그·결과·오류 문장에 쓰지 않는다(오류 문장은 `redact`에 키를 넘겨 가린다). sim·judge용 구독 CLI 자식 프로세스 환경에서는 상용 키를 지운다(`ClaudeCliTransport` 기존 동작).
 - 호출 수 상한(`--max-calls`): 재시도까지 한 번씩 센다. 넘는 호출은 보내지 않고 실패로 남긴다(결과의 `callLimitRefused`). 시나리오 3개 1회가 형식 재시도 없이 약 44호출이라 기본 상한(90회)은 그 2배쯤이다.
+- 불완전한 평가: 호출 상한이나 예산으로 보내지 못한 호출이 하나라도 있으면 결과 JSON 첫 칸 `incomplete.reasons`와 md 맨 위에 "불완전한 평가"를 적고, 파일을 쓴 뒤 종료 코드 3으로 끝난다. 그 지표는 다른 실행과 비교하지 않는다.
 
 ## 시나리오 (`scenarios/*.json`)
 전부 지어낸 자료다. 실제 사람·회사 자료를 넣지 않는다. 결과를 보고 시나리오를 프롬프트에 맞춰 고치지 않는다.

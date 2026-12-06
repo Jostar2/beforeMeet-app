@@ -7,7 +7,7 @@ import { Budget, PRICES, RecordingTransport, totalsOf, type CallRecord } from ".
 import { metricsFor } from "./metrics";
 import { EVAL_MODELS, runScenario, type ScenarioRun } from "./pipeline";
 import {
-  ModelOverrideTransport, RetryTransport, checkProductModel, defaultEvaluatorInfo, defaultProductInfo, isProductProvider,
+  ModelOverrideTransport, RetryTransport, checkProductModel, defaultEvaluatorInfo, defaultProductInfo, isProductProvider, sameModel,
   PRODUCT_PROVIDERS, type EvaluatorInfo, type ProductInfo, type ProductProvider,
 } from "./providers";
 import type { EvalResult } from "./report";
@@ -51,6 +51,35 @@ function productTransport(opts: EvaluateOptions, product: ProductInfo, recorded:
   return t;
 }
 
+/** 상한·예산으로 거절된 호출이 있으면 이유 목록, 없으면 null. */
+function incompleteOf(budget: Budget, maxCalls: number | null, budgetUsd: number | null): EvalResult["incomplete"] {
+  const reasons = [
+    ...(budget.callLimitRefused ? [`호출 상한 ${maxCalls}회에 닿아 ${budget.callLimitRefused}회를 보내지 않았다(--max-calls)`] : []),
+    ...(budget.refused ? [`예산 $${budgetUsd}에 닿아 ${budget.refused}회를 보내지 않았다(--budget)`] : []),
+  ];
+  return reasons.length ? { reasons } : null;
+}
+
+/** 실제 응답 모델이 요청 모델과 다른 호출(서버 대체 모델 등). 요청·응답 모델 쌍마다 한 줄. */
+function modelMismatchesOf(calls: CallRecord[]): EvalResult["modelMismatches"] {
+  const out = new Map<string, EvalResult["modelMismatches"][number]>();
+  for (const c of calls) {
+    if (c.resolvedModel === null || sameModel(c.model, c.resolvedModel)) continue;
+    const k = `${c.side ?? ""}\u0000${c.model}\u0000${c.resolvedModel}`;
+    const hit = out.get(k) ?? { side: c.side ?? null, requested: c.model, responded: c.resolvedModel, calls: 0 };
+    hit.calls++;
+    out.set(k, hit);
+  }
+  return [...out.values()];
+}
+
+/** 프로세스 종료 코드. 불완전한 평가(상한·예산 거절)는 0이 아니게 해 자동화가 성공으로 읽지 않게 한다. */
+export const INCOMPLETE_EXIT_CODE = 3;
+
+export function exitCodeFor(res: Pick<EvalResult, "incomplete">): number {
+  return res.incomplete ? INCOMPLETE_EXIT_CODE : 0;
+}
+
 export async function evaluate(opts: EvaluateOptions): Promise<EvalResult> {
   const log = opts.log ?? (() => {});
   const startedAt = new Date().toISOString();
@@ -71,6 +100,9 @@ export async function evaluate(opts: EvaluateOptions): Promise<EvalResult> {
   const calls = [...budget.calls].sort((a, b) => a.seq - b.seq);
   const side = (k: CallRecord["side"]) => calls.filter((c) => c.side === k);
   return {
+    // 머리에 둔다: 상한·예산으로 보내지 못한 호출이 있으면 지표를 다른 실행과 비교할 수 없다.
+    incomplete: incompleteOf(budget, maxCalls, opts.budgetUsd),
+    modelMismatches: opts.dry ? [] : modelMismatchesOf(calls),
     startedAt,
     finishedAt: new Date().toISOString(),
     mode: opts.dry ? "dry" : product.provider,

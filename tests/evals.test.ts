@@ -8,10 +8,10 @@ import { validateSimAnswers } from "../evals/lib/sim";
 import { Budget, BudgetExceededError, CallLimitError, PRICES, RecordingTransport, describeInput, estimateCostUsd, mapPool, roughInputCostUsd } from "../evals/lib/calls";
 import { MODEL_PRICES, STAGE_DEFAULTS } from "@/ai/models";
 import { addCounts, countRun, rate, toMetrics } from "../evals/lib/metrics";
-import { defaultMaxCalls, evaluate, parseArgs, stampOf } from "../evals/lib/evaluate";
+import { INCOMPLETE_EXIT_CODE, defaultMaxCalls, evaluate, exitCodeFor, parseArgs, stampOf } from "../evals/lib/evaluate";
 import { DryTransport } from "../evals/lib/dry";
 import { EVAL_MODELS } from "../evals/lib/pipeline";
-import { OPENAI_RETRY, RetryTransport, createEvalSetup, defaultProductInfo } from "../evals/lib/providers";
+import { HTTP_RETRY, RetryTransport, createEvalSetup, defaultProductInfo, sameModel } from "../evals/lib/providers";
 import { renderMarkdown, cell } from "../evals/lib/report";
 import { AiCallError, ClaudeCliTransport, OpenAiApiTransport, buildCliArgs, toCliModel, type AiCallRequest, type AiCallResult, type AiTransport } from "@/ai/transport";
 import { PROMPT_VERSION } from "@/ai/prompts";
@@ -261,7 +261,7 @@ test("전송 만들기: 기본은 제품·평가 모두 구독 CLI이고 상용 
   assert.ok(s.product instanceof ClaudeCliTransport);
   assert.ok(s.evaluator instanceof ClaudeCliTransport);
   assert.notEqual(s.product, s.evaluator);
-  assert.deepEqual(s.productInfo, { provider: "claude-cli", model: null, priced: true, transport: "ClaudeCliTransport", retry: null, endpoint: null });
+  assert.deepEqual(s.productInfo, { provider: "claude-cli", model: null, priced: true, transport: "ClaudeCliTransport", retry: null, endpoint: null, serverFallback: null });
   assert.deepEqual(s.evaluatorInfo, { provider: "claude-cli", transport: "ClaudeCliTransport", cliModel: { sim: "sonnet", judge: "sonnet" } });
   assert.deepEqual([...read], []);
   const opus = createEvalSetup({ provider: "claude-cli", model: "claude-opus-5-5", dry: false }, env);
@@ -274,7 +274,7 @@ test("전송 만들기: openai는 OPENAI_API_KEY만 읽고, 평가 전용은 구
   const s = createEvalSetup({ provider: "openai", model: "gpt-6.1-terra", dry: false }, env);
   assert.ok(s.product instanceof OpenAiApiTransport);
   assert.ok(s.evaluator instanceof ClaudeCliTransport);
-  assert.deepEqual(s.productInfo, { provider: "openai", model: "gpt-6.1-terra", priced: false, transport: "OpenAiApiTransport", retry: OPENAI_RETRY, endpoint: "https://api.openai.com" });
+  assert.deepEqual(s.productInfo, { provider: "openai", model: "gpt-6.1-terra", priced: false, transport: "OpenAiApiTransport", retry: HTTP_RETRY, endpoint: "https://api.openai.com", serverFallback: null });
   assert.ok(read.has("OPENAI_API_KEY"));
   assert.ok(!read.has("ANTHROPIC_API_KEY"));
   assert.ok(!JSON.stringify(s.productInfo).includes(FAKE_OPENAI_KEY));
@@ -285,7 +285,7 @@ test("전송 만들기 거부: 키가 없으면 호출 전에 한 줄 오류로 
   assert.throws(() => createEvalSetup({ provider: "openai", model: "gpt-6.1-terra", dry: false }, {}), oneLine(/OPENAI_API_KEY 환경변수가 필요/));
   assert.throws(() => createEvalSetup({ provider: "openai", model: "gpt-6.1-terra", dry: false }, { OPENAI_API_KEY: "   " }), oneLine(/OPENAI_API_KEY/));
   assert.throws(() => createEvalSetup({ provider: "anthropic", model: null, dry: false }, { OPENAI_API_KEY: FAKE_OPENAI_KEY }), oneLine(/ANTHROPIC_API_KEY 환경변수가 필요/));
-  assert.throws(() => createEvalSetup({ provider: "openai", model: "gpt-6.1-terra", dry: false }, { OPENAI_API_KEY: FAKE_OPENAI_KEY, BM_OPENAI_BASE_URL: "https://u:p@x.example" }), /계정 정보/);
+  assert.throws(() => createEvalSetup({ provider: "openai", model: "gpt-6.1-terra", dry: false }, { OPENAI_API_KEY: FAKE_OPENAI_KEY, BM_OPENAI_BASE_URL: "not a url" }), oneLine(/URL 형식/));
   const { env, read } = watchedEnv({});
   const dry = createEvalSetup({ provider: "openai", model: "gpt-6.1-terra", dry: true }, env);
   assert.ok(dry.product instanceof DryTransport && dry.evaluator instanceof DryTransport);
@@ -360,7 +360,102 @@ test("호출 수 상한 거부: 상한을 넘는 호출은 보내지 않고 센�
   assert.equal(spy.reqs.length, 5);
   assert.equal(res.calls.length, 5);
   assert.ok(res.callLimitRefused > 0);
-  assert.match(renderMarkdown(res), /호출 상한 5회, 상한으로 거절 \d+회/);
+  const md = renderMarkdown(res);
+  assert.match(md, /호출 상한 5회, 상한으로 거절 \d+회/);
+});
+
+test("불완전한 평가: 상한·예산으로 호출이 거절되면 결과 머리에 적고 종료 코드가 0이 아니다", async () => {
+  const one = SCENARIOS.filter((s) => s.id === "delete-meaning");
+  const limited = await evaluate({ scenarios: one, runs: 1, dry: true, budgetUsd: null, scenarioFilter: null, transport: new SpyTransport(), maxCalls: 5 });
+  assert.equal(Object.keys(limited)[0], "incomplete"); // JSON 머리
+  assert.match(limited.incomplete!.reasons.join(), /호출 상한 5회에 닿아 \d+회를 보내지 않았다/);
+  assert.match(renderMarkdown(limited).split("\n").slice(0, 4).join("\n"), /> \*\*불완전한 평가\*\*: 호출 상한 5회/);
+  assert.equal(exitCodeFor(limited), INCOMPLETE_EXIT_CODE);
+  assert.notEqual(INCOMPLETE_EXIT_CODE, 0);
+  // 예산: 입력 어림만으로 상한을 넘어 첫 호출부터 거절된다.
+  const broke = await evaluate({ scenarios: one, runs: 1, dry: true, budgetUsd: 0.0001, scenarioFilter: null, transport: new SpyTransport(), maxCalls: null });
+  assert.ok(broke.budgetRefused > 0);
+  assert.match(broke.incomplete!.reasons.join(), /예산 \$0\.0001에 닿아/);
+  assert.equal(exitCodeFor(broke), INCOMPLETE_EXIT_CODE);
+  // 기본 상한(시나리오·실행당 30) 안에서 끝난 실행은 완전하다.
+  const full = await evaluate({ scenarios: one, runs: 1, dry: true, budgetUsd: 3, scenarioFilter: null, transport: new SpyTransport(), maxCalls: defaultMaxCalls(1, 1) });
+  assert.equal(full.incomplete, null);
+  assert.equal(exitCodeFor(full), 0);
+  assert.ok(!renderMarkdown(full).includes("불완전한 평가"));
+});
+
+test("실제 응답 모델이 요청과 다르면 경고한다(날짜 붙은 스냅샷 이름은 같은 모델)", async () => {
+  assert.ok(sameModel("gpt-6.1-terra", "gpt-6.1-terra-2026-11-01"));
+  assert.ok(sameModel("claude-opus-5-5", "Claude-Opus-5-5"));
+  assert.ok(!sameModel("claude-opus-5-5", "claude-sonnet-5-5"));
+  const swapped: AiTransport = {
+    async callStructured(r) {
+      const res = await new DryTransport().callStructured(r);
+      return { ...res, model: PRODUCT_SCHEMAS.has(r.schemaName) ? "claude-sonnet-5-5" : r.model };
+    },
+  };
+  const productInfo = { ...defaultProductInfo(false), model: "claude-opus-5-5" };
+  // 가짜 전송이라 dry: false여도 AI를 부르지 않는다(--dry는 응답 모델이 fixture라 경고를 건너뛴다).
+  const res = await evaluate({ scenarios: SCENARIOS.filter((s) => s.id === "delete-meaning"), runs: 1, dry: false, budgetUsd: 3, scenarioFilter: null, transport: swapped, product: productInfo });
+  assert.equal(res.modelMismatches.length, 1);
+  assert.deepEqual({ ...res.modelMismatches[0], calls: 0 }, { side: "product", requested: "claude-opus-5-5", responded: "claude-sonnet-5-5", calls: 0 });
+  assert.match(renderMarkdown(res), /경고: 실제 응답 모델이 요청과 다르다\*\*: product claude-opus-5-5 → claude-sonnet-5-5 \d+회/);
+});
+
+test("Anthropic 제품 단계(가짜 HTTP): SDK 재시도·서버 대체 모델을 끄고, 실제 요청 수 = 기록 수 ≤ 호출 상한", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const betas: string[] = [];
+  const fakeFetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+    betas.push(new Headers(init?.headers).get("anthropic-beta") ?? "");
+    return new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "overloaded" } }), { status: 529, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  const setup = createEvalSetup({ provider: "anthropic", model: "claude-opus-5-5", dry: false, fetch: fakeFetch }, { ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY });
+  assert.deepEqual(
+    { retry: setup.productInfo.retry, serverFallback: setup.productInfo.serverFallback, transport: setup.productInfo.transport },
+    { retry: HTTP_RETRY, serverFallback: false, transport: "AnthropicApiTransport" },
+  );
+  const run = (maxCalls: number | null) => evaluate({
+    scenarios: SCENARIOS.filter((s) => s.id === "delete-meaning"), runs: 1, dry: true, budgetUsd: 3, scenarioFilter: null,
+    transport: setup.product, evalTransport: new DryTransport(), product: setup.productInfo, maxCalls, sleep: async () => {},
+  });
+  const res = await run(null);
+  const productCalls = res.calls.filter((c) => c.side === "product");
+  assert.ok(bodies.length >= 3);
+  assert.equal(bodies.length, productCalls.length); // SDK 안쪽 재시도가 없다: 요청마다 기록 하나
+  assert.equal(productCalls.length % (HTTP_RETRY.maxRetries + 1), 0); // 실행기 재시도 2회까지 시도마다 기록
+  assert.ok(productCalls.every((c) => !c.ok && /HTTP 529/.test(c.error ?? "")));
+  assert.ok(bodies.every((b) => b.model === "claude-opus-5-5" && !("fallbacks" in b)));
+  assert.ok(betas.every((b) => !b.includes("fallback")));
+  assert.ok(!JSON.stringify(res).includes(FAKE_ANTHROPIC_KEY));
+
+  bodies.length = 0;
+  const capped = await run(2);
+  assert.equal(bodies.length, 2); // 상한 2회면 실제 요청도 2회
+  assert.equal(capped.calls.filter((c) => c.side === "product").length, 2);
+  assert.ok(capped.incomplete);
+});
+
+test("OpenAI 주소: 결과에는 origin만 남고 경로·쿼리·사용자 정보의 비밀값은 JSON·md에 없다", async () => {
+  const SECRET = "pathsecret-0123456789";
+  const urls: string[] = [];
+  const fakeFetch = (async (url: string | URL | Request) => {
+    urls.push(String(url));
+    return new Response("{}", { status: 400 });
+  }) as typeof fetch;
+  const setup = createEvalSetup(
+    { provider: "openai", model: "gpt-6.1-terra", dry: false, fetch: fakeFetch },
+    { OPENAI_API_KEY: FAKE_OPENAI_KEY, BM_OPENAI_BASE_URL: `https://user:${SECRET}@proxy.example.test/${SECRET}/openai?token=${SECRET}` },
+  );
+  assert.equal(setup.productInfo.endpoint, "https://proxy.example.test");
+  const res = await evaluate({
+    scenarios: SCENARIOS.filter((s) => s.id === "delete-meaning"), runs: 1, dry: true, budgetUsd: 3, scenarioFilter: null,
+    transport: setup.product, evalTransport: new DryTransport(), product: setup.productInfo, maxCalls: 10, sleep: async () => {},
+  });
+  assert.ok(urls.length > 0 && urls.every((u) => u.includes(`/${SECRET}/openai`))); // 호출 주소 자체는 제품과 같다
+  assert.ok(!JSON.stringify(res).includes(SECRET));
+  assert.ok(!renderMarkdown(res).includes(SECRET));
+  assert.match(renderMarkdown(res), /OpenAiApiTransport, https:\/\/proxy\.example\.test\)/);
 });
 
 test("재시도: 429·5xx만 최대 2회 지수 대기로 다시 보내고, 그 밖은 바로 실패", async () => {
@@ -375,14 +470,14 @@ test("재시도: 429·5xx만 최대 2회 지수 대기로 다시 보내고, 그 
     },
   });
   const a = failing([429, 503]);
-  assert.equal((await new RetryTransport(a, OPENAI_RETRY, sleep).callStructured(req("x"))).model, "ok");
+  assert.equal((await new RetryTransport(a, HTTP_RETRY, sleep).callStructured(req("x"))).model, "ok");
   assert.equal(a.calls, 3);
   assert.deepEqual(waits, [2000, 4000]);
   const b = failing([429, 429, 500]);
-  await assert.rejects(new RetryTransport(b, OPENAI_RETRY, sleep).callStructured(req("x")), (e: unknown) => e instanceof AiCallError && e.status === 500);
+  await assert.rejects(new RetryTransport(b, HTTP_RETRY, sleep).callStructured(req("x")), (e: unknown) => e instanceof AiCallError && e.status === 500);
   assert.equal(b.calls, 3);
   const c = failing([400]);
-  await assert.rejects(new RetryTransport(c, OPENAI_RETRY, sleep).callStructured(req("x")), (e: unknown) => e instanceof AiCallError && e.status === 400);
+  await assert.rejects(new RetryTransport(c, HTTP_RETRY, sleep).callStructured(req("x")), (e: unknown) => e instanceof AiCallError && e.status === 400);
   assert.equal(c.calls, 1);
 });
 
@@ -405,7 +500,7 @@ test("OpenAI 제품 단계(가짜 fetch): 모델·키가 요청에만 실리고,
     assert.ok(seen.every((x) => x.model === "gpt-6.1-terra" && x.auth === `Bearer ${FAKE_OPENAI_KEY}`));
     const productCalls = res.calls.filter((c) => c.side === "product");
     assert.equal(productCalls.length, seen.length); // 재시도도 한 번씩 기록·계수
-    assert.equal(productCalls.length % (OPENAI_RETRY.maxRetries + 1), 0);
+    assert.equal(productCalls.length % (HTTP_RETRY.maxRetries + 1), 0);
     assert.ok(productCalls.every((c) => !c.ok && /HTTP 503/.test(c.error ?? "")));
     assert.ok(!JSON.stringify(res).includes(FAKE_OPENAI_KEY));
     assert.ok(!renderMarkdown(res).includes(FAKE_OPENAI_KEY));
