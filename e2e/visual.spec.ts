@@ -10,7 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { seedMeeting } from "./helpers";
+import { seedMeeting, type SeedOptions } from "./helpers";
 
 const BASE = Date.parse("2026-11-01T00:00:00Z"); // 서울 오전 9시
 const CLOCK = new Date("2026-11-01T09:00:00Z"); // 서울 오후 6시(바꾼 시각들보다 뒤)
@@ -30,23 +30,37 @@ async function pinApi(route: Route) {
   return route.fulfill({ response: res, body: pinTimes(await res.text()) });
 }
 
-const SCREENS = [
-  { tab: "overview", name: "개요", ready: (p: Page) => expect(p.getByRole("region", { name: "안건" })).toBeVisible() },
-  { tab: "stance", name: "내 입장", ready: (p: Page) => expect(p.locator("#stance-share")).toBeVisible() },
-  { tab: "cases", name: "사례", ready: (p: Page) => expect(p.getByText(/^사례 \d+개 · 모두 공개됨$/).first()).toBeVisible() },
-  { tab: "triage", name: "분류함", ready: (p: Page) => expect(p.getByRole("heading", { level: 2 }).first()).toBeVisible() },
-  { tab: "brief", name: "브리프", ready: (p: Page) => expect(p.getByText("게시본 v1").first()).toBeVisible() },
-  { tab: "decisions", name: "결정", ready: (p: Page) => expect(p.getByRole("heading", { level: 2, name: "안건별 결정" })).toBeVisible() },
-] as const;
+// 사례 화면은 첫 사례만 공개하고 둘째 사례는 잠가 둔 씨앗을 쓴다. 비교 입력의 사례가 하나라 고정 응답의 갈린 지점이 붙는
+// 사례가 실행마다 같다(두 사례를 모두 공개하면 생성 시각이 같아 어느 사례에 붙을지가 실행마다 바뀐다). 갈린 행·잠긴 행이 함께 보인다.
+const ONE_REVEALED: SeedOptions = { revealOnlyFirstCase: true };
+const caseRows = (p: Page) => p.getByRole("list", { name: "안건 1의 사례" }).getByRole("listitem");
+
+type Screen = { tab: string; file: string; name: string; seed?: SeedOptions; ready: (p: Page) => Promise<void> };
+const SCREENS: Screen[] = [
+  { tab: "overview", file: "overview", name: "개요", ready: (p: Page) => expect(p.getByRole("region", { name: "안건" })).toBeVisible() },
+  { tab: "stance", file: "stance", name: "내 입장", ready: (p: Page) => expect(p.locator("#stance-share")).toBeVisible() },
+  {
+    tab: "cases", file: "cases", name: "사례(갈린 행·잠긴 행)", seed: ONE_REVEALED,
+    ready: async (p: Page) => { await expect(caseRows(p).filter({ hasText: /갈린 지점 \d+ · / })).toHaveCount(1); await expect(caseRows(p).filter({ hasText: "제출 3/4" })).toHaveCount(1); },
+  },
+  {
+    tab: "cases", file: "cases-split", name: "사례 갈린 행 펼침(요지 목록·갈림 칸)", seed: ONE_REVEALED,
+    ready: async (p: Page) => {
+      const row = caseRows(p).filter({ hasText: /갈린 지점 \d+ · / });
+      await row.locator("button[aria-expanded]").first().click();
+      await expect(row.getByRole("list", { name: "이 사례의 갈린 지점" })).toBeVisible();
+    },
+  },
+  { tab: "triage", file: "triage", name: "분류함", ready: (p: Page) => expect(p.getByRole("heading", { level: 2 }).first()).toBeVisible() },
+  { tab: "brief", file: "brief", name: "브리프", ready: (p: Page) => expect(p.getByText("게시본 v1").first()).toBeVisible() },
+  { tab: "decisions", file: "decisions", name: "결정", ready: (p: Page) => expect(p.getByRole("heading", { level: 2, name: "안건별 결정" })).toBeVisible() },
+];
 
 /** 시각·판례 코드·실행 시간처럼 바뀔 수 있는 글자. */
-const masks = (p: Page, tab?: string) => [
+const masks = (p: Page) => [
   p.locator("time"),
   p.getByRole("link", { name: /^BM-\d{4}/ }),
   p.getByText(/\d+초 걸림/),
-  // 사례 탭: 고정 AI 응답의 갈린 지점이 붙는 사례(fixture의 $cases[0])가 실행마다 두 사례 중 하나로 바뀐다.
-  // 갈린 사례 행은 옅은 코랄 면과 요지 한 줄로 그려지므로 행 내용만 가린다(목록 머리·배치·높이는 그대로 비교).
-  ...(tab === "cases" ? [p.getByRole("list", { name: /^안건 \d+의 사례$/ }).getByRole("listitem")] : []),
 ];
 
 test.describe("화면 기준선: 여는 사람 · approved · 1280px", () => {
@@ -54,9 +68,9 @@ test.describe("화면 기준선: 여는 사람 · approved · 1280px", () => {
 
   for (const s of SCREENS) {
     test(`${s.name}`, async ({ page, request }, info) => {
-      const file = `${s.tab}.png`;
+      const file = `${s.file}.png`;
       test.skip(!!process.env.CI && !fs.existsSync(info.snapshotPath(file)), `${process.platform} 기준 이미지가 없습니다(${path.relative(process.cwd(), info.snapshotPath(file))}).`);
-      const seeded = await seedMeeting(request, "approved");
+      const seeded = await seedMeeting(request, "approved", s.seed);
       await page.clock.setFixedTime(CLOCK);
       await page.route("**/api/**", pinApi);
       await page.goto(`${seeded.organizer.link}?tab=${s.tab}`);
@@ -65,7 +79,7 @@ test.describe("화면 기준선: 여는 사람 · approved · 1280px", () => {
       await s.ready(page);
       await page.mouse.move(0, 0);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await expect(page).toHaveScreenshot(file, { fullPage: true, mask: masks(page, s.tab), animations: "disabled", caret: "hide" });
+      await expect(page).toHaveScreenshot(file, { fullPage: true, mask: masks(page), animations: "disabled", caret: "hide" });
     });
   }
 });
