@@ -1,5 +1,5 @@
 /* 사례 탭(ui-rules 1·4·8절). 안건마다 h2 → 상태 한 줄(NextAction) → 사례 목록(테두리 1개 + 행 구분선) → 접힌 입장 카드.
-   글자: 메타 12 · 본문·행 제목 14 · 안건 h2 16. 굵기 400·600. 목록 안에는 상자를 두지 않는다(깊이 1). */
+   글자: 메타 12 · 본문·행 제목 14 · 안건 h2 20/700. 목록 안의 면은 봉인 상태판·갈린 지점 요지 1단까지(깊이 2). */
 .tab { display: grid; gap: var(--space-5); min-width: 0; }
 
 /* 안건 */
@@ -103,6 +103,21 @@
   .table .cellWho { display: block; }
   .predictedRow { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 갈린 지점(서버·AI가 준 값): 표 위 요지 목록과 관련된 사람의 답 칸. 코랄 한 색, 옅은 면. 갈리지 않은 답은 표시 없이 */
+.splitMeta { color: var(--accent-text); font-weight: var(--weight-strong); }
+/* 갈린 사례 행(접힌 때): 옅은 코랄 면 + 요지 한 줄. 펼치면 면을 걷고 안의 갈린 답 칸만 강조한다. 갈리지 않은 행은 그대로(조용하게) */
+.row.rowSplit { background: var(--accent-wash); }
+.rowSplitLine { margin-top: 2px; color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.splits { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.split { display: flex; align-items: flex-start; gap: var(--space-3); min-width: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--accent-wash); }
+.split > :first-child { flex: 0 0 auto; margin-top: -1px; }
+.splitText { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.splitSummary { color: var(--ink); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.table th.splitCell, .table td.splitCell { background: var(--accent-wash); }
+.table thead th.splitCell { border-bottom: 2px solid var(--coral-text); }
+.splitMark { margin-left: var(--space-2); color: var(--accent-text); font-style: normal; font-weight: var(--weight-strong); white-space: nowrap; }
+.splitAnswer { font-weight: var(--weight-strong); }
 
 /* 대화상자 */
 .dialogList { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding-left: 1.2em; }

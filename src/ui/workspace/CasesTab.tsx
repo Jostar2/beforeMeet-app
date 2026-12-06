@@ -17,7 +17,7 @@ import { AgendaBoard, isBusy, TriageLink } from "./cases/AgendaBoard";
 import { CaseDialogs, type CaseDialog } from "./cases/CaseCard";
 import styles from "./cases/cases.module.css";
 import { useAction, useFocusTarget } from "./cases/hooks";
-import { agendaStepOf, clip, needsMyAnswer, tabStep, visibleSharedCards, type AgendaStep } from "./cases/model";
+import { agendaStepOf, caseSplits, clip, needsMyAnswer, tabStep, visibleSharedCards, type AgendaStep } from "./cases/model";
 import { useAgendaRuns, type AgendaRuns } from "./cases/runs";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
@@ -119,8 +119,11 @@ function topAction({ view, top, runs, token, navigate, onAnswer, onOpenDraft, on
       return { status: `${where}갈린 지점 후보 ${step.candidates}개 · 다음: 분류`, detail: question, tone: "default", action: <TriageLink token={token} navigate={navigate} /> };
     case "wait":
       return { status: `봉인된 사례 ${step.open}개 · 답을 기다리는 중`, detail: "답할 사람이 모두 내면 자동으로 공개됩니다.", tone: "done" };
-    case "done":
-      return { status: "지금 할 일 없음", detail: "사례를 펼치면 역할별 답을 나란히 봅니다.", tone: "done" };
+    case "done": {
+      // 갈린 사례 수(서버·AI가 준 갈린 지점이 걸린 사례)
+      const diverged = view.cases.filter((c) => c.status === "revealed" && caseSplits(view, c.id).length > 0).length;
+      return { status: "지금 할 일 없음", detail: diverged > 0 ? `갈린 사례 ${diverged}개 · 사례를 펼치면 역할별 답을 나란히 봅니다.` : "사례를 펼치면 역할별 답을 나란히 봅니다.", tone: "done" };
+    }
     case "empty":
       return { status: "열린 사례 없음", detail: view.me.isOrganizer ? "안건 ⋯ 메뉴에서 사례를 만들거나 직접 추가하세요." : "여는 사람이 사례를 열면 안건 아래에 보입니다.", tone: "done" };
   }

@@ -1,6 +1,6 @@
 // 사례·분류함 탭이 함께 쓰는 순수 도우미. 뷰(MeetingView)에서 화면에 필요한 값을 꺼낸다.
 import { refKey } from "@/domain/ids";
-import type { CaseAnswer, Ref, StanceCard } from "@/domain/types";
+import type { CaseAnswer, Divergence, Ref, StanceCard } from "@/domain/types";
 import type { CaseView, MeetingView, RefView } from "@/domain/view-types";
 import { latestRun } from "../../format";
 
@@ -62,6 +62,24 @@ export const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, 
 export function submittedCount(c: Pick<CaseView, "answerTargets" | "answeredIds">): { done: number; total: number } {
   return { done: c.answeredIds.filter((id) => c.answerTargets.includes(id)).length, total: c.answerTargets.length };
 }
+
+/** 봉인된 사례의 공개 조건(서버: 답할 사람이 모두 내면 자동 공개, 그 전에는 누구의 뷰에도 답 내용이 없다). */
+export const CASE_SEAL_CONDITION = "답할 사람이 모두 내면 한꺼번에 열려요. 그 전에는 여는 사람도 답 내용을 볼 수 없어요.";
+/** 여는 사람에게만 덧붙이는 강제 공개 안내(공개 대화상자와 같은 사실). */
+export const CASE_SEAL_FORCE_NOTE = "여는 사람이 ⋯ 메뉴에서 먼저 공개하면 그때까지 안 낸 사람이 기록돼요.";
+/** 입장의 공개 조건(서버: 내가 제출하기 전에는 남의 카드가 뷰에 없다. 여는 사람도 같다). */
+export const STANCE_SEAL_CONDITION = "자기 입장을 제출한 사람에게만 다른 사람이 낸 입장이 보여요. 여는 사람도 같아요.";
+
+/**
+ * 이 사례에 걸린 갈린 지점(서버·AI가 준 값만). 참석자의 뷰에는 수락된 것만 있고, 여는 사람의 뷰에는 후보·보류도 있다.
+ * 기각·병합된 것은 갈림으로 보이지 않는다. 화면이 갈림을 지어내지 않는다.
+ */
+export function caseSplits(view: Pick<MeetingView, "divergences">, caseId: string): Divergence[] {
+  return view.divergences.filter((d) => d.caseIds.includes(caseId) && (d.status === "accepted" || d.status === "candidate" || d.status === "snoozed"));
+}
+
+/** 갈린 지점 라벨: 수락됐으면 "갈림", 아직 후보(AI 제안)면 "갈림 후보". */
+export const splitLabel = (d: Pick<Divergence, "status">) => (d.status === "accepted" ? "갈림" : "갈림 후보");
 
 /** 내가 답해야 하는데 아직 안 낸 열린 사례 */
 export const needsMyAnswer = (c: Pick<CaseView, "status" | "answerTargets" | "myAnswer">, me: string) =>

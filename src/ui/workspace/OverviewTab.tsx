@@ -20,6 +20,8 @@ import { MeetingInfo } from "./overview/MeetingInfo";
 import { ParticipantsSection } from "./overview/ParticipantsSection";
 import { SendLinks } from "./overview/SendLinks";
 import { useAction } from "./cases/hooks";
+import { CASE_SEAL_CONDITION, clip, STANCE_SEAL_CONDITION } from "./cases/model";
+import { caseSealEntries, SealBoard, type SealEntry } from "./cases/SealBoard";
 import { OwnLinkNotice } from "./OwnLink";
 import { useFocusTarget } from "./overview/hooks";
 import { INTENT_ADD_AGENDA, INTENT_ADD_PERSON, INTENT_EDIT_MEETING, isOverviewIntent } from "./overview/intents";
@@ -41,6 +43,7 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
       <div className={styles.cols}>
         <div className={styles.main}>
           <TodoSection view={view} navigate={navigate} />
+          <SealSection view={view} />
           <CollectionSection view={view} send={send} navigate={navigate} />
           <AgendaSection view={view} send={send} adding={addingAgenda} onAddingChange={setAddingAgenda} />
           <ParticipantsSection view={view} send={send} adding={addingPerson} onAddingChange={setAddingPerson} />
@@ -132,6 +135,33 @@ function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
         </Collapsible>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * 공개 전 현황(봉인 상태판). 아직 열리지 않은 것만: 입장 제출이 덜 끝났으면 입장, 봉인된 사례마다 답.
+ * 서버 뷰가 주는 제출 여부(submittedAt, answeredIds)만 쓴다. 내용은 그리지 않는다. 모두 열렸으면 그리지 않는다.
+ */
+function SealSection({ view }: Pick<TabProps, "view">) {
+  const rows: { key: string; title: string; noun: string; entries: SealEntry[]; condition: string }[] = [];
+  const stance = view.participants.map((p) => ({ id: p.id, name: p.name, roleLabel: p.roleLabel, done: !!p.submittedAt }));
+  if (stance.some((e) => !e.done)) rows.push({ key: "stance", title: "입장", noun: "입장", entries: stance, condition: STANCE_SEAL_CONDITION });
+  for (const a of view.agenda) {
+    for (const c of view.cases.filter((x) => x.agendaId === a.id && x.status === "open")) {
+      rows.push({ key: c.id, title: `사례 · ${clip(c.question, 48)}`, noun: "답", entries: caseSealEntries(view, c), condition: CASE_SEAL_CONDITION });
+    }
+  }
+  if (rows.length === 0) return null;
+  return (
+    <Section id="overview-seal" title="공개 전 현황" description="열리기 전에는 누가 냈는지만 보입니다.">
+      <ul className={styles.sealList}>
+        {rows.map((r) => (
+          <li key={r.key} className={styles.sealRow}>
+            <SealBoard variant="plain" entries={r.entries} noun={r.noun} title={r.title} condition={r.condition} />
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 

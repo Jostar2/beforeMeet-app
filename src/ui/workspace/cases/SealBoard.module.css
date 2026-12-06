@@ -1,0 +1,21 @@
+/* 봉인 상태판(ui-rules 2·5절): 수는 20/700(핵심 수치), 이름·조건은 12·14. 머리글자 원은 28px(Label이 아니다). */
+.board { display: grid; gap: var(--space-2); min-width: 0; }
+.panel { padding: var(--space-4); border-radius: var(--radius-control); background: var(--surface-soft); }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
+.lock { color: var(--coral-text); }
+.count { color: var(--ink); font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); font-variant-numeric: tabular-nums; }
+.total { color: var(--muted); font-weight: var(--weight-strong); }
+.faces { display: inline-flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.face {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line-strong); border-radius: 50%;
+  background: var(--surface); color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong);
+}
+.face[data-done] { border-color: var(--coral-text); background: var(--coral-text); color: #fff; }
+.title { flex: 1 1 200px; min-width: 0; color: var(--ink); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.names { display: grid; gap: 2px; margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.names > div { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); min-width: 0; }
+.names dt { flex: 0 0 auto; min-width: 3.5em; color: var(--ink); font-weight: var(--weight-strong); }
+.names dd { flex: 1 1 200px; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.condition { color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+/* 목록 행 메타의 한 줄 표시 */
+.dots { margin-right: 4px; color: var(--coral-text); letter-spacing: 1px; }
