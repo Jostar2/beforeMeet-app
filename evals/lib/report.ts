@@ -1,30 +1,53 @@
 // 결과 JSON 형태와 Markdown 요약(순수).
-import type { CallRecord } from "./calls";
+import type { CallRecord, CallTotals } from "./calls";
 import type { Metrics } from "./metrics";
 import type { ScenarioRun } from "./pipeline";
+import type { EvaluatorInfo, ProductInfo } from "./providers";
 import type { StageSetting } from "@/domain/view-types";
 
 export interface EvalResult {
   startedAt: string;
   finishedAt: string;
-  mode: "claude-cli" | "gateway" | "dry";
+  /** dry이거나 제품 단계 전송(provider). */
+  mode: "claude-cli" | "openai" | "anthropic" | "gateway" | "dry";
   gitHead: string | null;
   promptVersions: Record<string, string>;
+  /** 제품 :memory: DB의 단계 설정. product.model이 있으면 요청 모델은 그것으로 바뀌어 나갔다(effort는 이 값). */
   stageSettings: StageSetting[];
+  /** 제품 단계(평가 대상) 전송·모델. */
+  product: ProductInfo;
+  /** 시뮬레이션 참석자·판정기 전송. 모든 실행에서 같다. */
+  evaluator: EvaluatorInfo;
   evalModels: Record<string, { model: string; effort: string }>;
   pricesPerMTokUsd: Record<string, { input: number; output: number }>;
   budgetUsd: number | null;
   budgetRefused: number;
+  /** 호출 수 상한(재시도 포함). null이면 없음. */
+  maxCalls: number | null;
+  callLimitRefused: number;
   options: { scenario: string | null; runs: number };
   scenarios: { id: string; description: string; planted: number }[];
   runs: ScenarioRun[];
   calls: CallRecord[];
+  /** 토큰·비용 합계. 단가를 모르면 costUsd는 null이고 토큰 합계만 믿는다. */
+  totals: { product: CallTotals; evaluator: CallTotals; all: CallTotals };
   metrics: { byScenario: Record<string, Metrics>; overall: Metrics };
 }
 
 const pct = (x: number | null) => (x === null ? "-" : `${(x * 100).toFixed(0)}%`);
 const usd = (x: number) => `$${x.toFixed(3)}`;
 const sec = (ms: number | null) => (ms === null ? "-" : `${(ms / 1000).toFixed(1)}s`);
+const int = (n: number) => n.toLocaleString("en-US");
+
+/** 비용 칸: 모두 모르면 "모름", 일부 모르면 아는 합과 모르는 수. */
+function costText(costUsd: number | null, unknown: number): string {
+  if (costUsd === null) return "모름";
+  return `${usd(costUsd)}${unknown ? ` (비용 모름 ${unknown}회 제외)` : ""}`;
+}
+
+function totalsLine(label: string, t: CallTotals): string {
+  return `- ${label}: 호출 ${t.calls}회(실패 ${t.failedCalls}) · 토큰 입력 ${int(t.inputTokens)} / 출력 ${int(t.outputTokens)} · 비용 ${costText(t.costUsd, t.costUnknownCalls)} · 응답 모델 ${t.respondedModels.join(", ") || "-"}`;
+}
 export const cell = (s: string | null | undefined) => (s ?? "").replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ").trim();
 
 function metricsTable(cols: string[], ms: Metrics[]): string[] {
@@ -58,7 +81,8 @@ function stageTable(stages: Record<string, Metrics["stages"][string]>): string[]
     "|---|---|---|---|---|---|---|---|",
     ...keys.map((k) => {
       const s = stages[k];
-      return `| ${k} | ${s.calls} | ${s.failedCalls} | ${sec(s.latencyMsP50)} | ${sec(s.latencyMsMax)} | ${s.inputTokens.toLocaleString("en-US")} | ${s.outputTokens.toLocaleString("en-US")} | ${usd(s.costUsd)}${s.costMissing ? ` (모름 ${s.costMissing})` : ""} |`;
+      const cost = s.calls > 0 && s.costMissing === s.calls ? "모름" : `${usd(s.costUsd)}${s.costMissing ? ` (모름 ${s.costMissing})` : ""}`;
+      return `| ${k} | ${s.calls} | ${s.failedCalls} | ${sec(s.latencyMsP50)} | ${sec(s.latencyMsMax)} | ${int(s.inputTokens)} | ${int(s.outputTokens)} | ${cost} |`;
     }),
   ];
 }
@@ -108,18 +132,21 @@ function runSection(r: ScenarioRun): string[] {
 export function renderMarkdown(res: EvalResult): string {
   const ids = Object.keys(res.metrics.byScenario);
   const all = [...ids.map((id) => res.metrics.byScenario[id]), res.metrics.overall];
-  const totalCost = res.calls.reduce((n, c) => n + (c.costUsd ?? 0), 0);
-  const unknownCost = res.calls.filter((c) => c.costUsd === null).length;
+  const p = res.product;
+  const e = res.evaluator;
   const lines: string[] = [
     `# beforeMeet 평가 ${res.startedAt}`,
     "",
-    ...(res.mode === "dry" ? ["> **--dry**: 게이트웨이를 부르지 않았다. 고정 응답·기계 판정이라 품질 지표가 아니다(파이프라인 확인용).", ""] : []),
+    ...(res.mode === "dry" ? ["> **--dry**: AI를 부르지 않았다. 고정 응답·기계 판정이라 품질 지표가 아니다(파이프라인 확인용).", ""] : []),
     `- 모드: ${res.mode}, 실행 ${res.options.runs}회${res.options.scenario ? `, 시나리오 ${res.options.scenario}` : ""}, git ${res.gitHead ?? "?"}`,
     `- 프롬프트: ${Object.entries(res.promptVersions).map(([k, v]) => `${k}=${v}`).join(", ")}`,
-    `- 제품 단계 모델: ${res.stageSettings.map((s) => `${s.stage}=${s.model}/${s.effort}`).join(", ")}`,
-    `- 평가 전용: ${Object.entries(res.evalModels).map(([k, v]) => `${k}=${v.model}/${v.effort}`).join(", ")}`,
-    `- 호출 ${res.calls.length}회(실패 ${res.calls.filter((c) => !c.ok).length}), 비용 추정 ${usd(totalCost)}${unknownCost ? `(비용 모름 ${unknownCost}회)` : ""}${res.budgetUsd !== null ? `, 예산 $${res.budgetUsd}` : ""}${res.budgetRefused ? `, 예산으로 거절 ${res.budgetRefused}회` : ""}`,
-    "- 비용은 /v1/responses 스트림에 비용 헤더가 없어 토큰 × 단가(evals/lib/calls.ts PRICES)로 추정했다.",
+    `- 제품 단계(평가 대상): 전송 ${p.provider} (${p.transport}${p.endpoint ? `, ${p.endpoint}` : ""}), 모델 ${p.model ?? "단계 설정 그대로"}${p.retry ? `, 429·5xx 재시도 최대 ${p.retry.maxRetries}회` : ""}`,
+    `- 제품 단계 모델: ${res.stageSettings.map((s) => `${s.stage}=${p.model ?? s.model}/${s.effort}`).join(", ")}`,
+    `- 평가 전용(sim·judge, 모든 실행 같음): 전송 ${e.provider} (${e.transport}), ${Object.entries(res.evalModels).map(([k, v]) => `${k}=${v.model}/${v.effort}`).join(", ")}${e.cliModel ? ` → CLI --model ${e.cliModel.sim}/${e.cliModel.judge}` : ""}`,
+    `- 호출 ${res.calls.length}회(실패 ${res.calls.filter((c) => !c.ok).length})${res.budgetUsd !== null ? `, 예산 $${res.budgetUsd}` : ""}${res.budgetRefused ? `, 예산으로 거절 ${res.budgetRefused}회` : ""}${res.maxCalls !== null ? `, 호출 상한 ${res.maxCalls}회` : ""}${res.callLimitRefused ? `, 상한으로 거절 ${res.callLimitRefused}회` : ""}`,
+    totalsLine("제품 단계", res.totals.product),
+    totalsLine("평가 전용", res.totals.evaluator),
+    `- 비용: 전송이 준 비용(CLI total_cost_usd)이 있으면 그 값, 없으면 토큰 × 단가(src/ai/models.ts MODEL_PRICES). 단가표에 없는 모델은 비용을 모름으로 두고 토큰만 적는다${p.priced ? "" : ". 이번 제품 단계 모델은 단가가 없어 예산(--budget)이 제품 호출 비용을 막지 못하고 호출 상한이 막는다"}.`,
     "",
     "## 지표",
     "",
