@@ -15,7 +15,7 @@ import { transaction } from "./db";
 import { buildPrecedentSnapshot } from "./precedent-snapshot";
 import { get, insert, list, nextSeq, query, update } from "./repo";
 import { getPlan } from "./settings";
-import { DEMO_UNSUPPORTED_MESSAGE, isDemoMeeting } from "./demo/marker";
+import { DEMO_UNSUPPORTED_MESSAGE, isDemoMeeting, rejectDemoActor } from "./demo/marker";
 
 export function exportMeetingBundle(ctx: Ctx, actor: Actor): MeetingExportBundle {
   if (!actor.isOrganizer) throw forbidden("회의를 연 사람만 백업을 내보낼 수 있습니다.");
@@ -701,6 +701,8 @@ export interface ImportedPrecedentSummary {
  * - 여는 사람이 가져온 active 판례는 해당 회의에 자동으로 precedentLinks로 연결해 즉시 열람·참조되게 한다.
  */
 export function importPrecedents(ctx: Ctx, raw: unknown, actor: Actor | null): ImportedPrecedentSummary[] {
+  // 체험 회의 참석자는 가져오지 못한다(가져온 판례·보관 회의 행에는 체험 표식이 없어 정리되지 않는다).
+  rejectDemoActor(ctx.db, actor);
   if (actor && !actor.isOrganizer) {
     throw forbidden("회의를 연 사람이나 관리자만 판례 JSON을 가져올 수 있습니다.");
   }

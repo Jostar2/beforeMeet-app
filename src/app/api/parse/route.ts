@@ -1,6 +1,8 @@
 // POST /api/parse: DOCX·PDF·AI 대화 내보내기 JSON을 받아 텍스트로 변환한다(team 요금제만).
 // 원문은 추출 즉시 반환하고 서버에 저장하지 않는다. 담당: 작업물 올리기(계획서 ③).
-import { adminAccess, assertSameOrigin, handle, ok, requireActor } from "@/server/http";
+// 체험 회의의 링크(Bearer·세션 쿠키)로 보낸 요청은 본문을 읽기 전에 invalid(체험 회의는 자료를 올리지 않는다).
+import { adminAccess, assertSameOrigin, handle, ok, optionalActor, requireActor } from "@/server/http";
+import { rejectDemoActor } from "@/server/demo/marker";
 import { invalid } from "@/domain/errors";
 import { getRuntime } from "@/server/runtime";
 import { getPlan } from "@/server/settings";
@@ -50,7 +52,7 @@ export async function POST(request: Request) {
   return handle(async () => {
     assertSameOrigin(request);
     const ctx = getRuntime();
-    if (!adminAccess(request)) requireActor(ctx, request);
+    rejectDemoActor(ctx.db, adminAccess(request) ? optionalActor(ctx, request) : requireActor(ctx, request));
     const contentType = request.headers.get("content-type") ?? "";
     if (!contentType.includes("multipart/form-data")) throw invalid("multipart/form-data 요청이 필요합니다.");
 

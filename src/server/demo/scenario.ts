@@ -43,8 +43,13 @@ export interface DemoDivergenceScript {
   participants: number[];
   /** 인용할 합성 참석자 카드(key) */
   cards: string[];
-  /** 공개된 답을 인용할 합성 참석자 번호(각자 첫 공개 답) */
+  /**
+   * 공개된 대본 답을 인용할 합성 참석자 번호. answerCase 사례의 대본 답과 문장이 같은 답만 인용한다
+   * (방문자가 열기 전에 사례 문장을 바꿔 합성 참석자가 카드 문장으로 대신 답한 경우나, 그 사례를 공개하지 않은 경우는 인용하지 않는다).
+   */
   answersOf: number[];
+  /** answersOf가 가리키는 안건 대본의 사례 번호 */
+  answerCase: number;
   inform: { from: number; to: number[]; what: string } | null;
 }
 
@@ -168,6 +173,7 @@ export const PAYMENT_DELAY_SCENARIO: DemoScenario = {
           participants: [1, 2],
           cards: ["backend.limit"],
           answersOf: [1, 2],
+          answerCase: 0,
           inform: { from: 1, to: [0, 2], what: "결제사 승인 응답은 최대 30초까지 늦게 올 수 있고, 같은 주문 키로 다시 요청하면 서버가 중복 승인을 막는다." },
         },
         {
@@ -177,6 +183,7 @@ export const PAYMENT_DELAY_SCENARIO: DemoScenario = {
           participants: [0, 1],
           cards: ["design.screen", "backend.priority"],
           answersOf: [0, 1],
+          answerCase: 0,
           inform: null,
         },
         {
@@ -186,12 +193,15 @@ export const PAYMENT_DELAY_SCENARIO: DemoScenario = {
           participants: [1, 2],
           cards: ["cs.wording"],
           answersOf: [1, 2],
+          answerCase: 0,
           inform: { from: 2, to: [0, 1], what: "'결제 실패'는 돈이 빠져나가지 않았다고 확인된 상태에만 쓰고, 그 전에는 '확인 중'으로 쓴다." },
         },
       ],
       decision: {
         statement: "결제 응답이 10초를 넘으면 '결제 확인 중' 화면으로 바꾸고 다시 결제 버튼을 숨긴다. 승인 결과는 30초까지 기다리고, 그때까지 없으면 확인되는 대로 알려 드린다고 안내한 뒤 결과를 알림으로 보낸다. 다시 결제 요청은 같은 주문 키로만 받는다.",
-        rationale: "디자인은 다시 결제 버튼이 보이면 사용자가 실패로 읽고 한 번 더 누른다고 했고, 백엔드는 결제사 응답이 30초까지 늦을 수 있어 10초에 끊으면 승인된 결제를 실패로 보여 준다고 했다. CS는 이 경우의 이중 청구 문의가 가장 많다고 했다.",
+        // 이유는 결정 항목(우선순위 갈림)이 언제나 인용하는 합성 카드 두 장(design.screen, backend.priority)의 내용만 쓴다.
+        // 사례 답에만 있는 말은 쓰지 않는다(방문자가 그 사례를 열지 않았거나 문장을 바꿨을 수 있다).
+        rationale: "디자인은 10초가 지나면 '결제 확인 중' 화면으로 바꾸고 결과가 나올 때까지 다시 결제 버튼을 숨기자고 했고, 백엔드는 10초에 실패로 끊으면 실제로 승인된 결제를 실패로 보여 주게 되므로 중복 승인을 막는 것이 먼저라고 했다. 두 입장 모두 10초에 '결제 실패'를 보여 주는 지금 화면을 바꾸는 쪽이다.",
         dissent: "실제로 실패한 결제도 최대 30초를 기다린 뒤에야 다시 결제할 수 있다. 확인 중 화면이 길어지면 이탈이 늘 수 있다.",
         consequences: "실제로 실패한 결제의 재시도가 늦어진다. 확인 중 화면과 결과 알림 문구를 새로 만들어야 한다.",
         confirmation: "출시 뒤 2주 동안 이중 청구 문의 수와 확인 중 화면에서의 이탈률을 본다.",
@@ -218,5 +228,5 @@ export function syntheticCardByKey(scenario: DemoScenario, key: string): { synth
   return null;
 }
 
-/** 대본에 없는 사례(방문자가 고치거나 직접 만든 사례)에 합성 참석자가 내는 답의 이유. */
+/** 대본과 문구가 다른 사례(방문자가 열기 전에 고친 사례)에 합성 참석자가 내는 답의 이유. */
 export const FALLBACK_ANSWER_REASON = "미리 준비한 예시 답이 없는 사례라, 이 합성 참석자의 입장 카드를 그대로 답으로 냈습니다.";

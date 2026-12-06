@@ -76,7 +76,10 @@ export function replayCompare(scenario: DemoScenario, marker: DemoMarker, input:
   return { divergences: script.divergences.map((d) => resolveDivergence(scenario, marker, input, d)) };
 }
 
-/** 대본의 합성 참석자 번호·카드 key를 이 회의의 실제 id로 바꾼다. 입력에 없는 것은 넣지 않는다(근거 검증이 버린다). */
+/**
+ * 대본의 합성 참석자 번호·카드 key를 이 회의의 실제 id로 바꾼다. 입력에 없는 것은 넣지 않는다(근거 검증이 버린다).
+ * 답은 대본 사례(answerCase)의 대본 답과 문장이 같은 공개 답만 인용한다. 그런 답이 없으면 카드만 인용한다.
+ */
 function resolveDivergence(scenario: DemoScenario, marker: DemoMarker, input: CompareInput, d: DemoDivergenceScript) {
   const synthetic = (n: number): Id | null => marker.syntheticParticipantIds[n] ?? null;
   const citationIds: Id[] = [];
@@ -87,10 +90,14 @@ function resolveDivergence(scenario: DemoScenario, marker: DemoMarker, input: Co
     const card = owner ? input.participants.find((p) => p.id === owner)?.cards.find((c) => c.text === found!.card.text) : undefined;
     if (card) citationIds.push(card.id);
   }
+  const agendaIndex = input.agenda ? marker.agendaIds.indexOf(input.agenda.id) : -1;
+  const scriptedCase = agendaIndex >= 0 ? scenario.agenda[agendaIndex]?.cases[d.answerCase] : undefined;
   for (const n of d.answersOf) {
     const owner = synthetic(n);
+    const scripted = scriptedCase?.answers[n];
+    if (!owner || !scripted) continue;
     for (const c of input.cases) {
-      const answer = owner ? c.answers.find((a) => a.participantId === owner) : undefined;
+      const answer = c.answers.find((a) => a.participantId === owner && a.stance === scripted.stance && a.answer === scripted.answer);
       if (!answer) continue;
       citationIds.push(answer.id);
       if (!caseIds.includes(c.id)) caseIds.push(c.id);
@@ -109,7 +116,24 @@ function resolveDivergence(scenario: DemoScenario, marker: DemoMarker, input: Co
   };
 }
 
+export const DEMO_DECISION_NOT_PREPARED_MESSAGE =
+  "체험 회의의 예시 결정 초안은 미리 준비한 결정 항목(갈린 지점)이 있을 때만 재생합니다. 결정을 직접 써 주세요.";
+
+/**
+ * 대본 결정은 대본의 결정 항목(route decide)이 인용하는 합성 카드를 입력의 결정 항목이 모두 인용할 때만 낸다.
+ * 방문자가 그 항목을 기각하고 다른 항목을 결정 항목으로 바꿔 고른 경우처럼 대본과 다른 입력에는 대본 결정을 붙이지 않는다.
+ */
 export function replayDecisionDraft(scenario: DemoScenario, marker: DemoMarker, input: DecisionDraftInput) {
   const script = agendaScript(scenario, marker, input.agenda.id);
+  const cardId = (key: string): Id | null => {
+    const found = syntheticCardByKey(scenario, key);
+    const owner = found ? marker.syntheticParticipantIds[found.synthetic] : undefined;
+    return input.cards.find((c) => c.participantId === owner && c.text === found?.card.text)?.id ?? null;
+  };
+  const prepared = script.divergences.filter((d) => d.route === "decide").some((d) => {
+    const ids = d.cards.map(cardId);
+    return ids.length > 0 && ids.every((id) => id !== null) && input.divergences.some((x) => ids.every((id) => x.citationIds.includes(id!)));
+  });
+  if (!prepared) throw fail(DEMO_DECISION_NOT_PREPARED_MESSAGE);
   return { ...script.decision };
 }

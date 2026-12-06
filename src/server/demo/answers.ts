@@ -17,7 +17,8 @@ export interface PlannedSyntheticAnswer {
 
 /**
  * 체험 회의의 열린 사례에 아직 답하지 않은 합성 참석자 답 대상의 answer-case 명령. 체험이 아니면 빈 배열.
- * 대본의 사례와 질문(또는 상황)이 같으면 대본 답을, 방문자가 고치거나 직접 만든 사례면 그 사람의 입장 카드를 답으로 낸다.
+ * 대본의 사례와 질문(또는 상황)이 같으면 대본 답을, 방문자가 열기 전에 문구를 고친 사례면 그 사람의 입장 카드를 답으로 낸다
+ * (체험 회의에서는 사례를 직접 만들 수 없다: marker.ts DEMO_REJECTED_COMMANDS).
  */
 export function plannedSyntheticAnswers(db: Db, meetingId: Id, caseId: Id): PlannedSyntheticAnswer[] {
   const marker = getDemoMarker(db, meetingId);
