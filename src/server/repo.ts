@@ -153,9 +153,17 @@ export function query<T extends TableName>(db: Db, table: T, whereSql: string, p
   return rows.map((r) => decode(table, r));
 }
 
+/**
+ * 지금까지 쓴 판례 번호의 최댓값. 판례 행을 지우면(체험 회의 정리) MAX(seq)가 줄어 같은 코드가 다시 나올 수 있으므로,
+ * 지우기 전에 이 값을 올려 두고 nextSeq가 그보다 큰 번호만 쓰게 한다(코드는 재사용하지 않는다).
+ */
+export const PRECEDENT_SEQ_FLOOR_KEY = "precedent.seqFloor";
+
 export function nextSeq(db: Db, table: "precedents" | "events"): number {
   const row = db.prepare(`SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM ${ident(table)}`).get() as { n: number };
-  return row.n;
+  if (table !== "precedents") return row.n;
+  const floor = Number(getSetting(db, PRECEDENT_SEQ_FLOOR_KEY) ?? 0);
+  return Number.isSafeInteger(floor) && floor >= row.n ? floor + 1 : row.n;
 }
 
 export function getSetting(db: Db, key: string): string | null {
