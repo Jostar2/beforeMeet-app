@@ -5,17 +5,22 @@
 .back:hover { color: var(--ink); }
 .link { color: var(--accent-text); overflow-wrap: anywhere; text-underline-offset: 3px; }
 .layout { display: grid; gap: 24px; min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; }
-.doc { gap: 28px; min-width: 0; width: 100%; max-width: none; padding: 36px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-card); }
+.doc { gap: 28px; min-width: 0; width: 100%; max-width: none; padding: 36px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
 .side { min-width: 0; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface-soft); }
-.sideTitle { font-size: 16px; line-height: 1.5; letter-spacing: var(--tracking-title); padding-bottom: 16px; border-bottom: 1px solid var(--line-subtle); }
+.sideTitle { font-size: 16px; line-height: 1.5; font-weight: var(--weight-strong); letter-spacing: var(--tracking-title); padding-bottom: 16px; border-bottom: 1px solid var(--line-subtle); }
 .props > div { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 16px 0; }
 .props > div:last-child { padding-bottom: 0; }
 .block { display: grid; gap: 14px; min-width: 0; padding-top: 28px; border-top: 1px solid var(--line-subtle); }
-.block h2 { font-size: 16px; line-height: 1.5; }
+.block h2 { font-size: 16px; line-height: 1.5; font-weight: var(--weight-strong); }
 .summary { display: grid; gap: 16px; min-width: 0; padding-bottom: 4px; }
 .decisionLabel { display: flex; align-items: center; gap: 8px; color: var(--accent-text); font-size: 12px; line-height: 1.5; font-weight: 600; }
-.summaryName { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
-.statement { font-size: 20px; line-height: 1.65; font-weight: 600; letter-spacing: var(--tracking-title); white-space: pre-wrap; overflow-wrap: anywhere; }
+.summaryName { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.5; font-weight: var(--weight-strong); letter-spacing: 0; }
+/* 결정 문장이 이 화면의 가장 큰 위계(28/34·700, 화면 제목과 같은 단) */
+.statement { font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
+.trail { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line-subtle); list-style: none; font-size: 14px; line-height: 22px; }
+.trailStep { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+.trailArrow { align-self: center; margin-right: 4px; color: var(--line-strong); }
+.trailKey { color: var(--muted); font-size: 12px; line-height: 18px; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.8; }
 .exports { display: grid; gap: 8px; }
 .exports button { justify-content: flex-start; }
@@ -41,7 +46,7 @@
   .doc { padding: 24px 20px; gap: 24px; }
   .side { padding: 20px; }
   .block { padding-top: 24px; }
-  .statement { font-size: 20px; line-height: 1.6; }
+  .statement { font-size: var(--text-section); line-height: var(--lh-section); }
   .props > div { grid-template-columns: 5rem minmax(0, 1fr); gap: 12px; align-items: baseline; }
   .table, .table tbody, .table tr, .table th, .table td { display: block; width: auto !important; }
   .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
