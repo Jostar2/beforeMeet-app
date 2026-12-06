@@ -40,10 +40,13 @@ const SCREENS = [
 ] as const;
 
 /** 시각·판례 코드·실행 시간처럼 바뀔 수 있는 글자. */
-const masks = (p: Page) => [
+const masks = (p: Page, tab?: string) => [
   p.locator("time"),
   p.getByRole("link", { name: /^BM-\d{4}/ }),
   p.getByText(/\d+초 걸림/),
+  // 사례 탭: 고정 AI 응답의 갈린 지점이 붙는 사례(fixture의 $cases[0])가 실행마다 두 사례 중 하나로 바뀐다.
+  // 갈린 사례 행은 옅은 코랄 면과 요지 한 줄로 그려지므로 행 내용만 가린다(목록 머리·배치·높이는 그대로 비교).
+  ...(tab === "cases" ? [p.getByRole("list", { name: /^안건 \d+의 사례$/ }).getByRole("listitem")] : []),
 ];
 
 test.describe("화면 기준선: 여는 사람 · approved · 1280px", () => {
@@ -62,7 +65,7 @@ test.describe("화면 기준선: 여는 사람 · approved · 1280px", () => {
       await s.ready(page);
       await page.mouse.move(0, 0);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await expect(page).toHaveScreenshot(file, { fullPage: true, mask: masks(page), animations: "disabled", caret: "hide" });
+      await expect(page).toHaveScreenshot(file, { fullPage: true, mask: masks(page, s.tab), animations: "disabled", caret: "hide" });
     });
   }
 });
