@@ -105,7 +105,7 @@ function topAction({ view, top, runs, token, navigate, onAnswer, onOpenDraft, on
   const start = (stage: "cases" | "compare") => { if (agendaId) { onRun(); runs.start(stage, agendaId); } };
   switch (step.kind) {
     case "answer":
-      return { status: `답할 사례 ${step.count}개`, detail: LOCK_TEXT.answerNote, tone: "human",
+      return { status: `답할 사례 ${step.count}개`, detail: LOCK_TEXT.peerNote, tone: "human",
         action: <Button variant="primary" size="sm" onClick={onAnswer}>답하기</Button> };
     case "generate":
       return { status: `${where}사례 없음 · 다음: AI로 사례 만들기`, detail: `${question} · 이 안건의 공유된 입장 카드만 씁니다.`, tone: "default",
@@ -119,7 +119,8 @@ function topAction({ view, top, runs, token, navigate, onAnswer, onOpenDraft, on
     case "triage":
       return { status: `${where}갈린 지점 후보 ${step.candidates}개 · 다음: 분류`, detail: question, tone: "default", action: <TriageLink token={token} navigate={navigate} /> };
     case "wait":
-      return { status: LOCK_TEXT.waiting(step.open), detail: "답할 사람이 모두 내면 자동으로 공개됩니다.", tone: "done" };
+      // 공개 조건 문장은 잠긴 사례가 있는 안건 위에 한 번 둔다(AgendaBoard).
+      return { status: LOCK_TEXT.waiting(step.open), tone: "done" };
     case "done": {
       // 갈린 사례 수(서버·AI가 준 갈린 지점이 걸린 사례)
       const diverged = view.cases.filter((c) => c.status === "revealed" && caseSplits(view, c.id).length > 0).length;

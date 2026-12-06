@@ -107,6 +107,8 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
         </div>
       ) : null}
 
+      {/* 공개 조건은 잠긴 사례가 있는 안건마다 한 번(사례 행마다 반복하지 않는다) */}
+      {cases.some((c) => c.status === "open") ? <p className={styles.lockCondition}>{LOCK_TEXT.caseCondition}</p> : null}
       {cases.length > 0 ? (
         <List label={`안건 ${no}의 사례`} head={<span>사례 {cases.length}개{uniform ? <span className={styles.count}> · 모두 {CASE_STATUS_LABEL[uniform]}</span> : null}</span>}>
           {cases.map((c, i) => (

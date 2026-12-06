@@ -1,8 +1,8 @@
 "use client";
 // 공개된 사례의 답 비교표: 역할을 열로(4명 넘으면 기본 목록). 표는 위아래 선 하나, 칸 안 카드 없음, 인용은 작은 글자 링크.
 // 좁으면 역할마다 한 덩이로 쌓는다. 분류함 상세에서도 쓴다.
-// 갈린 지점(서버·AI가 준 값)이 이 사례에 걸려 있으면 그 요지를 표 위에 먼저 두고, 관련된 사람의 답 칸에 코랄 "갈림" 표시와 옅은 면을 준다.
-// 같은 답(갈린 지점에 들지 않은 사람)은 표시 없이 조용하게 둔다. 화면이 갈림을 판정하지 않는다.
+// 갈린 지점(서버·AI가 준 값)이 이 사례에 걸려 있으면 그 요지를 표 위에 먼저 두고, 갈린 지점이 근거로 인용한 답 칸에만
+// 코랄 "갈림" 표시와 옅은 면을 준다(answerSplitMark). 인용되지 않은 답은 표시 없이 조용하게 둔다. 화면이 갈림을 판정하지 않는다.
 import { useId, useState } from "react";
 import type { Divergence } from "@/domain/types";
 import type { CaseView, MeetingView } from "@/domain/view-types";
@@ -10,9 +10,9 @@ import { Button } from "../../kit/Button";
 import { CitationChip, CitationList } from "../../kit/CitationChip";
 import { Label } from "../../kit/Label";
 import { Meta } from "../../kit/Meta";
-import { CATEGORY_LABEL } from "../../labels";
+import { CATEGORY_LABEL, DIVERGENCE_STATUS_LABEL, ORIGIN_LABEL } from "../../labels";
 import styles from "./cases.module.css";
-import { answerCardCitation, answerColumns, caseSplits, personOf, splitLabel } from "./model";
+import { answerCardCitation, answerColumns, answerSplitMark, caseSplits, personOf, splitLabel } from "./model";
 
 const COLUMN_MAX = 4;
 
@@ -34,15 +34,9 @@ export function RevealedAnswers({ view, c, title = "공개된 답", only, showSp
   const stacked = listMode || columns.length <= 1;
   // 기각·병합된 항목은 갈림으로 보이지 않는다.
   const splits = only ? (only.status === "declined" || only.status === "merged" ? [] : [only]) : caseSplits(view, c.id);
-  // 사람마다 걸린 갈린 지점 중 가장 확정된 것(수락 > 후보)의 라벨
-  const markOf = (participantId: string): string | null => {
-    const mine = splits.filter((d) => d.participantIds.includes(participantId));
-    if (mine.length === 0) return null;
-    return mine.some((d) => d.status === "accepted") ? "갈림" : splitLabel(mine[0]);
-  };
 
   return (
-    <div className={[styles.section, "enter-rise"].join(" ")}>
+    <div className={styles.section}>
       <div className={styles.sectionHead}>
         <h4 id={titleId} className={styles.sectionTitle}>{title} <span className={styles.count}>{columns.length}명</span></h4>
         {columns.length > 1 ? (
@@ -59,7 +53,8 @@ export function RevealedAnswers({ view, c, title = "공개된 답", only, showSp
                 <Meta items={[
                   CATEGORY_LABEL[d.category],
                   d.participantIds.map((id) => { const p = personOf(view, id); return p.roleLabel ? `${p.roleLabel} ${p.name}` : p.name; }).join(" · ") || null,
-                  d.status === "accepted" ? "여는 사람 확정" : "AI 제안 · 분류 전",
+                  ORIGIN_LABEL[d.origin],
+                  DIVERGENCE_STATUS_LABEL[d.status],
                 ]} />
               </div>
             </li>
@@ -71,9 +66,9 @@ export function RevealedAnswers({ view, c, title = "공개된 답", only, showSp
           <table className={[styles.table, stacked ? styles.stacked : ""].filter(Boolean).join(" ")} aria-labelledby={titleId}>
             <thead>
               <tr>
-                {columns.map(({ participantId }) => {
+                {columns.map(({ participantId, answer }) => {
                   const who = personOf(view, participantId);
-                  const mark = markOf(participantId);
+                  const mark = answerSplitMark(splits, answer);
                   return (
                     <th key={participantId} scope="col" className={mark ? styles.splitCell : undefined}>
                       {who.roleLabel || "역할 없음"} <span>· {who.name}</span>
@@ -87,7 +82,7 @@ export function RevealedAnswers({ view, c, title = "공개된 답", only, showSp
               <tr>
                 {columns.map(({ participantId, answer, missing }) => {
                   const who = personOf(view, participantId);
-                  const mark = markOf(participantId);
+                  const mark = answerSplitMark(splits, answer);
                   return (
                     <td key={participantId} className={mark ? styles.splitCell : undefined}>
                       <div className={styles.cell}>

@@ -105,7 +105,6 @@
 }
 
 /* 갈린 지점(서버·AI가 준 값): 표 위 요지 목록과 관련된 사람의 답 칸. 코랄 한 색, 옅은 면. 갈리지 않은 답은 표시 없이 */
-.splitMeta { color: var(--accent-text); font-weight: var(--weight-strong); }
 /* 갈린 사례 행(접힌 때): 옅은 코랄 면 + 요지 한 줄. 펼치면 면을 걷고 안의 갈린 답 칸만 강조한다. 갈리지 않은 행은 그대로(조용하게) */
 .row.rowSplit { background: var(--accent-wash); }
 .rowSplitLine { margin-top: 2px; color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
@@ -123,3 +122,6 @@
 .dialogList { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding-left: 1.2em; }
 .dialogChecks { display: grid; gap: var(--space-1); margin-top: var(--space-3); }
 .dialogNote { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+
+/* 잠긴 사례가 있는 안건의 공개 조건(안건마다 한 번) */
+.lockCondition { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }

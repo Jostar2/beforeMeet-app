@@ -19,10 +19,10 @@ import { AnswerPanel } from "./AnswerPanel";
 import { CaseEditor } from "./CaseEditor";
 import styles from "./cases.module.css";
 import { useAction } from "./hooks";
-import { caseSplits, clip, personLabel, personOf, splitLabel, submittedCount } from "./model";
+import { caseLockEntries, caseSplits, clip, personLabel, personOf, splitSummaryLine, submittedCount } from "./model";
 import { Note } from "./Note";
 import { RevealedAnswers } from "./RevealedAnswers";
-import { caseSealEntries, SealBoard, SealDots } from "./SealBoard";
+import { LockBoard, LockDots } from "./LockBoard";
 import { notTargetReason, unsubmittedParticipants } from "../lock";
 
 export type CaseDialog = "open" | "reveal" | "delete";
@@ -30,7 +30,7 @@ export type CaseDialog = "open" | "reveal" | "delete";
 /** 사례 상태 Label 1개(초안 / 잠김 / 공개됨). 제출 수는 메타 줄에 글자로 쓴다. */
 export function CaseStatusBadge({ c }: { c: CaseView }) {
   if (c.status === "draft") return <Label>{CASE_STATUS_LABEL.draft}</Label>;
-  if (c.status === "open") return <Label tone="accent" title="답은 공개 전까지 본인만 봅니다">{CASE_STATUS_LABEL.open}</Label>;
+  if (c.status === "open") return <Label tone="accent" title={LOCK_TEXT.stateTitle}>{CASE_STATUS_LABEL.open}</Label>;
   return <Label tone="success">{CASE_STATUS_LABEL.revealed}</Label>;
 }
 
@@ -65,16 +65,13 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
     if (ok) setNotice(outcome ? "'이미 맞음'으로 표시했습니다. 브리프의 '이미 맞는 것'에 들어갑니다." : "'이미 맞음' 표시를 해제했습니다.");
   }
 
-  const seal = c.status === "open" ? caseSealEntries(view, c) : [];
+  const lock = c.status === "open" ? caseLockEntries(view, c) : [];
   const splits = c.status === "revealed" ? caseSplits(view, c.id) : [];
-  const accepted = splits.filter((d) => d.status === "accepted").length;
+  const splitLine = splitSummaryLine(splits);
   const meta = [
     clip(c.scenario, 32),
-    c.status === "open" ? <span key="seal"><SealDots entries={seal} />제출 {formatRatio(progress.done, progress.total)}</span> : null,
+    c.status === "open" ? <span key="lock"><LockDots entries={lock} />제출 {formatRatio(progress.done, progress.total)}</span> : null,
     c.status === "revealed" && c.missingAtReveal.length > 0 ? `미제출 ${c.missingAtReveal.length}명` : null,
-    // 갈린 지점 수(서버·AI가 준 값). 수락된 것을 먼저, 여는 사람에게는 아직 분류하지 않은 후보 수도.
-    accepted > 0 ? <span key="split" className={styles.splitMeta}>갈린 지점 {accepted}</span> : null,
-    splits.length > accepted ? <span key="cand" className={styles.splitMeta}>갈림 후보 {splits.length - accepted}</span> : null,
     c.status === "draft" ? <OriginTag key="origin" origin={c.origin} /> : null,
     !c.discriminating ? "판별력 낮음" : null,
     showStatus && c.outcome ? CASE_OUTCOME_LABEL[c.outcome] : null,
@@ -103,8 +100,8 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
           <span className={styles.rowTitle} id={headingId}>
             <span className={styles.rowQuestion}><span className="sr-only">사례 {index + 1}. </span>{c.question}</span>
             <Meta as="span" items={meta} className={styles.rowMeta} />
-            {/* 접힌 행에서도 무엇이 갈렸는지 먼저 읽히게: 첫 갈린 지점의 요지 한 줄(서버·AI가 준 값) */}
-            {splits.length > 0 ? <span className={styles.rowSplitLine}>{splitLabel(splits.find((d) => d.status === "accepted") ?? splits[0])} · {clip((splits.find((d) => d.status === "accepted") ?? splits[0]).summary, 72)}</span> : null}
+            {/* 접힌 행에서도 무엇이 갈렸는지 먼저 읽히게: 갈린 지점 수와 첫 요지 한 줄(서버·AI가 준 값) */}
+            {splitLine ? <span className={styles.rowSplitLine}>{splitLine}</span> : null}
           </span>
         }
         actions={right ?? undefined}>
@@ -129,8 +126,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
 
           {c.status === "open" ? (
             <>
-              <SealBoard entries={seal} noun="답"
-                condition={org ? `${LOCK_TEXT.caseCondition} ${LOCK_TEXT.forceNote}` : LOCK_TEXT.caseCondition} />
+              <LockBoard entries={lock} noun="답" />
               {isTarget ? (
                 <AnswerPanel view={view} send={send} c={c} primary={false} onRevealed={(message) => {
                   setNotice(message);
