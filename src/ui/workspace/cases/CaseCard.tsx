@@ -13,13 +13,13 @@ import { Meta } from "../../kit/Meta";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { OriginTag } from "../../kit/OriginTag";
 import { formatRatio } from "../../format";
-import { CASE_OUTCOME_LABEL, CASE_STATUS_LABEL } from "../../labels";
+import { CASE_OUTCOME_LABEL, CASE_STATUS_LABEL, LOCK_TEXT } from "../../labels";
 import type { TabProps } from "../types";
 import { AnswerPanel } from "./AnswerPanel";
 import { CaseEditor } from "./CaseEditor";
 import styles from "./cases.module.css";
 import { useAction } from "./hooks";
-import { CASE_SEAL_CONDITION, CASE_SEAL_FORCE_NOTE, caseSplits, clip, personLabel, personOf, splitLabel, submittedCount } from "./model";
+import { caseSplits, clip, personLabel, personOf, splitLabel, submittedCount } from "./model";
 import { Note } from "./Note";
 import { RevealedAnswers } from "./RevealedAnswers";
 import { caseSealEntries, SealBoard, SealDots } from "./SealBoard";
@@ -27,7 +27,7 @@ import { notTargetReason, unsubmittedParticipants } from "../lock";
 
 export type CaseDialog = "open" | "reveal" | "delete";
 
-/** 사례 상태 Label 1개(초안 / SEAL_TEXT.state / 공개됨). 제출 수는 메타 줄에 글자로 쓴다. */
+/** 사례 상태 Label 1개(초안 / 잠김 / 공개됨). 제출 수는 메타 줄에 글자로 쓴다. */
 export function CaseStatusBadge({ c }: { c: CaseView }) {
   if (c.status === "draft") return <Label>{CASE_STATUS_LABEL.draft}</Label>;
   if (c.status === "open") return <Label tone="accent" title="답은 공개 전까지 본인만 봅니다">{CASE_STATUS_LABEL.open}</Label>;
@@ -130,7 +130,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
           {c.status === "open" ? (
             <>
               <SealBoard entries={seal} noun="답"
-                condition={org ? `${CASE_SEAL_CONDITION} ${CASE_SEAL_FORCE_NOTE}` : CASE_SEAL_CONDITION} />
+                condition={org ? `${LOCK_TEXT.caseCondition} ${LOCK_TEXT.forceNote}` : LOCK_TEXT.caseCondition} />
               {isTarget ? (
                 <AnswerPanel view={view} send={send} c={c} primary={false} onRevealed={(message) => {
                   setNotice(message);

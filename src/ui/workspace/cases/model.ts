@@ -63,13 +63,6 @@ export function submittedCount(c: Pick<CaseView, "answerTargets" | "answeredIds"
   return { done: c.answeredIds.filter((id) => c.answerTargets.includes(id)).length, total: c.answerTargets.length };
 }
 
-/** 열린(공개 전) 사례의 공개 조건(서버: 답할 사람이 모두 내면 자동 공개, 그 전에는 누구의 뷰에도 답 내용이 없다). */
-export const CASE_SEAL_CONDITION = "답할 사람이 모두 내면 한꺼번에 열려요. 그 전에는 여는 사람도 답 내용을 볼 수 없어요.";
-/** 여는 사람에게만 덧붙이는 강제 공개 안내(공개 대화상자와 같은 사실). */
-export const CASE_SEAL_FORCE_NOTE = "여는 사람이 ⋯ 메뉴에서 먼저 공개하면 그때까지 안 낸 사람이 기록돼요.";
-/** 입장의 공개 조건(서버: 내가 제출하기 전에는 남의 카드가 뷰에 없다. 여는 사람도 같다). */
-export const STANCE_SEAL_CONDITION = "자기 입장을 제출한 사람에게만 다른 사람이 낸 입장이 보여요. 여는 사람도 같아요.";
-
 /**
  * 이 사례에 걸린 갈린 지점(서버·AI가 준 값만). 참석자의 뷰에는 수락된 것만 있고, 여는 사람의 뷰에는 후보·보류도 있다.
  * 기각·병합된 것은 갈림으로 보이지 않는다. 화면이 갈림을 지어내지 않는다.

@@ -293,8 +293,8 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
       await dlg.getByRole("button", { name: "열기", exact: true }).click();
       await expect(dlg).toHaveCount(0);
     }
-    // 상태가 같으면 목록 머리에 한 번("모두 봉인됨"), 제출 수는 행 메타에.
-    await expect(board.getByText("사례 2개 · 모두 봉인됨", { exact: true })).toBeVisible();
+    // 상태가 같으면 목록 머리에 한 번("모두 잠김"), 제출 수는 행 메타에.
+    await expect(board.getByText("사례 2개 · 모두 잠김", { exact: true })).toBeVisible();
     await expect(board.getByRole("list", { name: "안건 1의 사례" }).getByRole("listitem").filter({ hasText: "제출 0/4" })).toHaveCount(2);
   });
 

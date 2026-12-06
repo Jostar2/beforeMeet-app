@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { MeetingView, Todo } from "@/domain/view-types";
 import { formatDateTime, formatRatio, formatRelative } from "../format";
 import { ApiError, sendNowNotify } from "../api";
-import { TAB_LABEL } from "../labels";
+import { LOCK_TEXT, TAB_LABEL } from "../labels";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
@@ -20,7 +20,7 @@ import { MeetingInfo } from "./overview/MeetingInfo";
 import { ParticipantsSection } from "./overview/ParticipantsSection";
 import { SendLinks } from "./overview/SendLinks";
 import { useAction } from "./cases/hooks";
-import { CASE_SEAL_CONDITION, clip, STANCE_SEAL_CONDITION } from "./cases/model";
+import { clip } from "./cases/model";
 import { caseSealEntries, SealBoard, type SealEntry } from "./cases/SealBoard";
 import { OwnLinkNotice } from "./OwnLink";
 import { useFocusTarget } from "./overview/hooks";
@@ -145,15 +145,15 @@ function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
 function SealSection({ view }: Pick<TabProps, "view">) {
   const rows: { key: string; title: string; noun: string; entries: SealEntry[]; condition: string }[] = [];
   const stance = view.participants.map((p) => ({ id: p.id, name: p.name, roleLabel: p.roleLabel, done: !!p.submittedAt }));
-  if (stance.some((e) => !e.done)) rows.push({ key: "stance", title: "입장", noun: "입장", entries: stance, condition: STANCE_SEAL_CONDITION });
+  if (stance.some((e) => !e.done)) rows.push({ key: "stance", title: "입장", noun: "입장", entries: stance, condition: LOCK_TEXT.stanceCondition });
   for (const a of view.agenda) {
     for (const c of view.cases.filter((x) => x.agendaId === a.id && x.status === "open")) {
-      rows.push({ key: c.id, title: `사례 · ${clip(c.question, 48)}`, noun: "답", entries: caseSealEntries(view, c), condition: CASE_SEAL_CONDITION });
+      rows.push({ key: c.id, title: `사례 · ${clip(c.question, 48)}`, noun: "답", entries: caseSealEntries(view, c), condition: LOCK_TEXT.caseCondition });
     }
   }
   if (rows.length === 0) return null;
   return (
-    <Section id="overview-seal" title="공개 전 현황" description="열리기 전에는 누가 냈는지만 보입니다.">
+    <Section id="overview-seal" title={LOCK_TEXT.overviewTitle} description={LOCK_TEXT.overviewNote}>
       <ul className={styles.sealList}>
         {rows.map((r) => (
           <li key={r.key} className={styles.sealRow}>

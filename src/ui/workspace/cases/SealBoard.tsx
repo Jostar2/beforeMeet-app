@@ -4,6 +4,7 @@
 import { Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
+import { LOCK_TEXT } from "../../labels";
 import { personOf } from "./model";
 import styles from "./SealBoard.module.css";
 
@@ -63,8 +64,8 @@ export function SealBoard({ entries, noun, condition, title, variant = "panel", 
         {title ? <p className={styles.title}>{title}</p> : null}
       </div>
       <dl className={styles.names}>
-        {done.length > 0 ? <div><dt>낸 사람</dt><dd>{done.map(who).join(" · ")}</dd></div> : null}
-        {waiting.length > 0 ? <div><dt>아직</dt><dd>{waiting.map(who).join(" · ")}</dd></div> : null}
+        {done.length > 0 ? <div><dt>{LOCK_TEXT.doneKey}</dt><dd>{done.map(who).join(" · ")}</dd></div> : null}
+        {waiting.length > 0 ? <div><dt>{LOCK_TEXT.waitKey}</dt><dd>{waiting.map(who).join(" · ")}</dd></div> : null}
       </dl>
       <p className={styles.condition}>{condition}</p>
     </div>
