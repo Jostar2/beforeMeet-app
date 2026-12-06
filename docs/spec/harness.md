@@ -10,7 +10,7 @@
 | `npm run test:e2e` | Playwright(고정 AI 응답 테스트 모드, 임시 DB) | 화면·흐름 변경 |
 | `npm run verify` | check → build → e2e | 커밋 전, PR 전 |
 | `npm run check:ssot` | 폐기 브랜드·게이트웨이 문자열 검사, 스키마 버전 및 `mcp-server` 빌드·테스트 검증 | 모든 변경 |
-| `npm run eval` | Claude 구독 CLI로 합성 시나리오 평가 | 프롬프트·모델·AI 단계 변경 뒤, 수동 |
+| `npm run eval` | 합성 시나리오 평가. 제품 단계는 `--provider claude-cli\|openai\|anthropic`·`--model`로 고른 전송(기본 Claude 구독 CLI), 시뮬레이션 참석자·판정기는 언제나 Claude 구독 CLI(Sonnet) | 프롬프트·모델·AI 단계 변경 뒤, 수동 |
 
 ## 완료 기준 (변경 하나마다)
 1. 동작을 바꿨으면 `docs/spec/`의 해당 문장을 같은 커밋에서 고친다.
