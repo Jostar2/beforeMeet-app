@@ -46,10 +46,11 @@
 - 같은 회의·단계·대상(안건, 목적 비교는 null, `extract`는 행위자)의 `queued`/`running` 실행이 있으면 새 실행을 `invalid`("같은 실행이 진행 중입니다")로 막는다.
 - 호출 한도(aiRuns 행, 최근 1시간): 참석자당 30회, 회의당 120회, 서버 전체 400회. 회의당 동시 실행 4개. 넘으면 `rate_limited`. 한 실행은 재시도까지 최대 2번 호출한다. 실제 호출 수(재시도 포함)는 `ai.succeeded`/`ai.failed` 이벤트 payload의 `calls`에 남긴다.
 - 비용: CLI 응답의 `total_cost_usd`가 있으면 그 값, 없으면 토큰 × 단가로 `usage.costUsd`를 채운다(캐시 생성·읽기 토큰 합산). 단가표는 `src/ai/models.ts` MODEL_PRICES(1M 토큰당 USD: claude-sonnet-5-5 2/10, claude-opus-5-5 4/20).
-- 처리량(요금제 계량): 실행마다 AI에 보낸 원시 입력 글자 수를 `aiRuns.inputChars`에 남기고, 회의별·월별 집계(`usage.ts`)와 사전 예상에서는 모델별 가중치(`claude-opus-5-5` 2.0x, `claude-sonnet-5-5` 1.0x)를 곱해 계산한다. 한도는 architecture.md "제한".
+- 처리량(요금제 계량): 실행마다 AI에 보낸 원시 입력 글자 수를 `aiRuns.inputChars`에 남기고(체험 회의의 재생은 0), 회의별·월별 집계(`usage.ts`)와 사전 예상에서는 모델별 가중치(`claude-opus-5-5` 2.0x, `claude-sonnet-5-5` 1.0x)를 곱해 계산한다. 한도는 architecture.md "제한".
 
 ## 전송 계층 (테스트 경계)
 - `AiTransport` 인터페이스 하나. 실제 구현 `ClaudeCliTransport`. 테스트 구현 `FixtureTransport`는 `BM_TEST_MODE=1`이고 `BM_AI_TRANSPORT=fixture`일 때만 서버가 고른다. 이때 모든 화면 상단에 "테스트 모드: 고정 AI 응답" 띠가 보인다.
+- 체험 회의 재생 `DemoReplayTransport`(`src/ai/demo-replay.ts`): 실행마다 전송을 고르는 `jobs.ts transportForRun`이 그 실행의 회의에 체험 표식이 있을 때만 고른다(주입된 전송이 있어도 체험 회의는 재생만 쓴다). 체험이 아닌 회의는 이 전송을 만들지 않고 기존 선택(`createDefaultTransport` 또는 테스트가 주입한 전송)을 그대로 쓴다. 재생은 `cases`·`compare`·`decision-draft`만 하며, 합성 시나리오(`src/server/demo/scenario.ts`)의 문장에 합성 참석자의 카드·공개 답 id를 단계 입력에서 찾아 넣는다(방문자 카드 id에 기대지 않는다). 결과는 실제 출력과 같은 zod 검증·근거 검증·저장 경로를 거친다. 실행 기록은 `model = "demo-replay"`, `inputChars = 0`, `usage = null`이고 화면에는 항상 "합성 예시"로 보인다(product.md "혼자 체험").
 - 단위 테스트는 transport를 직접 주입한다.
 
 ## 평가 (`npm run eval`)

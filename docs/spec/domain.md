@@ -34,7 +34,7 @@
 `Ref`는 `{type: "card"|"answer"|"paraphrase", id, revision}`. 바꿔 말하기는 고칠 수 없으므로 그 Ref의 revision은 항상 1이다. 공유 산출물의 인용은 이것만 쓴다. Artifact나 StanceCandidate를 가리키는 Ref는 공유 객체에 저장할 수 없다.
 
 ## 상태 전이와 권한
-- **회의 만들기:** 관리자만(architecture.md "관리자"). 그래서 링크를 가진 사람은 관리자가 만든 회의의 참석자, 곧 팀이다.
+- **회의 만들기:** 관리자만(architecture.md "관리자"). 그래서 링크를 가진 사람은 관리자가 만든 회의의 참석자, 곧 팀이다. 예외: 혼자 체험 회의는 누구나 만든다(아래 "혼자 체험 회의").
 - **링크:** 링크는 발급 응답(회의 생성, `add-participant`, `rotate-link`, `rotate-own-link`)에서 한 번만 나가고 뷰에는 없다. 여는 사람은 남의 링크를 재발급할 수 있다(`rotate-link`, 공유 이벤트 `participant.link-rotated`로 당사자가 안다). 참석자는 누구나 자기 링크를 새로 받을 수 있다(`rotate-own-link`, 제출 전에도 됨, 공유 이벤트 `participant.link-claimed`). 이벤트에는 링크 값을 넣지 않는다.
 - **판례집 열람 범위:** 참석자 토큰으로는 **본인이 속한 회의에서 생성된 판례(본인 입장 제출 완료 후)** 또는 **해당 회의에 `precedentLinks`로 연결된 판례만** 볼 수 있다(목록·상세·Markdown·대체 관계 코드 모두 동일). 제출 전 열람 금지와 회의 간 격리를 동시에 보장하며, 관리자 권한은 서버 전체 판례를 열람한다.
 - **입장 후보:** AI가 `pending`으로 만든다. 소유자만 `included`(카드 생성, 수정하면 origin `ai-edited`)/`excluded`/`deferred`로 바꾼다. 제외한 후보와 같은 문장은 다시 만들지 않는다(같은 정규화 텍스트면 저장 생략).
@@ -70,9 +70,20 @@
 2. 제출 전 참석자에게 남의 shared 카드·공개 전 답이 나오지 않는다.
 3. AI 단계 함수는 상태를 `pending`/`candidate`/`draft`로만 만든다. 확정 상태로의 전이는 사람 명령에만 있다.
 4. 승인·확인 이벤트는 대상 revision을 저장하고, 대상이 바뀌면 stale로 판정된다.
-5. Precedent는 생성 뒤 snapshot이 바뀌지 않는다. code는 재사용하지 않는다.
+5. Precedent는 생성 뒤 snapshot이 바뀌지 않는다. code는 재사용하지 않는다(체험 회의 판례는 정리 때 회의와 함께 지워지지만 그 code도 다시 쓰지 않는다).
 6. 같은 DB 상태에서 `compileBrief`는 같은 결과를 낸다.
 
+
+## 혼자 체험 회의 (2026-12-06)
+- **표식:** 스키마를 바꾸지 않고 `settings` 테이블에 회의마다 한 줄(key `demo.meeting:<meetingId>`, value: 시나리오 id, 방문자·합성 참석자·안건 id, 만든 시각, 정리 예정 시각)을 둔다. 이 줄이 있는 회의만 체험 회의다. 토큰은 넣지 않는다.
+- **만들기(`POST /api/demo`, 한 트랜잭션):** 회의·참석자 4명(방문자 = 여는 사람이자 모든 안건의 결정권자, 합성 3명)·안건, 합성 3명의 `create-card`·`submit-stance`, 방문자의 `create-card`(draft), 표식. 명령은 dispatch와 같은 검사(`applyCommand`)를 거친다. 요금제 참석자 한도는 보지 않는다(계량하지 않는 체험). 링크는 방문자 것만 발급한다.
+- **서버가 자동으로 하는 것:** 만들 때 위 합성 3명의 카드·제출, 그리고 `open-case` 커밋 뒤 답 대상인 합성 참석자의 `answer-case`(그 사람을 행위자로 한 같은 명령). 대본 사례와 질문(또는 상황)이 같으면 대본 답, 방문자가 고치거나 직접 만든 사례면 그 사람의 안건 카드 문장을 답으로 낸다. 그 밖의 확정 전이는 모두 방문자 명령이다.
+- **AI:** `generate-cases`·`run-comparison`·`draft-decision`만 재생한다(ai.md "전송 계층"). 만들 때 준비한 안건이 아니면 `invalid`. `run-extraction`·`run-compress`·`run-align`은 `invalid`("체험 회의에서는 이 기능을 쓸 수 없습니다. 새 회의에서 사용해 주세요.").
+- **거부(체험 회의):** 합성 참석자의 `rotate-link`·`update-participant`·`remove-participant`, 회의 내보내기(`GET /api/meetings/export`), 다른 회의와의 판례 연결(`link-precedent`, 양쪽 모두)은 `invalid`.
+- **판례 열람:** 체험 회의의 판례는 그 회의의 참석자에게만 보인다. 관리자 전체 열람과 다른 회의의 판례 목록·연결 후보에 나오지 않는다.
+- **정리:** 7일 보관. 서버 시작 때와 새 체험을 만들 때 정리 예정 시각이 지난 체험 회의를 그 회의의 모든 행(판례·이벤트·AI 실행 포함)과 표식까지 지운다. 표식이 없는 회의는 지우지 않는다(거부). 지우기 전에 판례 번호의 최댓값을 `settings`(`precedent.seqFloor`)에 올려 두어 번호를 다시 쓰지 않는다.
+- **계량·알림:** 재생 실행은 `aiRuns.model = "demo-replay"`, `inputChars = 0`이라 회의·월 처리량에 더해지지 않고 서버 전체 AI 한도에도 세지 않는다. 수집 창 알림 대상이 아니다.
+- **뷰:** `MeetingView.demo = { syntheticParticipantIds, aiReplayed: true, expiresAt }`, 체험이 아니면 `null`. 모든 참석자에게 같다.
 
 ## 안건별 직접 답변과 기존 카드 연결 (2026-11-13)
 - `save-response`는 본인 전용 초안을 저장한다. `submit-response`는 사용자가 최종 확인한 안건의 답변·결정 요청·압축문만 shared 카드로 만든다. 답변·압축문은 전제(assumption), 결정 요청은 질문(question) 카드이며 같은 문장은 한 번만 만든다. 공유된 카드 ID가 기존 정렬·근거 검증·브리프의 인용 대상이다.
