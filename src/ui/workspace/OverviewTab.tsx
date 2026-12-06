@@ -139,7 +139,7 @@ function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
 }
 
 /**
- * 공개 전 현황(봉인 상태판). 아직 열리지 않은 것만: 입장 제출이 덜 끝났으면 입장, 봉인된 사례마다 답.
+ * 공개 전 현황(공개 전 상태판). 아직 열리지 않은 것만: 입장 제출이 덜 끝났으면 입장, 아직 열리지 않은 사례마다 답.
  * 서버 뷰가 주는 제출 여부(submittedAt, answeredIds)만 쓴다. 내용은 그리지 않는다. 모두 열렸으면 그리지 않는다.
  */
 function SealSection({ view }: Pick<TabProps, "view">) {

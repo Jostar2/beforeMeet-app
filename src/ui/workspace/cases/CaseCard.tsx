@@ -27,7 +27,7 @@ import { notTargetReason, unsubmittedParticipants } from "../lock";
 
 export type CaseDialog = "open" | "reveal" | "delete";
 
-/** 사례 상태 Label 1개(초안 / 봉인됨 / 공개됨). 제출 수는 메타 줄에 글자로 쓴다. */
+/** 사례 상태 Label 1개(초안 / SEAL_TEXT.state / 공개됨). 제출 수는 메타 줄에 글자로 쓴다. */
 export function CaseStatusBadge({ c }: { c: CaseView }) {
   if (c.status === "draft") return <Label>{CASE_STATUS_LABEL.draft}</Label>;
   if (c.status === "open") return <Label tone="accent" title="답은 공개 전까지 본인만 봅니다">{CASE_STATUS_LABEL.open}</Label>;

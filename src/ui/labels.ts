@@ -80,9 +80,24 @@ export const PARAPHRASE_STATUS_LABEL: Record<ParaphraseStatus, string> = {
   stale: "카드 바뀜",
 };
 
+/**
+ * 공개 전에 답을 가려 두는 상태의 화면 낱말(지금 "봉인", 대체어 미정). 화면은 이 상수만 쓰고, 바꿀 때는 여기만 고친다.
+ * 조사·어미가 낱말에 따라 달라지므로 문장은 통째로 둔다.
+ */
+export const SEAL_TEXT = {
+  /** 명사형 */
+  noun: "봉인",
+  /** 상태형(사례 상태 Label, 목록 머리 "모두 …") */
+  state: "봉인됨",
+  /** 답할 사례 안내 문장 */
+  answerNote: "답은 봉인됩니다. 답할 사람이 모두 내면 한꺼번에 공개됩니다.",
+  /** 답을 기다리는 사례 수 한 줄 */
+  waiting: (n: number) => `봉인된 사례 ${n}개 · 답을 기다리는 중`,
+} as const;
+
 export const CASE_STATUS_LABEL: Record<CaseStatus, string> = {
   draft: "초안",
-  open: "봉인됨",
+  open: SEAL_TEXT.state,
   revealed: "공개됨",
 };
 

@@ -63,7 +63,7 @@ export function submittedCount(c: Pick<CaseView, "answerTargets" | "answeredIds"
   return { done: c.answeredIds.filter((id) => c.answerTargets.includes(id)).length, total: c.answerTargets.length };
 }
 
-/** 봉인된 사례의 공개 조건(서버: 답할 사람이 모두 내면 자동 공개, 그 전에는 누구의 뷰에도 답 내용이 없다). */
+/** 열린(공개 전) 사례의 공개 조건(서버: 답할 사람이 모두 내면 자동 공개, 그 전에는 누구의 뷰에도 답 내용이 없다). */
 export const CASE_SEAL_CONDITION = "답할 사람이 모두 내면 한꺼번에 열려요. 그 전에는 여는 사람도 답 내용을 볼 수 없어요.";
 /** 여는 사람에게만 덧붙이는 강제 공개 안내(공개 대화상자와 같은 사실). */
 export const CASE_SEAL_FORCE_NOTE = "여는 사람이 ⋯ 메뉴에서 먼저 공개하면 그때까지 안 낸 사람이 기록돼요.";

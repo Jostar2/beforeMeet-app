@@ -14,7 +14,7 @@ import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { RunStatus } from "../../kit/RunStatus";
 import { cardConfirmedBy } from "../confirm";
 import { latestRun, meetingPath } from "../../format";
-import { CARD_KIND_LABEL, CASE_STATUS_LABEL, REVERSIBILITY_LABEL } from "../../labels";
+import { CARD_KIND_LABEL, CASE_STATUS_LABEL, REVERSIBILITY_LABEL, SEAL_TEXT } from "../../labels";
 import type { TabProps } from "../types";
 import { CaseRow, type CaseDialog } from "./CaseCard";
 import { CaseEditor } from "./CaseEditor";
@@ -138,7 +138,7 @@ function inlineStep({ step, busy, start, openFirst, token, navigate }: {
     case "answer":
       return { text: `답할 사례 ${step.count}개` };
     case "wait":
-      return { text: `봉인된 사례 ${step.open}개 · 답을 기다리는 중` };
+      return { text: SEAL_TEXT.waiting(step.open) };
     case "empty":
     case "done":
       return null;
