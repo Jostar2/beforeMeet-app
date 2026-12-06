@@ -15,12 +15,13 @@
 .summary { display: grid; gap: 16px; min-width: 0; padding-bottom: 4px; }
 .decisionLabel { display: flex; align-items: center; gap: 8px; color: var(--accent-text); font-size: 12px; line-height: 1.5; font-weight: 600; }
 .summaryName { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.5; font-weight: var(--weight-strong); letter-spacing: 0; }
-/* 결정 문장이 이 화면의 가장 큰 위계(28/34·700, 화면 제목과 같은 단) */
+/* 결정 문장이 이 화면의 가장 큰 위계(28/34·700). 화면 제목(안건 질문)은 20으로 낮춰 28/700은 한 화면에 하나. 60자를 넘으면 20/700 */
+.header h1 { font-size: var(--text-section); line-height: var(--lh-section); }
 .statement { font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
+.statementLong { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
 .trail { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line-subtle); list-style: none; font-size: 14px; line-height: 22px; }
 .trailStep { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
 .trailArrow { align-self: center; margin-right: 4px; color: var(--line-strong); }
-.trailKey { color: var(--muted); font-size: 12px; line-height: 18px; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.8; }
 .exports { display: grid; gap: 8px; }
 .exports button { justify-content: flex-start; }

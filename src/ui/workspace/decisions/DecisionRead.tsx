@@ -1,6 +1,7 @@
 "use client";
-// 결정 읽기(모두). 담당: B3. 문서처럼 읽는다: 결정 문장(승인되면 28/700, 이 탭에서 가장 큰 글자) → 이유 →
-// 결정 경로 한 줄("작성 AI 초안 → 확정 가람(PM) 승인 · 시각 · 판 1": AI는 초안까지, 확정은 사람) → 남은 것.
+// 결정 읽기(모두). 담당: B3. 문서처럼 읽는다: 결정 문장(승인되면 20/700, 승인 전 16/600 + "초안 · 승인 전" Label) → 이유 →
+// 결정 경로 한 줄("AI 초안 → 가람(PM) 승인 · 시각 · 판 1": AI는 초안까지, 확정은 사람) → 남은 것.
+// 한 화면에 28/700 글자는 하나(작업공간 제목)만 둔다(ui-rules 2절).
 // 반대 의견·손해 보는 역할 같은 나머지 기록과 연결한 갈린 지점은 "결정 기록" 한 줄로 접는다. 적지 않은 칸은 그리지 않는다.
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
@@ -9,30 +10,20 @@ import type { Decision, Divergence } from "@/domain/types";
 import { casebookPath, formatDate, formatDateTime } from "../../format";
 import { Collapsible } from "../../kit/Collapsible";
 import { Meta } from "../../kit/Meta";
-import { DECISION_STATUS_LABEL } from "../../labels";
+import { Label } from "../../kit/Label";
+import { DECISION_ORIGIN_LABEL, DECISION_STATUS_LABEL } from "../../labels";
 import type { People } from "../brief/shared";
 import styles from "./decisions.module.css";
 
-/** 결정문 출처(screens.md "출처 표시"와 같은 말). AI가 쓴 것은 "AI 초안"까지다. */
-export function originLabel(origin: Decision["origin"]): string {
-  if (origin === "ai-draft") return "AI 초안";
-  if (origin === "ai-edited") return "AI 초안 → 본인 수정";
-  return "직접 작성";
-}
-
-/** 결정 경로: 작성(AI 초안·직접) → 확정(사람의 승인). 승인 전이면 누가 승인할 차례인지. */
+/** 결정 경로: 작성(AI 초안·직접, DECISION_ORIGIN_LABEL) → 사람의 확정. 승인 전이면 누가 승인할 차례인지, 반려·미룸이면 그 상태. */
 export function DecisionTrail({ decision, people }: { decision: Decision; people: People }) {
   const d = decision;
   const approved = d.status === "approved";
   return (
     <ol className={styles.trail} aria-label="결정 경로">
-      <li className={styles.trailStep}>
-        <span className={styles.trailKey}>작성</span>
-        <span>{originLabel(d.origin)}</span>
-      </li>
+      <li className={styles.trailStep}>{DECISION_ORIGIN_LABEL[d.origin]}</li>
       <li className={[styles.trailStep, approved ? styles.trailDone : ""].filter(Boolean).join(" ")}>
         <ArrowRight size={14} className={styles.trailArrow} aria-hidden="true" />
-        <span className={styles.trailKey}>확정</span>
         {approved ? (
           <span>
             <span className={styles.trailWho}>{people.short(d.ownerId)} 승인</span>
@@ -76,13 +67,15 @@ export function DecisionRead({ decision, divergences, people, supersedesCode, he
 
   return (
     <div className={styles.read}>
-      <p className={approved ? styles.kicker : styles.kickerQuiet}>{approved ? "승인된 결정" : `${DECISION_STATUS_LABEL[d.status]} 결정`}</p>
-      <h4 ref={headingRef} tabIndex={-1} className={approved ? styles.statementLarge : styles.statement}>
+      {approved ? <p className={styles.kicker}>승인된 결정</p> : (
+        <p className={styles.kickerLabel}><Label>{d.status === "draft" ? "초안 · 승인 전" : DECISION_STATUS_LABEL[d.status]}</Label></p>
+      )}
+      <h4 ref={headingRef} tabIndex={-1} className={approved ? styles.statementApproved : styles.statement}>
         {d.statement || <span className={styles.muted}>결정문이 비어 있습니다.</span>}
       </h4>
       {d.rationale.trim() ? <p className={styles.rationale}>{d.rationale}</p> : null}
       <DecisionTrail decision={d} people={people} />
-      {!approved && d.status === "draft" ? <p className={styles.muted}>결정권자가 아직 승인하지 않았습니다. 승인하기 전에는 판례가 되지 않습니다.</p> : null}
+      {!approved && d.status === "draft" ? <p className={styles.muted}>승인하기 전에는 판례가 되지 않습니다.</p> : null}
       {remaining && remaining.length > 0 ? <Meta items={[<span key="k" className={styles.remainKey}>남은 것</span>, ...remaining]} /> : null}
       {summary ? (
         <Collapsible title="결정 기록" summary={summary}>

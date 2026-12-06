@@ -20,12 +20,14 @@ import { Meta } from "../kit/Meta";
 import { DecisionOriginTag } from "../kit/OriginTag";
 import { PageHeader } from "../kit/PageHeader";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
-import { ACTION_STATUS_LABEL, ANSWER_STANCE_LABEL, CATEGORY_LABEL, PRECEDENT_STATUS_LABEL, ROUTE_LABEL } from "../labels";
+import { ACTION_STATUS_LABEL, ANSWER_STANCE_LABEL, CATEGORY_LABEL, DECISION_ORIGIN_LABEL, PRECEDENT_STATUS_LABEL, ROUTE_LABEL } from "../labels";
 import { useSavedLinks } from "../store";
-import { originLabel } from "../workspace/decisions/DecisionRead";
 import { accessErrorMessage, downloadText, NoValidLinkError, useHydrated, withSavedToken } from "./access";
 import buttonStyles from "../kit/Button.module.css";
 import styles from "./Precedent.module.css";
+
+/** 결정 문장을 28px로 두는 최대 글자 수(넘으면 20px, 800px 열에서 두 줄 안쪽) */
+const STATEMENT_LARGE_MAX = 60;
 
 const secondaryLink = [buttonStyles.button, buttonStyles.secondary, buttonStyles.small].join(" ");
 
@@ -136,6 +138,7 @@ function Detail({ detail, links, back }: { detail: PrecedentDetail; links: Retur
   return (
     <>
       <PageHeader
+        className={styles.header}
         eyebrow={<>{back} / <span className={styles.mono}>{detail.code}</span></>}
         title={s.agendaQuestion}
         status={
@@ -152,7 +155,8 @@ function Detail({ detail, links, back }: { detail: PrecedentDetail; links: Retur
           ) : null}
           <section className={styles.summary} aria-labelledby="precedent-decision">
             <h2 id="precedent-decision" className={styles.decisionLabel}><ShieldCheck size={18} aria-hidden="true" />승인된 결정</h2>
-            <p className={styles.statement}>{d.statement}</p>
+            {/* 결정 문장이 이 화면의 가장 큰 글자(28/700, 화면 제목인 질문은 20). 60자를 넘으면 20/700 */}
+            <p className={d.statement.length > STATEMENT_LARGE_MAX ? styles.statementLong : styles.statement}>{d.statement}</p>
             {d.rationale && d.rationale.trim() ? (
               <>
                 <h2 className={styles.summaryName}>이유</h2>
@@ -161,10 +165,9 @@ function Detail({ detail, links, back }: { detail: PrecedentDetail; links: Retur
             ) : null}
             {/* 결정 경로: AI는 초안까지, 확정은 결정권자(사람)의 승인 */}
             <ol className={styles.trail} aria-label="결정 경로">
-              <li className={styles.trailStep}><span className={styles.trailKey}>작성</span><span>{originLabel(d.origin)}</span></li>
+              <li className={styles.trailStep}>{DECISION_ORIGIN_LABEL[d.origin]}</li>
               <li className={styles.trailStep}>
                 <ArrowRight size={14} className={styles.trailArrow} aria-hidden="true" />
-                <span className={styles.trailKey}>확정</span>
                 <span><span className={styles.strong}>{s.owner.name}({s.owner.roleLabel}) 승인</span><span className={styles.muted}> · {formatDateTime(s.approvedAt)}</span></span>
               </li>
             </ol>
