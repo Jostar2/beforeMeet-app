@@ -528,7 +528,9 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   for (let left = 3; left > 0; left -= 1) {
     await expect(guide(page)).toContainText(`갈린 지점 후보 ${left}개`);
     await go(page.getByRole("button", { name: "수락", exact: true }), `수락 ${4 - left}`);
-    await expect(page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
+    // 마지막 후보를 처리하면 결과 문장 대신 다 분류한 화면이 결과를 말한다(분류함 설계). 응답 뷰가 늦게 그려질 때만 문장이 남던 경쟁을 기대지 않는다.
+    if (left > 1) await expect(page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
+    else await expect(page.getByRole("heading", { level: 2, name: "모두 분류했습니다" })).toBeVisible();
   }
   await go(guide(page).getByRole("button", { name: "브리프 탭으로 가기" }), "브리프 탭으로 가기");
   await expectFocusKept(page, "브리프 탭");

@@ -408,7 +408,9 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
       const form = pm.page.getByRole("form", { name: "수락: 분류와 경로 확정" });
       await expect(form).toBeVisible();
       await form.getByRole("button", { name: "수락", exact: true }).click();
-      await expect(pm.page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
+      // 마지막 후보를 처리하면 결과 문장 대신 다 분류한 화면이 결과를 말한다(분류함 설계).
+      if (left > 1) await expect(pm.page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
+      else await expect(pm.page.getByRole("heading", { level: 2, name: "모두 분류했습니다" })).toBeVisible();
       await expect(pm.page.getByText(`남은 후보 ${left - 1}`)).toBeVisible();
     }
     // 수락 뒤: 같은 요지가 "갈림"으로(1440·390)
