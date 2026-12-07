@@ -248,7 +248,9 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await refresh(design.page);
     // 맨 위 역할 카드 줄: PM은 비공개로 냈고(잠김), 나머지는 아직. PM의 카드 내용은 화면 어디에도 없다.
     const roles = design.page.getByRole("list", { name: "역할별 입장" });
-    await expect(design.page.locator("#stance-roles")).toContainText("1/4명 제출");
+    // 제출 수는 틀의 단계 줄이 한 번 말한다(탭 머리 큰 문장에서는 거듭 말하지 않는다).
+    await expect(design.page.getByRole("navigation", { name: "회의 진행 단계", exact: true })).toContainText("입장 1/4");
+    await expect(design.page.locator("#stance-roles")).not.toContainText("1/4");
     await expect(roles.locator('[data-state="locked"]')).toHaveCount(1);
     await expect(roles.locator('[data-state="locked"]')).toContainText(pm.name);
     await expect(roles.locator('[data-state="locked"]')).toContainText("비공개로 냈음");

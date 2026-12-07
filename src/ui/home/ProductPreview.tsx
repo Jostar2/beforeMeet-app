@@ -41,9 +41,10 @@ export function ProductPreview() {
         <p className={styles.split}><Label tone="accent">갈림</Label><span>{SPLIT_SUMMARY}</span></p>
         <RoleCardRow label={DEMO_TEXT.previewTableLabel} className={styles.answers}>
           {PEOPLE.map((p) => (
+            // 미리보기 칸은 좁다(1280px에서 카드 폭 약 130px): "갈림"은 머리 대신 바닥 줄에 두어 역할 이름이 글자 단위로 꺾이지 않게 한다.
             <RoleCard key={p.id} state="revealed" tone={roleTone(ORDER, p.id)} initial={roleInitial(p.roleLabel, p.name)} roleLabel={p.roleLabel} name={p.name}
-              className={p.split ? styles.splitCard : undefined}
-              mark={p.split ? <em className={styles.splitMark} data-split-mark="">갈림</em> : undefined}>
+              className={[styles.previewCard, p.split ? styles.splitCard : ""].filter(Boolean).join(" ")}
+              footer={p.split ? <em className={styles.splitMark} data-split-mark="">갈림</em> : undefined}>
               <p className={[styles.answer, p.split ? styles.splitAnswer : ""].filter(Boolean).join(" ")}>{p.answer}</p>
             </RoleCard>
           ))}

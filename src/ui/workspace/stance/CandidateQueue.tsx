@@ -8,6 +8,7 @@ import { formatLineRange, truncatedEvidenceNote } from "../../format";
 import { CANDIDATE_STATUS_LABEL, CARD_KIND_LABEL } from "../../labels";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
+import { EmptyState } from "../../kit/EmptyState";
 import { Select, TextArea } from "../../kit/Field";
 import { KeyHint } from "../../kit/KeyHint";
 import { Label } from "../../kit/Label";
@@ -121,7 +122,7 @@ export function CandidateQueue({ view, send, runStatus, onAllDone }: Pick<TabPro
     <div className={styles.stepBody}>
       {runStatus}
       {order.length === 0 ? (
-        <p className={styles.help}>{view.candidates.length === 0 ? "뽑은 후보가 없습니다. 작업물을 고르고 '입장 후보 뽑기'를 누르세요." : "남은 후보가 없습니다."}</p>
+        <EmptyState message={view.candidates.length === 0 ? "뽑은 후보가 없습니다. 작업물을 고르고 '입장 후보 뽑기'를 누르세요." : "남은 후보가 없습니다."} />
       ) : (
         <>
           <p className={styles.keys} aria-label="단축키: 1 포함, E 고쳐서 포함, 2 제외, H 보류, J 다음, K 이전">

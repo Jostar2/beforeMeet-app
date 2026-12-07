@@ -10,9 +10,8 @@
 .agendaTitle { display: grid; flex: 1 1 auto; min-width: 0; }
 .agendaQuestion { font-size: var(--text-section); line-height: var(--lh-section); }
 .human { color: var(--coral-text); }
+/* 탭 머리(StageLead) + 방금 한 일 알림 */
 .top { display: grid; gap: var(--space-2); min-width: 0; }
-.quiet { min-width: 0; }
-.quietStatus { font-weight: var(--weight-strong); }
 .inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
 .inlineText { color: var(--muted); }
 
@@ -32,7 +31,8 @@
 .rowTitle { display: grid; min-width: 0; }
 /* 사례 질문이 사례 안에서 가장 큰 글자(16/24·600). 안건 질문(h2 20/700) 아래 단계. */
 .rowQuestion { font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); }
-.rowMeta { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); }
+/* Meta .meta(줄 높이 20) 위에 덮는다: 두 클래스를 겹쳐 특정도로 이긴다(CSS가 실리는 순서에 기대지 않는다). */
+.rowMeta.rowMeta { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); }
 
 /* 펼친 사례(목록 안: 여백과 구분선만) */
 .body { display: grid; gap: var(--space-4); min-width: 0; padding-bottom: var(--space-2); }
@@ -84,6 +84,8 @@
    답 16/24(읽기 본문), 이유 12 보조, 근거 카드는 인용 칩. */
 .answers { min-width: 0; }
 .cardBody { display: grid; align-content: start; gap: var(--space-2); min-width: 0; }
+/* 방금 낸 알림 자리: 비었을 때는 격자 칸을 차지하지 않는다(공통 LiveRegion과 같은 방식) */
+.liveSlot:empty { display: none; }
 .answerText { font-size: var(--text-md); line-height: 24px; overflow-wrap: anywhere; }
 .notMine { color: var(--muted); font-size: var(--text-md); line-height: 24px; }
 /* 공개된 답·이유 접기(8줄 = 24px × 8). 펼치기 버튼은 넘칠 때만. */

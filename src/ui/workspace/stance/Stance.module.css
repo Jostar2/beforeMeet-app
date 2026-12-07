@@ -44,7 +44,9 @@
 .form2 { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 560px) { .form2 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
 .inlineForm { display: grid; gap: var(--space-3); min-width: 0; padding-top: var(--space-2); }
-.inlineSelect { min-height: var(--control-h-sm) !important; padding: 2px 6px; font-size: var(--text-meta); line-height: var(--lh-meta); }
+/* 작업물 행의 종류 고르기(SelectControl .trigger 위에 덮는다). 두 클래스를 겹쳐 특정도로 이긴다(CSS가 실리는 순서에 기대지 않는다).
+   767px 이하 .trigger의 16px도 덮어 행 안에서 12px 그대로. */
+.inlineSelect.inlineSelect { min-height: var(--control-h-sm); padding: 2px 6px; font-size: var(--text-meta); line-height: var(--lh-meta); }
 .rowLabel { cursor: pointer; }
 
 /* 목록 행 공용 */
@@ -136,7 +138,8 @@
 .preparationAside h3 span { color: var(--muted); font-size: 14px; font-weight: 400; }
 .preparationAside > p { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 .completionCount { display: flex; align-items: baseline; gap: 8px; }
-.completionCount strong { font-size: var(--text-title); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; line-height: var(--lh-title); letter-spacing: var(--tracking-title); }
+/* 탭 머리 큰 문장(28/700)이 화면에서 가장 크다(ui-rules 11절): 속성 열의 수는 20/700 섹션 크기. */
+.completionCount strong { font-size: var(--text-section); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; line-height: var(--lh-section); letter-spacing: var(--tracking-title); }
 .completionCount span { color: var(--muted); font-size: 14px; }
 .completionTrack { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .completionTrack span { display: block; height: 100%; border-radius: inherit; background: var(--coral-text); transition: width var(--duration-hover) var(--ease-out); }
@@ -162,14 +165,10 @@
 .responseToggle { display: inline; border: 0; padding: 0; background: transparent; font: inherit; font-weight: inherit; text-align: left; color: inherit; cursor: pointer; min-height: 32px; }
 .responseToggle:hover { color: var(--coral-text); }
 
-/* 입장 제출 현황(화면 1, ui-rules 10절): 큰 문장(h2 20/700) + 수 한 번(핵심 수치 28/700), 그 아래 역할 카드 줄. 본문 폭 전체. */
-.page { display: grid; gap: var(--space-4); min-width: 0; }
-.roles { display: grid; gap: var(--space-2); min-width: 0; }
-.roles > :last-child { margin-top: var(--space-1); }
-.rolesHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); min-width: 0; }
-.rolesTitle { font-size: var(--text-section); line-height: var(--lh-section); letter-spacing: var(--tracking-title); font-weight: var(--weight-bold); }
-.rolesCount { color: var(--ink); font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); font-variant-numeric: tabular-nums; }
-.rolesSub { max-width: 720px; color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
+/* 입장 제출 현황(화면 1, ui-rules 10·11절): 탭 머리(StageLead, 큰 문장 28/34·700 하나) → 역할 카드 줄(덩어리 안 간격) → 쓰는 곳(덩어리 사이 간격). 본문 폭 전체.
+   제출 수는 틀의 단계 줄이 말한다. */
+.page { display: grid; gap: var(--ws-section-gap); min-width: 0; }
+.roles { display: grid; gap: var(--ws-block-gap); min-width: 0; }
 .roleBody { display: grid; gap: var(--space-2); min-width: 0; }
 .rolePreview { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .rolePreview li { display: grid; gap: 2px; min-width: 0; }

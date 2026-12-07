@@ -5,6 +5,7 @@
 import { useEffect, useId, useState } from "react";
 import type { Divergence } from "@/domain/types";
 import type { CaseView, MeetingView } from "@/domain/view-types";
+import { EmptyState } from "../../kit/EmptyState";
 import { Label } from "../../kit/Label";
 import { Meta } from "../../kit/Meta";
 import { CATEGORY_LABEL, DIVERGENCE_STATUS_LABEL, ORIGIN_LABEL } from "../../labels";
@@ -55,7 +56,7 @@ export function RevealedAnswers({ view, c, title = "공개된 답", only, showSp
           ))}
         </ul>
       ) : null}
-      {columns.length === 0 ? <p className={styles.muted}>답한 사람이 없습니다.</p> : (
+      {columns.length === 0 ? <EmptyState message="답한 사람이 없습니다." /> : (
         // 역할별 답 카드 줄(답 표 자리). 공개 순간을 이 화면에서 봤으면 줄 전체가 한꺼번에 한 번 떠오른다.
         // 전환이 끝나면(animationend) 클래스를 뗀다: 행을 접었다 펴면(display: none → 다시 그림) CSS 애니메이션이 처음부터 다시 돌기 때문이다.
         // data-first-reveal: playing(도는 중) → done(끝남). 공개 순간이 아니면 없다.
