@@ -11,6 +11,7 @@ import type { Effort } from "@/domain/types";
 import type { ClaudeAuthStatus } from "@/domain/view-types";
 import { isTestMode, resolveClaudeBin } from "@/server/settings";
 import { estimateCostUsd } from "./models";
+import { isTransientHttp, providerErrorCode } from "./failure";
 
 export type { ClaudeAuthStatus };
 
@@ -46,11 +47,12 @@ export interface AiTransport {
 }
 
 /**
- * 실패 분류. 공유 실행(privateTo null)의 오류 문장은 이 분류로만 만든다(원응답을 넣지 않음).
+ * 실패 분류. 화면 오류 문장은 이 분류로만 만든다(src/ai/failure.ts describeAiFailure, 원응답을 넣지 않음).
  * format: 모델 응답 형식 오류, http: 원격 HTTP 오류, timeout: 시간 초과, stream: 출력 끊김,
- * model: CLI/모델 실행 실패, network: 프로세스 기동·연결 실패, cancel: 취소, config: CLI 설치·구독 로그인·모델 설정.
+ * model: CLI/모델 실행 실패, network: 프로세스 기동·연결 실패, cancel: 취소, config: CLI 설치·구독 로그인·키·모델 설정,
+ * app: 앱이 만든 안내 문장(체험 재생 불가, 처리량 재검사 등). app만 문장을 그대로 보인다.
  */
-export type AiFailureKind = "format" | "http" | "timeout" | "stream" | "model" | "network" | "cancel" | "config";
+export type AiFailureKind = "format" | "http" | "timeout" | "stream" | "model" | "network" | "cancel" | "config" | "app";
 
 /** 모델 출력이 JSON이 아니거나 스키마 재시도 한도를 넘김. 단계 검증이 재시도 대상으로 본다. */
 export class AiOutputError extends Error {
@@ -61,8 +63,9 @@ export class AiOutputError extends Error {
 }
 
 /**
- * 재시도하지 않는 전송 실패. message는 자세한 문장(본인 전용 실행·서버 콘솔용), kind·status로 공유 문장을 만든다.
+ * 단계가 재시도하지 않는 전송 실패. message는 자세한 문장(화면·로그에 내지 않는다), kind·status·providerCode로 화면 문장을 만든다.
  * usage: 실패했어도 과금된 호출(예: 거절된 API 응답)의 사용량. 계량에 합산한다.
+ * providerCode: 제공사 오류 본문의 짧은 코드(예: invalid_api_key, insufficient_quota). 분류와 서버 로그에만 쓴다.
  */
 export class AiCallError extends DomainError {
   constructor(
@@ -70,6 +73,7 @@ export class AiCallError extends DomainError {
     public readonly kind: AiFailureKind,
     public readonly status: number | null = null,
     public readonly usage: AiUsage | null = null,
+    public readonly providerCode: string | null = null,
   ) {
     super("ai_failed", message);
     this.name = "AiCallError";
@@ -384,6 +388,7 @@ export class ClaudeCliTransport implements AiTransport {
 }
 
 // ── 고정 응답 transport (테스트 모드 전용) ────────────────
+// 고정 응답 파일 문제는 테스트 준비 문제라 kind "app"으로 던져 화면·e2e 오류에 문장이 그대로 보이게 한다.
 
 export const DEFAULT_FIXTURE_DIR = "e2e/fixtures/ai";
 const PLACEHOLDER = /^\$([A-Za-z_][A-Za-z0-9_]*(?:\[\d+\]|\.[A-Za-z_][A-Za-z0-9_]*)*)$/;
@@ -410,7 +415,7 @@ export function fillTemplate(template: unknown, input: unknown, file: string): u
     const m = PLACEHOLDER.exec(template);
     if (!m) return template;
     const value = resolvePath(input, m[1]);
-    if (value === undefined) throw aiFailed(`고정 응답 ${file}의 자리표시자 ${template}에 맞는 입력이 없습니다. e2e/fixtures/ai/README.md의 조건을 확인하세요.`);
+    if (value === undefined) throw aiFailed(`고정 응답 ${file}의 자리표시자 ${template}에 맞는 입력이 없습니다. e2e/fixtures/ai/README.md의 조건을 확인하세요.`, "app");
     return value;
   }
   if (Array.isArray(template)) return template.map((t) => fillTemplate(t, input, file));
@@ -426,7 +431,7 @@ export class FixtureTransport implements AiTransport {
   constructor(private readonly dir: string = process.env.BM_AI_FIXTURE_DIR || DEFAULT_FIXTURE_DIR) {}
 
   async callStructured(req: AiCallRequest): Promise<AiCallResult> {
-    if (!/^[a-z][a-z0-9-]{0,40}$/.test(req.schemaName)) throw aiFailed("고정 응답 이름이 올바르지 않습니다.");
+    if (!/^[a-z][a-z0-9-]{0,40}$/.test(req.schemaName)) throw aiFailed("고정 응답 이름이 올바르지 않습니다.", "app");
     const scope = (req.input as { scope?: unknown } | null)?.scope;
     const candidates = scope === "goal" ? [`${req.schemaName}.goal.json`, `${req.schemaName}.json`] : [`${req.schemaName}.json`];
     const dir = resolve(this.dir);
@@ -441,12 +446,12 @@ export class FixtureTransport implements AiTransport {
         // 다음 후보
       }
     }
-    if (raw === null) throw aiFailed(`고정 응답 파일 ${candidates[0]}이 없습니다.`);
+    if (raw === null) throw aiFailed(`고정 응답 파일 ${candidates[0]}이 없습니다.`, "app");
     let template: unknown;
     try {
       template = JSON.parse(raw);
     } catch {
-      throw aiFailed(`고정 응답 ${file}이 JSON이 아닙니다.`);
+      throw aiFailed(`고정 응답 ${file}이 JSON이 아닙니다.`, "app");
     }
     return { output: fillTemplate(template, req.input, file), usage: null, model: "fixture" };
   }
@@ -454,11 +459,23 @@ export class FixtureTransport implements AiTransport {
 
 // ── 선택형 OpenAI 직접 API transport (BM_AI_PROVIDER=openai 전환 시 사용) ──
 
+/** 서버 기본 전송(createDefaultTransport)의 OpenAI 재시도. 429(사용 한도·결제 소진 제외)·5xx·연결 실패만, 전체는 호출 제한 시간 안. */
+export const OPENAI_RETRY = { maxRetries: 2, delaysMs: [1_000, 3_000], retryAfterCapMs: 10_000 } as const;
+
 export interface OpenAiApiOptions {
   apiKey?: () => string | null;
   baseUrl?: string;
   defaultModel?: string;
   fetch?: typeof fetch;
+  /**
+   * 429·5xx·연결 실패를 다시 보내는 횟수. 기본 0: 평가 실행기(evals/lib/providers.ts)가 바깥에서 시도마다 상한·예산을 검사하며 다시 보낸다.
+   * 서버 기본 전송은 OPENAI_RETRY.maxRetries(2).
+   */
+  maxRetries?: number;
+  /** n번째 재시도 전 대기(ms). 기본 OPENAI_RETRY.delaysMs. Retry-After(-ms)가 있으면 retryAfterCapMs 안에서 그 값을 쓴다. */
+  retryDelaysMs?: readonly number[];
+  /** 대기 함수(테스트 주입용). signal이 끊기면 거절해야 한다. */
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
 
 /** Claude 모델 ID가 단계 설정에 저장돼 있어도 BM_AI_PROVIDER=openai 전환 시 코드 수정 없이 바로 매핑한다. */
@@ -470,94 +487,161 @@ export function toOpenAiModel(model: string, fallback: string = process.env.BM_O
   return name;
 }
 
+/** Retry-After-Ms 또는 Retry-After(초, HTTP 날짜) → 대기 ms. 없거나 못 읽으면 null. */
+export function retryAfterMs(headers: Headers, now: number = Date.now()): number | null {
+  const ms = headers.get("retry-after-ms")?.trim();
+  if (ms && /^\d+(\.\d+)?$/.test(ms)) return Number(ms);
+  const value = headers.get("retry-after")?.trim();
+  if (!value) return null;
+  if (/^\d+(\.\d+)?$/.test(value)) return Number(value) * 1000;
+  const at = Date.parse(value);
+  return Number.isNaN(at) ? null : Math.max(0, at - now);
+}
+
+function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 export class OpenAiApiTransport implements AiTransport {
   private readonly apiKey: () => string | null;
   private readonly baseUrl: string;
   private readonly defaultModel: string | undefined;
   private readonly fetchImpl: typeof fetch;
+  private readonly maxRetries: number;
+  private readonly retryDelaysMs: readonly number[];
+  private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
 
   constructor(options: OpenAiApiOptions = {}) {
     this.apiKey = options.apiKey ?? (() => process.env.OPENAI_API_KEY?.trim() || null);
     this.baseUrl = (options.baseUrl ?? process.env.BM_OPENAI_BASE_URL ?? "https://api.openai.com").replace(/\/+$/, "");
     this.defaultModel = options.defaultModel;
     this.fetchImpl = options.fetch ?? ((...args) => fetch(...args));
+    this.maxRetries = Math.max(0, Math.floor(options.maxRetries ?? 0));
+    this.retryDelaysMs = options.retryDelaysMs?.length ? options.retryDelaysMs : OPENAI_RETRY.delaysMs;
+    this.sleep = options.sleep ?? abortableSleep;
   }
 
   async callStructured(req: AiCallRequest): Promise<AiCallResult> {
     const key = this.apiKey();
     if (!key) throw aiFailed("BM_AI_PROVIDER=openai 모드에는 OPENAI_API_KEY 환경변수가 필요합니다.", "config");
     const targetModel = toOpenAiModel(req.model, this.defaultModel);
+    if (req.signal?.aborted) throw aiFailed("OpenAI 호출이 취소되었습니다.", "cancel");
+    // 재시도와 대기를 합친 전체 마감. 시도마다 새로 재지 않는다.
     const timeout = AbortSignal.timeout(req.timeoutMs);
     const signal = req.signal ? AbortSignal.any([timeout, req.signal]) : timeout;
-
-    let res: Response;
-    try {
-      res = await this.fetchImpl(`${this.baseUrl}/v1/responses`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${key}`,
-          "content-type": "application/json",
+    const deadline = Date.now() + req.timeoutMs;
+    const timedOut = () => aiFailed(`OpenAI 응답이 ${Math.max(1, Math.round(req.timeoutMs / 1000))}초 안에 끝나지 않았습니다.`, "timeout");
+    const cancelled = () => aiFailed("OpenAI 호출이 취소되었습니다.", "cancel");
+    /** 끊긴 신호가 있으면 취소·시간 초과 실패, 없으면 null. */
+    const aborted = (): AiCallError | null => (req.signal?.aborted ? cancelled() : timeout.aborted ? timedOut() : null);
+    const body = JSON.stringify({
+      model: targetModel,
+      instructions: req.system,
+      input: [{ role: "user", content: req.user }],
+      text: {
+        format: {
+          type: "json_schema",
+          name: req.schemaName,
+          schema: req.jsonSchema,
+          strict: true,
         },
-        body: JSON.stringify({
-          model: targetModel,
-          instructions: req.system,
-          input: [{ role: "user", content: req.user }],
-          text: {
-            format: {
-              type: "json_schema",
-              name: req.schemaName,
-              schema: req.jsonSchema,
-              strict: true,
-            },
-          },
-          reasoning: { effort: req.effort === "xhigh" ? "high" : req.effort },
-        }),
-        signal,
-      });
-    } catch (err) {
-      const name = err instanceof Error ? err.name : "";
-      if (name === "TimeoutError") throw aiFailed(`OpenAI 응답이 ${Math.max(1, Math.round(req.timeoutMs / 1000))}초 안에 끝나지 않았습니다.`, "timeout");
-      if (name === "AbortError") throw aiFailed("OpenAI 호출이 취소되었습니다.", "cancel");
-      throw aiFailed("OpenAI API 서버에 연결하지 못했습니다.", "network");
-    }
+      },
+      reasoning: { effort: req.effort === "xhigh" ? "high" : req.effort },
+    });
 
-    const raw = await res.text().catch(() => "");
-    if (!res.ok) {
-      const detail = redact(raw, [key]).replace(/\s+/g, " ").trim().slice(0, 240);
-      throw new AiCallError(`OpenAI API가 HTTP ${res.status}로 응답했습니다${detail ? `: ${detail}` : "."}`, "http", res.status);
-    }
-
-    let body: Record<string, unknown>;
-    try {
-      body = JSON.parse(raw) as Record<string, unknown>;
-    } catch {
-      throw new AiOutputError("OpenAI API 응답이 JSON이 아닙니다.");
-    }
-
-    const u = (body.usage ?? {}) as Record<string, unknown>;
-    const usage = fillCost({
-      inputTokens: num(u.input_tokens),
-      outputTokens: num(u.output_tokens),
-      costUsd: null,
-    }, targetModel);
-
-    let outText = typeof body.output_text === "string" ? body.output_text : "";
-    if (!outText && Array.isArray(body.output)) {
-      const parts: string[] = [];
-      for (const item of body.output as Record<string, unknown>[]) {
-        if (item?.type !== "message" || !Array.isArray(item.content)) continue;
-        for (const c of item.content as Record<string, unknown>[]) {
-          if (c?.type === "output_text" && typeof c.text === "string") parts.push(c.text);
-        }
+    /** 다시 보낼지 정하고 기다린다. 횟수를 다 썼거나 기다리면 마감을 넘기면 false(마지막 실패를 그대로 던진다). */
+    const backoff = async (attempt: number, why: string, headers: Headers | null): Promise<boolean> => {
+      if (attempt >= this.maxRetries) return false;
+      const hinted = headers ? retryAfterMs(headers) : null;
+      const waitMs = hinted !== null ? Math.min(hinted, OPENAI_RETRY.retryAfterCapMs) : this.retryDelaysMs[Math.min(attempt, this.retryDelaysMs.length - 1)];
+      if (Date.now() + waitMs >= deadline) return false;
+      console.warn(`[ai] OpenAI ${why} → ${Math.round(waitMs / 100) / 10}초 뒤 다시 보냄(${attempt + 1}/${this.maxRetries})`);
+      try {
+        await this.sleep(waitMs, signal);
+      } catch {
+        throw aborted() ?? cancelled();
       }
-      outText = parts.join("");
-    }
-
-    return {
-      output: parseJsonText(outText, usage),
-      usage,
-      model: typeof body.model === "string" ? body.model : targetModel,
+      return true;
     };
+
+    for (let attempt = 0; ; attempt++) {
+      let res: Response;
+      try {
+        res = await this.fetchImpl(`${this.baseUrl}/v1/responses`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${key}`,
+            "content-type": "application/json",
+          },
+          body,
+          signal,
+        });
+      } catch (err) {
+        const stop = aborted();
+        if (stop) throw stop;
+        const name = err instanceof Error ? err.name : "";
+        if (name === "TimeoutError") throw timedOut();
+        if (name === "AbortError") throw cancelled();
+        if (await backoff(attempt, "연결 실패", null)) continue;
+        throw aiFailed("OpenAI API 서버에 연결하지 못했습니다.", "network");
+      }
+
+      const raw = await res.text().catch(() => "");
+      const stop = aborted();
+      if (stop) throw stop;
+      if (!res.ok) {
+        const code = providerErrorCode(raw);
+        if (isTransientHttp(res.status, code) && await backoff(attempt, `HTTP ${res.status}${code ? ` ${code}` : ""}`, res.headers)) continue;
+        const detail = redact(raw, [key]).replace(/\s+/g, " ").trim().slice(0, 240);
+        throw new AiCallError(`OpenAI API가 HTTP ${res.status}로 응답했습니다${detail ? `: ${detail}` : "."}`, "http", res.status, null, code);
+      }
+
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        throw new AiOutputError("OpenAI API 응답이 JSON이 아닙니다.");
+      }
+
+      const u = (parsed.usage ?? {}) as Record<string, unknown>;
+      const usage = fillCost({
+        inputTokens: num(u.input_tokens),
+        outputTokens: num(u.output_tokens),
+        costUsd: null,
+      }, targetModel);
+
+      let outText = typeof parsed.output_text === "string" ? parsed.output_text : "";
+      if (!outText && Array.isArray(parsed.output)) {
+        const parts: string[] = [];
+        for (const item of parsed.output as Record<string, unknown>[]) {
+          if (item?.type !== "message" || !Array.isArray(item.content)) continue;
+          for (const c of item.content as Record<string, unknown>[]) {
+            if (c?.type === "output_text" && typeof c.text === "string") parts.push(c.text);
+          }
+        }
+        outText = parts.join("");
+      }
+
+      return {
+        output: parseJsonText(outText, usage),
+        usage,
+        model: typeof parsed.model === "string" ? parsed.model : targetModel,
+      };
+    }
   }
 }
 
@@ -708,7 +792,7 @@ function anthropicFailure(err: unknown, req: AiCallRequest, timedOut: boolean, k
   if (err instanceof Anthropic.APIError) {
     const rid = err.requestID ? ` (request-id ${err.requestID})` : "";
     if (typeof err.status === "number") {
-      return new AiCallError(`Anthropic API가 HTTP ${err.status}로 응답했습니다${rid}: ${clean(err.message)}`, "http", err.status);
+      return new AiCallError(`Anthropic API가 HTTP ${err.status}로 응답했습니다${rid}: ${clean(err.message)}`, "http", err.status, null, providerErrorCode(err.error));
     }
     // 스트림 도중 온 error 이벤트(예: overloaded_error). 출력이 끊긴 것으로 보고 단계가 1회 다시 부르게 한다.
     return new AiOutputError(`Anthropic API 응답 스트림이 오류로 끊겼습니다${rid}: ${clean(err.message)}`, null, "stream");
@@ -723,14 +807,14 @@ function anthropicFailure(err: unknown, req: AiCallRequest, timedOut: boolean, k
  * 서버가 쓸 기본 transport를 고르는 곳(체험 회의는 이 함수를 거치지 않는다: jobs.ts transportForRun이 재생 전송을 고른다).
  * 1) 테스트 모드(BM_TEST_MODE=1 & BM_AI_TRANSPORT=fixture) → FixtureTransport
  * 2) BM_AI_PROVIDER=anthropic → AnthropicApiTransport (Claude CLI가 없는 배포 서버, ANTHROPIC_API_KEY)
- * 3) BM_AI_PROVIDER=openai → OpenAiApiTransport (OPENAI_API_KEY)
+ * 3) BM_AI_PROVIDER=openai → OpenAiApiTransport (OPENAI_API_KEY, 429·5xx·연결 실패 최대 2회 재시도)
  * 4) 기본값(미지정·claude-cli) → 공식 Claude 구독 CLI(ClaudeCliTransport)
  */
 export function createDefaultTransport(): AiTransport {
   if (isTestMode()) return new FixtureTransport();
   const provider = process.env.BM_AI_PROVIDER?.trim().toLowerCase();
   if (provider === "anthropic") return new AnthropicApiTransport();
-  if (provider === "openai") return new OpenAiApiTransport();
+  if (provider === "openai") return new OpenAiApiTransport({ maxRetries: OPENAI_RETRY.maxRetries });
   return new ClaudeCliTransport();
 }
 

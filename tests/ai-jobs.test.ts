@@ -10,6 +10,7 @@ import { setStageSettings } from "@/server/settings";
 import { DomainError } from "@/domain/errors";
 import { dispatch, parseCommand } from "@/server/commands/dispatch";
 import { AiCallError, AiOutputError } from "@/ai/transport";
+import { AI_FAILURE_MESSAGES } from "@/ai/failure";
 import { openDb, SCHEMA_VERSION } from "@/server/db";
 import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -452,14 +453,14 @@ test("#11 decision-draft: 실행 중 입력이 바뀌었거나(staleInput) 연�
   }
 });
 
-test("#6 공유 실행 실패: aiRuns.error·이벤트에 게이트웨이 본문·원응답을 넣지 않고 분류 문장만", async () => {
-  const LEAK = "LEAK_게이트웨이본문_원응답_3c1d";
+test("#6 공유 실행 실패: aiRuns.error·이벤트에 제공사 본문·원응답을 넣지 않고 분류 문장만", async () => {
+  const LEAK = "LEAK_제공사본문_원응답_3c1d";
   const cases: [string, Error | unknown, RegExp][] = [
-    ["http", new AiCallError(`게이트웨이가 HTTP 500로 응답했습니다: ${LEAK}`, "http", 500), /^게이트웨이 HTTP 500/],
-    ["timeout", new AiCallError("모델 응답이 540초 안에 끝나지 않았습니다.", "timeout"), /^시간 초과/],
-    ["stream", new AiOutputError("모델 응답 스트림이 12초 뒤 끊겼습니다.", null, "stream"), /^스트림 끊김/],
-    ["format", { divergences: [{ category: "nope", summary: LEAK }] }, /^모델 응답 형식 오류/],
-    ["json", new AiOutputError(`모델 응답이 JSON이 아닙니다: ${LEAK}`), /^모델 응답 형식 오류/],
+    ["http", new AiCallError(`OpenAI API가 HTTP 500로 응답했습니다: ${LEAK}`, "http", 500), /^AI 서비스가 일시적으로 요청을 처리하지 못했습니다\(HTTP 500\)/],
+    ["timeout", new AiCallError("모델 응답이 540초 안에 끝나지 않았습니다.", "timeout"), /^AI 응답이 제한 시간 안에 오지 않았습니다/],
+    ["stream", new AiOutputError("모델 응답 스트림이 12초 뒤 끊겼습니다.", null, "stream"), /^AI 응답이 중간에 끊겼습니다/],
+    ["format", { divergences: [{ category: "nope", summary: LEAK }] }, /^AI 응답 형식이 맞지 않아/],
+    ["json", new AiOutputError(`모델 응답이 JSON이 아닙니다: ${LEAK}`), /^AI 응답 형식이 맞지 않아/],
   ];
   for (const [what, reply, expected] of cases) {
     const { ctx } = setup(() => reply);
@@ -481,16 +482,20 @@ test("#6 공유 실행 실패: aiRuns.error·이벤트에 게이트웨이 본문
     assert.equal(ev.privateTo, null);
     assert.ok(!JSON.stringify(ev.payload).includes(LEAK), `${what}: 이벤트에 원문`);
     assert.equal(ev.payload.error, r.error);
-    if (what === "http" || what === "json") assert.ok(logged.some((l) => l.includes(LEAK)), `${what}: 자세한 문장은 서버 콘솔에`);
+    // 서버 로그에는 종류·상태 코드만 남기고 제공사 본문·원응답은 남기지 않는다.
+    assert.ok(logged.some((l) => l.includes(`${runId} compare 실패(`)), `${what}: 실패 종류는 서버 콘솔에`);
+    if (what === "http") assert.ok(logged.some((l) => l.includes("실패(http HTTP 500)")), "상태 코드는 서버 콘솔에");
+    assert.ok(!logged.some((l) => l.includes(LEAK)), `${what}: 서버 콘솔에 원문`);
   }
-  // 본인 전용(extract) 실행은 자세한 문장을 그대로 둔다.
-  const { ctx } = setup(() => new AiCallError(`게이트웨이가 HTTP 500로 응답했습니다: ${LEAK}`, "http", 500));
+  // 본인 전용(extract) 실행도 제공사 본문을 화면 문장에 넣지 않고 같은 분류 문장을 쓴다.
+  const { ctx } = setup(() => new AiCallError(`OpenAI API가 HTTP 500로 응답했습니다: ${LEAK}`, "http", 500));
   const runId = run(ctx, BE, { stage: "extract", artifactIds: ["art_be"] });
   ctx.ai.start(runId);
   await ctx.ai.drain();
   const r = get(ctx.db, "aiRuns", { id: runId })!;
   assert.equal(r.privateTo, "par_be");
-  assert.ok((r.error ?? "").includes(LEAK));
+  assert.ok(!(r.error ?? "").includes(LEAK));
+  assert.equal(r.error, AI_FAILURE_MESSAGES.busy(500));
 });
 
 test("#28 DB 스키마 1 → 최신: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 최신", () => {
@@ -630,7 +635,7 @@ test("실패는 aiRuns에 오류 문장과 사용량으로 남고 throw하지 �
   await ctx.ai.drain();
   const r = get(ctx.db, "aiRuns", { id: runId })!;
   assert.equal(r.status, "failed");
-  assert.match(r.error ?? "", /^모델 응답 형식 오류/);
+  assert.equal(r.error, AI_FAILURE_MESSAGES.format);
   assert.deepEqual(r.usage, { inputTokens: 200, outputTokens: 40, costUsd: 0.02 });
   assert.ok(r.finishedAt);
   assert.equal(list(ctx.db, "cases", { aiRunId: runId }).length, 0);

@@ -13,7 +13,8 @@ import type { DecisionDraftInput } from "./stages/decision-draft";
 /** 재생한 실행의 모델 이름(aiRuns.model, ai.succeeded 이벤트). 화면이 실제 모델과 구분한다. */
 export const DEMO_REPLAY_MODEL = "demo-replay";
 
-const fail = (message: string) => new AiCallError(message, "config");
+/** 재생할 수 없을 때의 안내. 앱이 만든 문장이라 kind "app"으로 화면에 그대로 보인다(src/ai/failure.ts). */
+const fail = (message: string) => new AiCallError(message, "app");
 
 export class DemoReplayTransport implements AiTransport {
   /** 처리량 계량에 넣지 않는다(jobs.ts execute). */

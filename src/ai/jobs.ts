@@ -12,7 +12,8 @@ import { getPlan, getStageSetting } from "@/server/settings";
 import { meetingChars, monthChars } from "@/server/usage";
 import { judgeUsage, modelUsageWeight, weightedChars, type UsageEstimate } from "@/domain/plan";
 import { AI_LIMITS } from "@/server/limits";
-import { createDefaultTransport, redact, type AiTransport, type AiUsage } from "./transport";
+import { createDefaultTransport, type AiTransport, type AiUsage } from "./transport";
+import { AI_BUSY_MESSAGE, AI_FAILURE_MESSAGES, describeAiFailure, failureLogTag } from "./failure";
 import { DEMO_REPLAY_MODEL, DemoReplayTransport } from "./demo-replay";
 import { DEMO_MEETING_IDS_SQL, DEMO_NOT_PREPARED_MESSAGE, DEMO_REPLAYABLE_STAGES, DEMO_UNSUPPORTED_MESSAGE, getDemoMarker, isDemoMeeting } from "@/server/demo/marker";
 import { PROMPT_VERSION } from "./prompts";
@@ -319,7 +320,10 @@ function checkPreconditions(si: StageInput): void {
   }
 }
 
-/** demo: 체험 회의. 재생은 실제 AI를 부르지 않으므로 서버 전체 한도에 세지 않고 그 한도에 막히지도 않는다. */
+/**
+ * demo: 체험 회의. 재생은 실제 AI를 부르지 않으므로 서버 전체 한도(시간당 수·동시 실행 수)에 세지 않고 그 한도에 막히지도 않는다.
+ * 참석자·회의 단위 한도(시간당 수, 회의당 동시 4개)는 체험 회의에도 그대로 건다.
+ */
 function checkRateLimit(ctx: Ctx, actor: Actor, now: string, demo = false): void {
   const since = new Date(Date.parse(now) - 60 * 60 * 1000).toISOString();
   const recent = query(ctx.db, "aiRuns", `"actorId" = ? AND "startedAt" > ?`, [actor.participantId, since]).length;
@@ -342,6 +346,17 @@ function checkRateLimit(ctx: Ctx, actor: Actor, now: string, demo = false): void
   if (active >= AI_LIMITS.concurrentPerMeeting) {
     throw new DomainError("rate_limited", `이 회의에서 동시에 돌릴 수 있는 AI 실행은 ${AI_LIMITS.concurrentPerMeeting}개입니다. 진행 중인 실행이 끝난 뒤 다시 시도하세요.`);
   }
+  if (!demo && serverActiveAiCalls(ctx) >= AI_LIMITS.concurrentPerServer) throw new DomainError("rate_limited", AI_BUSY_MESSAGE);
+}
+
+/**
+ * 서버 전체에서 지금 실제 AI를 부르고 있거나 부를 실행 수: 체험이 아닌 회의의 queued/running 실행 + 진행 중인 회의 초안.
+ * 같은 프로세스의 동기 트랜잭션 안에서 세고 바로 행을 넣으므로 동시에 몰린 요청도 상한을 넘지 않는다.
+ */
+export function serverActiveAiCalls(ctx: Ctx): number {
+  const runs = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM aiRuns WHERE status IN ('queued', 'running') AND meetingId NOT IN (${DEMO_MEETING_IDS_SQL})`).get() as { n: number }).n;
+  const drafts = (ctx.db.prepare("SELECT COUNT(*) AS n FROM meetingDraftRuns WHERE status = 'running'").get() as { n: number }).n;
+  return runs + drafts;
 }
 
 /**
@@ -601,22 +616,14 @@ function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean
 }
 
 /**
- * aiRuns.error와 ai.failed 이벤트에 남길 문장. 공유 실행(privateTo null)은 모델 원응답·게이트웨이 본문이 섞일 수 있는
- * 자세한 문장 대신 분류 문장만 쓴다. 본인 전용(extract)은 자세한 문장을 그대로 둔다.
+ * aiRuns.error와 ai.failed 이벤트에 남길 문장. AI 단계 실패는 본인 전용·공유 실행 모두 분류 문장만 쓴다
+ * (src/ai/failure.ts: 다시 시도할 실패와 운영자 조치가 필요한 실패를 나눈다. 원응답·제공사 본문·키·주소를 넣지 않는다).
+ * 그 밖의 DomainError(실행 중 입력 변경 등)는 앱이 만든 문장이라 그대로 둔다.
  */
-function failureMessage(run: AiRun, error: unknown): string {
-  if (!(error instanceof DomainError)) return "AI 실행 중 내부 오류가 났습니다.";
-  if (!(error instanceof AiStageError) || run.privateTo !== null) return error.message;
-  switch (error.kind) {
-    case "format": return `모델 응답 형식 오류: 두 번 모두 검증을 통과하지 못했습니다(${run.model}).`;
-    case "http": return `게이트웨이 HTTP ${error.status ?? "오류"}: 게이트웨이가 요청을 처리하지 못했습니다.`;
-    case "timeout": return "시간 초과: 모델 응답이 제한 시간 안에 끝나지 않았습니다.";
-    case "stream": return "스트림 끊김: 모델 응답이 두 번 모두 중간에 끊겼습니다.";
-    case "model": return "모델 호출 실패: 게이트웨이가 모델 실패를 알렸습니다.";
-    case "network": return "게이트웨이 연결 실패: 네트워크와 게이트웨이 주소를 확인하세요.";
-    case "cancel": return "모델 호출이 취소되었습니다.";
-    case "config": return error.message; // 키 없음·모르는 모델: 우리가 만든 문장이라 원응답이 없다
-  }
+function failureMessage(error: unknown): string {
+  if (!(error instanceof DomainError)) return AI_FAILURE_MESSAGES.internal;
+  if (!(error instanceof AiStageError)) return error.message;
+  return describeAiFailure(error).message;
 }
 
 async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<void> {
@@ -664,11 +671,11 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
     });
   } catch (error) {
     if (error instanceof AiStageError) usage = addUsage(usage, error.usage);
-    const message = failureMessage(run, error);
+    const message = failureMessage(error);
     if (!(error instanceof DomainError)) console.error(`[ai] ${run.id} 내부 오류: ${error instanceof Error ? error.name : typeof error}`);
-    else if (error instanceof AiStageError && run.privateTo === null) {
-      // 공유 실행 화면에는 분류 문장만 보인다. 자세한 문장은 서버 콘솔에만(키 가림).
-      console.error(`[ai] ${run.id} ${run.stage} 실패(${error.kind}): ${redact(error.message).slice(0, 500)}`);
+    else if (error instanceof AiStageError) {
+      // 서버 로그에는 종류·상태 코드·제공사 오류 코드만 남긴다(본문·키·주소·원응답 없음).
+      console.error(`[ai] ${run.id} ${run.stage} 실패(${failureLogTag(error)}), 호출 ${error.calls}회`);
     }
     const calls = error instanceof AiStageError ? error.calls : null;
     try {
