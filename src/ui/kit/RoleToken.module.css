@@ -1,0 +1,7 @@
+/* 역할 토큰: 역할 톤 바탕 원 + 흰 머리글자(600). 상자·그림자 없음. Label이 아니다(상태 Label 수에 들지 않는다). */
+.token {
+  display: inline-grid; place-items: center; flex: 0 0 auto; border-radius: 50%;
+  background: var(--tone, var(--role-6)); color: #fff; font-weight: var(--weight-strong); user-select: none;
+}
+.md { width: 32px; height: 32px; font-size: var(--text-body); line-height: var(--lh-body); }
+.sm { width: 24px; height: 24px; font-size: var(--text-meta); line-height: var(--lh-meta); }

@@ -6,7 +6,15 @@ import { defineConfig, devices } from "@playwright/test";
 // - 데이터는 매번 지우는 `.e2e-data/`(gitignore)에 둔다. 실제 `.data/`를 건드리지 않는다.
 // - 포트 3020: 개발 서버(3010)와 겹치지 않게. reuseExistingServer는 끈다. 이미 떠 있는 서버가
 //   테스트 모드가 아니면(실제 게이트웨이, 실제 데이터) 그 서버로 돌면 안 되기 때문이다.
-const PORT = 3020;
+//   여러 작업 사본에서 e2e를 함께 돌릴 때는 BM_E2E_PORT로 포트를 나눈다(예: 3020·3021·3022).
+const PORT = e2ePort(process.env.BM_E2E_PORT);
+
+function e2ePort(raw: string | undefined): number {
+  if (!raw) return 3020;
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error(`BM_E2E_PORT는 1024~65535 정수여야 합니다: ${raw}`);
+  return port;
+}
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({

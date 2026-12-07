@@ -344,6 +344,27 @@ export const TAB_ORDER: readonly Todo["tab"][] = ["overview", "stance", "cases",
 /** /new 역할 제안 칩. 역할 목록은 고정이 아니며 자유 입력이다. */
 export const ROLE_SUGGESTIONS: readonly string[] = ["디자인", "퍼블리셔", "기획", "백엔드", "프론트", "PM", "PO", "PL", "인프라", "QA"];
 
+/**
+ * 역할 카드·인용 카드(src/ui/kit/RoleCard·QuoteCard)의 상태 문구. 공개 전 낱말은 LOCK_TEXT와 같은 용어("잠김", "비공개로 낸다")다.
+ * 카드는 서버가 준 상태만 그린다: 낸 사람은 locked, 안 낸 사람은 pending, 공개된 뒤에만 revealed.
+ */
+export const ROLE_TEXT = {
+  /** locked 카드 바닥(냈지만 내용은 공개 전까지 비공개) */
+  locked: "비공개로 냈음",
+  /** pending 카드 바닥(아직 내지 않음) */
+  pending: "아직",
+  /** mine 카드 이름 옆 */
+  me: "나",
+  /** locked 카드의 장식 줄 자리(보조기기용) */
+  lockedBody: "내용은 공개 전까지 보이지 않습니다",
+  /** 역할 토큰의 보조기기용 이름("역할 · 이름", 역할이 없으면 이름만) */
+  tokenLabel: (roleLabel: string, name: string) => (roleLabel ? `${roleLabel} · ${name}` : name),
+  /** 인용 카드 윗줄의 출처 종류 */
+  quoteSource: { card: "입장 카드", answer: "공개된 답" } as const,
+  quoteExpand: "펼치기",
+  quoteCollapse: "접기",
+} as const;
+
 /** 분류함·갈린 지점 카드 문구(E4 2차). "분류와 확정은 사람이 한다"는 분류함 카드 바닥에 한 번만 쓴다. */
 export const TRIAGE_TEXT = {
   humanDecides: "AI는 갈렸다고 본 지점과 근거를 제안할 뿐, 분류와 확정은 여는 사람이 합니다. 수락하기 전까지는 브리프에 들어가지 않습니다.",
