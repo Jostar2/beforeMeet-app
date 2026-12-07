@@ -139,7 +139,8 @@ export function DemoGuide({ view, token, tab, navigate }: { view: MeetingView; t
         <span aria-hidden="true" className={styles.sep}> · </span>
         {detailOf(p)}
       </p>
-      {action ? <div className={styles.action}>{action}</div> : null}
+      {/* 좁은 화면: 탭 이동(주 버튼)은 아래 줄 전폭, "바로 가기"(보조)는 문장 오른쪽에 둔다 */}
+      {action ? <div className={[styles.action, p.tab !== tab ? styles.moveAction : ""].filter(Boolean).join(" ")}>{action}</div> : null}
     </section>
   );
 }

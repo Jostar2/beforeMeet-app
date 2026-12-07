@@ -33,5 +33,10 @@
 .noteLink:hover { color: var(--ink); }
 .done .action { margin-left: auto; }
 .doneSteps { flex: 1 1 100%; min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
-@media (max-width: 420px) { .action { flex: 1 1 100%; } .action > * { flex: 1 1 auto; } }
+/* 좁은 화면: 완료 띠의 행동과 탭 이동 주 버튼은 아래 줄 전폭. "바로 가기"는 문장 오른쪽(문장 칸은 180px 이상). */
+@media (max-width: 420px) {
+  .done .action, .moveAction { flex: 1 1 100%; }
+  .done .action > *, .moveAction > * { flex: 1 1 auto; }
+  .guide:not(.done) .line { flex: 1 1 0; min-width: 180px; }
+}
 .doneError { flex: 1 1 100%; }
