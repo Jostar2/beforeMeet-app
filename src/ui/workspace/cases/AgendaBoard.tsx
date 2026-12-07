@@ -145,13 +145,13 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
       {cases.some((c) => c.status === "open") ? <p className={styles.lockCondition}>{LOCK_TEXT.caseCondition}</p> : null}
       {cases.length > 0 ? (
         <List label={`안건 ${no}의 사례`} head={inBox ? (
-          <>
+          <div className={styles.boxHead}>
             <div className={styles.boxTitle}>
               <h2 id={headingId} className={styles.boxQuestion}><span className={styles.boxNo}>안건 {no} · </span>{agenda.question}</h2>
               <Meta items={agendaMeta} />
             </div>
             <span className={styles.boxSide}><span className={styles.count}>{headSummary}</span>{toolsMenu}</span>
-          </>
+          </div>
         ) : <span>사례 {cases.length}개<span className={styles.count}>{[uniform ? ` · 모두 ${CASE_STATUS_LABEL[uniform]}` : "", runNote ? ` · ${runNote}` : ""].join("")}</span></span>}>
           {cases.map((c, i) => (
             <CaseRow key={c.id} view={view} send={send} c={c} index={i} agendaNo={no} open={isOpen(c)} onOpenChange={(v) => setOpen(c.id, v)}

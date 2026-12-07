@@ -132,9 +132,11 @@
    카드 안 줄을 붙잡아 화면을 밀지 않게, 답 묶음은 고정 기준에서 뺀다(E4 3차) */
 .answers.answers { overflow-anchor: none; }
 /* 안건이 하나일 때 사례 목록 상자의 머리 줄: "안건 1 · 질문"(16/600) + 메타 한 줄, 오른쪽 "사례 n개"와 도구(E4 3차 진단 8번의 2) */
-.boxTitle { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
+/* 좁으면 오른쪽(사례 수·도구)이 질문 아래 줄로 내려간다(질문이 낱말마다 꺾이지 않게) */
+.boxHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); width: 100%; min-width: 0; }
+.boxTitle { display: grid; gap: 2px; flex: 1 1 24rem; min-width: 0; }
 .boxQuestion { font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .boxNo { color: var(--muted); font-weight: var(--weight-strong); }
-.boxSide { display: inline-flex; flex: none; align-items: center; gap: var(--space-2); }
+.boxSide { display: inline-flex; flex: 0 1 auto; align-items: center; gap: var(--space-2); margin-left: auto; min-width: 0; }
 /* 판별 이유(문장)는 14px. 답 카드의 "이유 · …"는 카드 안 12px 그대로 */
 .rationale { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
