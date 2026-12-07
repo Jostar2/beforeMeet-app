@@ -135,6 +135,10 @@ export function splitSummaryLine(splits: readonly Pick<Divergence, "status" | "s
 export const needsMyAnswer = (c: Pick<CaseView, "status" | "answerTargets" | "myAnswer">, me: string) =>
   c.status === "open" && c.answerTargets.includes(me) && !c.myAnswer;
 
+/** 탭 머리 "답하기"가 가리키는 사례: 안건 순서로 내 답이 필요한 첫 사례. 그 행의 답 양식이 펼쳐져 있으면 "답 제출"이 주 버튼이다. */
+export const firstCaseNeedingMe = (view: Pick<MeetingView, "agenda" | "cases">, me: string): CaseView | undefined =>
+  view.agenda.flatMap((a) => view.cases.filter((x) => x.agendaId === a.id)).find((x) => needsMyAnswer(x, me));
+
 /**
  * 안건 하나의 "지금 상태 한 줄 + 다음 행동"(ui-rules 1절). 순서: 내 답 → (여는 사람) 사례 만들기·열기 → 답 기다림 → 갈린 지점 찾기·분류.
  * action은 화면이 버튼·링크로 그린다. none이면 할 일이 없다.

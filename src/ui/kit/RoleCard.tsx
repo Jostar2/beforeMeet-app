@@ -38,6 +38,12 @@ export interface RoleCardProps {
   as?: "li" | "div" | "article";
   /** 줄의 폭 전체를 쓴다(예: 내 카드 안에서 답을 쓰는 동안). */
   wide?: boolean;
+  /**
+   * 공개 순간 전환(revealed에서만): 잠긴 카드와 같은 장식 줄의 가림이 본문 위에 놓였다가 왼쪽부터 걷힌다(240ms, opacity·clip-path만).
+   * 본문 글자는 처음부터 DOM에 있고 가림은 장식(aria-hidden)이라 접근 가능한 이름이 바뀌지 않는다. 끝나면 부모가 끈다(animationend).
+   * 움직임 줄이기면 그리지 않는다(CSS). 재생할지(그 한 번인지)는 부르는 쪽이 정한다.
+   */
+  unveil?: boolean;
   id?: string;
   className?: string;
 }
@@ -48,7 +54,7 @@ function defaultFooter(state: RoleCardState): ReactNode {
   return null;
 }
 
-export function RoleCard({ state, tone, initial, roleLabel, name, synthetic = false, mark, children, footer, as: Tag = "li", wide = false, id, className }: RoleCardProps) {
+export function RoleCard({ state, tone, initial, roleLabel, name, synthetic = false, mark, children, footer, as: Tag = "li", wide = false, unveil = false, id, className }: RoleCardProps) {
   const showsContent = state === "revealed" || state === "mine";
   const foot = footer ?? defaultFooter(state);
   return (
@@ -69,7 +75,10 @@ export function RoleCard({ state, tone, initial, roleLabel, name, synthetic = fa
         // 장식: 고정 3줄. 실제 내용 길이와 무관하다.
         <div className={styles.lines} aria-hidden="true"><span /><span /><span /></div>
       ) : showsContent && children != null ? (
-        <div className={styles.body}>{children}</div>
+        <div className={[styles.body, unveil && state === "revealed" ? styles.unveilBody : ""].filter(Boolean).join(" ")}>
+          {children}
+          {unveil && state === "revealed" ? <div className={styles.veil} aria-hidden="true" data-veil=""><span /><span /><span /></div> : null}
+        </div>
       ) : null}
       {foot ? <div className={styles.foot}>{foot}</div> : null}
     </Tag>

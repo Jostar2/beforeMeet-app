@@ -1,7 +1,7 @@
 "use client";
 // 다른 사람의 공유 카드(역할별 Collapsible, 기본 접힘)와 바꿔 말하기(paraphrase-card). 고른 행에서만 입력이 열린다.
 // 제출 전에는 몇 명이 냈는지만(맨 위 역할 카드 줄, StanceRoles).
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import type { StanceCard } from "@/domain/types";
 import type { TabProps } from "../types";
 import { CARD_KIND_LABEL, PARAPHRASE_STATUS_LABEL } from "../../labels";
@@ -40,17 +40,9 @@ export function OthersCards({ view, send, expandSignal }: Pick<TabProps, "view" 
     setAllOpen(true);
     setOpenMap({});
   }
-  const sectionRef = useRef<HTMLElement>(null);
-  // 제출 직후(누른 제출 버튼과 확인 창이 사라짐) 이 섹션으로. 그 사이 사람이 다른 곳으로 옮겼으면 빼앗지 않는다(포커스가 body일 때만).
-  useEffect(() => {
-    if (expandSignal === 0) return;
-    const active = document.activeElement;
-    if (active && active !== document.body) return;
-    sectionRef.current?.focus();
-  }, [expandSignal]);
-
+  // 제출 직후 포커스·스크롤은 탭 머리(역할 카드 줄, StanceTab)가 맡는다. 이 섹션은 펼치기만 한다.
   return (
-    <section ref={sectionRef} id="stance-others" tabIndex={-1} className={styles.section} aria-labelledby="stance-others-title">
+    <section id="stance-others" tabIndex={-1} className={styles.section} aria-labelledby="stance-others-title">
       <div className={styles.sectionHead}>
         <h2 id="stance-others-title" className={styles.sectionTitle}>다른 사람의 입장</h2>
         {/* 제출 수는 틀의 단계 줄이 한 번 말한다. */}

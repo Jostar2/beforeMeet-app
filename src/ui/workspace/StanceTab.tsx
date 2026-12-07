@@ -1,6 +1,6 @@
 "use client";
 import { ArrowDown, ArrowRight, Eye, EyeOff, FileText, LockKeyhole, PenLine } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { MeetingView, Todo } from "@/domain/view-types";
 import { Button } from "../kit/Button";
 import { Collapsible } from "../kit/Collapsible";
@@ -91,6 +91,21 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
   const remaining = view.agenda.length - done;
   const legacyComplete = view.me.submitted && done < view.agenda.length;
   const onSubmitted = () => setJustSubmitted((n) => n + 1);
+  // 제출 직후(누른 제출 버튼과 확인 창이 사라짐): 포커스·스크롤 대상은 탭 머리(역할 카드 줄). 머리 문장, 방금 열린 역할 카드,
+  // 체험 안내의 다음 버튼이 한 화면에 남게, 안내(없으면 탭 머리) 위끝이 맨 위 띠 아래로 가려졌을 때만 그만큼 올린다.
+  // 제출이 그려진 커밋의 layout effect에서 한 번(그려지기 전이라 튐이 보이지 않는다). 포커스는 잃었을 때만, 스크롤 없이.
+  const submitFocusDone = useRef(0);
+  useLayoutEffect(() => {
+    if (justSubmitted === 0 || !view.me.submitted || submitFocusDone.current === justSubmitted) return;
+    submitFocusDone.current = justSubmitted;
+    const head = document.getElementById("stance-roles");
+    if (!head) return;
+    const top = (document.querySelector<HTMLElement>("[data-demo-step]") ?? head).getBoundingClientRect().top;
+    const inset = Number.parseFloat(getComputedStyle(head).getPropertyValue("--sticky-top")) || 0;
+    if (top < inset) window.scrollBy({ top: top - inset, behavior: "instant" });
+    const active = document.activeElement;
+    if (!active || active === document.body) head.focus({ preventScroll: true });
+  }, [justSubmitted, view.me.submitted]);
   const step = currentStep(view.candidates, view.myCards, ex.running);
   const compareTab = view.readiness.submitted > 0 && view.collection.agendas.some((a) => a.submitterCount < view.readiness.submitted) ? "cases" : "align";
   const nextTodo = view.me.submitted ? view.todos.find((todo) => isCurrentNextTodo(view, todo)) : undefined;
@@ -100,6 +115,7 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
     : nextTab === "cases" ? "사례 진행 보기" : "비교 진행 보기";
   // 체험 안내(n/5)가 같은 행동을 들고 있으면(같은 탭으로 보내기, 제출 버튼으로 바로 가기) 탭 머리에는 두지 않는다(ui-rules 11절).
   const guide = demo ? demoProgress(view) : null;
+  const othersDone = view.participants.some((p) => p.id !== view.me.participantId && p.submittedAt);
   const guideActive = !!guide && !guide.done;
   // 비공개 영역을 가렸으면 옮겨 갈 자리가 보이지 않으므로 두지 않는다.
   const leadAction = !view.me.submitted
@@ -112,6 +128,8 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
     // 체험을 마쳤으면 완료 띠의 "판례 보기"가 주 행동이라 이 버튼은 보조로 둔다(첫 화면 주 버튼 하나)
     : <Button variant={guide?.done ? "secondary" : "primary"} icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate(nextTab, nextTodo?.targetId)}>{nextLabel}</Button>;
   // 낸 뒤 설명 줄: 서버 할 일 문장(버튼 글자와 다를 때) → 게시된 브리프 안내 → 상태 기본 설명(아직 안 낸 사람이 있을 때).
+  // 제출 전: "제출해야 다른 사람의 입장이 보인다"는 뜻을 화면에 한 번. 먼저 낸 사람이 있으면 탭 머리 기본 설명(subBefore),
+  // 없으면 오른쪽 열(stanceRemaining). 체험도 같다(체험 안내는 할 일만 말한다. E4 3차 틀에서 안내가 한 줄로 줄며 이 문장을 뺐다).
   const leadDescription = !view.me.submitted ? undefined
     : nextTodo && nextTodo.label !== nextLabel ? STANCE_CARD_TEXT.nextTodo(nextTodo.label)
     : view.brief.published ? STANCE_CARD_TEXT.nextBrief : undefined;
@@ -132,7 +150,6 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
             <div className={styles.writeHead}>
               <h2>{STANCE_CARD_TEXT.writeTitle}</h2>
               <span className={styles.lockMark}><LockKeyhole size={12} aria-hidden="true" />{STANCE_CARD_TEXT.writeMark}</span>
-              <span className={styles.help}>안건마다 현재 생각과 결정이 필요한 점을 적습니다.</span>
             </div>
           </header>
         ) : null}
@@ -178,7 +195,9 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
             : <div className={styles.completionCount}><strong>{done}</strong><span>/ {view.agenda.length} 안건 제출</span></div>}
           <div className={styles.completionTrack} aria-hidden="true"><span style={{ width: `${view.me.submitted ? 100 : view.agenda.length ? done / view.agenda.length * 100 : 0}%` }} /></div>
           {/* 체험에서 제출 전: "제출하면 열린다"는 체험 안내와 아래 잠김 상자가 이미 말한다. 한 번만 쓴다. */}
-          {demo && !view.me.submitted ? null : <p>{view.me.submitted ? LOCK_TEXT.stanceOpen : LOCK_TEXT.stanceRemaining(remaining)}</p>}
+          {/* "모든 안건을 제출하면 다른 사람의 입장이 열립니다"는 탭 머리 설명이 같은 말을 하지 않을 때만(먼저 낸 사람이 없을 때).
+              낸 뒤의 "다른 사람의 입장을 볼 수 있습니다"는 탭 머리 문장이 말한다. */}
+          {demo || view.me.submitted || othersDone ? null : <p>{LOCK_TEXT.stanceRemaining(remaining)}</p>}
           {/* 다른 사람의 제출 여부는 맨 위 역할 카드 줄이 말한다(한 곳). */}
           <div className={styles.privacyNote}><LockKeyhole size={18} aria-hidden="true" /><p>작업물 원문과 AI 후보는 나만 봅니다. 직접 제출한 답변과 카드만 공유됩니다.</p></div>
           <Button size="sm" variant="ghost" aria-pressed={hidden} icon={hidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />} onClick={() => setHidden(!hidden)}>비공개 영역 가리기</Button>

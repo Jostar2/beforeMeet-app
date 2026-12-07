@@ -470,6 +470,8 @@ export const CASE_CARD_TEXT = {
   answerMore: "더 보기",
   answerLess: "접기",
   answerToggle: (who: string, open: boolean) => `${who} 답 ${open ? "접기" : "더 보기"}`,
+  /** 답 카드 안에서 카드 주인 자신의 입장 카드를 가리키는 인용(역할·이름은 카드 머리에 있어 뺀다. 누르면 펼침. E4 3차) */
+  ownCards: (count: number, label: string) => (count === 1 ? `근거 카드 ${label}` : `근거 카드 ${count}장`),
 } as const;
 
 /**
@@ -491,12 +493,11 @@ export const STANCE_CARD_TEXT = {
   nextTodo: (label: string) => `다음: ${label}`,
   nextBrief: "게시된 브리프에서 회의에서 정할 것과 비교 결과를 확인하세요.",
   row: "역할별 입장",
-  /** 내 카드: 제출 전 작성 중인 카드 수 / 제출 뒤 공유한 카드 수 */
-  mineDraft: (n: number) => (n > 0 ? `입장 카드 ${n}장 준비 중 · 아래에서 고치고 제출합니다` : "아래에서 입장을 씁니다"),
-  mineFooterBefore: "제출 전 · 나만 봅니다",
-  /** 카드 바닥: 공유한 카드 수. 카드 안에는 앞의 몇 장만(넓으면 2장, 좁으면 1장) 보이고 전부는 아래 목록에 있다. */
-  mineShared: (n: number) => `제출함 · 카드 ${n}장`,
-  othersCount: (n: number) => `카드 ${n}장 · 전부는 아래`,
+  /** 내 카드 바닥: 상태만(카드 수는 제출 단계 머리·속성 열·'공유한 입장 카드' 줄이, "나만 보임"은 쓰는 곳 머리가 말한다. E4 3차) */
+  mineFooterBefore: "제출 전",
+  mineSubmitted: "제출함",
+  /** 남의 카드 바닥: 카드 안에는 앞의 몇 장만 보이고 나머지는 아래 목록에 있다. 전체 수는 아래 목록 줄이 말한다. */
+  othersMore: (n: number) => `외 ${n}장은 아래`,
   /** 낸 사람이 공유 카드를 모두 철회해 남은 카드가 없을 때(내가 낸 뒤라 숨긴 것이 없다) */
   othersNone: "제출함 · 공유한 카드 없음",
   /** 제출로 가는 다음 행동(제출 전, 탭 머리). 직접 작성이면 열린 안건의 답 칸, 자료에서 추출이면 제출 단계로 옮긴다. */
