@@ -16,6 +16,10 @@
 .ghost:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--surface-hover); }
 .button:focus-visible { outline-offset: 3px; }
 .ghost:active:not(:disabled):not([aria-disabled="true"]) { background: var(--sunken); }
+/* 눌림(색만, 움직임 없음, 기존 토큰만): 주·위험 버튼은 hover와 같은 면(터치에서도 누른 표시가 난다), 보조·글자형은 --sunken. */
+.primary:active:not(:disabled):not([aria-disabled="true"]) { background: var(--accent-text); border-color: var(--accent-text); }
+.danger:active:not(:disabled):not([aria-disabled="true"]) { background: var(--danger-wash); border-color: var(--danger-text); }
+.secondary:active:not(:disabled):not([aria-disabled="true"]) { background: var(--sunken); border-color: var(--line-strong); }
 .button:disabled:not([aria-busy="true"]), .button[aria-disabled="true"] { opacity: 1; background: var(--sunken); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
 .ghost:disabled:not([aria-busy="true"]) { background: transparent; border-color: transparent; }
 .button[aria-busy="true"] { cursor: progress; }

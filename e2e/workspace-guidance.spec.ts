@@ -1,8 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { cmd, expectNoHorizontalOverflow, getView, openFold, openTab, seedMeeting, type Seeded } from "./helpers";
 
+// 승인 단계 씨앗 회의를 읽기만 하는 테스트(탭 이동·접기·뷰 응답 가로채기만, 서버 쓰기 없음)는 회의 하나를 같이 쓴다
+// (e2e 서버의 회의 만들기 한도: 시간당 30개).
+let approved: Promise<Seeded> | undefined;
+const seedApproved = (request: APIRequestContext) => (approved ??= seedMeeting(request, "approved"));
+
 test("좁은 작업공간에서도 직접 진입·화면 축소·다음 행동으로 고른 현재 탭이 온전히 보인다", async ({ page, request }) => {
-  const meeting = await seedMeeting(request, "approved");
+  const meeting = await seedApproved(request);
   const rail = page.getByRole("tablist", { name: "회의 작업공간", exact: true });
   async function expectCurrentTabFits(value: "brief" | "decisions", context: string) {
     const selected = rail.locator(`#ws-tab-${value}`);
@@ -41,6 +46,8 @@ test("좁은 작업공간에서도 직접 진입·화면 축소·다음 행동�
     }).toBeLessThanOrEqual(1);
   }
 
+  // 단계 줄은 541px 이상에만 있다(540px 이하는 머리의 주 상태와 탭 줄이 같은 것을 말해 숨긴다). 가장 좁은 541px에서 본다.
+  await page.setViewportSize({ width: 541, height: 844 });
   await page.goto(meeting.organizer.link);
   const decisionStep = page.getByRole("navigation", { name: "회의 진행 단계", exact: true }).getByRole("button", { name: /결정/ });
   await decisionStep.scrollIntoViewIfNeeded();
@@ -57,7 +64,7 @@ test("좁은 작업공간에서도 직접 진입·화면 축소·다음 행동�
 });
 
 test("카드 제출과 직접 답변을 구분하고 완료한 참석자에게 실제 후속 작업을 안내한다", async ({ page, request }) => {
-  const meeting = await seedMeeting(request, "approved");
+  const meeting = await seedApproved(request);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(meeting.organizer.link);
   const collection = page.locator("#overview-collection");
@@ -144,12 +151,12 @@ test("Slack 수집 알림의 실패와 미전송·성공 결과를 구분한다"
   expect(calls).toBe(3);
 });
 
-// 아래 테스트는 씨앗 회의를 읽기만 하므로(뷰 응답만 바꿔 본다) 회의 하나를 같이 쓴다(e2e 서버의 회의 만들기 한도: 시간당 30개).
+// 아래 테스트는 씨앗 회의를 읽기만 하므로(뷰 응답만 바꿔 본다) 위 두 테스트와 같은 회의를 쓴다.
 test.describe("읽기 검사(씨앗 회의 하나)", () => {
   let meeting: Seeded;
   test.beforeAll(async ({ playwright }, info) => {
     const api = await playwright.request.newContext({ baseURL: info.project.use.baseURL });
-    meeting = await seedMeeting(api, "approved");
+    meeting = await seedApproved(api);
     await api.dispose();
   });
 
@@ -210,6 +217,9 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     await expect(head.getByText(/^목적 \S/)).toBeVisible();
     await expectNoHorizontalOverflow(page, "390px 머리");
     await expect(rail.locator("#ws-tab-decisions")).toBeVisible();
+    // 540px 이하는 단계 줄이 없다: 머리의 주 상태와 탭 줄이 같은 것을 말한다(ui-rules 13절).
+    await expect(stages).toBeHidden();
+    await expect(head.getByText(/^(준비 중|입장 수집 중|비교 중|분류 중|브리프 게시|결정 중|완료)$/)).toBeVisible();
   });
 
   test("탭 숫자(1440): 없음과 한 자리는 탭 오른쪽 여백이 같아 탭이 움직이지 않고, 두 자리와 \"99+\"도 탭 이름과 겹치지 않는다", async ({ page }) => {

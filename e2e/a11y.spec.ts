@@ -179,3 +179,19 @@ for (const stage of STAGES) {
     }
   });
 }
+
+test("없는 주소: 404 상태로 앱 틀 안에 한국어 안내와 내 회의로 가기만 두고 다시 시도는 없다(320·1280 axe·가로 넘침)", async ({ page }) => {
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 844 });
+    const res = await page.goto("/no-such-screen");
+    expect(res?.status(), "없는 주소는 404").toBe(404);
+    await expect(page).toHaveTitle("찾는 화면이 없습니다 — beforeMeet");
+    await expect(page.getByRole("heading", { level: 1, name: "찾는 화면이 없습니다" })).toBeVisible();
+    await expect(page.getByText("주소가 바뀌었거나 없는 화면입니다. 내 회의에서 다시 찾아 주세요.")).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: "내 회의로 가기" })).toHaveAttribute("href", "/");
+    await expect(page.getByRole("button", { name: /다시 시도/ })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible();
+    await check(page, `${width}px 없는 주소`);
+  }
+});
+

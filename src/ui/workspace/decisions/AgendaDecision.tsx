@@ -3,15 +3,13 @@
 // 화면 규칙(ui-rules 12절): 안건마다 한 장(1px 테두리 카드). 머리(한 줄 "결정 · 안건 n · 결정권자 · 되돌림" + 질문) → 승인 전이면 초안 없음·초안 있음·고치는 중,
 // 승인 뒤면 세 덩어리(결정 문장 / 이유 / 결정자·근거 한 줄) → 그 아래 조용한 접힘(결정 기록 · 후속 작업 · 이의).
 import { Lock } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { coveredByLive, isContentDecision, uncoveredTargets } from "@/domain/decision-basis";
 import type { AgendaItem, Decision, Divergence } from "@/domain/types";
 import type { AiRunView, MeetingView, PrecedentListItem } from "@/domain/view-types";
-import { casebookPath, latestRun } from "../../format";
+import { latestRun } from "../../format";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
-import { DoneNote } from "../../kit/DoneNote";
 import { Label } from "../../kit/Label";
 import { Meta } from "../../kit/Meta";
 import { NextAction } from "../../kit/NextAction";
@@ -246,11 +244,7 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
           {label}
         </div>
       ) : null}
-      {approved && approvedDecision ? (
-        <DoneNote announce>
-          {DECISION_TEXT.approvedDone} <Link href={casebookPath(code ?? approved)}>{code ?? approved}</Link>
-        </DoneNote>
-      ) : null}
+      {/* 승인 직후의 알림은 승인 표시 한 줄("승인했습니다 · BM-xxxx", role="status")이 맡는다. 완료 줄을 따로 두지 않는다. */}
 
       {editable ? (
         <DecisionEditor
@@ -276,11 +270,12 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
           divergences={divergences}
           people={people}
           view={view}
-          code={code}
+          code={code || null}
           supersedesCode={supersedesCode}
           headingRef={readHeading}
           approvedOnScreen={approvedOnScreen}
           label={name}
+          justApproved={approved !== null && !!approvedDecision}
         />
       )}
 
