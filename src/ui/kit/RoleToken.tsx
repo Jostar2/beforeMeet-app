@@ -1,5 +1,6 @@
-// 쓰임새: 역할 머리글자 원(ui-rules 3절 "역할 톤"). 바탕은 역할 톤, 글자는 흰색(4.5:1 이상).
+// 쓰임새: 역할 머리글자 원(ui-rules 10절 "역할 톤과 역할 카드"). 바탕은 역할 톤, 글자는 흰색(4.5:1 이상).
 // 색만으로 구분하지 않는다: 원 안에 머리글자를 두고, 옆에 역할·이름이 없으면 label로 "역할 · 이름"을 읽힌다.
+// 쓰는 쪽 주의(ui-rules 10절): tone은 rolePerson(view, id)로만 얻는다. 토큰은 상태 Label이 아니며 ui:audit도 Label 수에서 뺀다.
 import type { RoleTone } from "../role";
 import styles from "./RoleToken.module.css";
 

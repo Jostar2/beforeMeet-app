@@ -12,7 +12,8 @@ const PORT = e2ePort(process.env.BM_E2E_PORT);
 function e2ePort(raw: string | undefined): number {
   if (!raw) return 3020;
   const port = Number(raw);
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error(`BM_E2E_PORT는 1024~65535 정수여야 합니다: ${raw}`);
+  // 상한은 ui-audit.mjs와 같다(감사 포트 = 이 값 + 370).
+  if (!Number.isInteger(port) || port < 1024 || port > 65535 - 370) throw new Error(`BM_E2E_PORT는 1024~${65535 - 370} 정수여야 합니다: ${raw}`);
   return port;
 }
 const BASE_URL = `http://127.0.0.1:${PORT}`;
