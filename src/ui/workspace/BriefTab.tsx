@@ -87,7 +87,7 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
 
   return (
     <div className={[styles.tab, content ? styles.withLead : ""].filter(Boolean).join(" ")}>
-      {content ? <BriefLead content={content} showing={showing!} published={published} /> : null}
+      {content ? <BriefLead content={content} showing={showing!} /> : null}
       <aside className={styles.aside} aria-label="브리프 정보">
         {wide ? panel : (
           // 체험 회의에서 아직 게시 전이면 게시가 다음 행동이라 좁은 화면에서도 펼쳐 둔다.
@@ -117,7 +117,7 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
  * 탭 머리(StageLead): 큰 문장 = 회의에서 정할 것의 수(브리프의 한 메시지), 한 줄 설명 = 나머지 섹션의 수(0은 쓰지 않는다).
  * 수는 보고 있는 판(초안·게시본)의 내용 그대로다. 게시는 속성 열의 양식에서 한다(머리에 같은 버튼을 두지 않는다).
  */
-function BriefLead({ content, showing, published }: { content: BriefContent; showing: "draft" | "published"; published: MeetingView["brief"]["published"] }) {
+function BriefLead({ content, showing }: { content: BriefContent; showing: "draft" | "published" }) {
   const n = (section: BriefSection) => content.sections[section]?.length ?? 0;
   const decide = n("decide");
   const rest = [
@@ -128,7 +128,7 @@ function BriefLead({ content, showing, published }: { content: BriefContent; sho
   return (
     <StageLead
       id="brief-lead"
-      eyebrow={showing === "draft" ? "사전 브리프 · 초안(게시 전)" : `사전 브리프 · 게시본 v${published?.version ?? ""}`}
+      eyebrow={showing === "draft" ? "사전 브리프 · 게시 전 초안" : "사전 브리프"}
       title={decide > 0 ? `회의에서는 ${decide}개만 정하면 됩니다` : "회의에서 따로 정할 것이 없습니다"}
       description={rest ? `나머지: ${rest}` : undefined}
     />

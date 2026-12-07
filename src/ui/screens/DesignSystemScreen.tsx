@@ -161,7 +161,7 @@ export function DesignSystemScreen() {
       </div>
       <div className={styles.stack} id="ds-states">
         <h3 className={styles.smallHeading}>탭 머리 예시</h3>
-        <StageLead eyebrow="지금" title="큰 문장 하나가 먼저 읽힙니다" description="한 줄 설명과 다음 행동 하나만 둡니다."
+        <StageLead level={3} eyebrow="지금" title="큰 문장 하나가 먼저 읽힙니다" description="한 줄 설명과 다음 행동 하나만 둡니다."
           action={<Button variant="primary" icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => setFeedback("탭 머리의 다음 행동 예시입니다.")}>다음 행동 예시</Button>} />
         <div className={styles.statePicker}>
           <h3 className={styles.smallHeading}>상태 4종 예시</h3>
