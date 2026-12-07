@@ -265,7 +265,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await click(page.getByRole("button", { name: "AI 초안 받기" }));
   await expect(page.getByRole("button", { name: "AI 초안 만드는 중" })).toBeDisabled();
   await page.unroute("**/api/command");
-  await expect(page.getByText(/판 1 초안 · 다음: 아래에서 승인/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("AI 초안 · 아직 확정 아님", { exact: true })).toBeVisible({ timeout: 20_000 });
   await click(guide(page).getByRole("button", { name: "바로 가기" }));
   await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
   await click(page.getByRole("button", { name: "판 1 승인" }));
@@ -276,6 +276,11 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect(done).toContainText("'새 회의 만들기'"); // BM_ADMIN=1: 관리자라 새 회의 안내와 링크
   await expect(done.getByRole("button", { name: "처음부터 다시 체험" })).toBeVisible();
   await expectNoDevTrace(page, "결정 5/5");
+  // 결정 근거: 펼치면 입장 카드·공개된 답 인용이 역할 톤 인용(QuoteCard: 역할 · 이름 · 출처 종류)으로 보인다.
+  await click(page.getByRole("button", { name: /^근거 · 갈린 지점 \d/ }));
+  const quotes = page.getByRole("list", { name: / 근거$/ }).first().getByRole("listitem");
+  await expect(quotes.filter({ hasText: "입장 카드" }).first()).toHaveAttribute("data-role-tone", /^[1-6]$/);
+  await expect(quotes.filter({ hasText: "공개된 답" }).first()).toContainText("(합성 예시)");
   const precedentLink = done.getByRole("link", { name: /^판례 BM-\d+ 보기$/ });
   await expect(precedentLink).toHaveClass(/primary/); // 주 행동은 판례 보기
   const code = ((await precedentLink.textContent()) ?? "").match(/BM-\d+/)?.[0];
@@ -473,7 +478,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   await go(guide(page).getByRole("button", { name: "결정 탭으로 가기" }), "결정 탭으로 가기");
   await expectFocusKept(page, "결정 탭");
   await go(page.getByRole("button", { name: "AI 초안 받기" }), "AI 초안 받기");
-  await expect(page.getByText(/판 1 초안 · 다음: 아래에서 승인/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("AI 초안 · 아직 확정 아님", { exact: true })).toBeVisible({ timeout: 20_000 });
   await go(guide(page).getByRole("button", { name: "바로 가기" }), "5/5 바로 가기");
   await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
   await press("Enter");
