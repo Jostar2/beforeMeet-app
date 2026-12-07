@@ -78,4 +78,4 @@ v0은 결제·로그인 없이 설정에서 요금제를 고른다(기본 team).
 나중(TODO): 폴더를 다시 올릴 때 바뀌지 않은 파일은 다시 읽지 않기(증분), 같은 입력 재실행의 캐시 할인 반영.
 
 ## AI 경로
-모든 AI 호출은 로컬에 로그인된 공식 Claude Code 구독 CLI(`ClaudeCliTransport`, `claude -p --safe-mode`)로 수행한다. 혼자 체험 회의는 AI를 부르지 않고 미리 만든 결과를 재생한다(위 "혼자 체험"). 외부 프록시 게이트웨이나 별도 상용 API 키는 사용하지 않는다. 단계별 모델과 추론 강도는 설정 화면에서 고르며, 제품 AI는 Claude Sonnet 5.5 이상만 쓴다(고를 수 있는 모델: `claude-sonnet-5-5`, `claude-opus-5-5`).
+AI 호출은 기본으로 로컬에 로그인된 공식 Claude Code 구독 CLI(`ClaudeCliTransport`, `claude -p --safe-mode`)로 수행한다. 이 기본 모드는 상용 API 키를 읽지 않는다. 예외: Claude CLI가 없는 배포 서버는 `BM_AI_PROVIDER=anthropic`(`AnthropicApiTransport`, `ANTHROPIC_API_KEY`만 읽음) 또는 `BM_AI_PROVIDER=openai`(`OpenAiApiTransport`, `OPENAI_API_KEY`만 읽음)로 API를 직접 부른다(켜는 절차는 `docs/DEPLOY_LAB_VM.md`, 자세한 내용은 ai.md "경로"). 폐기된 외부 게이트웨이는 쓰지 않는다. 혼자 체험 회의는 AI를 부르지 않고 미리 만든 결과를 재생한다(위 "혼자 체험"). 단계별 모델과 추론 강도는 설정 화면에서 고르며, 고를 수 있는 모델은 `claude-sonnet-5-5`, `claude-opus-5-5`다(Claude Sonnet 5.5 이상). `openai` 모드는 이 이름 대신 `BM_OPENAI_MODEL`의 모델을 부른다.

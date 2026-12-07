@@ -43,7 +43,8 @@ src/server/      서버 전용. UI에서 import 금지(eslint로 막음).
   usage.ts       모델 가중치 반영 처리량 집계(회의별·달력 월별), 화면용 요금제·사용량(PlanView)
   chat-export.ts AI 대화 내보내기 JSON → 대화 텍스트
 src/ai/          서버 전용.
-  transport.ts   AiTransport 인터페이스, ClaudeCliTransport(claude -p), checkClaudeAuthStatus, FixtureTransport
+  transport.ts   AiTransport 인터페이스, ClaudeCliTransport(claude -p), checkClaudeAuthStatus, FixtureTransport, API 전송(Anthropic·OpenAI)
+  failure.ts     실패 분류 → 화면 문장(다시 시도 / 운영자 조치), 서버 로그 꼬리표(ai.md "실패 분류와 재시도")
   demo-replay.ts DemoReplayTransport(체험 회의 전용 재생, jobs.ts transportForRun만 고른다)
   models.ts      모델 계열 판정, 단계 기본값
   schemas.ts     단계별 zod 스키마 → JSON Schema
@@ -99,6 +100,7 @@ AI 명령(`run-extraction`, `generate-cases`, `run-comparison`, `draft-decision`
 - AI 입력: 한 번 호출의 최대 입력 120k자. 넘으면 조용히 자르지 않고 `invalid`로 거부하며 어떤 작업물을 빼야 하는지 알린다.
 - 처리량: `aiRuns.inputChars`(만들 때 예상값, 실행 뒤 재시도까지 실제로 보낸 글자 수로 고침, 대기·실행 중도 센다). 회의당 합이 `perMeetingChars`를 넘으면 `invalid`, free는 이번 달(서울 달력 월, 서버 전체) 합이 `monthlyChars`를 넘으면 `rate_limited`. 문장은 이미 쓴 양·이번 양·뺄 작업물(extract, 큰 것부터)을 알린다. team은 월 한도를 넘어도 실행하고 초과 요금만 계산해 보인다.
 - 참석자: free는 3명을 넘기는 회의 생성·참석자 추가를 `invalid`로 거부. team은 허용하고 뷰 `plan.extraParticipantFeeKRW`에 추가 요금을 보인다.
-- AI 호출 한도: 참석자당 최근 1시간 30회, 회의당 최근 1시간 120회, 서버 전체 최근 1시간 400회(체험 회의의 재생 실행은 세지 않는다), 회의당 동시 4개. 넘으면 `rate_limited`. 같은 회의·단계·대상(extract는 행위자)의 실행이 queued/running이면 `invalid`.
+- AI 호출 한도: 참석자당 최근 1시간 30회, 회의당 최근 1시간 120회, 서버 전체 최근 1시간 400회(체험 회의의 재생 실행은 세지 않는다), 회의당 동시 4개, 서버 전체 동시 6개(체험이 아닌 회의의 queued/running 실행 + 진행 중인 회의 초안, 체험 회의의 재생 실행은 세지도 막히지도 않는다). 넘으면 `rate_limited`(서버 전체 동시 상한은 "지금 AI 요청이 많습니다. 잠시 뒤 다시 시도해 주세요."). 같은 회의·단계·대상(extract는 행위자)의 실행이 queued/running이면 `invalid`.
+- AI 실패 문장: 다시 시도할 실패(시간 초과, 429·5xx, 연결 실패, 형식 오류)와 운영자 조치가 필요한 실패(401·403, 모델 없음, 사용 한도 소진, 키·설정 없음)를 나눠 보인다. 키·호출 주소·제공사 응답 본문은 화면과 서버 로그에 쓰지 않는다(ai.md "실패 분류와 재시도").
 - 체험 회의 만들기(`POST /api/demo`, 서버 전체, `src/server/demo/lifecycle.ts` DEMO_LIMITS): 최근 1시간 60개, 최근 24시간 600개. 넘으면 `rate_limited`("체험 회의가 잠시 많이 만들어졌습니다. 잠시 뒤 다시 시도해 주세요."). 보관 중 300개가 차면 만든 지 1시간이 지난 가장 오래된 체험부터 지우고 만들며, 지울 것이 없으면 같은 `rate_limited`. 수는 DB(표식과 생성 기록)로 세어 재시작해도 유지된다. 보관 7일, 서버 시작·새 체험 생성 때 지난 것을 지운다(domain.md "혼자 체험 회의").
 - 체험 생성에는 요청자별 한도를 두지 않는다. 앱은 요청자 주소를 읽지 않고(`X-Forwarded-For`를 믿는 곳이 없다), 앞단 프록시가 그 헤더를 덮어쓰는지와 앱 포트(3010)가 외부에 닫혀 있는지를 앱이 보장하지 못한다. 세션 쿠키는 요청자가 버리면 그만이다. 헤더를 그대로 믿는 한도는 우회되므로 넣지 않는다.
