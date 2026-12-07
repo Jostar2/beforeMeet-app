@@ -399,7 +399,7 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await openTab(pm.page, "브리프");
     await pm.page.getByLabel("메모").fill("회의 첫 10분은 브리프를 읽습니다.");
     await pm.page.getByRole("button", { name: "게시", exact: true }).click();
-    await expect(pm.page.getByText(/브리프 v1를 게시했습니다/)).toBeVisible();
+    await expect(pm.page.locator("#brief-lead").getByText(/브리프 v1을 게시했습니다/)).toBeVisible();
     await expect(pm.page.getByText("게시본 v1").first()).toBeVisible();
   });
 

@@ -1,5 +1,5 @@
 "use client";
-// 브리프 항목 하나: 제목(14/600) + 본문 + 메타 한 줄(결정권자 · 되돌림 · 분류 · 근거 n · 출처). id = item.key. 담당: B3.
+// 브리프 항목 하나: 제목(14/600, "회의에서 정할 것"은 20/700) + 본문 + 메타 한 줄(결정권자 · 되돌림 · 분류 · 근거 n · 출처). id = item.key. 담당: B3.
 // 상자 없이 구분선으로 나눈다. 인용 칩은 "근거 n"을 펼쳤을 때만, "이의 걸기"는 항목에 올리거나 포커스했을 때만 보인다.
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
@@ -16,6 +16,7 @@ import { CATEGORY_LABEL, REVERSIBILITY_LABEL } from "../../labels";
 import { CardCitation } from "../CardCitation";
 import { cardConfirmedBy, citedCard, divergenceConfirmedBy } from "../confirm";
 import type { TabProps } from "../types";
+import { noticeStage } from "../stageNotice";
 import { ConcernThread, revealScope } from "./ConcernThread";
 import type { People } from "./shared";
 import { TabLink } from "./TabLink";
@@ -153,7 +154,8 @@ export function BriefItemView({ item, view, token, people, send, navigate, markR
   return (
     <article id={item.key} tabIndex={-1} className={[styles.item, warn ? styles.warn : "", revealScope].filter(Boolean).join(" ")} aria-labelledby={titleId}>
       <div className={styles.itemHead}>
-        <H id={titleId} className={styles.itemTitle}>
+        {/* 브리프의 한 메시지는 "회의에서 정할 것": 그 항목 제목만 섹션 제목 크기(20/700)로, 다른 섹션은 14/600 그대로 */}
+        <H id={titleId} className={[styles.itemTitle, item.section === "decide" ? styles.itemTitleDecide : ""].filter(Boolean).join(" ")}>
           {item.section === "precedents" ? <Link href={casebookPath(item.title)} className={styles.code}>{item.title}</Link> : item.title}
         </H>
         {ownerMissing ? <Label tone="human">결정권자 없음</Label> : null}
@@ -183,6 +185,7 @@ export function BriefItemView({ item, view, token, people, send, navigate, markR
         targetLabel={item.title}
         lead={lead}
         revealRaise
+        stage={noticeStage(view)}
       />
     </article>
   );

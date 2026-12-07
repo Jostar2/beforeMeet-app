@@ -13,13 +13,13 @@ export function noticeStage(view: MeetingView): string {
 }
 
 /**
- * 단계에 묶인 성공 알림 한 줄. set(text)로 두면 그 행동의 결과가 반영된 뷰의 단계를 기억하고(명령 응답의 뷰가 먼저 들어온 뒤 그린다),
+ * 단계에 묶인 성공 알림 한 줄(문장, 또는 알림에 딸린 값). set(value)로 두면 그 행동의 결과가 반영된 뷰의 단계를 기억하고(명령 응답의 뷰가 먼저 들어온 뒤 그린다),
  * 그 뒤 단계가 달라지면 shown이 null이 된다. set(null)로 지운다.
  */
-export function useStageNotice(stage: string): [shown: string | null, set: (text: string | null) => void] {
-  const [notice, setNotice] = useState<{ text: string; stage: string | null } | null>(null);
+export function useStageNotice<T = string>(stage: string): [shown: T | null, set: (value: T | null) => void] {
+  const [notice, setNotice] = useState<{ value: T; stage: string | null } | null>(null);
   // 둔 직후 처음 그리는 때의 단계를 기억한다(렌더 중 상태 맞추기. 명령 응답의 뷰가 이미 들어온 뒤다).
-  if (notice && notice.stage === null) setNotice({ text: notice.text, stage });
-  const shown = notice && (notice.stage === null || notice.stage === stage) ? notice.text : null;
-  return [shown, (text) => setNotice(text ? { text, stage: null } : null)];
+  if (notice && notice.stage === null) setNotice({ value: notice.value, stage });
+  const shown = notice && (notice.stage === null || notice.stage === stage) ? notice.value : null;
+  return [shown, (value) => setNotice(value !== null ? { value, stage: null } : null)];
 }

@@ -15,17 +15,19 @@ import { Button } from "../kit/Button";
 import { Collapsible } from "../kit/Collapsible";
 import { Counter } from "../kit/Counter";
 import { DocColumn } from "../kit/DocColumn";
+import { DoneNote } from "../kit/DoneNote";
 import { EmptyState } from "../kit/EmptyState";
 import { StageLead } from "../kit/StageLead";
 import { Checkbox, TextArea } from "../kit/Field";
 import { Meta } from "../kit/Meta";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
-import { BRIEF_SECTION_LABEL } from "../labels";
+import { BRIEF_SECTION_LABEL, BRIEF_TEXT } from "../labels";
 import { BriefItemView, isRelevant } from "./brief/BriefItemView";
 import { PrecedentLinker } from "./brief/PrecedentLinker";
 import { peopleOf, useFocusTarget, type People } from "./brief/shared";
 import { TabLink } from "./brief/TabLink";
 import { liveOpenConcerns } from "./lock";
+import { noticeStage, useStageNotice } from "./stageNotice";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
 import styles from "./brief/brief.module.css";
@@ -54,6 +56,8 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   const { published, draft, draftDiffersFromPublished } = view.brief;
   const [mode, setMode] = useState<"draft" | "published">(isOrganizer && draft ? "draft" : "published");
   const [mineFirst, setMineFirst] = useState(false);
+  // 게시 성공 알림: 탭 머리 아래 한 줄(DoneNote). 게시로 바뀐 단계(체험 5/5, 회의 단계 "브리프 게시")가 다시 바뀌면 그리지 않는다.
+  const [publishedNotice, setPublishedNotice] = useStageNotice(noticeStage(view));
   const wide = useWide();
   useFocusTarget(focusId);
 
@@ -72,7 +76,10 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
       {showing === "published" && published?.organizerNote ? (
         <PropertyField name="여는 사람 메모"><p className={styles.body}>{published.organizerNote}</p></PropertyField>
       ) : null}
-      {isOrganizer && draft ? <PublishField view={view} token={token} send={send} navigate={navigate} onPublished={() => setMode("published")} /> : null}
+      {isOrganizer && draft ? (
+        <PublishField view={view} token={token} send={send} navigate={navigate}
+          onPublished={(version) => { setMode("published"); setPublishedNotice(BRIEF_TEXT.published(version)); }} onStart={() => setPublishedNotice(null)} />
+      ) : null}
     </PropertyPanel>
   );
   // 좁은 화면에서 접혔을 때 한 줄: 보는 판 · 게시 시각 · 입장 제출 · 열린 이의(있을 때)
@@ -87,7 +94,7 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
 
   return (
     <div className={[styles.tab, content ? styles.withLead : ""].filter(Boolean).join(" ")}>
-      {content ? <BriefLead content={content} showing={showing!} /> : null}
+      {content ? <BriefLead content={content} showing={showing!} notice={publishedNotice} /> : null}
       <aside className={styles.aside} aria-label="브리프 정보">
         {wide ? panel : (
           // 체험 회의에서 아직 게시 전이면 게시가 다음 행동이라 좁은 화면에서도 펼쳐 둔다.
@@ -101,12 +108,10 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
         {!content ? (
           <EmptyState title="아직 게시된 브리프가 없습니다" message="여는 사람이 갈린 지점을 분류하고 게시하면 여기에 나옵니다." />
         ) : (
-          <>
-            <div className={styles.toolbar}>
+          <BriefBody content={content} view={view} token={token} send={send} navigate={navigate} people={people} mineFirst={mineFirst}
+            toggle={showMineToggle(content, view.me.participantId) ? (
               <Checkbox label="나와 관련된 것 먼저" title="내가 관련 참석자이거나 결정권자인 항목을 각 섹션 위로 올립니다. 순서만 바꿉니다." checked={mineFirst} onChange={(e) => setMineFirst(e.target.checked)} />
-            </div>
-            <BriefBody content={content} view={view} token={token} send={send} navigate={navigate} people={people} mineFirst={mineFirst} />
-          </>
+            ) : null} />
         )}
       </DocColumn>
     </div>
@@ -114,10 +119,21 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
 }
 
 /**
+ * "나와 관련된 것 먼저"는 순서를 바꿔 볼 만할 때만 둔다: 본문 항목이 5개 이상이거나, 나와 관련된 항목과 아닌 항목이 섞여 있을 때.
+ * 항목이 적거나 모두 같은 쪽이면 바꿔도 순서가 그대로라 두지 않는다.
+ */
+function showMineToggle(content: BriefContent, meId: string): boolean {
+  const items = [...BODY_SECTIONS.flatMap((sec) => content.sections[sec] ?? []), ...content.sections.precedents];
+  const mine = items.filter((it) => isRelevant(it, meId)).length;
+  return items.length >= 5 || (mine > 0 && mine < items.length);
+}
+
+/**
  * 탭 머리(StageLead): 큰 문장 = 회의에서 정할 것의 수(브리프의 한 메시지), 한 줄 설명 = 나머지 섹션의 수(0은 쓰지 않는다).
  * 수는 보고 있는 판(초안·게시본)의 내용 그대로다. 게시는 속성 열의 양식에서 한다(머리에 같은 버튼을 두지 않는다).
+ * 게시 성공 알림은 머리 바로 아래 한 줄(DoneNote, 낭독은 LiveRegion).
  */
-function BriefLead({ content, showing }: { content: BriefContent; showing: "draft" | "published" }) {
+function BriefLead({ content, showing, notice }: { content: BriefContent; showing: "draft" | "published"; notice: string | null }) {
   const n = (section: BriefSection) => content.sections[section]?.length ?? 0;
   const decide = n("decide");
   const rest = [
@@ -131,7 +147,9 @@ function BriefLead({ content, showing }: { content: BriefContent; showing: "draf
       eyebrow={showing === "draft" ? "사전 브리프 · 게시 전 초안" : "사전 브리프"}
       title={decide > 0 ? `회의에서는 ${decide}개만 정하면 됩니다` : "회의에서 따로 정할 것이 없습니다"}
       description={rest ? `나머지: ${rest}` : undefined}
-    />
+    >
+      <LiveRegion>{notice ? <DoneNote>{notice}</DoneNote> : null}</LiveRegion>
+    </StageLead>
   );
 }
 
@@ -169,12 +187,13 @@ function ReadinessField({ content, view, showing }: { content: BriefContent; vie
   const m = content.metrics;
   const divergences = CATEGORIES.reduce((n, c) => n + (m.divergencesByCategory[c] ?? 0), 0);
   const open = liveOpenConcerns(view.concerns);
-  const rows: { name: string; value: string; tone?: "zero" | "human" }[] = [
+  // 0·없음은 줄을 그리지 않는다(ui-rules 5절). 입장 제출은 비율이라 늘 둔다.
+  const rows: { name: string; value: string; tone?: "human" }[] = [
     { name: "입장 제출", value: `${m.submitted}/${m.participants}` },
-    { name: "갈린 지점", value: String(divergences), tone: divergences === 0 ? "zero" : undefined },
-    { name: "결정권자 없음", value: String(m.agendasWithoutOwner), tone: m.agendasWithoutOwner > 0 ? "human" : "zero" },
-    { name: showing === "published" ? "열린 이의(지금)" : "열린 이의", value: String(open), tone: open === 0 ? "zero" : undefined },
-  ];
+    divergences > 0 ? { name: "갈린 지점", value: String(divergences) } : null,
+    m.agendasWithoutOwner > 0 ? { name: "결정권자 없음", value: String(m.agendasWithoutOwner), tone: "human" as const } : null,
+    open > 0 ? { name: showing === "published" ? "열린 이의(지금)" : "열린 이의", value: String(open) } : null,
+  ].filter((r): r is { name: string; value: string; tone?: "human" } => r !== null);
   return (
     <PropertyField name={showing === "published" ? "준비도(게시 시점)" : "준비도"}>
       <ul className={styles.metrics} aria-label="준비도 지표">
@@ -189,13 +208,16 @@ function ReadinessField({ content, view, showing }: { content: BriefContent; vie
   );
 }
 
-function PublishField({ view, token, send, navigate, onPublished }: { view: MeetingView; token: string; send: TabProps["send"]; navigate: TabProps["navigate"]; onPublished: () => void }) {
+function PublishField({ view, token, send, navigate, onPublished, onStart }: {
+  view: MeetingView; token: string; send: TabProps["send"]; navigate: TabProps["navigate"]; onPublished: (version: number | null) => void; onStart: () => void;
+}) {
   const { draft, published, draftDiffersFromPublished } = view.brief;
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   // 처음 게시는 바로 양식, 다시 게시는 "새 판 게시"를 눌렀을 때만 연다(읽기 화면에 관리 양식을 펼쳐 두지 않는다).
   const [formOpen, setFormOpen] = useState(false);
-  const [message, setMessage] = useState<{ tone: "success" | "error" | "warn"; title?: string; text: string } | null>(null);
+  // 실패·충돌만 여기(속성 열의 양식 자리). 성공은 탭 머리 아래 한 줄(onPublished).
+  const [message, setMessage] = useState<{ tone: "error" | "warn"; title?: string; text: string } | null>(null);
   if (!draft) return null;
   const pending = draft.metrics.pendingCandidates;
   const same = !!published && !draftDiffersFromPublished;
@@ -204,12 +226,12 @@ function PublishField({ view, token, send, navigate, onPublished }: { view: Meet
     if (!draft) return;
     setBusy(true);
     setMessage(null);
+    onStart();
     try {
       const result = await send<{ version?: number }>({ type: "publish-brief", organizerNote: note.trim() || null, expectedInputHash: draft.inputHash });
       setNote("");
       setFormOpen(false);
-      onPublished();
-      setMessage({ tone: "success", text: `브리프 v${result?.version ?? ""}를 게시했습니다. 참석자에게 이 판이 보입니다.` });
+      onPublished(result?.version ?? null);
     } catch (e) {
       if (isApiError(e) && e.code === "conflict") {
         setMessage({ tone: "warn", title: "게시하지 않았습니다", text: `${e.message} 최신 초안을 불러왔습니다. 내용을 확인한 뒤 다시 게시하세요.` });
@@ -261,8 +283,10 @@ function ordered(items: BriefItem[], meId: string, mineFirst: boolean): BriefIte
   return [...items.filter((i) => isRelevant(i, meId)), ...items.filter((i) => !isRelevant(i, meId))];
 }
 
-function BriefBody({ content, view, token, send, navigate, people, mineFirst }: {
+function BriefBody({ content, view, token, send, navigate, people, mineFirst, toggle }: {
   content: BriefContent; view: MeetingView; token: string; send: TabProps["send"]; navigate: TabProps["navigate"]; people: People; mineFirst: boolean;
+  /** "나와 관련된 것 먼저"(둘 때만). 첫 섹션 제목 줄 오른쪽에 둔다. */
+  toggle: ReactNode;
 }) {
   const meId = view.me.participantId;
   const s = content.sections;
@@ -273,6 +297,7 @@ function BriefBody({ content, view, token, send, navigate, people, mineFirst }: 
   // 체험 회의의 판례는 다른 회의와 연결할 수 없다(서버가 거부한다). 체험에서는 판례 연결 칸을 두지 않는다.
   const canLink = view.me.isOrganizer && !view.demo;
   const showPrecedents = s.precedents.length > 0 || canLink;
+  const firstSection = BODY_SECTIONS.find((sec) => s[sec].length > 0 || !!SECTION_EMPTY[sec]) ?? null;
 
   return (
     <>
@@ -286,14 +311,14 @@ function BriefBody({ content, view, token, send, navigate, people, mineFirst }: 
         const items = ordered(s[sec], meId, mineFirst);
         if (items.length === 0 && !SECTION_EMPTY[sec]) return null;
         return (
-          <DocSection key={sec} section={sec} count={items.length}>
+          <DocSection key={sec} section={sec} count={items.length} aside={sec === firstSection ? toggle : null}>
             {items.length > 0 ? <ul className={styles.items}>{items.map((it) => <li key={it.key}>{item(it, 3)}</li>)}</ul> : <p className={styles.muted}>{SECTION_EMPTY[sec]}</p>}
           </DocSection>
         );
       })}
 
       {showPrecedents ? (
-        <DocSection section="precedents" count={s.precedents.length}>
+        <DocSection section="precedents" count={s.precedents.length} aside={firstSection === null ? toggle : null}>
           {s.precedents.length > 0 ? <ul className={styles.items}>{ordered(s.precedents, meId, mineFirst).map((it) => <li key={it.key}>{item(it, 3)}</li>)}</ul> : null}
           {canLink ? (
             <Collapsible title="판례 연결" summary={view.precedentLinks.length > 0 ? `연결 ${view.precedentLinks.length}` : "판례집에서 골라 회의 전에 함께 읽게 합니다"}>
@@ -306,13 +331,16 @@ function BriefBody({ content, view, token, send, navigate, people, mineFirst }: 
   );
 }
 
-function DocSection({ section, count, children }: { section: BriefSection; count: number; children: ReactNode }) {
+function DocSection({ section, count, aside, children }: { section: BriefSection; count: number; aside?: ReactNode; children: ReactNode }) {
+  const title = (
+    <h2 id={`brief-${section}-title`} className={styles.sectionTitle}>
+      {BRIEF_SECTION_LABEL[section]}
+      <Counter count={count} label={`${count}개`} />
+    </h2>
+  );
   return (
     <section className={styles.section} aria-labelledby={`brief-${section}-title`}>
-      <h2 id={`brief-${section}-title`} className={styles.sectionTitle}>
-        {BRIEF_SECTION_LABEL[section]}
-        <Counter count={count} label={`${count}개`} />
-      </h2>
+      {aside ? <div className={styles.sectionHead}>{title}<div className={styles.sectionAside}>{aside}</div></div> : title}
       {children}
     </section>
   );
