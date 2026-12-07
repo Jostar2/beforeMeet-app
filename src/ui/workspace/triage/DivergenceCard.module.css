@@ -56,6 +56,15 @@
 .lineHead > :first-child { flex: none; }
 .lineSentence { flex: 1 1 320px; min-width: 0; margin: 0; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere; word-break: keep-all; }
 .lineStatus { flex: none; display: inline-flex; }
-.lineToggle { flex: none; margin-left: auto; min-height: var(--lh-body); }
+/* 누름 영역(32)은 지키고 글자 줄은 문장 줄(22)에 맞춘다: 위아래로 (22 - 32) / 2 */
+.lineToggle { --line-trim: calc((var(--lh-body) - var(--toggle-h)) / 2); flex: none; margin: var(--line-trim) calc(-1 * var(--space-1)) var(--line-trim) auto; white-space: nowrap; }
 .lineDetail { display: grid; gap: var(--space-2); min-width: 0; }
 .lineDetail[hidden] { display: none; }
+/* 좁은 화면(390): 표시·문장·버튼을 한 흐름으로 이어 써서 표시 줄과 버튼 줄을 따로 두지 않는다 */
+@media (max-width: 520px) {
+  .lineHead { display: block; }
+  .lineHead > :first-child { margin-right: var(--space-2); }
+  .lineSentence { display: inline; }
+  .lineStatus { margin-left: var(--space-2); vertical-align: middle; }
+  .lineToggle { display: inline-flex; align-items: center; vertical-align: baseline; margin-left: var(--space-2); }
+}
