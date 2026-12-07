@@ -24,7 +24,7 @@ import { agendaLabel } from "../cases/model";
 import { ActionList } from "./ActionList";
 import { basisSummary, DivergenceList } from "./DecisionBasis";
 import { DecisionEditor } from "./DecisionEditor";
-import { DecisionRead, draftLabelText } from "./DecisionRead";
+import { DecisionRead } from "./DecisionRead";
 import { blockingConcerns, decisionsOfAgenda, precedentCodeOf } from "./model";
 import styles from "./decisions.module.css";
 
@@ -169,14 +169,12 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
 }
 
 /**
- * 결정의 상태 표시(카드 머리 오른쪽). 승인 전이면 "AI 초안 · 아직 확정 아님"처럼 출처와 확정 전임을 한 Label로.
- * 승인된 결정(본문 위 선형 체크 "승인됨 · BM-xxxx")과 결정권자가 고치는 결정(본문이 상태를 말함)은 머리에 두지 않는다.
+ * 카드 머리 오른쪽 상태. 승인 표시("승인됨 · BM-xxxx")와 "AI 초안 · 아직 확정 아님"은 본문의 결정 문장 바로 위에 있어
+ * 머리에 두 번 두지 않는다. 결정권자가 아닌 사람에게 승인 전 결정의 근거가 바뀌었을 때만 머리에서 따로 알린다.
  */
 function decisionLabel(decision: Decision, isOwner: boolean) {
-  // 승인된 결정은 본문의 결정 문장 바로 위에 승인 표시가 있다(같은 표시를 머리에 두 번 두지 않는다).
-  if (decision.status === "approved" || isOwner) return null;
-  if (decision.status === "draft") return <Label tone="attention">{draftLabelText(decision)}</Label>;
-  return <ApprovalStatus status={decision.status} evidenceChanged={decision.evidenceChanged} />;
+  if (decision.status === "approved" || isOwner || !decision.evidenceChanged) return null;
+  return <ApprovalStatus status={decision.status} evidenceChanged />;
 }
 
 interface DecisionBlockProps {

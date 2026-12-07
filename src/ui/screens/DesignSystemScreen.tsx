@@ -3,6 +3,7 @@
 import { ArrowRight, Check, Copy, Layers, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import { Alert } from "../kit/Alert";
+import { ApprovedMark } from "../kit/ApprovedMark";
 import { Button } from "../kit/Button";
 import { Card, Section } from "../kit/Card";
 import { Collapsible } from "../kit/Collapsible";
@@ -174,7 +175,7 @@ export function DesignSystemScreen() {
             : stateExample === "loading" ? <Skeleton label="불러오는 중 예시…" shape="list" />
             : stateExample === "failed" ? <FailureNote announce={false} title="실패 예시" cause="원인을 한 문장으로 알리고 다음 행동을 둡니다." onRetry={() => setFeedback("다시 시도 예시입니다. 실제 요청은 보내지 않았습니다.")} />
             : stateExample === "operator" ? <FailureNote announce={false} title="운영자 조치 실패 예시" cause="다시 시도로 풀리지 않는 실패는 다시 시도 없이 원인과 다음 행동만 둡니다." retryable={false} onRetry={() => setFeedback("이 버튼은 보이지 않아야 합니다.")} />
-            : <DoneNote>완료 예시 · 끝난 일은 상자 없이 확인 한 줄로 알립니다.</DoneNote>}
+            : <div className={styles.stack}><DoneNote>완료 예시 · 끝난 일은 상자 없이 확인 한 줄로 알립니다.</DoneNote><p><ApprovedMark code="BM-0000" /></p></div>}
         </div>
       </div>
       <div className={styles.twoColumns}>

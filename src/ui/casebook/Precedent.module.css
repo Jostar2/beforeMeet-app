@@ -51,6 +51,8 @@
   .side { padding: 20px; }
   .block { padding-top: 24px; }
   .statement { font-size: var(--text-section); line-height: var(--lh-section); }
+  /* 좁은 화면에서도 결정 문장(20)이 질문(16)보다 크다 */
+  .header h1 { font-size: var(--text-md); line-height: 24px; }
   .props > div { grid-template-columns: 5rem minmax(0, 1fr); gap: 12px; align-items: baseline; }
   .table, .table tbody, .table tr, .table th, .table td { display: block; width: auto !important; }
   .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
