@@ -55,6 +55,16 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
     if (active && active !== document.body) return;
     document.getElementById(rowFocus.caseId)?.focus();
   }, [rowFocus]);
+  // "답하기" → 그 사례의 답 칸. 행을 펼친 커밋의 효과에서 옮긴다(답 칸이 실제로 붙고 펼쳐진 뒤, 프레임 시각에 기대지 않는다).
+  // 누를 때마다 한 번만 본다: 그 커밋에 답 칸이 없으면(그 사이 공개되는 등) 나중에 포커스를 빼앗지 않는다.
+  const [answerFocus, setAnswerFocus] = useState<{ caseId: string; seq: number } | null>(null);
+  useEffect(() => {
+    if (!answerFocus) return;
+    const el = document.getElementById(answerFieldId(answerFocus.caseId));
+    if (!el || el.closest("[hidden]")) return;
+    el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
+  }, [answerFocus]);
 
   const steps = view.agenda.map((a) => ({ agendaId: a.id, step: agendaStepOf(view, a.id) }));
   const top = tabStep(steps, focusId);
@@ -72,7 +82,7 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
       const c = view.agenda.flatMap((a) => view.cases.filter((x) => x.agendaId === a.id)).find((x) => needsMyAnswer(x, me));
       if (!c) return;
       setOpen(c.id, true);
-      requestAnimationFrame(() => { const el = document.getElementById(answerFieldId(c.id)); el?.scrollIntoView({ block: "center" }); el?.focus({ preventScroll: true }); });
+      setAnswerFocus((f) => ({ caseId: c.id, seq: (f?.seq ?? 0) + 1 }));
     },
     onOpenDraft: (caseId) => { const c = view.cases.find((x) => x.id === caseId); if (c) openDialog("open", c); },
     onRun: () => setNotice(null) });
