@@ -374,5 +374,7 @@ export const TRIAGE_TEXT = {
   retryInCases: "사례 탭에서 다시 찾기",
   allDone: "다음은 브리프입니다. 수락한 것만 브리프에 들어갑니다.",
   unavailable: (n: number) => `근거 ${n}개를 볼 수 없음`,
-  more: (n: number) => `근거 ${n}개 더 보기`,
+  /** 인용 묶음 펼치기: 접힌 나머지 인용과 카드 인용의 출처·본인 확정·시각 */
+  detail: (hidden: number) => (hidden > 0 ? `근거 ${hidden}개 더 · 출처 보기` : "근거 출처 보기"),
+  detailClose: "근거 접기",
 } as const;
