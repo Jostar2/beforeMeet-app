@@ -4,9 +4,11 @@
 import { refKey } from "@/domain/ids";
 import type { Divergence } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
+import { CitationChip, CitationList } from "../../kit/CitationChip";
 import { Collapsible } from "../../kit/Collapsible";
-import { DECISION_TEXT } from "../../labels";
-import { DivergenceList } from "./AgendaDecision";
+import { Meta } from "../../kit/Meta";
+import { CATEGORY_LABEL, DECISION_TEXT, ROUTE_LABEL } from "../../labels";
+import styles from "./decisions.module.css";
 
 /** 연결한 갈린 지점의 인용을 종류별로 센다(같은 인용은 한 번). */
 export function basisCounts(linked: readonly Divergence[]): { divergences: number; cards: number; answers: number } {
@@ -31,5 +33,25 @@ export function DecisionBasis({ linked, view }: { linked: Divergence[]; view: Me
     <Collapsible title={DECISION_TEXT.basisTitle} summary={basisSummary(linked)}>
       <DivergenceList divergences={linked} view={view} />
     </Collapsible>
+  );
+}
+
+/** 갈린 지점 목록(상자 없음): 분류·경로 글자, 요지, 근거 인용. */
+export function DivergenceList({ divergences, view }: { divergences: Divergence[]; view: MeetingView }) {
+  if (divergences.length === 0) return null;
+  return (
+    <ul className={styles.divList}>
+      {divergences.map((d) => (
+        <li key={d.id} className={styles.divItem}>
+          <Meta items={[CATEGORY_LABEL[d.category], ROUTE_LABEL[d.route], d.evidenceChanged ? "근거 변경됨" : null]} />
+          <p className={styles.body}>{d.summary}</p>
+          {d.citations.length > 0 ? (
+            <CitationList label={`${d.summary} 근거`}>
+              {d.citations.map((r) => <CitationChip key={refKey(r)} citation={view.refIndex[refKey(r)]} />)}
+            </CitationList>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }

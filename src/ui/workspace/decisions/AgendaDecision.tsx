@@ -1,30 +1,31 @@
 "use client";
-// 안건 하나의 결정(id = agendaId). 담당: B3. 명세: docs/spec/screens.md "결정" (DACI, rfcbot, MADR)
-// 화면 규칙: 상자 없이 안건별 섹션(위 구분선). 결정권자에게는 NextAction → 결정 양식 → 승인, 승인된 결정은 문서처럼 읽기.
+// 안건 하나의 결정(id = agendaId). 명세: docs/spec/screens.md "결정" (DACI, rfcbot, MADR)
+// 화면 규칙(ui-rules 10절): 안건마다 한 장(1px 테두리 카드). 머리("결정 · 안건 n" + 질문 + 승인 표시) → 승인 전이면 초안 없음·초안 있음·고치는 중,
+// 승인 뒤면 결정 문장(이 화면의 가장 큰 글자) → 이유 → 결정 경로 → 근거 연결 → 남은 것(후속 작업·이의).
 import { Lock } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { refKey } from "@/domain/ids";
 import { coveredByLive, isContentDecision, uncoveredTargets } from "@/domain/decision-basis";
 import type { AgendaItem, Decision, Divergence } from "@/domain/types";
 import type { AiRunView, MeetingView, PrecedentListItem } from "@/domain/view-types";
 import { casebookPath, latestRun } from "../../format";
-import { Alert } from "../../kit/Alert";
+import { ApprovedMark } from "../../kit/ApprovedMark";
 import { Button } from "../../kit/Button";
-import { CitationChip, CitationList } from "../../kit/CitationChip";
 import { Collapsible } from "../../kit/Collapsible";
+import { DoneNote } from "../../kit/DoneNote";
 import { Label } from "../../kit/Label";
 import { Meta } from "../../kit/Meta";
 import { NextAction } from "../../kit/NextAction";
 import { ApprovalStatus } from "../../kit/StatusLozenge";
-import { CATEGORY_LABEL, REVERSIBILITY_LABEL, ROUTE_LABEL } from "../../labels";
+import { DECISION_TEXT, REVERSIBILITY_LABEL } from "../../labels";
 import { ConcernThread } from "../brief/ConcernThread";
 import type { People } from "../brief/shared";
 import type { TabProps } from "../types";
 import { agendaLabel } from "../cases/model";
 import { ActionList } from "./ActionList";
+import { basisSummary, DivergenceList } from "./DecisionBasis";
 import { DecisionEditor } from "./DecisionEditor";
-import { DecisionRead } from "./DecisionRead";
+import { DecisionRead, draftLabelText } from "./DecisionRead";
 import { blockingConcerns, decisionsOfAgenda, precedentCodeOf } from "./model";
 import styles from "./decisions.module.css";
 
@@ -88,10 +89,10 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
     <article id={agenda.id} tabIndex={-1} className={styles.agenda} aria-labelledby={titleId}>
       <div className={styles.agendaHead}>
         <div className={styles.agendaTitles}>
-          <p className={styles.agendaNo}>{agendaLabel(view, agenda.id)}</p>
+          <p className={styles.agendaNo}>{DECISION_TEXT.cardEyebrow(agendaLabel(view, agenda.id))}</p>
           <h3 id={titleId} className={styles.agendaTitle}>{agenda.question}</h3>
         </div>
-        {singleDecision ? decisionLabel(singleDecision, view, precedents, isOwner) : decisions.length === 0 && !isOwner && ownerPresent ? <Label>결정문 없음</Label> : null}
+        {singleDecision ? decisionLabel(singleDecision, view, precedents, isOwner) : decisions.length === 0 && ownerPresent ? <Label>{DECISION_TEXT.none}</Label> : null}
       </div>
       <Meta
         items={[
@@ -147,15 +148,16 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
                 precedentsError={precedentsError}
                 run={runActive ? run : null}
                 onApproved={() => undefined}
+                people={people}
               />
             </section>
           ) : null}
 
           {decisions.length === 0 && !isOwner ? (
             <>
-              <p className={styles.muted}>결정권자가 쓰고 승인하면 여기에 결정문이 나옵니다.</p>
+              <p className={styles.muted}>{DECISION_TEXT.waitingOwner(people.short(agenda.ownerId))}</p>
               {divergences.length > 0 ? (
-                <Collapsible title="갈린 지점" summary={`${divergences.length}개`}>
+                <Collapsible title={DECISION_TEXT.basisTitle} summary={basisSummary(divergences)}>
                   <DivergenceList divergences={divergences} view={view} />
                 </Collapsible>
               ) : null}
@@ -167,19 +169,18 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
   );
 }
 
-/** 결정의 상태 라벨. 승인되면 판례 코드, 결정권자가 아니면 상태 글자. */
+/**
+ * 결정의 상태 표시(카드 머리 오른쪽). 승인되면 선형 체크 "승인됨 · BM-xxxx"(판례 링크), 승인 전이면 "AI 초안 · 아직 확정 아님"처럼
+ * 출처와 확정 전임을 한 Label로. 결정권자가 고치는 결정은 본문이 상태를 말하므로 머리에 두지 않는다.
+ */
 function decisionLabel(decision: Decision, view: MeetingView, precedents: PrecedentListItem[] | null, isOwner: boolean, fallbackCode: string | null = null) {
-  const editable = isOwner && decision.status !== "approved";
   const code = decision.status === "approved" ? precedentCodeOf(decision, view.timeline, precedents) ?? fallbackCode : null;
-  if (decision.status === "approved" && code) {
-    return (
-      <Label tone="success" title="결정승인">
-        <span className="sr-only">결정승인: </span>승인됨 <Link href={casebookPath(code)} className={styles.code}>{code}</Link>
-        {decision.evidenceChanged ? " · 근거 변경됨" : null}
-      </Label>
-    );
+  if (decision.status === "approved") {
+    return <ApprovedMark code={code} href={code ? casebookPath(code) : undefined} extra={decision.evidenceChanged ? "근거 변경됨" : null} />;
   }
-  return editable ? null : <ApprovalStatus status={decision.status} evidenceChanged={decision.evidenceChanged} code={code} />;
+  if (isOwner) return null;
+  if (decision.status === "draft") return <Label tone="attention">{draftLabelText(decision)}</Label>;
+  return <ApprovalStatus status={decision.status} evidenceChanged={decision.evidenceChanged} code={code} />;
 }
 
 interface DecisionBlockProps {
@@ -224,7 +225,6 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
   // 이 결정에 연결할 수 있는 항목: 이 결정의 항목 + 다른 결정에 연결되지 않은 항목
   const others = coveredByLive(decisions.filter((d) => d.id !== decision.id));
   const available = divergences.filter((d) => decision.divergenceIds.includes(d.id) || (!others.all && !others.ids.has(d.id)));
-  const linked = divergences.filter((d) => decision.divergenceIds.includes(d.id));
   const label = multiple ? decisionLabel(decision, view, precedents, isOwner, approved) : null;
   // 남은 것: 반영되지 않은 후속 작업, 이 결정에 걸린 열린 이의(있을 때만)
   const actions = view.actions.filter((x) => x.decisionId === decision.id);
@@ -244,9 +244,9 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
         </div>
       ) : null}
       {approved && approvedDecision ? (
-        <Alert tone="success" title="승인했습니다" onDismiss={() => setApproved(null)}>
-          판례 <Link href={casebookPath(code ?? approved)}>{code ?? approved}</Link>가 판례집에 올라갔습니다.
-        </Alert>
+        <DoneNote announce>
+          {DECISION_TEXT.approvedDone} 판례 <Link href={casebookPath(code ?? approved)}>{code ?? approved}</Link>{DECISION_TEXT.approvedDoneTail}
+        </DoneNote>
       ) : null}
 
       {editable ? (
@@ -263,42 +263,26 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
             focusReadPending.current = true;
             setApproved(r.code ?? "");
           }}
+          people={people}
+          remaining={remaining}
+          supersedesCode={supersedesCode}
         />
       ) : (
         <DecisionRead
           decision={decision}
           divergences={divergences}
           people={people}
+          view={view}
+          code={code}
           supersedesCode={supersedesCode}
           headingRef={readHeading}
           remaining={remaining}
-          evidence={<DivergenceList divergences={linked} view={view} />}
         />
       )}
 
       <DecisionConcerns decision={decision} view={view} send={send} navigate={navigate} people={people} isOwner={isOwner} />
       <ActionList decision={decision} view={view} send={send} people={people} isOwner={isOwner} />
     </section>
-  );
-}
-
-/** 갈린 지점 목록(상자 없음): 분류·경로 글자, 요지, 인용 칩. */
-export function DivergenceList({ divergences, view }: { divergences: Divergence[]; view: MeetingView }) {
-  if (divergences.length === 0) return null;
-  return (
-    <ul className={styles.divList}>
-      {divergences.map((d) => (
-        <li key={d.id} className={styles.divItem}>
-          <Meta items={[CATEGORY_LABEL[d.category], ROUTE_LABEL[d.route], d.evidenceChanged ? "근거 변경됨" : null]} />
-          <p className={styles.body}>{d.summary}</p>
-          {d.citations.length > 0 ? (
-            <CitationList label={`${d.summary} 근거`}>
-              {d.citations.map((r) => <CitationChip key={refKey(r)} citation={view.refIndex[refKey(r)]} />)}
-            </CitationList>
-          ) : null}
-        </li>
-      ))}
-    </ul>
   );
 }
 

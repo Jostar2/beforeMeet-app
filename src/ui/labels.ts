@@ -364,3 +364,32 @@ export const FRAME_TEXT = {
   staleBody: (message: string) => `${message} 화면은 마지막으로 받은 상태입니다.`,
   reload: "다시 불러오기",
 } as const;
+
+/** 결정·판례(E4 2차): 승인 전(초안 없음·초안 있음·고치는 중)과 승인 뒤를 나누는 문구. AI는 초안까지, 확정은 사람. */
+export const DECISION_TEXT = {
+  cardEyebrow: (agendaLabel: string) => `결정 · ${agendaLabel}`,
+  none: "결정문 없음",
+  /** 승인 전 결정의 Label: 출처 + 아직 확정 아님 */
+  notFinal: (origin: string) => `${origin} · 아직 확정 아님`,
+  editingStatus: (revision: number) => `판 ${revision} 초안 · 고치는 중`,
+  edit: "고쳐 쓰기",
+  cancelEdit: "고치기 취소",
+  approveHint: "승인하면 판례가 되어 판례집에 쌓입니다. 승인 뒤에는 고칠 수 없습니다.",
+  approvedDone: "승인했습니다.",
+  approvedDoneTail: "가 판례집에 올라갔습니다.",
+  waitingOwner: (owner: string) => `결정권자 ${owner}가 쓰고 승인하면 여기에 결정문이 나옵니다.`,
+  emptyStatement: "결정문이 비어 있습니다.",
+  notPrecedentYet: "승인하기 전에는 판례가 되지 않습니다.",
+  reason: "이유",
+  reasonExpand: "이유 펼치기",
+  reasonCollapse: "이유 접기",
+  remaining: "남은 것",
+  record: "결정 기록",
+  basisTitle: "근거",
+  basisDivergence: "갈린 지점",
+  basisCard: "입장 카드",
+  basisAnswer: "공개된 답",
+  /** 판례 */
+  precedentLoading: "판례를 불러오는 중…",
+  casebookLoading: "판례집을 불러오는 중…",
+} as const;
