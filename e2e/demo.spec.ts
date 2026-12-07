@@ -526,11 +526,16 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   await expectStep(page, 4);
   await go(guide(page).getByRole("button", { name: "분류함 탭으로 가기" }), "분류함 탭으로 가기");
   await expectFocusKept(page, "분류함 탭");
+  const triageStatus = page.locator("#triage-lead").getByRole("status");
   for (let left = 3; left > 0; left -= 1) {
     await expect(guide(page)).toContainText(`갈린 지점 후보 ${left}개`);
     await go(page.getByRole("button", { name: "수락", exact: true }), `수락 ${4 - left}`);
-    await expect(page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
+    // 마지막 후보를 처리하면 큐가 비어 수락 알림 대신 다 분류한 화면의 요약이 그 자리에 든다. 앞 수락의 알림이
+    // 응답 전까지 남아 있으므로, 마지막에 수락 알림을 기다리면 응답 전에만 우연히 통과한다.
+    if (left > 1) await expect(triageStatus).toHaveText("수락했습니다. 브리프에 들어갑니다.");
+    else await expect(triageStatus).toHaveText(/^회의에서 정함 \d+ · .*정보 공유 \d+$/);
   }
+  await expect(page.locator("#triage-lead").getByRole("heading", { level: 2 })).toHaveText("모두 분류했습니다");
   await go(guide(page).getByRole("button", { name: "브리프 탭으로 가기" }), "브리프 탭으로 가기");
   await expectFocusKept(page, "브리프 탭");
   await go(guide(page).getByRole("button", { name: "바로 가기" }), "4/5 바로 가기");
