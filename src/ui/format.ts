@@ -250,6 +250,15 @@ export function latestRun<R extends { stage: string; targetId: string | null; st
   return best;
 }
 
+/**
+ * 실패 한 줄의 버튼(RunStatus). 서버가 다시 시도 불가(retryable false, 운영자 조치)로 준 실패는 "다시 시도"를 그리지 않고
+ * 닫기를 둔다(호출한 쪽이 닫기를 넘기지 않았어도). 문장은 비교하지 않는다. 필드가 없으면 다시 시도 가능으로 본다.
+ */
+export function runFailureControls(run: { retryable?: boolean }, given: { retry: boolean; dismiss: boolean }): { retry: boolean; dismiss: boolean } {
+  const retryable = run.retryable !== false;
+  return { retry: given.retry && retryable, dismiss: given.dismiss || !retryable };
+}
+
 /** 성공한 실행의 결과 한 줄: "만든 3개 · 근거 검증에서 버린 1개 · 이미 있는 것과 같아 건너뜀 2개". 버린 것·건너뜀은 있을 때만. */
 export function runResultSummary(run: { created: number; dropped: number; skipped?: number }): string {
   // 0은 표시하지 않는다(ui-rules 5절): 버린 근거·건너뛴 것은 있을 때만.

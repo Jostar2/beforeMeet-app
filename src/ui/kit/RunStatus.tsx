@@ -1,9 +1,9 @@
 "use client";
-// 쓰임새: AI 실행 상태 한 줄(실행 중·완료는 상자 없이, 실패만 옅은 빨간 상자와 다시 시도).
+// 쓰임새: AI 실행 상태 한 줄(실행 중·완료는 상자 없이, 실패만 옅은 빨간 상자와 다시 시도. 운영자 조치 실패는 닫기만).
 import { CircleCheck, CircleX, Clock, LoaderCircle, RotateCw, TriangleAlert, X } from "lucide-react";
-import { useSyncExternalStore } from "react";
-import type { AiRun } from "@/domain/types";
-import { elapsedBetween, formatElapsed, runResultSummary } from "../format";
+import { useState, useSyncExternalStore } from "react";
+import type { AiRunView } from "@/domain/view-types";
+import { elapsedBetween, formatElapsed, runFailureControls, runResultSummary } from "../format";
 import { DEMO_TEXT, EFFORT_LABEL, STAGE_LABEL } from "../labels";
 import { isReplayedRun } from "../demo/model";
 import { Button } from "./Button";
@@ -28,18 +28,19 @@ const useNow = (enabled: boolean) => useSyncExternalStore(enabled ? subscribeClo
 const noopSubscribe = () => () => {};
 
 export interface RunStatusProps {
-  run: AiRun | null | undefined;
-  /** 실패했을 때 "다시 시도". 넘기지 않으면 버튼이 없다. */
+  run: AiRunView | null | undefined;
+  /** 실패했을 때 "다시 시도". 넘기지 않거나 run.retryable이 false(운영자 조치)면 버튼이 없다. */
   onRetry?: () => void;
   retrying?: boolean;
-  /** 실패 한 줄 닫기. 넘기지 않으면 닫기 버튼이 없다. */
+  /** 실패 한 줄 닫기. 넘기지 않으면 닫기 버튼이 없다. 단 run.retryable이 false면 이 자리에서만 닫는 버튼을 둔다. */
   onDismiss?: () => void;
 }
 
-/** AI 실행 상태(screens.md): 대기·실행 중(모델명, 경과 초), 실패(오류 문장 그대로, 다시 시도), 성공(만든 수, 버린 근거 수, 건너뛴 수). */
+/** AI 실행 상태(screens.md): 대기·실행 중(모델명, 경과 초), 실패(오류 문장 그대로, 다시 시도 또는 닫기), 성공(만든 수, 버린 근거 수, 건너뛴 수). */
 export function RunStatus({ run, onRetry, retrying, onDismiss }: RunStatusProps) {
   const active = !!run && (run.status === "queued" || run.status === "running");
   const now = useNow(active);
+  const [closedId, setClosedId] = useState<string | null>(null);
   if (!run) return null;
 
   const stage = STAGE_LABEL[run.stage];
@@ -47,14 +48,17 @@ export function RunStatus({ run, onRetry, retrying, onDismiss }: RunStatusProps)
   const model = isReplayedRun(run) ? DEMO_TEXT.replayedRun : `${run.model} · 추론 ${EFFORT_LABEL[run.effort]}`;
 
   if (run.status === "failed") {
+    if (closedId === run.id) return null;
+    const controls = runFailureControls(run, { retry: !!onRetry, dismiss: !!onDismiss });
+    const dismiss = onDismiss ?? (() => setClosedId(run.id));
     return (
       <div className={[styles.run, styles.failed].join(" ")} role="alert">
         <div className={styles.row}>
           <span className={styles.state}><CircleX size={15} aria-hidden="true" />{stage} 실패</span>
           <span className={styles.meta}>{model}</span>
           <span className={styles.spacer} />
-          {onRetry ? <Button size="sm" icon={<RotateCw size={13} aria-hidden="true" />} onClick={onRetry} loading={retrying}>다시 시도</Button> : null}
-          {onDismiss ? <Button size="sm" variant="ghost" icon={<X size={13} aria-hidden="true" />} onClick={onDismiss}>닫기<span className="sr-only">: {stage} 실패</span></Button> : null}
+          {controls.retry ? <Button size="sm" icon={<RotateCw size={13} aria-hidden="true" />} onClick={onRetry} loading={retrying}>다시 시도</Button> : null}
+          {controls.dismiss ? <Button size="sm" variant="ghost" icon={<X size={13} aria-hidden="true" />} onClick={dismiss}>닫기<span className="sr-only">: {stage} 실패</span></Button> : null}
         </div>
         <p className={styles.error}>{run.error ?? "오류 문장이 없습니다."}</p>
       </div>

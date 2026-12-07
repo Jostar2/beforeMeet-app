@@ -74,6 +74,14 @@ export interface ParticipantView extends Participant {
   // 링크는 뷰로 내려주지 않는다. 발급 응답(회의 생성, add-participant, rotate-link, rotate-own-link)에서 한 번만 받는다.
 }
 
+/**
+ * 뷰의 실행 기록. retryable: 실패했을 때 화면에 "다시 시도"를 둘지(ai.md "실패 분류와 재시도").
+ * 운영자 조치가 필요한 실패만 false. 실패가 아니거나 분류 기록이 없는 과거 실패 행은 true.
+ */
+export interface AiRunView extends AiRun {
+  retryable: boolean;
+}
+
 export interface CaseView extends Omit<Case, "predicted"> {
   predicted: Case["predicted"] | null; // 여는 사람에게만
   answerTargets: Id[]; // 답할 사람(기본: 제출한 참석자 전원)
@@ -176,7 +184,7 @@ export interface MeetingView {
   actions: ActionItem[];
   brief: { published: BriefVersionView | null; draft: BriefContent | null; draftDiffersFromPublished: boolean };
   precedentLinks: { precedentId: Id; code: string; statement: string; status: PrecedentStatus }[];
-  runs: AiRun[]; // 나에게 보이는 것만(privateTo 확인)
+  runs: AiRunView[]; // 나에게 보이는 것만(privateTo 확인)
   refIndex: Record<string, RefView>; // key: `${type}:${id}`. 인용된 대상 + 내가 볼 수 있는 모든 카드(라벨 표시용)
   timeline: DomainEvent[]; // 공유 이벤트 + 내 비공개 이벤트, 최신순 최대 100
   readiness: Readiness;

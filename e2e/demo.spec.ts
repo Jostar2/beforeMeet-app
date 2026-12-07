@@ -410,6 +410,8 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   await go(page.getByRole("button", { name: "열기", exact: true }).first(), "사례 열기");
   await go(page.locator("dialog[open]").getByRole("button", { name: "열기", exact: true }), "열기 확인");
   await expect(guide(page)).toContainText("내 답만 남았습니다");
+  // 확인 창이 닫혀 포커스가 자리 잡은 뒤(연 버튼 자리의 "답하기")에 Tab을 센다. 닫힌 뒤 다른 곳이 포커스를 늦게 빼앗지 않는다.
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
   await go(page.getByRole("button", { name: "답하기" }), "답하기");
   const answer = page.locator("form[aria-label='내 답 내기'] textarea[id$='-answer']");
   await expect(answer).toBeFocused(); // "답하기"가 답 칸으로 포커스를 옮긴다

@@ -188,6 +188,7 @@ test("체험 회의 하나를 방문자 혼자 끝까지 돈다: 제출 → 사�
   assert.deepEqual(v.demo, { syntheticParticipantIds: marker.syntheticParticipantIds, aiReplayed: true, expiresAt: marker.expiresAt });
   assert.equal(Date.parse(marker.expiresAt) - Date.parse(marker.createdAt), 7 * 24 * 60 * 60 * 1000);
   assert.equal(v.meeting.title.includes("합성"), true);
+  assert.equal(v.meeting.title, "[합성 예시] 결제 지연과 실패 화면 사전 조율", "가운뎃점 없는 제목(390px에서 줄이 문장부호로 시작하지 않게)");
   assert.equal(v.agenda.length, 1);
   assert.equal(v.agenda[0].ownerId, visitor.participantId);
   for (const p of v.participants) assert.equal(Boolean(p.submittedAt), synth.has(p.id), `${p.name} 제출 여부`);

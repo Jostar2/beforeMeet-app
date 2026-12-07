@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeTestCtx } from "./helpers";
-import { AI_FAILURE_MESSAGES, describeAiFailure, isTransientHttp, providerErrorCode, type AiFailureFacts } from "@/ai/failure";
+import { AI_FAILURE_MESSAGES, AiFailedError, describeAiFailure, isRetryable, isTransientHttp, providerErrorCode, type AiFailureFacts } from "@/ai/failure";
 import { AiCallError, AiOutputError, OPENAI_RETRY, OpenAiApiTransport, createDefaultTransport, fetchErrorCode, retryAfterMs, type AiCallRequest, type AiTransport } from "@/ai/transport";
 import { createAiRunner, createRun, serverActiveAiCalls } from "@/ai/jobs";
 import { SCHEMAS } from "@/ai/schemas";
@@ -12,9 +12,12 @@ import { createMeeting } from "@/server/commands/meeting";
 import { dispatch } from "@/server/commands/dispatch";
 import { resolveActor } from "@/server/auth";
 import { transaction } from "@/server/db";
+import { toErrorResponse } from "@/server/http";
+import { closeInterruptedRuns } from "@/server/runtime";
+import { getMeetingView } from "@/server/view";
 import { get, list } from "@/server/repo";
 import type { Ctx } from "@/server/context";
-import { DomainError } from "@/domain/errors";
+import { DomainError, invalid } from "@/domain/errors";
 
 const FAKE_KEY = "sk-test-LEAKKEY-0123456789";
 const FAKE_BASE = "https://internal-ai.example.invalid";
@@ -321,7 +324,7 @@ function meeting(ctx: Ctx) {
     dispatch(ctx, a, { type: "create-card", agendaId, kind: "constraint", text: `안건 카드 ${i}` });
     dispatch(ctx, a, { type: "submit-stance" });
   }
-  return { organizer: actors[0], agendaId };
+  return { organizer: actors[0], other: actors[1], agendaId };
 }
 
 test("실행 실패 화면 문장: OpenAI 401은 운영자 안내, 503×3은 다시 시도 안내. 키·주소·본문·게이트웨이 없음, 로그는 종류·상태만", async () => {
@@ -393,12 +396,12 @@ test("본인 전용 실행·체험 안내 문장: 운영자 조치 실패는 같
 
 test("회의 초안 실패도 같은 분류 문장: 401은 운영자 안내, 503은 다시 시도, 형식 오류는 다시 시도. 본문 없음", async () => {
   const input = { files: [{ name: "release.md", content: "출시는 결제 안정화부터 검토합니다.\n다국어 일정은 미정입니다." }], instruction: "범위" };
-  const cases: [string, AiTransport, RegExp][] = [
-    ["401", { async callStructured() { throw new AiCallError(`OpenAI API가 HTTP 401로 응답했습니다: ${BODY_LEAK} ${FAKE_KEY}`, "http", 401, null, "invalid_api_key"); } }, OPERATOR],
-    ["503", { async callStructured() { throw new AiCallError(`HTTP 503 ${BODY_LEAK}`, "http", 503); } }, RETRY],
-    ["형식", { async callStructured() { throw new AiOutputError(`JSON 아님: ${BODY_LEAK}`); } }, RETRY],
+  const cases: [string, AiTransport, RegExp, boolean][] = [
+    ["401", { async callStructured() { throw new AiCallError(`OpenAI API가 HTTP 401로 응답했습니다: ${BODY_LEAK} ${FAKE_KEY}`, "http", 401, null, "invalid_api_key"); } }, OPERATOR, false],
+    ["503", { async callStructured() { throw new AiCallError(`HTTP 503 ${BODY_LEAK}`, "http", 503); } }, RETRY, true],
+    ["형식", { async callStructured() { throw new AiOutputError(`JSON 아님: ${BODY_LEAK}`); } }, RETRY, true],
   ];
-  for (const [what, transport, pattern] of cases) {
+  for (const [what, transport, pattern, retryable] of cases) {
     const ctx = makeTestCtx();
     const e = estimateMeetingDraft(ctx, input);
     const error = console.error;
@@ -410,6 +413,8 @@ test("회의 초안 실패도 같은 분류 문장: 401은 운영자 안내, 503
         assert.match(err.message, /^회의 초안을 만들지 못했습니다\. /);
         assert.match(err.message, pattern, what);
         assertClean(err.message, what);
+        assert.ok(err instanceof AiFailedError, `${what}: 다시 시도 가능 여부를 싣는 오류`);
+        assert.equal(err.retryable, retryable, `${what}: retryable`);
         return true;
       });
       assert.equal(serverActiveAiCalls(ctx), 0, `${what}: 실패한 회의 초안은 자리를 돌려준다`);
@@ -418,4 +423,94 @@ test("회의 초안 실패도 같은 분류 문장: 401은 운영자 안내, 503
       ctx.db.close();
     }
   }
+});
+
+// ── 다시 시도 가능 여부(retryable): 실행 기록 뷰와 회의 초안 실패 응답 ──────────────
+
+/** 늘 같은 오류를 던지는 전송으로 실행 하나를 돌린다. compress는 본인 전용(privateTo 여는 사람) 실행이다. */
+async function failRun(reply: Error, stage: "cases" | "compress" = "cases") {
+  let ctxRef: Ctx | null = null;
+  const transport: AiTransport = { async callStructured() { throw reply; } };
+  const ctx = makeTestCtx({ ai: createAiRunner({ getCtx: () => ctxRef!, transport }) });
+  ctxRef = ctx;
+  const m = meeting(ctx);
+  if (stage === "compress") dispatch(ctx, m.organizer, { type: "save-response", agendaId: m.agendaId, thought: "내 생각", blocker: null, expectedRevision: null });
+  const error = console.error;
+  console.error = () => {};
+  let runId: string;
+  try {
+    runId = transaction(ctx.db, () => createRun(ctx, m.organizer, stage === "cases" ? { stage: "cases", agendaId: m.agendaId } : { stage: "compress", agendaId: m.agendaId }));
+    ctx.ai.start(runId);
+    await ctx.ai.drain();
+  } finally {
+    console.error = error;
+  }
+  return { ctx, ...m, runId };
+}
+
+test("실행 기록 retryable: 401·403·결제 비활성·사용 한도·설정은 false, 429·5xx·시간 초과·형식 오류·입력 과다는 true. 뷰와 ai.failed 이벤트가 같은 값", async () => {
+  const cases: [string, Error, boolean][] = [
+    ["401", new AiCallError("x", "http", 401, null, "invalid_api_key"), false],
+    ["403", new AiCallError("x", "http", 403), false],
+    ["429 결제 비활성", new AiCallError("x", "http", 429, null, "billing_not_active"), false],
+    ["429 사용 한도", new AiCallError("x", "http", 429, null, "insufficient_quota"), false],
+    ["설정(CLI·키 없음)", new AiCallError("x", "config"), false],
+    ["429 일시 과부하", new AiCallError("x", "http", 429, null, "rate_limit_exceeded"), true],
+    ["503", new AiCallError("x", "http", 503), true],
+    ["시간 초과", new AiCallError("x", "timeout"), true],
+    ["형식 오류", new AiOutputError("JSON 아님"), true],
+    ["입력 과다 413", new AiCallError("x", "http", 413), true],
+    ["입력 과다 400 컨텍스트 길이", new AiCallError("x", "http", 400, null, "context_length_exceeded"), true],
+  ];
+  for (const [what, reply, retryable] of cases) {
+    const { ctx, organizer, runId } = await failRun(reply);
+    const run = getMeetingView(ctx, organizer).runs.find((r) => r.id === runId);
+    assert.equal(run?.status, "failed", what);
+    assert.equal(run?.retryable, retryable, `${what}: 뷰`);
+    assert.equal(run?.error, describeAiFailure(reply instanceof AiCallError ? reply : { kind: "format" }).message, `${what}: 문장은 그대로`);
+    const ev = list(ctx.db, "events", { targetId: runId, type: "ai.failed" })[0];
+    assert.equal(ev.payload.retryable, retryable, `${what}: 이벤트`);
+    ctx.db.close();
+  }
+  assert.equal(isRetryable("input"), true, "입력 문제는 자료를 줄여 다시 시도한다");
+  assert.equal(isRetryable("notice"), true, "앱 안내 문장은 지금처럼 다시 시도를 둔다");
+});
+
+test("retryable 기본값: 분류가 없는 과거 실패 이벤트, 이벤트 없이 닫힌 행(서버 재시작), 실패가 아닌 실행은 true", async () => {
+  const { ctx, organizer, agendaId, runId } = await failRun(new AiCallError("x", "http", 401, null, "invalid_api_key"));
+  assert.equal(getMeetingView(ctx, organizer).runs.find((r) => r.id === runId)?.retryable, false);
+  // 이 변경 전에 저장된 실패: ai.failed payload에 retryable이 없다. 스키마는 그대로다.
+  ctx.db.prepare("UPDATE events SET payload = ? WHERE targetId = ? AND type = 'ai.failed'")
+    .run(JSON.stringify({ stage: "cases", error: AI_FAILURE_MESSAGES.operator(401), calls: 1 }), runId);
+  assert.equal(getMeetingView(ctx, organizer).runs.find((r) => r.id === runId)?.retryable, true, "과거 이벤트");
+  const queued = transaction(ctx.db, () => createRun(ctx, organizer, { stage: "cases", agendaId }));
+  assert.equal(getMeetingView(ctx, organizer).runs.find((r) => r.id === queued)?.retryable, true, "대기 중");
+  closeInterruptedRuns(ctx.db, ctx.now());
+  const closed = getMeetingView(ctx, organizer).runs.find((r) => r.id === queued);
+  assert.equal(closed?.status, "failed");
+  assert.equal(closed?.retryable, true, "이벤트 없이 닫힌 행");
+  ctx.db.close();
+});
+
+test("본인 전용 실행의 retryable은 본인 뷰에만: 다른 참석자 뷰에는 그 실행·이벤트가 없다", async () => {
+  const { ctx, organizer, other, runId } = await failRun(new AiCallError("x", "http", 401, null, "invalid_api_key"), "compress");
+  const mine = getMeetingView(ctx, organizer).runs.find((r) => r.id === runId);
+  assert.equal(mine?.privateTo, organizer.participantId);
+  assert.equal(mine?.retryable, false);
+  const theirs = getMeetingView(ctx, other);
+  assert.ok(!theirs.runs.some((r) => r.id === runId), "실행 없음");
+  assert.ok(!JSON.stringify(theirs).includes(runId), "실행 id가 이벤트에도 없음");
+  ctx.db.close();
+});
+
+test("회의 초안 실패 응답: error.retryable을 싣는다(502). 그 밖의 오류 응답에는 없다", async () => {
+  const read = async (r: Response) => ({ status: r.status, body: (await r.json()) as { ok: boolean; error: Record<string, unknown> } });
+  const operator = await read(toErrorResponse(new AiFailedError("운영자 문장", false)));
+  assert.equal(operator.status, 502);
+  assert.deepEqual(operator.body, { ok: false, error: { code: "ai_failed", message: "운영자 문장", retryable: false } });
+  const retry = await read(toErrorResponse(new AiFailedError("다시 시도 문장", true)));
+  assert.equal(retry.body.error.retryable, true);
+  const other = await read(toErrorResponse(invalid("잘못된 요청")));
+  assert.equal(other.status, 422);
+  assert.equal("retryable" in other.body.error, false);
 });

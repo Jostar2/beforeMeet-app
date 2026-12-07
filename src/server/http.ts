@@ -45,7 +45,12 @@ function asDomainError(error: unknown): DomainError | null {
 
 export function toErrorResponse(error: unknown): Response {
   const domain = asDomainError(error);
-  if (domain) return errorResponse(domain.code, domain.message);
+  if (domain) {
+    // AI 실패(src/ai/failure.ts AiFailedError)는 화면이 "다시 시도"를 둘지 함께 보낸다.
+    const retryable = (domain as { retryable?: unknown }).retryable;
+    if (typeof retryable === "boolean") return jsonResponse({ ok: false, error: { code: domain.code, message: domain.message, retryable } }, HTTP_STATUS[domain.code]);
+    return errorResponse(domain.code, domain.message);
+  }
   // 스택만 남긴다. 요청 본문·토큰·헤더는 남기지 않는다.
   console.error(error instanceof Error ? (error.stack ?? `${error.name}: ${error.message}`) : "Error가 아닌 값이 던져짐");
   return errorResponse("internal", "서버 오류가 났습니다.");

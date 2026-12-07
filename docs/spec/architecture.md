@@ -78,7 +78,7 @@ evals/           합성 시나리오, 평가 실행기
 | `GET /api/demo` | 없음 | `{ok: true, enabled}`. `BM_DEMO=0`이면 `enabled: false` |
 | `POST /api/demo` | 없음(같은 출처) | 혼자 체험 회의 만들기. 본문 없음(`{}` 허용). 201 `{ok, meetingId, token, path: "/p/<token>"}`(방문자 링크만, 합성 참석자 링크 없음). 꺼짐 `not_found`(404), 한도 초과 `rate_limited`(429) |
 
-오류 코드: `unauthorized`(401), `forbidden`(403), `not_found`(404), `conflict`(409, revision 불일치), `invalid`(422, 검증·불변 조건 위반), `rate_limited`(429), `ai_failed`(502), `internal`(500). 메시지는 한국어 사용자 문장.
+오류 코드: `unauthorized`(401), `forbidden`(403), `not_found`(404), `conflict`(409, revision 불일치), `invalid`(422, 검증·불변 조건 위반), `rate_limited`(429), `ai_failed`(502), `internal`(500). 메시지는 한국어 사용자 문장. 회의 초안의 `ai_failed`는 `error.retryable`(다시 시도 가능 여부)을 함께 싣는다(ai.md "실패 분류와 재시도").
 
 AI 명령(`run-extraction`, `generate-cases`, `run-comparison`, `draft-decision`)은 AiRun을 만들고 바로 `result: {runId}`로 응답한다. 클라이언트는 뷰의 `runs`에 실행 중인 것이 있으면 1.5초마다 `GET /api/view`를 다시 부른다.
 

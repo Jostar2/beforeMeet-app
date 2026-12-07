@@ -1,5 +1,6 @@
 // AI 실패 → 사용자 문장. 명세: docs/spec/ai.md "실패 분류와 재시도"
 // 사용자 문장에는 키, 호출 주소, 제공사 응답 본문을 넣지 않는다. 서버 로그에는 failureLogTag(종류·상태 코드·제공사 오류 코드)만 남긴다.
+import { DomainError } from "@/domain/errors";
 import type { AiFailureKind } from "./transport";
 
 /**
@@ -14,6 +15,19 @@ export type AiFailureAction = "retry" | "input" | "operator" | "notice";
 export interface AiFailureNotice {
   action: AiFailureAction;
   message: string;
+}
+
+/**
+ * 화면에 "다시 시도"를 둘지. 운영자 조치가 필요한 실패만 false다(입력 문제는 자료를 줄여 다시 시도한다).
+ * 실행 기록 뷰(retryable)와 회의 초안 실패 응답(error.retryable)이 쓴다. 문장이 이미 말하는 것보다 많은 정보를 담지 않는다.
+ */
+export const isRetryable = (action: AiFailureAction): boolean => action !== "operator";
+
+/** 회의 초안 AI 실패. HTTP 응답에 error.retryable을 함께 싣는다(src/server/http.ts toErrorResponse). */
+export class AiFailedError extends DomainError {
+  constructor(message: string, public readonly retryable: boolean) {
+    super("ai_failed", message);
+  }
 }
 
 /** 서버 전체 동시 실행 상한에 걸렸을 때(src/server/limits.ts AI_LIMITS.concurrentPerServer). */

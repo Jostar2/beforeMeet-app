@@ -13,7 +13,7 @@ import type {
   ActionItem, AgendaItem, AiRun, Alignment, CaseAnswer, Concern, Decision, Divergence, DomainEvent, Id, Paraphrase, Ref, StanceCard, Summary,
 } from "@/domain/types";
 import type {
-  BriefContent, BriefVersionView, CaseView, MeetingView, MyPasteView, MyResponseView, ParticipantView, Phase, Readiness, RefView, Todo,
+  AiRunView, BriefContent, BriefVersionView, CaseView, MeetingView, MyPasteView, MyResponseView, ParticipantView, Phase, Readiness, RefView, Todo,
 } from "@/domain/view-types";
 
 const RECENT_RUNS = 20;
@@ -194,9 +194,16 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
   const activeRuns = query(db, "aiRuns", `meetingId = ? AND ${runScope} AND status IN ('queued', 'running')`, [mid, meId], "ORDER BY startedAt DESC, rowid DESC");
   const runIds = new Set(recentRuns.map((r) => r.id));
   // request(실행기 내부용 요청 기록)는 내보내지 않는다.
-  const runs: AiRun[] = [...recentRuns, ...activeRuns.filter((r) => !runIds.has(r.id))]
+  const visibleRuns: AiRun[] = [...recentRuns, ...activeRuns.filter((r) => !runIds.has(r.id))]
     .sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0))
     .map(({ request: _request, ...run }) => { void _request; return run; });
+  // 다시 시도 가능 여부는 그 실행의 ai.failed 이벤트(실행과 같은 privateTo)에 남는다. 이미 보이는 실행만 찾는다.
+  // 기록이 없는 과거 실패 행, 이벤트 없이 닫힌 행(서버 재시작 등)은 다시 시도 가능으로 본다.
+  const failedIds = visibleRuns.filter((r) => r.status === "failed").map((r) => r.id);
+  const notRetryable = new Set(failedIds.length === 0 ? [] : query(db, "events",
+    `meetingId = ? AND type = 'ai.failed' AND targetId IN (${failedIds.map(() => "?").join(", ")})`, [mid, ...failedIds])
+    .filter((e) => e.payload.retryable === false).map((e) => e.targetId));
+  const runs: AiRunView[] = visibleRuns.map((r) => ({ ...r, retryable: !notRetryable.has(r.id) }));
   // 제출 전: 내 이벤트, 회의 구성 이벤트, 남의 제출 사실만.
   const timelineScope = gate
     ? "(privateTo IS NULL OR privateTo = ?)"

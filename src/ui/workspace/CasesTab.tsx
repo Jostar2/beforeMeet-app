@@ -3,7 +3,7 @@
 // 화면 규칙(ui-rules 1·6절): 탭 맨 위에 "지금 상태 한 줄 + 다음 행동 1개"(진한 주 버튼은 이것 하나), 아래에 안건별 섹션.
 // 다른 안건의 할 일은 그 안건 안에 상자 없는 한 줄과 보조 버튼으로. 참고 자료(입장 카드, 회의 목적 비교)는 접는다.
 import { ListPlus, Search, Target } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
@@ -45,6 +45,26 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [dialog, setDialog] = useState<{ kind: CaseDialog; c: CaseView } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // 대화상자로 사례를 열거나 공개한 뒤의 포커스. 대화상자는 닫히며 연 버튼으로 포커스를 돌려준다(Dialog).
+  // 그 버튼이 사라졌으면(행의 "열기" 등) 포커스가 body로 떨어지므로 그 사례 행으로 옮긴다. 대화상자가 닫힌 커밋의 효과에서 보므로
+  // (자식 Dialog의 효과가 먼저 돈다) 프레임 시각에 기대지 않고, 이미 다른 곳(다음 행동 버튼 등)에 있는 포커스를 늦게 빼앗지 않는다.
+  const [rowFocus, setRowFocus] = useState<{ caseId: string; seq: number } | null>(null);
+  useEffect(() => {
+    if (!rowFocus) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    document.getElementById(rowFocus.caseId)?.focus();
+  }, [rowFocus]);
+  // "답하기" → 그 사례의 답 칸. 행을 펼친 커밋의 효과에서 옮긴다(답 칸이 실제로 붙고 펼쳐진 뒤, 프레임 시각에 기대지 않는다).
+  // 누를 때마다 한 번만 본다: 그 커밋에 답 칸이 없으면(그 사이 공개되는 등) 나중에 포커스를 빼앗지 않는다.
+  const [answerFocus, setAnswerFocus] = useState<{ caseId: string; seq: number } | null>(null);
+  useEffect(() => {
+    if (!answerFocus) return;
+    const el = document.getElementById(answerFieldId(answerFocus.caseId));
+    if (!el || el.closest("[hidden]")) return;
+    el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
+  }, [answerFocus]);
 
   const steps = view.agenda.map((a) => ({ agendaId: a.id, step: agendaStepOf(view, a.id) }));
   const top = tabStep(steps, focusId);
@@ -62,7 +82,7 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
       const c = view.agenda.flatMap((a) => view.cases.filter((x) => x.agendaId === a.id)).find((x) => needsMyAnswer(x, me));
       if (!c) return;
       setOpen(c.id, true);
-      requestAnimationFrame(() => { const el = document.getElementById(answerFieldId(c.id)); el?.scrollIntoView({ block: "center" }); el?.focus({ preventScroll: true }); });
+      setAnswerFocus((f) => ({ caseId: c.id, seq: (f?.seq ?? 0) + 1 }));
     },
     onOpenDraft: (caseId) => { const c = view.cases.find((x) => x.id === caseId); if (c) openDialog("open", c); },
     onRun: () => setNotice(null) });
@@ -86,7 +106,7 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
         <CaseDialogs view={view} send={send} target={dialog} onClose={() => setDialog(null)}
           onDone={(message, caseId) => {
             setNotice(message);
-            if (caseId) { setOpen(caseId, true); requestAnimationFrame(() => document.getElementById(caseId)?.focus()); }
+            if (caseId) { setOpen(caseId, true); setRowFocus((f) => ({ caseId, seq: (f?.seq ?? 0) + 1 })); }
           }} />
       ) : null}
     </div>

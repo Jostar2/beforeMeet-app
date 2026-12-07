@@ -5,8 +5,8 @@ import { FilePen, Save, Stamp } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { refKey } from "@/domain/ids";
-import type { AgendaItem, AiRun, Decision, Divergence } from "@/domain/types";
-import type { MeetingView, PrecedentListItem } from "@/domain/view-types";
+import type { AgendaItem, Decision, Divergence } from "@/domain/types";
+import type { AiRunView, MeetingView, PrecedentListItem } from "@/domain/view-types";
 import { errorMessage, isApiError } from "../../api";
 import { isValidCalendarDate } from "../../format";
 import { Alert, LiveRegion } from "../../kit/Alert";
@@ -101,7 +101,7 @@ export interface DecisionEditorProps {
   send: TabProps["send"];
   precedents: PrecedentListItem[] | null;
   precedentsError: string | null;
-  run: AiRun | null;
+  run: AiRunView | null;
   onApproved: (result: { code?: string; precedentId?: string }) => void;
 }
 
