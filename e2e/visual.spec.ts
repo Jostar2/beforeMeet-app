@@ -39,7 +39,11 @@ type Screen = {
   tab: string; file: string; name: string; seed?: SeedOptions; ready: (p: Page) => Promise<void>;
   /** 씨앗 단계(기본 approved)와 찍기 전 준비(명령) */
   stage?: Stage; prepare?: (api: APIRequestContext, seeded: Seeded) => Promise<void>;
+  /** 같은 값을 가진 장면끼리 씨앗 회의 하나를 같이 쓴다(보기만 하고 서버 상태를 바꾸지 않는 장면만). e2e 서버의 회의 만들기 한도(시간당 30) 때문이다. */
+  share?: string;
 };
+
+const shared = new Map<string, Seeded>();
 
 /** 공개된 사례(첫 사례만)로 안건의 갈린 지점 찾기를 돌려 후보를 남긴다(고정 응답, 분류하지 않는다). */
 async function compareFirstAgenda(api: APIRequestContext, seeded: Seeded) {
@@ -52,11 +56,11 @@ const SCREENS: Screen[] = [
   { tab: "overview", file: "overview", name: "개요", ready: (p: Page) => expect(p.getByRole("region", { name: "안건" })).toBeVisible() },
   { tab: "stance", file: "stance", name: "내 입장", ready: (p: Page) => expect(p.locator("#stance-share")).toBeVisible() },
   {
-    tab: "cases", file: "cases", name: "사례(갈린 행·잠긴 행)", seed: ONE_REVEALED,
+    tab: "cases", file: "cases", name: "사례(갈린 행·잠긴 행)", seed: ONE_REVEALED, share: "one-revealed",
     ready: async (p: Page) => { await expect(caseRows(p).filter({ hasText: /갈린 지점 \d+ · / })).toHaveCount(1); await expect(caseRows(p).filter({ hasText: "제출 3/4" })).toHaveCount(1); },
   },
   {
-    tab: "cases", file: "cases-split", name: "사례 갈린 행 펼침(요지 목록·갈림 칸)", seed: ONE_REVEALED,
+    tab: "cases", file: "cases-split", name: "사례 갈린 행 펼침(요지 목록·갈림 칸)", seed: ONE_REVEALED, share: "one-revealed",
     ready: async (p: Page) => {
       const row = caseRows(p).filter({ hasText: /갈린 지점 \d+ · / });
       await row.locator("button[aria-expanded]").first().click();
@@ -86,7 +90,8 @@ test.describe("화면 기준선: 여는 사람 · approved · 1280px", () => {
     test(`${s.name}`, async ({ page, request }, info) => {
       const file = `${s.file}.png`;
       test.skip(!!process.env.CI && !fs.existsSync(info.snapshotPath(file)), `${process.platform} 기준 이미지가 없습니다(${path.relative(process.cwd(), info.snapshotPath(file))}).`);
-      const seeded = await seedMeeting(request, s.stage ?? "approved", s.seed);
+      const seeded = (s.share && shared.get(s.share)) || await seedMeeting(request, s.stage ?? "approved", s.seed);
+      if (s.share) shared.set(s.share, seeded);
       if (s.prepare) await s.prepare(request, seeded);
       await page.clock.setFixedTime(CLOCK);
       await page.route("**/api/**", pinApi);
