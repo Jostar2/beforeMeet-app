@@ -212,3 +212,18 @@ svg { display: block; flex-shrink: 0; }
 [data-role-tone="4"] { --tone: var(--role-4); --tone-soft: var(--role-4-soft); --tone-text: var(--role-4-text); }
 [data-role-tone="5"] { --tone: var(--role-5); --tone-soft: var(--role-5-soft); --tone-text: var(--role-5-text); }
 [data-role-tone="6"] { --tone: var(--role-6); --tone-soft: var(--role-6-soft); --tone-text: var(--role-6-text); }
+
+/* 작업공간 틀(E4 2차, 2026-12-07). ui-rules 11절 "작업공간 틀". 쓰는 곳은 그 절의 토큰 줄에 적는다(기존 줄은 그대로 두고 덧붙인다).
+ * - 탭 본문 최대 폭: 문서 한 열(--doc-w 800)과 속성 열을 합친 폭. 머리·탭·본문이 같은 왼쪽 선에서 시작한다.
+ * - 섹션 간격: 탭 안의 큰 덩어리 사이 32, 덩어리 안 16.
+ * - 카드 안쪽 여백: 독립 객체 24(좁으면 20), 작은 카드 16. Card·FailureNote가 같은 값을 쓴다. */
+:root {
+  --ws-body-w: 1120px;
+  --ws-section-gap: var(--space-6);
+  --ws-block-gap: var(--space-4);
+  --card-pad: var(--space-5);
+  --card-pad-sm: var(--space-4);
+  /* 불러오는 중 자리 표시(Skeleton)의 고정 모양 면 */
+  --skeleton: var(--sunken);
+}
+@media (max-width: 540px) { :root { --card-pad: 20px; --ws-section-gap: var(--space-5); } }
