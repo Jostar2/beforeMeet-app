@@ -150,7 +150,10 @@ async function casebookTotal(page: Page): Promise<number> {
 
 const agendaBoard = (page: Page, question: string): Locator => page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: question, exact: true }) });
 
-test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 → 이의 → 결정 → 판례", async ({ browser }) => {
+test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 → 이의 → 결정 → 판례", async ({ browser, baseURL }) => {
+  // e2e 서버 주소(playwright.config.ts, 포트는 BM_E2E_PORT). 발급 링크가 이 서버(127.0.0.1)를 가리키는지 본다.
+  const linkPattern = new RegExp(`^${(baseURL ?? "").replace(/[.]/g, "\\.")}/p/[^/]+$`);
+  expect(baseURL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
   const people: Person[] = [];
   for (const p of PEOPLE) people.push({ ...p, page: await newPage(browser) });
   const [pm, design, backend, infra] = people;
@@ -168,7 +171,7 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(send.getByText("이 서버는 이 컴퓨터에서만 열립니다.", { exact: false })).toBeVisible();
     for (const p of [design, backend, infra]) {
       const url = await send.getByLabel(`${p.name} · ${p.role}`).inputValue();
-      expect(url).toMatch(/^http:\/\/127\.0\.0\.1:3020\/p\/[^/]+$/);
+      expect(url).toMatch(linkPattern);
       urls.set(p, url);
       await p.page.goto(url);
       await expect(p.page.getByRole("heading", { level: 1, name: "[합성] 결제 실패 처리 사전 조율" })).toBeVisible();
