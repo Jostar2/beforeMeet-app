@@ -212,7 +212,7 @@ function measurePage(clipH) {
   const isJourneyNavigation = (el) => !!el.closest('nav[aria-label="회의 진행 단계"]');
   const isButtonLike = (el) => el.getAttribute("role") !== "combobox" && (el.tagName === "BUTTON" || el.getAttribute("role") === "button" || (el.tagName === "A" && mods(el).some((m) => /^Button\.button$/.test(m))));
   // 펼침 트리거(ui-rules 13절): 면·테두리가 없고 화살표와 글자로 된 펼침 트리거(aria-expanded)는 첫 화면 버튼 수에 세지 않는다
-  // (작업공간 머리 "회의 정보", 체험 완료 띠 "지나온 단계"). 면·테두리는 가만히 있을 때의 계산값으로 본다.
+  // (작업공간 머리 "회의 정보", 체험 완료 띠 "지나온 단계", 결정 카드 "근거 · …" 줄). 면·테두리는 가만히 있을 때의 계산값으로 본다.
   const noSurface = (el) => {
     const s = getComputedStyle(el);
     const clear = (c) => c === "transparent" || /rgba\(.*, 0\)$/.test(c);
