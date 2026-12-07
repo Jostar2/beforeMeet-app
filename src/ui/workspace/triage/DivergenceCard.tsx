@@ -27,6 +27,8 @@ export interface DivergenceCardProps {
   level?: 2 | 3 | 4;
   /** 펼치지 않아도 보일 인용 수. 나머지는 "근거 n개 더 보기"로 접는다. */
   quoteLimit?: number;
+  /** 윗줄에 "안건 n"을 쓸지(사례 탭처럼 안건 안에 있으면 끈다) */
+  showAgenda?: boolean;
   /** 윗줄 오른쪽의 조용한 상태 Label 하나(없으면 그리지 않는다) */
   status?: ReactNode;
   /** 윗줄 메타 끝에 붙일 것(확정한 사람 등) */
@@ -39,7 +41,7 @@ export interface DivergenceCardProps {
   footer?: ReactNode;
 }
 
-export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLimit = 3, status, meta = [], titleAction, children, footer }: DivergenceCardProps) {
+export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLimit = 3, showAgenda = true, status, meta = [], titleAction, children, footer }: DivergenceCardProps) {
   const mark = splitMarkOf(d);
   const quotes = splitQuotes(view, d.citations, quoteLimit);
   const H = level ? (`h${level}` as const) : "p";
@@ -48,7 +50,7 @@ export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLi
       <div className={styles.top}>
         {mark ? <Label tone="accent">{mark}</Label> : null}
         <span className={styles.category}>{CATEGORY_LABEL[d.category]}</span>
-        <Meta as="span" className={styles.meta} items={[ORIGIN_LABEL[d.origin], agendaLabel(view, d.agendaId), d.evidenceChanged ? "근거 변경됨" : null, ...meta]} />
+        <Meta as="span" className={styles.meta} items={[ORIGIN_LABEL[d.origin], showAgenda ? agendaLabel(view, d.agendaId) : null, d.evidenceChanged ? "근거 변경됨" : null, ...meta]} />
         {status ? <span className={styles.status}>{status}</span> : null}
       </div>
       <div className={styles.titleRow}>

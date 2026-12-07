@@ -6,11 +6,11 @@ import { useEffect, useId, useState } from "react";
 import type { Divergence } from "@/domain/types";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Label } from "../../kit/Label";
-import { Meta } from "../../kit/Meta";
-import { CATEGORY_LABEL, DIVERGENCE_STATUS_LABEL, ORIGIN_LABEL } from "../../labels";
+import { DIVERGENCE_STATUS_LABEL } from "../../labels";
+import { DivergenceCard } from "../triage/DivergenceCard";
 import styles from "./cases.module.css";
 import { RevealedRoles } from "./CaseRoles";
-import { answerColumns, caseSplits, personOf, splitLabel } from "./model";
+import { answerColumns, caseSplits, personOf } from "./model";
 
 export interface RevealedAnswersProps {
   view: MeetingView;
@@ -37,19 +37,14 @@ export function RevealedAnswers({ view, c, title = "공개된 답", only, showSp
         <h4 id={titleId} className={styles.sectionTitle}>{title} <span className={styles.count}>{columns.length}명</span></h4>
       </div>
       {showSplits && splits.length > 0 ? (
+        // 갈린 지점 요지(E4 2차, 담당 B): 분류함과 같은 카드 언어(갈림 표시 · 분류 · 출처 → 갈림 문장 → 근거 인용 카드). 상자 없이 구분선.
+        // 참석자에게는 서버가 수락된 것만 준다("갈림"). 여는 사람에게는 후보·보류도 "갈림 후보"로(보류는 상태 하나를 더).
         <ul className={styles.splits} aria-label="이 사례의 갈린 지점">
           {splits.map((d) => (
             <li key={d.id} className={styles.split}>
-              <Label tone="accent">{splitLabel(d)}</Label>
-              <div className={styles.splitText}>
-                <p className={styles.splitSummary}>{d.summary}</p>
-                <Meta items={[
-                  CATEGORY_LABEL[d.category],
-                  d.participantIds.map((id) => { const p = personOf(view, id); return p.roleLabel ? `${p.roleLabel} ${p.name}` : p.name; }).join(" · ") || null,
-                  ORIGIN_LABEL[d.origin],
-                  DIVERGENCE_STATUS_LABEL[d.status],
-                ]} />
-              </div>
+              <DivergenceCard view={view} d={d} size="md" showAgenda={false}
+                status={d.status === "snoozed" ? <Label>{DIVERGENCE_STATUS_LABEL.snoozed}</Label> : null}
+                meta={[d.participantIds.map((id) => { const p = personOf(view, id); return p.roleLabel ? `${p.roleLabel} ${p.name}` : p.name; }).join(" · ") || null]} />
             </li>
           ))}
         </ul>

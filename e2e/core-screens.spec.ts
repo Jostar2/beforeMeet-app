@@ -77,7 +77,13 @@ test("공개 뒤 갈린 지점: 근거로 인용된 답 칸에만 '갈림'이 �
 
     const toggle = split.locator("button[aria-expanded]").first();
     if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    await expect(split.getByRole("list", { name: "이 사례의 갈린 지점" }).getByRole("listitem")).toHaveCount(2);
+    // 요지 항목(바로 아래 li)은 2개. 각 항목 안에는 그 갈린 지점이 근거로 인용한 것만 인용 카드로 있다(1번: PM·백엔드의 공개된 답).
+    const splitItems = split.getByRole("list", { name: "이 사례의 갈린 지점" }).locator(":scope > li");
+    await expect(splitItems).toHaveCount(2);
+    const firstQuotes = splitItems.filter({ hasText: "한 참석자만 아는 제약" }).getByRole("list", { name: "갈렸다고 본 근거" }).getByRole("listitem");
+    await expect(firstQuotes).toHaveCount(2);
+    await expect(firstQuotes.filter({ hasText: `${pm.roleLabel} · ${pm.name} · 공개된 답` })).toHaveCount(1);
+    await expect(firstQuotes.filter({ hasText: `${backend.roleLabel} · ${backend.name} · 공개된 답` })).toHaveCount(1);
     // 1번 후보는 PM(첫 답)과 백엔드(세 번째 답)의 답을 인용했다. 2번 후보는 카드만 인용해 답 칸에는 붙지 않는다.
     await expect(header(split, pm)).toHaveText(/^갈림/);
     await expect(header(split, backend)).toHaveText(/^갈림/);
