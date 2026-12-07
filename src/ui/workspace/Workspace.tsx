@@ -105,10 +105,13 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
   const [navSeq, setNavSeq] = useState(0);
   const decisions = view.decisions;
 
+  // seenUrlTab은 URL이 실제로 가진 값만 따른다(여기서 next로 바꾸지 않는다). next로 바꾸면 URL이 아직 옛 탭인 같은 렌더에서
+  // 위의 "URL이 바뀌었다" 조정이 탭을 옛 값으로 되돌려, 탭이 router.replace(전환)가 URL을 바꾼 다음 프레임에야 바뀌었다.
+  // 그 한 프레임 사이 누른 Tab이 옛 탭 안에서 움직이고, 그 자리가 사라진 뒤 대상 포커스가 따라와 다음 Enter가 엉뚱한 곳에 떨어졌다.
+  // 이제 탭은 누른 이벤트의 렌더에서 바로 바뀌고, 뒤따라 URL이 같은 값이 되면 조정은 같은 탭을 다시 고를 뿐이다.
   const changeTab = useCallback((next: WorkspaceTab, rawTarget: string | null = null) => {
     const targetId = resolveFocusId({ decisions }, next, rawTarget);
     setTab(next);
-    setSeenUrlTab(next);
     setNavSeq((n) => n + 1);
     setFocus((f) => ({ id: targetId, seq: targetId ? f.seq + 1 : f.seq }));
     const params = new URLSearchParams(searchParams.toString());
@@ -122,15 +125,14 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
 
   // 화면 안 버튼(다음 행동·체험 안내)으로 탭을 옮기면 누른 버튼이 사라진다. 옮겨 간 탭이 대상에 포커스를 주지 않았으면
   // 키보드 위치를 잃지 않게 체험 안내(있으면) 또는 탭 내용으로 옮긴다. 탭 줄에서 옮길 때는 탭 버튼에 포커스가 남아 있어 건드리지 않는다.
+  // 탭을 옮긴 커밋의 효과에서 한 번 본다: 자식(옮겨 간 탭)의 효과가 먼저 돌아 대상 포커스가 이미 끝난 뒤다(navFocus).
+  // 고정 시간 뒤에 옮기면 그 사이 Tab·Enter를 누른 사람의 포커스가 잃은 순간(누른 버튼이 처리 중으로 꺼짐) 안내로 끌려갔다.
   useEffect(() => {
     if (navSeq === 0) return;
-    const timer = window.setTimeout(() => {
-      const active = document.activeElement;
-      if (active && active !== document.body) return;
-      const target = document.querySelector<HTMLElement>("[data-demo-step]") ?? document.getElementById(`ws-panel-${tab}`);
-      target?.focus({ preventScroll: true });
-    }, 200);
-    return () => window.clearTimeout(timer);
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const target = document.querySelector<HTMLElement>("[data-demo-step]") ?? document.getElementById(`ws-panel-${tab}`);
+    target?.focus({ preventScroll: true });
   }, [navSeq, tab]);
 
   const todoCount = (t: WorkspaceTab) => view.todos.filter((x) => x.tab === t).length;

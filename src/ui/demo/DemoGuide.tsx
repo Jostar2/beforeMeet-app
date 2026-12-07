@@ -4,6 +4,7 @@
 // 이 탭에 있으면 그 탭의 기존 다음 행동 버튼을 쓴다(체험 전용 명령을 만들지 않는다). 아래에 가려진 버튼이면 "바로 가기"로 스크롤한다.
 import Link from "next/link";
 import { ArrowRight, BookOpen, RotateCw } from "lucide-react";
+import { flushSync } from "react-dom";
 import type { MeetingView } from "@/domain/view-types";
 import { preferToken } from "../casebook/access";
 import { casebookPath, type WorkspaceTab } from "../format";
@@ -77,22 +78,14 @@ function jump(id: string): boolean {
 }
 
 /**
- * 탭이 대상(targetId)에 포커스를 준 뒤에 그 안의 다음 행동 버튼(followUp)으로 옮긴다. 시간을 정해 기다리지 않고
- * 화면 상태(대상이 그려져 포커스를 받았는지)를 프레임마다 본다. 3초 안에 대상이 포커스를 받지 못하면 버튼이 있을 때 그대로 옮긴다.
+ * 다른 탭의 대상(targetId)으로 옮긴 뒤 그 안의 다음 행동 버튼(followUp)까지 간다. 탭 이동을 그 자리에서 그려(flushSync)
+ * 옮겨 간 탭이 대상에 포커스를 준 커밋이 끝난 뒤 바로 버튼으로 옮긴다. 프레임마다 화면을 보며 기다리지 않는다(늦게 옮기지 않는다).
+ * 대상 탭이 대상에 포커스를 주지 못했으면(대상이 없음) 버튼으로 옮기지 않는다.
  */
-function jumpAfterFocus(targetId: string, followUp: string) {
-  let frames = 0;
-  const tick = () => {
-    frames += 1;
-    const target = document.getElementById(targetId);
-    const focused = !!target && document.activeElement === target;
-    if (focused || frames > 180) {
-      if (document.getElementById(followUp)) jump(followUp);
-      return;
-    }
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
+function navigateThenJump(navigate: TabProps["navigate"], tab: WorkspaceTab, targetId: string, followUp: string) {
+  flushSync(() => navigate(tab, targetId));
+  const target = document.getElementById(targetId);
+  if (target && document.activeElement === target && document.getElementById(followUp)) jump(followUp);
 }
 
 export function DemoGuide({ view, token, tab, navigate }: { view: MeetingView; token: string; tab: WorkspaceTab; navigate: TabProps["navigate"] }) {
@@ -104,11 +97,11 @@ export function DemoGuide({ view, token, tab, navigate }: { view: MeetingView; t
   // 개요의 "지금 상태 + 다음 행동"이 이미 같은 탭으로 보내면(서버 할 일 첫째) 같은 이동 버튼을 하나 더 두지 않는다.
   const overviewLeads = tab === "overview" && view.todos[0]?.tab === p.tab;
   // 다른 탭으로 옮긴 뒤 포커스는 그 탭이 대상(targetId)에 주고, 대상이 없으면 작업공간이 이 안내로 옮긴다.
-  // 분류는 대상 후보의 상세가 열린 뒤 그 아래 "수락" 버튼까지 옮긴다(좁은 화면에서 상세 위쪽만 보이고 끝나지 않게).
+  // 분류는 대상 후보의 상세가 열린 뒤 그 아래 "수락" 버튼까지 옮긴다(좁은 화면에서 상세 위쪽만 보이고 끝나지 않게). 누른 그 자리에서 끝난다.
   const followUp = p.key === "triage" ? "triage-accept-submit" : null;
   const go = () => {
-    navigate(p.tab, p.targetId);
-    if (followUp && p.targetId) jumpAfterFocus(p.targetId, followUp);
+    if (followUp && p.targetId) navigateThenJump(navigate, p.tab, p.targetId, followUp);
+    else navigate(p.tab, p.targetId);
   };
   let action = null;
   if (overviewLeads) action = null;

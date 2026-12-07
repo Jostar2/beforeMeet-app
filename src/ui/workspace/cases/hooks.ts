@@ -1,6 +1,7 @@
 // 사례·분류함 탭 공용 훅: 명령 실행 상태, navigate로 들어온 항목 보이기.
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../api";
+import { useNavigationFocus } from "../navFocus";
 
 export interface ActionState {
   pending: boolean;
@@ -47,16 +48,10 @@ export function useRefocusWhenLost(): (id: string) => void {
   return useCallback((id: string) => setTarget((t) => ({ id, seq: (t?.seq ?? 0) + 1 })), []);
 }
 
-/** focusId 요소(id 속성)를 보이게 하고 포커스한다. 요소는 tabIndex={-1}을 가져야 한다. */
+/**
+ * focusId 요소(id 속성)를 보이게 하고 포커스한다(navFocus 규칙: 들어온 커밋에서 바로, 다음 프레임에 늦게 옮기지 않는다).
+ * 다음 프레임에 옮기면 탭을 옮긴 직후 Tab·Enter를 누른 사람의 포커스를 빼앗아 Enter가 엉뚱한 곳에 떨어졌다.
+ */
 export function useFocusTarget(focusId: string | null, ready = true): void {
-  useEffect(() => {
-    if (!focusId || !ready) return;
-    const frame = requestAnimationFrame(() => {
-      const el = document.getElementById(focusId);
-      if (!el) return;
-      el.scrollIntoView({ block: "start" });
-      el.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [focusId, ready]);
+  useNavigationFocus(focusId, { ready, block: "start" });
 }

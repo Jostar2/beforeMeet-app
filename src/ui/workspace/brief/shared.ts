@@ -1,27 +1,16 @@
 "use client";
 // 브리프·결정 탭이 함께 쓰는 작은 도구. 담당: B3.
-import { useEffect } from "react";
+
 import type { MeetingView } from "@/domain/view-types";
 import { meetingPath, personShort, type WorkspaceTab } from "../../format";
+import { useNavigationFocus } from "../navFocus";
 
-/** navigate로 들어온 항목(id 속성 = focusId)을 보이게 하고 포커스를 옮긴다. 대상 요소는 tabIndex={-1}을 가진다. */
+/**
+ * navigate로 들어온 항목(id 속성 = focusId)을 보이게 하고 포커스를 옮긴다. 대상 요소는 tabIndex={-1}을 가진다.
+ * 규칙은 navFocus 한 곳(들어온 커밋에서 바로, 대상이 늦게 생기면 포커스를 잃었을 때만). 프레임마다 다시 찾지 않는다.
+ */
 export function useFocusTarget(focusId: string | null): void {
-  useEffect(() => {
-    if (!focusId) return;
-    let tries = 0;
-    let frame = 0;
-    const go = () => {
-      const el = document.getElementById(focusId);
-      if (el) {
-        el.scrollIntoView({ block: "center" });
-        el.focus({ preventScroll: true });
-      } else if (tries++ < 5) {
-        frame = requestAnimationFrame(go);
-      }
-    };
-    go();
-    return () => cancelAnimationFrame(frame);
-  }, [focusId]);
+  useNavigationFocus(focusId, { block: "center" });
 }
 
 export interface People {

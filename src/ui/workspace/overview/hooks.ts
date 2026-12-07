@@ -2,6 +2,7 @@
 // 개요·내 입장 탭이 같이 쓰는 작은 도구: 명령 실행 상태, navigate로 들어온 항목 보이기, 링크 복사.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../../api";
+import { useNavigationFocus } from "../navFocus";
 
 /**
  * 동작 하나의 진행·오류 상태. run이 던진 오류(서버 DomainError 문장)를 error에 그대로 담는다.
@@ -34,17 +35,8 @@ export function useAction() {
  * skipFocus: 스크롤만 한다(양식처럼 안의 첫 칸이 autoFocus로 포커스를 가져가는 경우).
  */
 export function useFocusTarget(focusId: string | null, skipFocus = false) {
-  const done = useRef<string | null>(null);
-  useEffect(() => {
-    if (!focusId || done.current === focusId) return;
-    const el = document.getElementById(focusId);
-    if (!el) return;
-    done.current = focusId;
-    el.scrollIntoView({ block: "center" });
-    if (skipFocus) return;
-    if (el.tabIndex < 0 && !el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
-    el.focus({ preventScroll: true });
-  });
+  // 규칙은 navFocus 한 곳: 들어온 커밋에서 바로, 대상이 늦게 생기면 포커스를 잃었을 때만(그 사이 옮긴 자리를 빼앗지 않는다).
+  useNavigationFocus(focusId, { block: "center", skipFocus });
 }
 
 /** 앱 안 경로("/p/...")를 이 서버의 절대 주소로. */
