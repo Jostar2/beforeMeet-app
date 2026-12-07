@@ -1,4 +1,6 @@
-.trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-width: 0; min-height: var(--control-h, 44px); padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-control, 12px); background: var(--surface); color: var(--ink); font: inherit; line-height: 1.5; text-align: left; cursor: pointer; }
+/* 글자 크기는 --select-font-size로만 바꾼다(쓰는 쪽, 예: Field의 .control). 이 부품의 기본값(767px 이하 16px)은 아래 :where()로
+   특정도 0에 두어, 쓰는 쪽 클래스가 넘긴 값이 CSS가 실리는 순서와 상관없이 늘 이긴다. 넘긴 값이 없으면 물려받는다. */
+.trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-width: 0; min-height: var(--control-h, 44px); padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-control, 12px); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--select-font-size, inherit); line-height: 1.5; text-align: left; cursor: pointer; }
 .trigger > svg { flex: none; color: var(--muted); }
 .trigger:hover:not(:disabled) { border-color: var(--accent); }
 .trigger[aria-expanded="true"] { border-color: var(--accent); }
@@ -14,4 +16,4 @@
 .option[aria-selected="true"] { color: var(--accent-text); font-weight: 600; }
 .option[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; opacity: .65; }
 .empty { padding: 12px; color: var(--muted); font-size: 14px; }
-@media (max-width: 767px) { .trigger { font-size: 16px; } }
+@media (max-width: 767px) { :where(.trigger) { --select-font-size: 16px; } }

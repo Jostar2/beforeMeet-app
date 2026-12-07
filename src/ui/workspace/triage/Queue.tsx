@@ -1,5 +1,5 @@
 "use client";
-// 분류함 왼쪽 목록(Linear Inbox 행): 왼쪽 역할 표시, 가운데 위 요지, 가운데 아래 12px 메타, 오른쪽 상태 1개.
+// 분류함 목록(Linear Inbox 행, 고른 항목의 카드 아래): 가운데 위 요지, 가운데 아래 12px 메타(분류 · 역할 · 안건 · 출처), 오른쪽 상태(보류일 때만).
 // 후보·보류 다음에 바꿔 말하기 거절 신호를 다른 모양 행(아이콘 + 메타 "바꿔 말하기 거절")으로 둔다. 신호 상세도 여기.
 import { MessageSquareX, Plus } from "lucide-react";
 import type { Divergence, Paraphrase, StanceCard } from "@/domain/types";
@@ -11,7 +11,7 @@ import { Meta } from "../../kit/Meta";
 import { OriginTag } from "../../kit/OriginTag";
 import { CATEGORY_LABEL, DIVERGENCE_STATUS_LABEL } from "../../labels";
 import { agendaLabel, personLabel, personOf, visibleSharedCards } from "../cases/model";
-import { BackToList } from "./Back";
+import { RoleTokens } from "./People";
 import { termPrefill, type DivergencePrefill } from "./prefill";
 import styles from "./triage.module.css";
 
@@ -50,9 +50,10 @@ export function Queue({ view, items, selectedId, onSelect }: {
             const d = item.d;
             return (
               <ListRow key={d.id} titleId={queueButtonId(d.id)} selected={d.id === selectedId} onSelect={() => onSelect(d.id)}
+                leading={<RoleTokens view={view} ids={d.participantIds} />}
                 title={<span className={styles.clamp}>{d.summary}</span>}
-                meta={[rolesText(view, d.participantIds), agendaLabel(view, d.agendaId), <OriginTag key="o" origin={d.origin} />, d.evidenceChanged ? "근거 변경됨" : null, d.status === "snoozed" ? CATEGORY_LABEL[d.category] : null]}
-                status={<Label>{d.status === "snoozed" ? DIVERGENCE_STATUS_LABEL.snoozed : CATEGORY_LABEL[d.category]}</Label>} />
+                meta={[CATEGORY_LABEL[d.category], rolesText(view, d.participantIds), agendaLabel(view, d.agendaId), <OriginTag key="o" origin={d.origin} />, d.evidenceChanged ? "근거 변경됨" : null]}
+                status={d.status === "snoozed" ? <Label>{DIVERGENCE_STATUS_LABEL.snoozed}</Label> : undefined} />
             );
           }
           const { p, card } = item;
@@ -70,14 +71,13 @@ export function Queue({ view, items, selectedId, onSelect }: {
 }
 
 /** 바꿔 말하기 거절 신호의 상세: 누구의 카드를 누가 어떻게 읽었고, 카드 주인이 왜 거절했는지. */
-export function SignalDetail({ view, item, onPrefill, onBack }: { view: MeetingView; item: Extract<QueueItem, { kind: "signal" }>; onPrefill: (draft: DivergencePrefill) => void; onBack: () => void }) {
+export function SignalDetail({ view, item, onPrefill }: { view: MeetingView; item: Extract<QueueItem, { kind: "signal" }>; onPrefill: (draft: DivergencePrefill) => void }) {
   const { p, card } = item;
   const owner = card ? personLabel(personOf(view, card.participantId)) : "카드 주인";
   const author = personLabel(personOf(view, p.authorId));
   const headingId = `${p.id}-title`;
   return (
-    <section id={p.id} tabIndex={-1} className={styles.detail} aria-labelledby={headingId}>
-      <BackToList onBack={onBack} />
+    <section id={p.id} tabIndex={-1} className={[styles.detail, styles.plain].join(" ")} aria-labelledby={headingId}>
       <div className={styles.head}>
         <Meta items={["바꿔 말하기 거절", card ? agendaLabel(view, card.agendaId) : null]} />
         <h2 id={headingId} className={styles.summary}>같은 말, 다른 뜻의 신호</h2>
