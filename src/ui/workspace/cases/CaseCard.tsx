@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
+import { DoneNote } from "../../kit/DoneNote";
 import { Collapsible } from "../../kit/Collapsible";
 import { Dialog } from "../../kit/Dialog";
 import { Checkbox } from "../../kit/Field";
@@ -23,6 +24,7 @@ import { useAction } from "./hooks";
 import { answerColumns, caseLockEntries, caseSplits, clip, firstCaseNeedingMe, personLabel, personOf, splitSummaryLine, submittedCount } from "./model";
 import { settleUnveil, startUnveil, type Unveil } from "./unveil";
 import { Note } from "./Note";
+import { noticeStage, useStageNotice } from "./notice";
 import { RevealedAnswers } from "./RevealedAnswers";
 import { LockDots } from "./LockBoard";
 import { notTargetReason, unsubmittedParticipants } from "../lock";
@@ -110,7 +112,9 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const org = view.me.isOrganizer;
   const me = view.me.participantId;
   const [editing, setEditing] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  // 성공 알림: 결과 자리(이 행)에 DoneNote 한 줄, 둘 때의 회의 단계가 바뀌면 그리지 않는다(E4 3차 지시 7.1의 4)
+  const notice = useStageNotice(noticeStage(view));
+  const setNotice = notice.set;
   const action = useAction();
   const headingId = useId();
   const isTarget = c.answerTargets.includes(me);
@@ -211,9 +215,10 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
           <span className={styles.rowTitle} id={headingId}>
             <span className={styles.rowQuestion}><span className="sr-only">사례 {index + 1}. </span>{c.question}</span>
             <Meta as="span" items={meta} className={styles.rowMeta} />
-            {/* 접힌 행에서도 무엇이 갈렸는지 먼저 읽히게: 갈린 지점 수와 첫 요지 한 줄(서버·AI가 준 값) */}
-            {/* 펼치면 요지 목록이 바로 아래에 있어 화면에서는 숨긴다(같은 문장을 두 번 보이지 않는다). 행 이름은 접힘·펼침에서 같게 둔다. */}
-            {splitLine ? <span className={open ? "sr-only" : styles.rowSplitLine}>{splitLine}</span> : null}
+            {/* 접힌 행의 코랄 요약은 수만("갈림 후보 3", E4 3차 진단 4번). 첫 요지 문장까지 든 한 줄은 행 이름(보조기기)에만 두어
+                접힘·펼침에서 같게 둔다. 펼치면 요지 목록이 바로 아래에 있어 수도 숨긴다. */}
+            {splitLine && !open ? <span className={styles.rowSplitLine} aria-hidden="true">{splitLine.split(" · ")[0]}</span> : null}
+            {splitLine ? <span className="sr-only">{splitLine}</span> : null}
           </span>
         }
         actions={right ?? undefined}>
@@ -235,7 +240,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
           ) : null}
           {c.status === "revealed" ? <RevealedAnswers view={view} c={c} titleHidden ownCitations cardsId={cardsId} groupId={answersId} unveil={unveil} onUnveilEnd={() => setUnveil("done")} /> : null}
 
-          <div aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
+          <div aria-live="polite">{notice.text ? <DoneNote>{notice.text}</DoneNote> : null}</div>
           {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
 
           {editing ? (
@@ -247,7 +252,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
             // 상황 전문·판별 이유는 카드 줄 아래 한 덩어리(초안은 카드 줄이 없어 맨 위).
             <dl className={[styles.facts, c.status === "draft" ? "" : styles.factsAfter].filter(Boolean).join(" ")}>
               <div className={styles.fact}><dt>상황</dt><dd>{c.scenario}</dd></div>
-              {c.rationale ? <div className={styles.fact}><dt>판별 이유</dt><dd className={styles.reason}>{c.rationale}</dd></div> : null}
+              {c.rationale ? <div className={styles.fact}><dt>판별 이유</dt><dd className={styles.rationale}>{c.rationale}</dd></div> : null}
             </dl>
           )}
           {!c.discriminating && org && c.status === "draft" ? <p className={styles.muted}>판별력 낮음: 역할마다 답이 비슷하게 나올 수 있습니다. 상황을 더 구체적으로 고치거나 지우세요.</p> : null}

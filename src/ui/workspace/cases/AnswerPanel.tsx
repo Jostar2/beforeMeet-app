@@ -4,6 +4,7 @@
 import { useId, useState, type FormEvent } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Button } from "../../kit/Button";
+import { DoneNote } from "../../kit/DoneNote";
 import { Checkbox, TextArea } from "../../kit/Field";
 import { RoleCard } from "../../kit/RoleCard";
 import { ANSWER_STANCE_LABEL, CARD_KIND_LABEL, CASE_CARD_TEXT, LOCK_TEXT } from "../../labels";
@@ -14,6 +15,7 @@ import { useAction } from "./hooks";
 import { AnswerCitations } from "./AnswerCitations";
 import { visibleSharedCards } from "./model";
 import { Note } from "./Note";
+import { noticeStage, useStageNotice } from "./notice";
 
 export interface AnswerPanelProps {
   view: MeetingView;
@@ -38,14 +40,16 @@ export function AnswerPanel({ view, send, c, onRevealed, primary, editing, onEdi
   afterSubmit?: (revealed: boolean) => void;
 }) {
   const mine = c.myAnswer;
-  const [notice, setNotice] = useState<string | null>(null);
+  // 성공 알림: 결과 자리(내 카드)에 DoneNote 한 줄, 둘 때의 회의 단계가 바뀌면 그리지 않는다(E4 3차 지시 7.1의 4)
+  const notice = useStageNotice(noticeStage(view));
+  const setNotice = notice.set;
   const who = rolePerson(view, view.me.participantId);
 
   return (
     <RoleCard state="mine" wide={editing} tone={who.tone} initial={who.initial} roleLabel={who.roleLabel} name={who.name} synthetic={who.synthetic}
       footer={!editing && mine ? CASE_CARD_TEXT.mineSent : undefined}>
       <div className={styles.cardBody}>
-        <div className={styles.liveSlot} aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
+        <div className={styles.liveSlot} aria-live="polite">{notice.text ? <DoneNote>{notice.text}</DoneNote> : null}</div>
         {editing ? (
           <AnswerForm view={view} send={send} c={c} primary={primary} beforeSubmit={beforeSubmit} afterSubmit={afterSubmit}
             onDone={(revealed) => {

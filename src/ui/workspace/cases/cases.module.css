@@ -1,9 +1,10 @@
 /* 사례 탭(ui-rules 1·4·8절). 안건마다 h2 → 상태 한 줄(NextAction) → 사례 목록(테두리 1개 + 행 구분선) → 접힌 입장 카드.
    글자: 메타 12 · 본문·행 제목 14 · 안건 h2 20/700. 목록 안의 면은 공개 전 상태판·갈린 지점 요지 1단까지(깊이 2). */
-.tab { display: grid; gap: var(--space-5); min-width: 0; }
+/* 간격 두 값(E4 3차 진단 8번의 3): 묶음 사이 --ws-section-gap(32, 탭 머리 → 안건), 묶음 안 --ws-block-gap(16) */
+.tab { display: grid; gap: var(--ws-section-gap); min-width: 0; }
 
 /* 안건 */
-.agenda { display: grid; gap: var(--space-3); min-width: 0; scroll-margin-top: var(--space-4); }
+.agenda { display: grid; gap: var(--ws-block-gap); min-width: 0; scroll-margin-top: var(--space-4); }
 .agenda:focus { outline: none; }
 .agenda:focus-visible { outline: var(--focus); outline-offset: 4px; border-radius: var(--radius); }
 .agendaHead { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; }
@@ -47,7 +48,8 @@
 .section { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--line-subtle); }
 .sectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 28px; }
 .sectionTitle { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
-.muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+/* 안내 문장은 14px(12px은 메타·칸 이름만, E4 3차 진단 8번의 1) */
+.muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .spacer { flex: 1 1 auto; }
 
@@ -129,3 +131,10 @@
 /* 공개 순간 자리를 맞춘 뒤 카드 안의 높이 변화(글꼴을 받은 뒤 8줄 접기를 다시 재는 등)로 브라우저 스크롤 고정(scroll anchoring)이
    카드 안 줄을 붙잡아 화면을 밀지 않게, 답 묶음은 고정 기준에서 뺀다(E4 3차) */
 .answers.answers { overflow-anchor: none; }
+/* 안건이 하나일 때 사례 목록 상자의 머리 줄: "안건 1 · 질문"(16/600) + 메타 한 줄, 오른쪽 "사례 n개"와 도구(E4 3차 진단 8번의 2) */
+.boxTitle { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.boxQuestion { font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.boxNo { color: var(--muted); font-weight: var(--weight-strong); }
+.boxSide { display: inline-flex; flex: none; align-items: center; gap: var(--space-2); }
+/* 판별 이유(문장)는 14px. 답 카드의 "이유 · …"는 카드 안 12px 그대로 */
+.rationale { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }

@@ -13,13 +13,13 @@ import { OriginTag } from "../../kit/OriginTag";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { RunStatus } from "../../kit/RunStatus";
 import { cardConfirmedBy } from "../confirm";
-import { latestRun, meetingPath } from "../../format";
+import { latestRun, meetingPath, runResultSummary } from "../../format";
 import { dismissRun, useRunDismissed } from "../../store";
-import { CARD_KIND_LABEL, CASE_STATUS_LABEL, REVERSIBILITY_LABEL, LOCK_TEXT } from "../../labels";
+import { CARD_KIND_LABEL, CASE_STATUS_LABEL, DEMO_TEXT, REVERSIBILITY_LABEL, LOCK_TEXT, STAGE_LABEL } from "../../labels";
 import type { TabProps } from "../types";
 import { CaseRow, type CaseDialog } from "./CaseCard";
 import { CaseEditor } from "./CaseEditor";
-import { isSynthetic } from "../../demo/model";
+import { isReplayedRun, isSynthetic } from "../../demo/model";
 import { SyntheticMark } from "../../demo/SyntheticMark";
 import styles from "./cases.module.css";
 import { cardLabel, casesOfAgenda, personLabel, personOf, visibleSharedCards, type AgendaStep } from "./model";
@@ -77,23 +77,37 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
   const uniform = cases.length > 0 && cases.every((c) => c.status === cases[0].status) ? cases[0].status : null;
   const casesSummary = `사례 ${cases.length}개${uniform ? ` · 모두 ${CASE_STATUS_LABEL[uniform]}` : ""}`;
   const single = view.agenda.length === 1;
+  // AI 실행 완료 줄은 따로 두지 않고 사례 목록 머리 줄에 합친다(E4 3차 진단 3번의 3). 합성 표시(미리 준비한 AI 결과)는 남기고,
+  // 이 화면에서 돌린 실행의 버린 근거·건너뛴 수(0이 아니면)도 붙인다. 끝났다는 낭독은 보조기기용 한 줄이 한다.
+  const done = (stage: RunStage) => { const r = run(stage); return r && r.status === "succeeded" && !r.staleInput ? r : null; };
+  const casesRun = done("cases");
+  const runNote = casesRun ? [
+    ...(runs.watched("cases", agenda.id) ? runResultSummary(casesRun).split(" · ").slice(1) : []),
+    isReplayedRun(casesRun) ? DEMO_TEXT.replayedRun : null,
+  ].filter(Boolean).join(" · ") : "";
+  const headSummary = [casesSummary, runNote].filter(Boolean).join(" · ");
   const inline = isTop ? null : inlineStep({ step, busy, start, openFirst: () => { const c = step.kind === "open" ? cases.find((x) => x.id === step.firstDraftId) : null; if (c) onDialog("open", c); }, token, navigate });
+
+  const agendaMeta = [
+    owner ? `결정권자 ${personLabel(owner)}` : <span key="owner" className={styles.human}>결정권자 없음</span>,
+    REVERSIBILITY_LABEL[agenda.reversibility],
+  ];
+  const toolsMenu = org ? <Overflow label={`안건 ${no} 사례 도구`} items={tools} /> : null;
+  // 안건이 하나이고 사례가 있으면 안건 질문을 사례 목록 상자의 머리 줄(16/600, "안건 1 · 질문" + 오른쪽 "사례 n개")로 옮긴다
+  // (머리 문장 바로 아래 20/700 안건 질문이 한 단 더 있으면 주인공이 둘로 읽힌다. E4 3차 진단 8번의 2).
+  const inBox = single && cases.length > 0;
 
   return (
     <section id={agenda.id} tabIndex={-1} className={styles.agenda} aria-labelledby={headingId}>
-      <div className={styles.agendaHead}>
-        <div className={styles.agendaTitle}>
-          <h2 id={headingId} className={styles.agendaQuestion}>{agenda.question}</h2>
-          <Meta items={[
-            `안건 ${no}`,
-            owner ? `결정권자 ${personLabel(owner)}` : <span key="owner" className={styles.human}>결정권자 없음</span>,
-            REVERSIBILITY_LABEL[agenda.reversibility],
-            // 안건이 하나면 "사례 n개" 줄을 따로 두지 않고 이 메타 줄에 합친다(사례 질문·카드 줄이 위로 올라오게).
-            single && cases.length > 0 ? casesSummary : null,
-          ]} />
+      {inBox ? null : (
+        <div className={styles.agendaHead}>
+          <div className={styles.agendaTitle}>
+            <h2 id={headingId} className={styles.agendaQuestion}>{agenda.question}</h2>
+            <Meta items={[`안건 ${no}`, ...agendaMeta]} />
+          </div>
+          {toolsMenu}
         </div>
-        {org ? <Overflow label={`안건 ${no} 사례 도구`} items={tools} /> : null}
-      </div>
+      )}
 
       {inline ? (
         <div className={styles.inline}>
@@ -103,10 +117,13 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
       ) : null}
       {(["cases", "compare"] as const).map((stage) => {
         const r = run(stage);
-        return showRun(stage) && r ? (
+        if (!showRun(stage) || !r) return null;
+        // 끝난 실행: 화면 줄 대신 보조기기 낭독 한 줄(결과는 목록 머리 줄·탭 머리가 말한다). 실행 중·실패·입력이 바뀐 결과는 그대로.
+        if (done(stage)) return <p key={stage} className="sr-only" role="status">{STAGE_LABEL[r.stage]} 완료 · {runResultSummary(r)}</p>;
+        return (
           <RunStatus key={stage} run={r} onRetry={org ? () => start(stage) : undefined} retrying={runs.pending(stage, agenda.id)}
             onDismiss={runDismissible(r, isNext(stage)) ? () => dismissRun(r.id) : undefined} />
-        ) : null;
+        );
       })}
       {(["cases", "compare"] as const).map((stage) => {
         const e = runs.error(stage, agenda.id);
@@ -127,7 +144,15 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
       {/* 공개 조건은 잠긴 사례가 있는 안건마다 한 번(사례 행마다 반복하지 않는다) */}
       {cases.some((c) => c.status === "open") ? <p className={styles.lockCondition}>{LOCK_TEXT.caseCondition}</p> : null}
       {cases.length > 0 ? (
-        <List label={`안건 ${no}의 사례`} head={single ? undefined : <span>사례 {cases.length}개{uniform ? <span className={styles.count}> · 모두 {CASE_STATUS_LABEL[uniform]}</span> : null}</span>}>
+        <List label={`안건 ${no}의 사례`} head={inBox ? (
+          <>
+            <div className={styles.boxTitle}>
+              <h2 id={headingId} className={styles.boxQuestion}><span className={styles.boxNo}>안건 {no} · </span>{agenda.question}</h2>
+              <Meta items={agendaMeta} />
+            </div>
+            <span className={styles.boxSide}><span className={styles.count}>{headSummary}</span>{toolsMenu}</span>
+          </>
+        ) : <span>사례 {cases.length}개<span className={styles.count}>{[uniform ? ` · 모두 ${CASE_STATUS_LABEL[uniform]}` : "", runNote ? ` · ${runNote}` : ""].join("")}</span></span>}>
           {cases.map((c, i) => (
             <CaseRow key={c.id} view={view} send={send} c={c} index={i} agendaNo={no} open={isOpen(c)} onOpenChange={(v) => setOpen(c.id, v)}
               onDialog={(kind) => onDialog(kind, c)} showStatus={!uniform} />

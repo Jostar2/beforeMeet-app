@@ -6,6 +6,7 @@ import { ListPlus, Search, Target } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Alert, LiveRegion } from "../kit/Alert";
+import { DoneNote } from "../kit/DoneNote";
 import { Button } from "../kit/Button";
 import { Collapsible } from "../kit/Collapsible";
 import { EmptyState } from "../kit/EmptyState";
@@ -21,6 +22,7 @@ import { CaseDialogs, type CaseDialog } from "./cases/CaseCard";
 import styles from "./cases/cases.module.css";
 import { useAction, useFocusTarget } from "./cases/hooks";
 import { agendaStepOf, caseSplits, clip, firstCaseNeedingMe, tabStep, visibleSharedCards, type AgendaStep } from "./cases/model";
+import { noticeStage, useStageNotice } from "./cases/notice";
 import { runDismissible, runVisible, useAgendaRuns, type AgendaRuns } from "./cases/runs";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
@@ -48,7 +50,9 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
   const runs = useAgendaRuns(send);
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [dialog, setDialog] = useState<{ kind: CaseDialog; c: CaseView } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // 성공 알림: 상자 없는 한 줄(DoneNote), 둘 때의 회의 단계(체험이면 n/5)가 바뀌면 그리지 않는다(E4 3차 지시 7.1의 4).
+  const notice = useStageNotice(noticeStage(view));
+  const setNotice = notice.set;
   // 대화상자로 사례를 열거나 공개한 뒤의 포커스. 대화상자는 닫히며 연 버튼으로 포커스를 돌려준다(Dialog).
   // 그 버튼이 사라졌으면(행의 "열기" 등) 포커스가 body로 떨어지므로 그 사례 행으로 옮긴다. 대화상자가 닫힌 커밋의 효과에서 보므로
   // (자식 Dialog의 효과가 먼저 돈다) 프레임 시각에 기대지 않고, 이미 다른 곳(다음 행동 버튼 등)에 있는 포커스를 늦게 빼앗지 않는다.
@@ -108,7 +112,7 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
       <div className={styles.top}>
         {/* 체험 안내(n/5)가 같은 탭으로 보내는 버튼을 들고 있으면(분류함으로) 탭 머리에는 두지 않는다(같은 행동 두 번 금지). */}
         <StageLead id="cases-lead" title={next.status} description={next.detail} action={guideTab && guideTab === next.goes ? undefined : next.action} />
-        <LiveRegion>{notice ? <Alert tone="success" announce={false} onDismiss={() => setNotice(null)}>{notice}</Alert> : null}</LiveRegion>
+        <LiveRegion>{notice.text ? <DoneNote>{notice.text}</DoneNote> : null}</LiveRegion>
       </div>
       {view.agenda.map((a, i) => (
         <AgendaBoard key={a.id} view={view} token={token} send={send} navigate={navigate} agenda={a} index={i} step={stepOf(a.id)}
@@ -163,7 +167,12 @@ function topAction({ view, top, runs, token, navigate, answering, onAnswer, onOp
     case "done": {
       // 갈린 사례 수(서버·AI가 준 갈린 지점이 걸린 사례)
       const diverged = view.cases.filter((c) => c.status === "revealed" && caseSplits(view, c.id).length > 0).length;
-      return { status: "지금 할 일 없음", detail: diverged > 0 ? `갈린 사례 ${diverged}개 · 사례를 펼치면 역할별 답을 나란히 봅니다.` : "사례를 펼치면 역할별 답을 나란히 봅니다.", tone: "done" };
+      // 머리 문장은 결과 문장: 찾은 갈린 지점 수(기각·병합 제외, 서버 값). 비교를 한 번도 하지 않았으면 할 일이 없다는 문장.
+      const agendaIds = new Set(view.agenda.map((a) => a.id));
+      const found = view.divergences.filter((d) => d.status !== "declined" && d.status !== "merged" && (d.agendaId === null || agendaIds.has(d.agendaId))).length;
+      const compared = found > 0 || view.runs.some((r) => r.stage === "compare" && r.status === "succeeded");
+      const status = found > 0 ? CASES_LEAD_TEXT.doneFound(found) : compared ? CASES_LEAD_TEXT.doneNone : CASES_LEAD_TEXT.doneIdle;
+      return { status, detail: diverged > 0 ? `갈린 사례 ${diverged}개 · 사례를 펼치면 역할별 답을 나란히 봅니다.` : "사례를 펼치면 역할별 답을 나란히 봅니다.", tone: "done" };
     }
     case "empty":
       return { status: "열린 사례 없음", detail: view.me.isOrganizer ? "안건 ⋯ 메뉴에서 사례를 만들거나 직접 추가하세요." : "여는 사람이 사례를 열면 안건 아래에 보입니다.", tone: "done" };
