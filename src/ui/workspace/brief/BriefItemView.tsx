@@ -16,7 +16,6 @@ import { CATEGORY_LABEL, REVERSIBILITY_LABEL } from "../../labels";
 import { CardCitation } from "../CardCitation";
 import { cardConfirmedBy, citedCard, divergenceConfirmedBy } from "../confirm";
 import type { TabProps } from "../types";
-import { noticeStage } from "../stageNotice";
 import { ConcernThread, revealScope } from "./ConcernThread";
 import type { People } from "./shared";
 import { TabLink } from "./TabLink";
@@ -33,12 +32,11 @@ export interface BriefItemViewProps {
   markRelevant: boolean;
   /** 제목 수준. 머리 경고(목적·결정권자 없음)는 h2, 섹션 안 항목은 h3 */
   level?: 2 | 3;
+  /** 이의 처리 성공 알림. 브리프 전체가 한 곳에서 들고 마지막으로 처리한 항목에만 준다(한 화면에 같은 뜻의 성공 문장 하나). */
+  concernNotice: { text: string | null; set: (text: string | null) => void };
 }
 
-/** 내가 참석자로 들어 있거나 결정권자인 항목 */
-export const isRelevant = (item: BriefItem, meId: string) => item.ownerId === meId || item.participantIds.includes(meId);
-
-export function BriefItemView({ item, view, token, people, send, navigate, markRelevant, level = 3 }: BriefItemViewProps) {
+export function BriefItemView({ item, view, token, people, send, navigate, markRelevant, level = 3, concernNotice }: BriefItemViewProps) {
   const meId = view.me.participantId;
   const isOrganizer = view.me.isOrganizer;
   const [showRefs, setShowRefs] = useState(false);
@@ -185,7 +183,7 @@ export function BriefItemView({ item, view, token, people, send, navigate, markR
         targetLabel={item.title}
         lead={lead}
         revealRaise
-        stage={noticeStage(view)}
+        notice={concernNotice}
       />
     </article>
   );

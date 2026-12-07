@@ -168,6 +168,8 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
           onCancel={() => onAddingChange(false)}
           onSubmit={async (v) => {
             const result = await send<{ participantId?: string; token?: string }>({ type: "add-participant", ...v });
+            // 양식이 닫혀도 접기 줄은 펼친 채 둔다: 성공 줄·"새 링크 복사"가 이 접힘 안에 있다(모두 제출해 접혀 있던 회의에서도 보이고 읽히게).
+            setPeopleOpen(true);
             onAddingChange(false);
             if (result?.token && result.participantId) {
               saveIssuedLinks(view.meeting.id, { [result.participantId]: result.token });

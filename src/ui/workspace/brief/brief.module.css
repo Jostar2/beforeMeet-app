@@ -11,6 +11,11 @@
   .withLead > .doc, .withLead > .aside { grid-row: 2; }
 }
 
+/* 탭 머리 한 줄 설명 자리: 나머지 섹션 수, 게시 직후에는 그 자리에 게시 결과(성공색·600, 줄 높이 그대로) */
+.leadStatus { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; vertical-align: top; }
+.noticeIcon { flex: none; color: var(--success-text); }
+.noticeText { color: var(--success-text); font-weight: var(--weight-strong); }
+
 /* 회색 안내 문장(빈 섹션·게시 안내·판 안내). 문장이라 14px(ui-rules 글자: 12px은 메타와 칸 이름만) */
 .muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-body); line-height: var(--lh-body); }

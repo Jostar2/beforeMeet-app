@@ -1,9 +1,9 @@
 "use client";
 // 브리프 탭. 담당: B3. 명세: docs/spec/screens.md "브리프" (Linear project update, CodeRabbit plan viewer, Amazon 6-pager)
 // 화면 규칙: docs/spec/ui-rules.md 8절. 본문 한 열 문서(머리 경고 → 회의에서 정할 것 → 정보 공유로 풀림 → 아직 안 됨 → 이미 맞음 → 관련 판례)
-// + 오른쪽 속성 열(게시 판·시각, 준비도 숫자, 메모, 보기 순서, 여는 사람의 게시).
-// 내용은 서버가 조립한 BriefContent 그대로다. 화면은 순서만 바꿀 수 있다("나와 관련된 것 먼저").
-import { Send } from "lucide-react";
+// + 오른쪽 속성 열(게시 판·시각, 준비도 숫자, 메모, 여는 사람의 게시).
+// 내용은 서버가 조립한 BriefContent 그대로다. 화면은 순서만 바꿀 수 있다("나와 관련된 것 먼저", 첫 섹션 제목 줄 오른쪽).
+import { CircleCheck, Send } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState, useSyncExternalStore } from "react";
 import type { BriefContent, BriefItem, BriefSection, MeetingView } from "@/domain/view-types";
@@ -15,14 +15,14 @@ import { Button } from "../kit/Button";
 import { Collapsible } from "../kit/Collapsible";
 import { Counter } from "../kit/Counter";
 import { DocColumn } from "../kit/DocColumn";
-import { DoneNote } from "../kit/DoneNote";
 import { EmptyState } from "../kit/EmptyState";
 import { StageLead } from "../kit/StageLead";
 import { Checkbox, TextArea } from "../kit/Field";
 import { Meta } from "../kit/Meta";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
 import { BRIEF_SECTION_LABEL, BRIEF_TEXT } from "../labels";
-import { BriefItemView, isRelevant } from "./brief/BriefItemView";
+import { BriefItemView } from "./brief/BriefItemView";
+import { BODY_SECTIONS, isRelevant, leadCounts, mineFirstChangesOrder, ordered } from "./brief/model";
 import { PrecedentLinker } from "./brief/PrecedentLinker";
 import { peopleOf, useFocusTarget, type People } from "./brief/shared";
 import { TabLink } from "./brief/TabLink";
@@ -34,9 +34,7 @@ import type { TabProps } from "./types";
 import styles from "./brief/brief.module.css";
 
 const CATEGORIES: DivergenceCategory[] = ["term", "constraint", "priority", "goal", "owner"];
-/** 본문 섹션 순서(ui-rules 8절). 머리 경고(goal·owner)는 이 앞에 따로 둔다. */
-const BODY_SECTIONS = ["decide", "inform", "pending", "aligned"] as const;
-/** 비었을 때 한 문장. 없는 섹션은 그리지 않는다. */
+/** 비었을 때 한 문장. 없는 섹션은 그리지 않는다(회의에서 정할 것은 비어도 그리므로 본문 첫 섹션은 늘 이것이다). */
 const SECTION_EMPTY: Partial<Record<BriefSection, string>> = {
   decide: "회의에서 정할 갈린 지점이 아직 없습니다.",
   inform: "정보 공유로 풀 갈린 지점이 아직 없습니다.",
@@ -57,7 +55,7 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   const { published, draft, draftDiffersFromPublished } = view.brief;
   const [mode, setMode] = useState<"draft" | "published">(isOrganizer && draft ? "draft" : "published");
   const [mineFirst, setMineFirst] = useState(false);
-  // 게시 성공 알림: 탭 머리 아래 한 줄(DoneNote). 게시로 바뀐 단계(체험 5/5, 회의 단계 "브리프 게시")가 다시 바뀌면 그리지 않는다.
+  // 게시 성공 알림: 탭 머리 설명 줄 자리에 한 줄(본문을 밀지 않는다). 게시로 바뀐 단계(체험 5/5, 회의 단계 "브리프 게시")가 다시 바뀌면 그리지 않는다.
   const [publishedNotice, setPublishedNotice] = useStageNotice(noticeStage(view));
   const wide = useWide();
   useFocusTarget(focusId);
@@ -110,7 +108,7 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
           <EmptyState title="아직 게시된 브리프가 없습니다" message="여는 사람이 갈린 지점을 분류하고 게시하면 여기에 나옵니다." />
         ) : (
           <BriefBody content={content} view={view} token={token} send={send} navigate={navigate} people={people} mineFirst={mineFirst}
-            toggle={showMineToggle(content, view.me.participantId) ? (
+            toggle={mineFirstChangesOrder(content, view.me.participantId) ? (
               <Checkbox label="나와 관련된 것 먼저" title="내가 관련 참석자이거나 결정권자인 항목을 각 섹션 위로 올립니다. 순서만 바꿉니다." checked={mineFirst} onChange={(e) => setMineFirst(e.target.checked)} />
             ) : null} />
         )}
@@ -120,23 +118,14 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
 }
 
 /**
- * "나와 관련된 것 먼저"는 순서를 바꿔 볼 만할 때만 둔다: 본문 항목이 5개 이상이거나, 나와 관련된 항목과 아닌 항목이 섞여 있을 때.
- * 항목이 적거나 모두 같은 쪽이면 바꿔도 순서가 그대로라 두지 않는다.
- */
-function showMineToggle(content: BriefContent, meId: string): boolean {
-  const items = [...BODY_SECTIONS.flatMap((sec) => content.sections[sec] ?? []), ...content.sections.precedents];
-  const mine = items.filter((it) => isRelevant(it, meId)).length;
-  return items.length >= 5 || (mine > 0 && mine < items.length);
-}
-
-/**
  * 탭 머리(StageLead): 큰 문장 = 회의에서 정할 것의 수(브리프의 한 메시지), 한 줄 설명 = 나머지 섹션의 수(0은 쓰지 않는다).
+ * 분류를 기다리는 후보나 "아직 안 된 것"이 남았으면 큰 문장은 단정하지 않는다(BRIEF_TEXT.lead).
  * 수는 보고 있는 판(초안·게시본)의 내용 그대로다. 게시는 속성 열의 양식에서 한다(머리에 같은 버튼을 두지 않는다).
- * 게시 성공 알림은 머리 바로 아래 한 줄(DoneNote, 낭독은 LiveRegion).
+ * 게시 성공 알림은 한 줄 설명 자리에 바뀌어 든다(성공색·600, role="status"). 본문을 밀지 않고, 단계가 바뀌어 사라질 때도 당기지 않는다.
  */
 function BriefLead({ content, showing, notice }: { content: BriefContent; showing: "draft" | "published"; notice: string | null }) {
   const n = (section: BriefSection) => content.sections[section]?.length ?? 0;
-  const decide = n("decide");
+  const { decide, settled } = leadCounts(content);
   const rest = [
     n("inform") > 0 ? `${BRIEF_SECTION_LABEL.inform} ${n("inform")}` : null,
     n("pending") > 0 ? `${BRIEF_SECTION_LABEL.pending} ${n("pending")}` : null,
@@ -146,11 +135,14 @@ function BriefLead({ content, showing, notice }: { content: BriefContent; showin
     <StageLead
       id="brief-lead"
       eyebrow={showing === "draft" ? "사전 브리프 · 게시 전 초안" : "사전 브리프"}
-      title={decide > 0 ? `회의에서는 ${decide}개만 정하면 됩니다` : "회의에서 따로 정할 것이 없습니다"}
-      description={rest ? `나머지: ${rest}` : undefined}
-    >
-      <LiveRegion>{notice ? <DoneNote>{notice}</DoneNote> : null}</LiveRegion>
-    </StageLead>
+      title={BRIEF_TEXT.lead(decide, settled)}
+      // 나머지 섹션이 모두 0이고 알림도 없으면 설명 줄을 두지 않는다(머리글 뒤에 구분점만 남지 않게).
+      description={notice || rest ? (
+        <span role="status" className={styles.leadStatus}>
+          {notice ? <><CircleCheck size={14} className={styles.noticeIcon} aria-hidden="true" /><span className={styles.noticeText}>{notice}</span></> : `나머지: ${rest}`}
+        </span>
+      ) : undefined}
+    />
   );
 }
 
@@ -279,27 +271,23 @@ function PublishField({ view, token, send, navigate, onPublished, onStart }: {
   );
 }
 
-function ordered(items: BriefItem[], meId: string, mineFirst: boolean): BriefItem[] {
-  if (!mineFirst) return items;
-  // 안정 정렬: 관련 항목을 위로, 나머지 순서는 그대로
-  return [...items.filter((i) => isRelevant(i, meId)), ...items.filter((i) => !isRelevant(i, meId))];
-}
-
 function BriefBody({ content, view, token, send, navigate, people, mineFirst, toggle }: {
   content: BriefContent; view: MeetingView; token: string; send: TabProps["send"]; navigate: TabProps["navigate"]; people: People; mineFirst: boolean;
-  /** "나와 관련된 것 먼저"(둘 때만). 첫 섹션 제목 줄 오른쪽에 둔다. */
+  /** "나와 관련된 것 먼저"(둘 때만). 본문 첫 섹션("회의에서 정할 것", 비어도 그린다) 제목 줄 오른쪽에 둔다. */
   toggle: ReactNode;
 }) {
   const meId = view.me.participantId;
   const s = content.sections;
+  // 이의 처리 성공 알림은 브리프 전체에 하나: 마지막으로 처리한 항목에만 그린다(한 화면에 같은 뜻의 성공 문장 하나). 단계가 바뀌면 그리지 않는다.
+  const [concernNotice, setConcernNotice] = useStageNotice<{ key: string; text: string }>(noticeStage(view));
   const item = (it: BriefItem, level: 2 | 3) => (
-    <BriefItemView key={it.key} item={it} view={view} token={token} people={people} send={send} navigate={navigate} markRelevant={mineFirst && isRelevant(it, meId)} level={level} />
+    <BriefItemView key={it.key} item={it} view={view} token={token} people={people} send={send} navigate={navigate} markRelevant={mineFirst && isRelevant(it, meId)} level={level}
+      concernNotice={{ text: concernNotice?.key === it.key ? concernNotice.text : null, set: (text) => setConcernNotice(text ? { key: it.key, text } : null) }} />
   );
   const warnings = [...ordered(s.goal, meId, mineFirst), ...ordered(s.owner, meId, mineFirst)];
   // 체험 회의의 판례는 다른 회의와 연결할 수 없다(서버가 거부한다). 체험에서는 판례 연결 칸을 두지 않는다.
   const canLink = view.me.isOrganizer && !view.demo;
   const showPrecedents = s.precedents.length > 0 || canLink;
-  const firstSection = BODY_SECTIONS.find((sec) => s[sec].length > 0 || !!SECTION_EMPTY[sec]) ?? null;
 
   return (
     <>
@@ -313,14 +301,14 @@ function BriefBody({ content, view, token, send, navigate, people, mineFirst, to
         const items = ordered(s[sec], meId, mineFirst);
         if (items.length === 0 && !SECTION_EMPTY[sec]) return null;
         return (
-          <DocSection key={sec} section={sec} count={items.length} aside={sec === firstSection ? toggle : null}>
+          <DocSection key={sec} section={sec} count={items.length} aside={sec === "decide" ? toggle : null}>
             {items.length > 0 ? <ul className={styles.items}>{items.map((it) => <li key={it.key}>{item(it, 3)}</li>)}</ul> : <p className={styles.muted}>{SECTION_EMPTY[sec]}</p>}
           </DocSection>
         );
       })}
 
       {showPrecedents ? (
-        <DocSection section="precedents" count={s.precedents.length} aside={firstSection === null ? toggle : null}>
+        <DocSection section="precedents" count={s.precedents.length}>
           {s.precedents.length > 0 ? <ul className={styles.items}>{ordered(s.precedents, meId, mineFirst).map((it) => <li key={it.key}>{item(it, 3)}</li>)}</ul> : null}
           {canLink ? (
             <Collapsible title="판례 연결" summary={view.precedentLinks.length > 0 ? `연결 ${view.precedentLinks.length}` : "판례집에서 골라 회의 전에 함께 읽게 합니다"}>

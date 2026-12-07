@@ -38,20 +38,27 @@ export interface ConcernThreadProps {
   lead?: ReactNode;
   /** 마우스 기기에서 "이의 걸기"를 항목에 올리거나 포커스했을 때만 보인다(revealScope 클래스 안에서). */
   revealRaise?: boolean;
-  /** 성공 알림을 묶을 회의 단계(stageNotice.noticeStage). 주면 단계가 바뀐 뒤 그 알림을 그리지 않는다. */
+  /** 성공 알림을 묶을 회의 단계(stageNotice.noticeStage). 주면 단계가 바뀐 뒤 그 알림을 그리지 않는다. notice를 주면 쓰지 않는다. */
   stage?: string;
+  /**
+   * 성공 알림을 밖에서 들 때(한 화면에 대상이 여럿인 브리프): 이 대상에 그릴 글자와 바꾸는 함수.
+   * 주면 이 대상 안에 따로 상태를 두지 않는다. 단계에 묶는 것도 든 쪽이 한다.
+   */
+  notice?: { text: string | null; set: (text: string | null) => void };
 }
 
 /** revealRaise를 쓸 때 항목 바깥 요소에 붙이는 클래스(이 안에 마우스를 올리거나 포커스하면 "이의 걸기"가 보인다). */
 export const revealScope = styles.revealScope;
 
-export function ConcernThread({ concerns, target, meId, canDismiss, people, send, raiseBlocked, targetLabel, lead, revealRaise, stage = "" }: ConcernThreadProps) {
+export function ConcernThread({ concerns, target, meId, canDismiss, people, send, raiseBlocked, targetLabel, lead, revealRaise, stage = "", notice: outer }: ConcernThreadProps) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 성공은 상자 없이 한 줄(DoneNote, 성공 알림 공통 규칙). 실패는 그대로 Alert.
-  const [notice, setNotice] = useStageNotice(stage);
+  const [ownNotice, setOwnNotice] = useStageNotice(stage);
+  const notice = outer ? outer.text : ownNotice;
+  const setNotice = outer ? outer.set : setOwnNotice;
   const formId = useId();
 
   const openOnes = concerns.filter((c) => c.status === "open");
