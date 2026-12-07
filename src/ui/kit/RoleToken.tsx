@@ -11,11 +11,13 @@ export interface RoleTokenProps {
   size?: "sm" | "md";
   /** 보조기기용 "역할 · 이름"(ROLE_TEXT.tokenLabel). 옆에 역할·이름 글자가 함께 있으면 비워 둔다(장식으로 숨긴다). */
   label?: string;
+  /** 속이 빈 원(역할 톤 테두리 + 톤 글자). 아직 내지 않은 사람처럼 "없음"을 채움과 구분할 때. */
+  hollow?: boolean;
   className?: string;
 }
 
-export function RoleToken({ tone, initial, size = "md", label, className }: RoleTokenProps) {
-  const cls = [styles.token, size === "sm" ? styles.sm : styles.md, className ?? ""].filter(Boolean).join(" ");
+export function RoleToken({ tone, initial, size = "md", label, hollow = false, className }: RoleTokenProps) {
+  const cls = [styles.token, size === "sm" ? styles.sm : styles.md, hollow ? styles.hollow : "", className ?? ""].filter(Boolean).join(" ");
   return label
     ? <span className={cls} data-role-tone={tone} role="img" aria-label={label}>{initial}</span>
     : <span className={cls} data-role-tone={tone} aria-hidden="true">{initial}</span>;
