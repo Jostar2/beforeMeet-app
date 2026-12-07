@@ -338,7 +338,27 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
       await openTab(p.page, "사례");
       const board = agendaBoard(p.page, AGENDA_OWNED);
       for (let i = 0; i < 2; i++) {
-        await answerFirstOpenCase(p.page, `${p.role} 답 ${i + 1}: ${p.role === "백엔드" ? "재시도 중이라고 보여 준다" : "실패로 보여 주고 다시 시도 버튼을 둔다"}`, `${p.role}의 기준 때문이다.`);
+        const answer = `${p.role} 답 ${i + 1}: ${p.role === "백엔드" ? "재시도 중이라고 보여 준다" : "실패로 보여 주고 다시 시도 버튼을 둔다"}`;
+        if (p === infra && i === 1) {
+          // 체험이 아닌 회의의 참석자가 마지막 답으로 공개할 때도 카드 줄은 누른 때 자리(1440×900, ±4px. 화면 위로 나가 있었으면 띠 바로 아래)
+          await p.page.setViewportSize({ width: 1440, height: 900 });
+          const form = p.page.getByRole("form", { name: "내 답 내기" }).first();
+          await form.getByRole("textbox", { name: "답", exact: true }).fill(answer);
+          await form.getByRole("textbox", { name: "이유", exact: true }).fill(`${p.role}의 기준 때문이다.`);
+          await form.getByRole("button", { name: "답 제출" }).scrollIntoViewIfNeeded();
+          const locked = await p.page.evaluate(() => {
+            const row = document.querySelector("li[id]:has(form[aria-label='내 답 내기']) ul[id$='-cards']")!;
+            return { id: row.id, top: row.getBoundingClientRect().top, inset: Number.parseFloat(getComputedStyle(row).getPropertyValue("--sticky-top")) || 0 };
+          });
+          await form.getByRole("button", { name: "답 제출" }).click();
+          await expect(board.getByText(/^답을 냈습니다/)).toHaveCount(i + 1);
+          await expect(p.page.locator(`[id="${locked.id}"]`)).toHaveAttribute("aria-label", "역할별 답");
+          const top = await p.page.evaluate((id) => document.getElementById(id)!.getBoundingClientRect().top, locked.id);
+          expect(Math.abs(top - Math.max(locked.top, locked.inset)), `참석자 공개 전후 카드 줄 위끝(${locked.top}, 띠 ${locked.inset} → ${top})`).toBeLessThanOrEqual(4);
+          await p.page.setViewportSize({ width: 1280, height: 720 });
+          continue;
+        }
+        await answerFirstOpenCase(p.page, answer, `${p.role}의 기준 때문이다.`);
         await expect(board.getByText(/^답을 냈습니다/)).toHaveCount(i + 1);
       }
       if (p === design) {

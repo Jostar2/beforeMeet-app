@@ -2,7 +2,7 @@
 // 사례 한 행(목록 안): 접힌 줄은 질문 + 메타 한 줄(상황 앞부분) + 오른쪽 상태 1개. 펼치면 질문 바로 아래 역할 카드 줄(공개 전: 잠김·아직·내 답 칸,
 // 공개 뒤: 역할별 답)이 먼저 오고, 상황 전문·판별 이유는 그 아래 한 덩어리(펼친 줄의 메타에서는 상황 앞부분을 빼서 겹치지 않게).
 // 여는 사람 도구(편집·삭제·강제 공개·이미 맞음)는 펼친 행의 ⋯ 메뉴. 대화상자(열기·강제 공개·삭제)는 안건이 하나씩 그린다.
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
@@ -20,7 +20,8 @@ import { CaseEditor } from "./CaseEditor";
 import { caseCardsId, OpenRoles } from "./CaseRoles";
 import styles from "./cases.module.css";
 import { useAction } from "./hooks";
-import { caseLockEntries, caseSplits, clip, firstCaseNeedingMe, personLabel, personOf, splitSummaryLine, submittedCount } from "./model";
+import { answerColumns, caseLockEntries, caseSplits, clip, firstCaseNeedingMe, personLabel, personOf, splitSummaryLine, submittedCount } from "./model";
+import { settleUnveil, startUnveil, type Unveil } from "./unveil";
 import { Note } from "./Note";
 import { RevealedAnswers } from "./RevealedAnswers";
 import { LockDots } from "./LockBoard";
@@ -50,9 +51,35 @@ function addRoom(tab: HTMLElement, px: number) {
   const onScroll = () => {
     if (!tab.isConnected) { done(); return; }
     const room = Number.parseFloat(tab.style.paddingBottom) || 0;
-    if (tab.getBoundingClientRect().bottom - room >= window.innerHeight) done();
+    // 문서가 창보다 짧은 회의(공개 뒤 내용 < 창 높이)에서는 빈 자리가 화면 아래로 벗어날 수 없다. 그때는 맨 위까지 올린 순간
+    // (없애도 창 높이 최소값 안이라 화면이 움직이지 않는 때) 없앤다.
+    if (tab.getBoundingClientRect().bottom - room >= window.innerHeight || window.scrollY <= 0) done();
   };
   window.addEventListener("scroll", onScroll, { passive: true });
+}
+
+/**
+ * "답 제출"을 누른 뒤 응답을 기다리는 동안 사용자가 스크롤했는지. 누를 때 스크롤 위치를 기억하고 스크롤 이벤트 하나를 듣다가
+ * 공개가 그려진 커밋(또는 공개되지 않고 끝남)에서 뗀다. 공개 커밋 자체가 일으키는 스크롤(문서가 줄어 맨 아래에서 멈춤)은
+ * 이벤트가 그 커밋 뒤에 오므로 세지 않는다.
+ */
+function useScrollMoved() {
+  const state = useRef<{ y: number; moved: boolean; onScroll: () => void } | null>(null);
+  const stopWatchingScroll = useCallback((): boolean => {
+    const s = state.current;
+    state.current = null;
+    if (!s) return false;
+    window.removeEventListener("scroll", s.onScroll);
+    return s.moved;
+  }, []);
+  const watchScroll = useCallback(() => {
+    stopWatchingScroll();
+    const s = { y: window.scrollY, moved: false, onScroll: () => { if (Math.abs(window.scrollY - s.y) > 1) s.moved = true; } };
+    state.current = s;
+    window.addEventListener("scroll", s.onScroll, { passive: true });
+  }, [stopWatchingScroll]);
+  useEffect(() => () => { stopWatchingScroll(); }, [stopWatchingScroll]);
+  return { watchScroll, stopWatchingScroll };
 }
 
 export type CaseDialog = "open" | "reveal" | "delete";
@@ -93,41 +120,50 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   // 공개 순간 전환: 이전 렌더가 잠김(open)이고 이번 렌더가 공개(revealed)이며 그때 행이 펼쳐져 있을 때 그 한 번만(렌더 중 상태 조정).
   // 새로고침·탭 이동·직접 주소로 이미 공개된 것을 처음 그릴 때, 접힌 행이 공개될 때, 움직임 줄이기에서는 재생하지 않는다.
   const [seenStatus, setSeenStatus] = useState(c.status);
-  const [unveil, setUnveil] = useState<"playing" | "done" | null>(null);
+  const [unveil, setUnveil] = useState<Unveil>(null);
   const [revealSeq, setRevealSeq] = useState(0);
   if (seenStatus !== c.status) {
     setSeenStatus(c.status);
     if (seenStatus === "open" && c.status === "revealed" && open) {
       setRevealSeq((n) => n + 1);
-      if (!prefersReducedMotion()) setUnveil("playing");
+      // 가릴 카드는 남의 답 카드(내 카드는 이미 보이던 것). 0장이면 시작하지 않는다(끝을 알릴 animationend가 없다).
+      setUnveil(startUnveil(answerColumns(c).filter((x) => x.answer && x.participantId !== me).length, prefersReducedMotion()));
     }
   }
+  // 도는 중에 행을 접으면 끝난 것으로 정리한다(접힌 패널에서는 animationend가 오지 않는다. 다시 펴도 돌지 않게).
+  const settled = settleUnveil(unveil, open);
+  if (settled !== unveil) setUnveil(settled);
   // 내 답으로 공개될 때 카드 줄을 제출 직전과 같은 화면 y에 둔다(전환은 카드가 같은 자리에 있을 때만 보인다).
   // "답 제출"을 누른 순간 잠긴 줄 위끝을 기억하고(공개되지 않았거나 실패하면 버린다), 공개된 줄이 그려진 커밋의 layout effect에서
   // 차이만큼 한 번 스크롤한다(그려지기 전이라 튐이 보이지 않는다). 포커스는 공개된 답 묶음으로, 스크롤 없이, 포커스를 잃었을 때만.
   const cardsId = caseCardsId(c.id);
   const answersId = `${c.id}-answers`;
   const anchorTop = useRef<number | null>(null);
+  const { watchScroll, stopWatchingScroll } = useScrollMoved();
   useLayoutEffect(() => {
     if (revealSeq === 0) return;
     const before = anchorTop.current;
     anchorTop.current = null;
+    const moved = stopWatchingScroll();
     if (before === null) return; // 다른 사람의 답으로 공개됨: 스크롤·포커스를 건드리지 않는다
     const row = document.getElementById(cardsId);
-    if (row) {
+    // 누른 뒤 응답을 기다리는 동안 사용자가 스크롤했으면 그 자리를 빼앗지 않는다(보정하지 않는다).
+    if (row && !moved) {
       // 잠긴 줄 위끝이 화면 안이었으면 그 y 그대로. 답 양식이 길어 줄 위끝이 화면 위(또는 맨 위 띠 아래)로 나가 있었으면
       // 같은 y에 두면 전환이 화면 밖에서 돌므로 줄 위끝을 띠 바로 아래에 둔다.
       const inset = Number.parseFloat(getComputedStyle(row).getPropertyValue("--sticky-top")) || 0;
       const delta = row.getBoundingClientRect().top - Math.max(before, inset);
       // 답 양식이 빠져 문서가 짧아지면 그 자리까지 스크롤할 수 없다(맨 아래에서 멈춰 줄이 내려간다). 모자란 만큼 탭 끝에 빈 자리를 둔다(addRoom).
-      const room = window.scrollY + delta - (document.documentElement.scrollHeight - window.innerHeight);
+      // 문서가 창보다 짧으면 더한 여백 일부가 창 높이 최소값(AppShell min-height 100vh)에 먹히므로 더한 뒤 한 번 더 재서 보탠다.
+      const short = () => window.scrollY + delta - (document.documentElement.scrollHeight - window.innerHeight);
       const tab = row.closest<HTMLElement>("[data-cases-tab]");
-      if (room > 0 && tab) addRoom(tab, Math.ceil(room));
+      if (tab && short() > 0) addRoom(tab, Math.ceil(short()));
+      if (tab && short() > 0) addRoom(tab, Math.ceil(short()));
       if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
     }
     const active = document.activeElement;
     if (!active || active === document.body) document.getElementById(answersId)?.focus({ preventScroll: true });
-  }, [revealSeq, cardsId, answersId]);
+  }, [revealSeq, cardsId, answersId, stopWatchingScroll]);
 
   async function mark(outcome: "aligned" | null) {
     setNotice(null);
@@ -184,10 +220,11 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
               <OpenRoles view={view} send={send} c={c} primary={primaryForm} onRevealed={setNotice}
                 beforeSubmit={() => {
                   anchorTop.current = document.getElementById(cardsId)?.getBoundingClientRect().top ?? null;
+                  watchScroll();
                   // 이 답으로 공개돼도 행을 펼친 채 둔다(참석자의 행은 공개되면 기본이 접힘이라 방금 쓴 자리가 사라진다).
                   onOpenChange(true);
                 }}
-                afterSubmit={(revealed) => { if (!revealed) anchorTop.current = null; }} />
+                afterSubmit={(revealed) => { if (!revealed) { anchorTop.current = null; stopWatchingScroll(); } }} />
               {isTarget ? null : <p className={styles.muted}>{notTargetReason(c, view.participants.find((p) => p.id === me)?.submittedAt ?? null, view.timeline)}</p>}
             </>
           ) : null}

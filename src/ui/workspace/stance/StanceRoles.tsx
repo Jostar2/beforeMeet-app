@@ -14,6 +14,7 @@ import { StageLead } from "../../kit/StageLead";
 import { CARD_KIND_LABEL, STANCE_CARD_TEXT } from "../../labels";
 import { rolePerson } from "../../role";
 import { roleOrder } from "../cases/model";
+import { startUnveil, type Unveil } from "../cases/unveil";
 import { sortCards } from "./MyCard";
 import styles from "./Stance.module.css";
 
@@ -64,10 +65,12 @@ export function StanceRoles({ view, eyebrow, description, action, leadId }: Stan
   // 제출 순간 전환(사례 공개와 같은 unveil): 이 화면에서 제출 전 → 제출로 바뀐 그 한 번만, 잠겨 있던 남의 카드의 가림이 걷힌다.
   // 새로고침·탭 이동·직접 주소로 이미 낸 화면을 처음 그릴 때와 움직임 줄이기에서는 없다. 끝나면(첫 animationend) 가림을 DOM에서 뺀다.
   const [seenSubmitted, setSeenSubmitted] = useState(submitted);
-  const [unveil, setUnveil] = useState<"playing" | "done" | null>(null);
+  const [unveil, setUnveil] = useState<Unveil>(null);
   if (seenSubmitted !== submitted) {
     setSeenSubmitted(submitted);
-    if (!seenSubmitted && submitted && !prefersReducedMotion()) setUnveil("playing");
+    // 가릴 카드는 그 순간 열린 남의 카드(서버가 카드를 준 사람). 내가 처음 낸 사람이면 0장이라 시작하지 않는다
+    // (끝을 알릴 animationend가 없어 playing에 남고, 나중에 다른 사람이 내면 그때 가림이 돌았다).
+    if (!seenSubmitted && submitted) setUnveil(startUnveil(new Set(view.sharedCards.filter((c) => c.participantId !== me).map((c) => c.participantId)).size, prefersReducedMotion()));
   }
   const { title, sub } = stanceLeadText(view);
   const ids = roleOrder(view, view.participants.map((p) => p.id), me);

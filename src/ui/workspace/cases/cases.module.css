@@ -124,3 +124,5 @@
 
 /* 잠긴 사례가 있는 안건의 공개 조건(안건마다 한 번) */
 .lockCondition { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+/* 공개 직후 코드로 포커스를 받는 답 묶음(tabIndex -1, 비대화형): 테두리를 그리지 않는다(.agenda·.row와 같은 처리. E4 3차) */
+.answers.answers:focus { outline: none; }

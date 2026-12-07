@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { WorkspaceTab } from "@/ui/format";
-import { searchWithTab, shouldFallbackFocus, shouldFocusTarget, shouldFollowUrlTab, shouldScrollToTarget, tabOfSearch } from "@/ui/workspace/navFocus";
+import { searchWithTab, shouldFallbackFocus, shouldFocusTarget, shouldFollowUrlTab, tabOfSearch, targetScroll } from "@/ui/workspace/navFocus";
 
 const ALL: WorkspaceTab[] = ["overview", "stance", "cases", "triage", "align", "brief", "decisions"];
 const PARTICIPANT: WorkspaceTab[] = ALL.filter((t) => t !== "triage");
@@ -30,13 +30,14 @@ test("주소 따르기: 지금 주소창 값과 같을 때만(늦게 돌아온 �
   assert.equal(shouldFollowUrlTab("brief", "brief"), true);
 });
 
-test("대상 스크롤: 위끝이 띠 아래이고 화면 높이 60% 안이면 스크롤하지 않는다(#28 분류함과 같은 규칙)", () => {
-  assert.equal(shouldScrollToTarget(300, 34, 900), false, "첫 화면 위쪽: 탭 머리가 밀려나지 않게 그대로");
-  assert.equal(shouldScrollToTarget(540, 34, 900), false, "60% 경계는 안");
-  assert.equal(shouldScrollToTarget(541, 34, 900), true, "화면 아래쪽이면 맞춘다");
-  assert.equal(shouldScrollToTarget(20, 34, 900), true, "띠에 가린 위끝은 보이는 것으로 치지 않는다");
-  assert.equal(shouldScrollToTarget(-200, 0, 900), true, "화면 위로 나간 대상");
-  assert.equal(shouldScrollToTarget(1400, 0, 844), true, "첫 화면 밖");
+test("대상 스크롤: 전부 화면 안이면 그대로, 화면보다 길면 위끝을 띠 아래로, 그 밖에는 이전처럼 옮긴다", () => {
+  assert.equal(targetScroll(300, 700, 34, 900), "none", "전부 첫 화면 안: 탭 머리가 밀려나지 않게 그대로");
+  assert.equal(targetScroll(34, 900, 34, 900), "none", "경계(띠 바로 아래 ~ 화면 아래끝)는 안");
+  assert.equal(targetScroll(387, 1165, 34, 900), "into", "위끝만 보이고 아래(승인 버튼)가 화면 밖: 옮긴다");
+  assert.equal(targetScroll(387, 1165, 33, 720), "top", "화면보다 긴 대상: 위끝을 띠 아래에");
+  assert.equal(targetScroll(20, 300, 34, 900), "into", "띠에 가린 위끝은 보이는 것으로 치지 않는다");
+  assert.equal(targetScroll(-200, 100, 0, 900), "into", "화면 위로 나간 대상");
+  assert.equal(targetScroll(1400, 1500, 0, 844), "into", "첫 화면 밖");
 });
 
 test("tabOfSearch: 없거나 허용되지 않은 값은 개요", () => {

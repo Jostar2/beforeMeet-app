@@ -314,6 +314,11 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect(page.getByRole("button", { name: "AI 초안 만드는 중" })).toBeDisabled();
   await page.unroute("**/api/command");
   await expect(page.getByText("AI 초안 · 아직 확정 아님", { exact: true })).toBeVisible({ timeout: 20_000 });
+  // 다른 탭에서 안내로 결정 탭에 오면 대상(결정 카드)이 화면보다 길어 위끝을 띠 아래에 맞추므로 "판 1 승인"이 화면 안에 들어온다
+  // (대상 전부가 이미 화면 안일 때만 스크롤하지 않는다). 확인용으로 들른 것이라 클릭 수에 넣지 않는다.
+  await page.getByRole("tab", { name: /^브리프/ }).click();
+  await guide(page).getByRole("button", { name: "결정 탭으로 가기" }).click();
+  await expect(page.getByRole("button", { name: "판 1 승인" })).toBeInViewport();
   await click(guide(page).getByRole("button", { name: "바로 가기" }));
   await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
   await click(page.getByRole("button", { name: "판 1 승인" }));
@@ -678,8 +683,9 @@ test("보관이 끝난 체험 링크를 직접 열면 체험 보관이 끝났다
   await expect(page.getByRole("link", { name: "새로 체험 시작" })).toHaveAttribute("href", "/");
 });
 
-test("움직임 줄이기: 공개 순간에도 가림·전환 표시가 붙지 않고 답이 바로 보이며, 카드 줄은 누른 때와 같은 화면 y에 있다(1440×900)", async ({ page, request }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+test("움직임 줄이기: 공개 순간에도 가림·전환 표시가 붙지 않고 답이 바로 보이며, 카드 줄은 누른 때 자리에 있다(공개 뒤 문서가 창보다 짧은 1440×1300)", async ({ page, request }) => {
+  // 창이 커서 공개 뒤 내용이 창보다 짧아진다(문서 높이가 창 높이 최소값에 묶임). 그래도 카드 줄은 누른 때 자리(±4px)다.
+  await page.setViewportSize({ width: 1440, height: 1300 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   const demo = await seedDemo(request, "cases-open");
   await page.goto(`${demo.link}?tab=cases`);
@@ -692,31 +698,32 @@ test("움직임 줄이기: 공개 순간에도 가림·전환 표시가 붙지 �
   const form = page.locator("form[aria-label='내 답 내기']");
   await form.locator("textarea[id$='-answer']").fill("10초가 지나도 실패 화면 대신 확인 중 화면을 보이고 다시 결제는 막는다.");
   await form.locator("textarea[id$='-reason']").fill("실패로 보이면 사용자가 다시 결제해 두 번 청구된다.");
-  // 1440×900에서는 "답 제출"까지 내려도 잠긴 줄 위끝이 화면 안이다. 공개된 줄은 그 y 그대로(±4px), 포커스는 공개된 답 묶음.
+  // 스크롤 위치는 틀 높이와 무관하게 직접 정한다: 문서 맨 아래까지 내린 사람(답 양식이 빠지면 그 자리까지 스크롤할 문서가 모자란다).
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+  expect(await page.evaluate(() => scrollY), "공개 전 문서는 창보다 길다(내려 둔 자리가 있다)").toBeGreaterThan(0);
+  await expect(form.getByRole("button", { name: "답 제출" }), "누르려고 스크롤하지 않는다").toBeInViewport({ ratio: 1 });
   const rowTop = () => page.evaluate(() => {
     const row = document.querySelector("li[id] ul[id$='-cards']");
     return row ? { top: row.getBoundingClientRect().top, inset: Number.parseFloat(getComputedStyle(row).getPropertyValue("--sticky-top")) || 0 } : null;
   });
-  await form.getByRole("button", { name: "답 제출" }).scrollIntoViewIfNeeded();
   const before = (await rowTop())!;
-  expect(before.top, "잠긴 줄 위끝이 화면 안(띠 아래)").toBeGreaterThanOrEqual(before.inset);
+  const goal = Math.max(before.top, before.inset); // 화면 안이면 그 y, 화면 위로 나가 있었으면 띠 바로 아래
   await form.getByRole("button", { name: "답 제출" }).click();
   await expectStep(page, 3);
   await expect(page.locator(":focus")).toHaveAccessibleName(/^공개된 답 \d명$/);
   const after = (await rowTop())!;
-  expect(Math.abs(after.top - before.top), `공개 전후 카드 줄 위끝(${before.top} → ${after.top})`).toBeLessThanOrEqual(4);
-  // 답 양식이 빠져 문서가 모자라 그 자리까지 스크롤할 수 없으므로(이 회의 1440×900) 탭 끝에 빈 자리(여백, 요소가 아님)를 둔다.
-  // 빈 자리는 화면에 남지 않는다: 위로 스크롤해 화면 아래로 완전히 벗어난 첫 순간에 없어지고, 없앨 때 화면이 움직이지 않는다.
+  expect(Math.abs(after.top - goal), `공개 전후 카드 줄 위끝(${before.top}, 띠 ${before.inset} → ${after.top})`).toBeLessThanOrEqual(4);
+  // 모자란 만큼 탭 끝에 빈 자리(여백, 요소가 아님)를 둔다. 공개 뒤 내용이 창보다 짧아 빈 자리가 화면 아래로 벗어날 수 없으므로
+  // 맨 위까지 올린 순간(없애도 창 높이 최소값 안이라 화면이 움직이지 않는 때) 없어진다. 그 전에는 그대로.
   const tabRoom = () => page.evaluate(() => Number.parseFloat(document.querySelector<HTMLElement>("[data-cases-tab]")!.style.paddingBottom) || 0);
   const roomPx = await tabRoom();
   expect(roomPx, "탭 끝 빈 자리").toBeGreaterThan(0);
-  // 조금만 올려 빈 자리가 아직 화면에 걸쳐 있으면 그대로 둔다(없애면 화면이 움직인다)
   const atReveal = await page.evaluate(() => scrollY);
-  await page.mouse.wheel(0, -Math.floor(roomPx / 2));
+  await page.mouse.wheel(0, -Math.floor(atReveal / 2));
   await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(atReveal);
-  expect(await tabRoom(), "빈 자리가 화면에 걸쳐 있는 동안은 그대로").toBe(roomPx);
-  await page.mouse.wheel(0, -900);
-  await expect.poll(tabRoom, "위로 스크롤해 빈 자리가 화면 아래로 벗어나면 없앤다").toBe(0);
+  expect(await tabRoom(), "아직 맨 위가 아니면 그대로").toBe(roomPx);
+  await page.mouse.wheel(0, -(atReveal + 900));
+  await expect.poll(tabRoom, "맨 위까지 올리면 없앤다").toBe(0);
   const settled = await page.evaluate(() => scrollY);
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   expect(await page.evaluate(() => scrollY), "빈 자리를 없애도 화면이 움직이지 않는다").toBe(settled);
