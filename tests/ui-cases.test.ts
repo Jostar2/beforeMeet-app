@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Divergence } from "@/domain/types";
 import {
-  answerSplitMark, caseLockEntries, caseSplits, initialOf, splitLabel, splitSummaryLine,
+  answerSplitMark, caseLockEntries, caseSplits, initialOf, roleOrder, splitLabel, splitSummaryLine,
 } from "@/ui/workspace/cases/model";
 
 const participants = [
@@ -70,4 +70,16 @@ test("initialOf: 역할 첫 글자(이름은 성이 겹치기 쉽다), 역할이
   assert.equal(initialOf({ name: "가람", roleLabel: "PM" }), "P");
   assert.equal(initialOf({ name: "김나래", roleLabel: "디자인" }), "디");
   assert.equal(initialOf({ name: "김다온", roleLabel: "" }), "김");
+});
+
+test("roleOrder: 역할 카드 자리는 참석자 순서, 나는 맨 뒤, 회의에서 빠진 사람은 그 뒤(공개 전·뒤 같은 자리)", () => {
+  assert.deepEqual(roleOrder({ participants }, ["p_in", "p_pm", "p_be", "p_de"], "p_pm"), ["p_de", "p_be", "p_in", "p_pm"]);
+  assert.deepEqual(roleOrder({ participants }, ["p_be", "p_gone", "p_de"], "p_x"), ["p_de", "p_be", "p_gone"], "내가 없으면 참석자 순서만");
+  // 공개 전(답할 사람)과 공개 뒤(답 칸)의 id 목록 순서가 달라도 같은 자리
+  assert.deepEqual(roleOrder({ participants }, ["p_de", "p_be"], "p_be"), roleOrder({ participants }, ["p_be", "p_de"], "p_be"));
+});
+
+test("caseLockEntries: 사람마다 역할 톤(참석자 순서)", () => {
+  const entries = caseLockEntries({ participants }, { answerTargets: ["p_in", "p_pm"], answeredIds: ["p_in"] });
+  assert.deepEqual(entries.map((e) => [e.id, e.tone]), [["p_in", 4], ["p_pm", 1]]);
 });

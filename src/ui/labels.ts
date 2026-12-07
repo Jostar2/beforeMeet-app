@@ -364,3 +364,47 @@ export const ROLE_TEXT = {
   quoteExpand: "펼치기",
   quoteCollapse: "접기",
 } as const;
+
+/**
+ * 사례 탭의 역할 카드 줄(화면 2). 공개 전에는 답할 사람마다 잠김·아직·내 카드, 공개 뒤에는 같은 자리에 역할별 답.
+ * 수는 뷰의 answerTargets·answeredIds에서 센 값만 넣는다.
+ */
+export const CASE_CARD_TEXT = {
+  /** 공개 전 줄 머리: "잠김" + 수 */
+  lockedKey: "잠김",
+  lockedCount: (done: number, total: number) => `${done}/${total}`,
+  lockedCountLabel: (done: number, total: number) => `답 제출 ${done}/${total}`,
+  /** 카드 줄 이름(보조기기용) */
+  openRow: "답할 사람",
+  revealedRow: "역할별 답",
+  /** 내 카드 바닥: 낸 뒤(공개 전) */
+  mineSent: `${ROLE_TEXT.locked} · ${LOCK_TEXT.mineOnly}`,
+  /** 공개 뒤 답이 없는 칸 */
+  missing: "미제출(공개 때 기록)",
+  noAnswer: "답 없음",
+} as const;
+
+/**
+ * 내 입장 탭·개요의 입장 제출 현황(화면 1). 입장은 사례와 달리 한꺼번에 열리지 않는다: 내가 제출하면 그때 이미 낸 사람의 입장이 보인다.
+ * 문장은 실제 상태(내 제출 여부, 모두 냈는지)에 맞춰 고른다.
+ */
+export const STANCE_CARD_TEXT = {
+  headBefore: "각자 입장을 비공개로 냅니다",
+  headMine: "내 입장을 냈습니다. 낸 사람의 입장이 보입니다",
+  headAll: "모두 냈습니다. 역할별 입장을 나란히 봅니다",
+  subBefore: "내 입장을 제출하면 그때 먼저 낸 사람의 입장이 보입니다. 먼저 보면 내 생각이 그쪽으로 끌려가서 막아 둡니다.",
+  subMine: "아직 안 낸 사람의 입장은 그 사람이 낼 때까지 비어 있습니다.",
+  count: (done: number, total: number) => `${done}/${total}명 제출`,
+  row: "역할별 입장",
+  /** 내 카드: 제출 전 작성 중인 카드 수 / 제출 뒤 공유한 카드 수 */
+  mineDraft: (n: number) => (n > 0 ? `입장 카드 ${n}장 준비 중 · 아래에서 고치고 제출합니다` : "아래에서 입장을 씁니다"),
+  mineFooterBefore: "제출 전 · 나만 봅니다",
+  mineShared: (n: number) => `제출함 · 공유한 카드 ${n}장`,
+  mineMore: (n: number) => `카드 ${n}장 더 · 아래 '공유한 입장 카드'`,
+  /** 남의 카드(제출 뒤): 카드 수와 더 있음 */
+  othersCount: (n: number) => `카드 ${n}장`,
+  othersMore: (n: number) => `${n}장 더 · 아래 '다른 사람의 입장'`,
+  /** 쓰는 곳 제목 */
+  writeTitle: "내 입장 쓰기",
+  writeMark: "나만 보임",
+} as const;

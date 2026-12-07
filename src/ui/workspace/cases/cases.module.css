@@ -30,7 +30,8 @@
 .collapse > div > h3 > button[aria-expanded] > svg { margin-top: 3px; }
 .collapse > div > h3 > button[aria-expanded] > span:first-of-type { flex: 1 1 auto; min-width: 0; }
 .rowTitle { display: grid; min-width: 0; }
-.rowQuestion { font-weight: var(--weight-strong); }
+/* 사례 질문이 사례 안에서 가장 큰 글자(16/24·600). 안건 질문(h2 20/700) 아래 단계. */
+.rowQuestion { font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); }
 .rowMeta { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); }
 
 /* 펼친 사례(목록 안: 여백과 구분선만) */
@@ -75,34 +76,19 @@
 .legend { margin-bottom: var(--space-1); padding: 0; font-weight: var(--weight-strong); }
 .checks { display: grid; gap: var(--space-1); }
 .kind { color: var(--muted); }
-.myAnswer { display: grid; gap: var(--space-1); min-width: 0; }
-.answerText { overflow-wrap: anywhere; }
 .reason { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .lockNote { display: inline-flex; align-items: center; gap: 4px; }
 .editor { display: grid; gap: var(--space-3); min-width: 0; padding-bottom: var(--space-3); border-bottom: 1px solid var(--line-subtle); }
 
-/* 공개된 답 비교표: 역할을 열로(ui-rules 8절, 여러 열을 쓰는 유일한 곳). 칸 안 카드 없이 구분선만.
-   좁으면(또는 "목록으로 보기") 역할마다 한 덩이로 쌓는다. */
-.answers { container-type: inline-size; min-width: 0; }
-.table { width: 100%; border-collapse: collapse; table-layout: fixed; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.table th, .table td { padding: var(--space-2) var(--space-3); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-.table th { font-size: var(--text-meta); line-height: var(--lh-meta); color: var(--ink); background: var(--sunken); border-bottom: 1px solid var(--line); }
-.table th + th, .table td + td { border-left: 1px solid var(--line-subtle); }
-.table th span, .cellWho span { color: var(--muted); font-weight: var(--weight-regular); }
-.cell { display: grid; gap: var(--space-1); min-width: 0; }
-.cellWho { display: none; font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
-.missing { color: var(--muted); }
-.stacked thead { display: none; }
-.stacked, .stacked tbody, .stacked tr, .stacked td { display: block; width: 100%; }
-.stacked td + td { border-left: 0; border-top: 1px solid var(--line-subtle); }
-.stacked .cellWho { display: block; }
-@container (max-width: 560px) {
-  .table thead { display: none; }
-  .table, .table tbody, .table tr, .table td { display: block; width: 100%; }
-  .table td + td { border-left: 0; border-top: 1px solid var(--line-subtle); }
-  .table .cellWho { display: block; }
-  .predictedRow { grid-template-columns: minmax(0, 1fr); }
-}
+/* 역할 카드 줄(ui-rules 10절, RoleCardRow): 공개 전 잠김·아직·내 카드, 공개 뒤 역할별 답 카드. 카드 안에는 상자를 두지 않는다.
+   답 16/24(읽기 본문), 이유 12 보조, 근거 카드는 인용 칩. */
+.answers { min-width: 0; }
+.cardBody { display: grid; align-content: start; gap: var(--space-2); min-width: 0; }
+.answerText { font-size: var(--text-md); line-height: 24px; overflow-wrap: anywhere; }
+.notMine { color: var(--muted); font-size: var(--text-md); line-height: 24px; }
+/* 갈린 지점이 인용한 답 카드(서버·AI가 준 값): 코랄 옅은 테두리. 내 카드는 역할 톤 테두리를 그대로 둔다. */
+.splitCard:not([data-state="mine"]) { border-color: var(--accent-line); }
+@media (max-width: 560px) { .predictedRow { grid-template-columns: minmax(0, 1fr); } }
 
 /* 갈린 지점(서버·AI가 준 값): 표 위 요지 목록과 관련된 사람의 답 칸. 코랄 한 색, 옅은 면. 갈리지 않은 답은 표시 없이 */
 /* 갈린 사례 행(접힌 때): 옅은 코랄 면 + 요지 한 줄. 펼치면 면을 걷고 안의 갈린 답 칸만 강조한다. 갈리지 않은 행은 그대로(조용하게) */
@@ -113,8 +99,6 @@
 .split > :first-child { flex: 0 0 auto; margin-top: -1px; }
 .splitText { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
 .splitSummary { color: var(--ink); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
-.table th.splitCell, .table td.splitCell { background: var(--accent-wash); }
-.table thead th.splitCell { border-bottom: 2px solid var(--coral-text); }
 .splitMark { margin-left: var(--space-2); color: var(--accent-text); font-style: normal; font-weight: var(--weight-strong); white-space: nowrap; }
 .splitAnswer { font-weight: var(--weight-strong); }
 
