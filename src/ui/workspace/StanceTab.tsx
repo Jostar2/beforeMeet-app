@@ -125,7 +125,8 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
       </Button>
     ))
     : guideActive && guide.tab === nextTab ? undefined
-    : <Button variant="primary" icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate(nextTab, nextTodo?.targetId)}>{nextLabel}</Button>;
+    // 체험을 마쳤으면 완료 띠의 "판례 보기"가 주 행동이라 이 버튼은 보조로 둔다(첫 화면 주 버튼 하나)
+    : <Button variant={guide?.done ? "secondary" : "primary"} icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate(nextTab, nextTodo?.targetId)}>{nextLabel}</Button>;
   // 낸 뒤 설명 줄: 서버 할 일 문장(버튼 글자와 다를 때) → 게시된 브리프 안내 → 상태 기본 설명(아직 안 낸 사람이 있을 때).
   // 제출 전: 체험 안내가 "제출해야 다른 참석자의 입장이 보입니다"를 말하면 탭 머리 설명은 두지 않는다(null), 아니면 상태 기본 설명(undefined).
   const leadDescription = !view.me.submitted ? (guideActive ? null : undefined)

@@ -145,7 +145,8 @@ const pick = (name, prefixes) => !prefixes || prefixes.some((p) => name === p ||
 // 상자: 보이는 테두리 3변 이상, 그림자, 또는 부모와 다른 배경 + 모서리 4px 이상(button·input·a·span 제외, 40×24 미만 제외).
 // Label: Label 모듈(.label·.state), 옛 모듈 이름(Badge·StatusLozenge), 또는 생김새(높이 26 이하, 모서리 3 이상, 배경·테두리 있는 14자 이하 span).
 //   Counter(탭 숫자)와 RoleToken(역할 머리글자 원)은 Label이 아니라 뺀다. OriginTag·CitationChip은 이제 상자 없는 글자라 생김새에 걸리지 않으면 세지 않는다.
-// 버튼(탭 제외): button·role=button·버튼 모양 링크. 탭, 열린 메뉴 항목, 글자 모양 트리거(List 행 제목, Collapsible 줄, CitationChip)는 뺀다.
+// 버튼(탭 제외): button·role=button·버튼 모양 링크. 탭, 열린 메뉴 항목, 글자 모양 트리거(List 행 제목, Collapsible 줄, CitationChip)와
+//   면·테두리 없이 화살표와 글자로 된 펼침 트리거(aria-expanded)는 뺀다.
 //   뺀 트리거 수는 textTriggersInFold로 따로 남긴다. 같은 이름 버튼 검사에는 탭만 빼고 모두 넣는다.
 function measurePage(clipH) {
   const vw = innerWidth, vh = innerHeight;
@@ -210,7 +211,16 @@ function measurePage(clipH) {
   const isTab = (el) => el.getAttribute("role") === "tab";
   const isJourneyNavigation = (el) => !!el.closest('nav[aria-label="회의 진행 단계"]');
   const isButtonLike = (el) => el.getAttribute("role") !== "combobox" && (el.tagName === "BUTTON" || el.getAttribute("role") === "button" || (el.tagName === "A" && mods(el).some((m) => /^Button\.button$/.test(m))));
-  const textTrigger = (el) => el.getAttribute("role") === "menuitem" || mods(el).some((m) => /^(List\.title|Collapsible\.toggle|CitationChip\.chip)$/.test(m));
+  // 펼침 트리거(ui-rules 13절): 면·테두리가 없고 화살표와 글자로 된 펼침 트리거(aria-expanded)는 첫 화면 버튼 수에 세지 않는다
+  // (작업공간 머리 "회의 정보", 체험 완료 띠 "지나온 단계", 결정 카드 "근거 · …" 줄). 면·테두리는 가만히 있을 때의 계산값으로 본다.
+  const noSurface = (el) => {
+    const s = getComputedStyle(el);
+    const clear = (c) => c === "transparent" || /rgba\(.*, 0\)$/.test(c);
+    return clear(s.backgroundColor) && ["Top", "Right", "Bottom", "Left"].every((k) => parseFloat(s[`border${k}Width`]) === 0 || s[`border${k}Style`] === "none" || clear(s[`border${k}Color`]));
+  };
+  const expandTrigger = (el) => el.hasAttribute("aria-expanded") && noSurface(el)
+    && !!el.querySelector('svg[class*="lucide-chevron"], svg[class*="lucide-arrow"]') && !!(el.innerText || "").trim();
+  const textTrigger = (el) => el.getAttribute("role") === "menuitem" || mods(el).some((m) => /^(List\.title|Collapsible\.toggle|CitationChip\.chip)$/.test(m)) || expandTrigger(el);
   const navigationControls = all.filter((el) => isVis(el) && isButtonLike(el) && isJourneyNavigation(el));
   const controls = all.filter((el) => isVis(el) && isButtonLike(el) && !isTab(el) && !isJourneyNavigation(el));
   const buttons = controls.filter((el) => !textTrigger(el));

@@ -1,6 +1,7 @@
 // 쓰임새: 탭 맨 위 "큰 문장 + 한 줄 설명 + 다음 행동 1개"(ui-rules 1절·11절). 탭마다 하나, 상자 없이 둔다.
 // 화면의 큰 문장(28/34·700)은 이것 하나다(작업공간 제목은 20/700). 결정 탭처럼 본문 문장(결정문)이 가장 커야 하는 화면은 size="section"(16/24).
 // 체험 안내(n/5)는 작업공간 틀이 이 부품 바로 위에 붙여 그린다(같은 덩어리로 읽힌다). 이 부품은 체험 안내를 모른다.
+// 큰 문장이 화면에서 가장 먼저 읽히도록 맥락(eyebrow)은 큰 문장 위가 아니라 설명 줄 앞에 붙인다("맥락 · 설명").
 import type { ReactNode } from "react";
 import styles from "./StageLead.module.css";
 
@@ -11,7 +12,7 @@ export interface StageLeadProps {
   description?: ReactNode;
   /** 다음 행동 하나(주 버튼 또는 링크). 할 일이 없으면 비운다. */
   action?: ReactNode;
-  /** 큰 문장 위 12px 맥락(예: "결정 · 안건 2개"). */
+  /** 맥락(예: "사전 브리프 · 게시 전 초안"). 큰 문장 아래 설명 줄 앞에 굵게 붙는다. */
   eyebrow?: ReactNode;
   /** lead: 28/34(기본). section: 16/24(본문 문장이 더 커야 하는 화면). */
   size?: "lead" | "section";
@@ -29,9 +30,14 @@ export function StageLead({ title, description, action, eyebrow, size = "lead", 
     <div className={[styles.lead, size === "section" ? styles.section : ""].filter(Boolean).join(" ")} id={id}>
       <div className={styles.main}>
         <div className={styles.text}>
-          {eyebrow ? <p className={styles.eyebrow}>{eyebrow}</p> : null}
           <H id={headingId} className={styles.title}>{title}</H>
-          {description ? <p className={styles.description}>{description}</p> : null}
+          {eyebrow || description ? (
+            <p className={styles.description}>
+              {eyebrow ? <span className={styles.eyebrow}>{eyebrow}</span> : null}
+              {eyebrow && description ? <span aria-hidden="true" className={styles.sep}> · </span> : null}
+              {description}
+            </p>
+          ) : null}
         </div>
         {action ? <div className={styles.action}>{action}</div> : null}
       </div>
