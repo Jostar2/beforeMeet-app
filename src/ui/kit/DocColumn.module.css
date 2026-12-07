@@ -1,1 +1,2 @@
-.doc { display: grid; gap: var(--space-5); width: 100%; max-width: var(--doc-w); min-width: 0; }
+/* 부품 기본값은 특정도 0(:where). 화면이 className으로 넘긴 간격·폭이 CSS가 실리는 순서와 무관하게 이긴다. */
+:where(.doc) { display: grid; gap: var(--space-5); width: 100%; max-width: var(--doc-w); min-width: 0; }
