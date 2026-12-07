@@ -1,10 +1,12 @@
 "use client";
 // 분류함 동작 양식: 수락·고치기(accept/edit), 기각(decline), 병합(merge). 전달 내용(inform) 입력은 직접 추가와 함께 쓴다.
+// 수락 양식은 갈린 지점 카드 바닥에 들어간다(E4 2차): 분류·경로와 수락·기각·⋯을 한 줄에 둔다(좁으면 줄 바꿈).
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Divergence, DivergenceCategory, DivergenceRoute, InformSpec } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
 import { Button } from "../../kit/Button";
 import { Checkbox, Select, TextArea } from "../../kit/Field";
+import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { CATEGORY_LABEL, CATEGORY_RESOLUTION, DIVERGENCE_STATUS_LABEL, ROUTE_LABEL } from "../../labels";
 import { useAction } from "../cases/hooks";
 import { Note } from "../cases/Note";
@@ -77,26 +79,32 @@ function useFirstFocus<T extends HTMLElement>(enabled = true) {
 export const acceptFieldId = (divergenceId: string) => `${divergenceId}-accept-cat`;
 
 /**
- * accept: 상세에 늘 펼쳐 둔 수락 양식(분류·경로 고르기 + 주 버튼 "수락"). 요지는 "요지 고치기"로 펼친다. extra는 같은 줄의 보조 동작(기각·⋯).
- * edit: 처리됨의 수락 항목 고치기(요지까지 펼침, 첫 칸에 포커스).
+ * accept: 갈린 지점 카드 바닥에 늘 펼쳐 둔 수락 양식(분류·경로 고르기 + 주 버튼 "수락"을 한 줄에). extra는 같은 줄의 보조 동작(기각),
+ * menu는 ⋯ "이 항목 다른 동작"(병합·보류)이고 여기에 "요지 고치기"와(경로가 정보 공유면) "전달 내용 고치기"를 더한다.
+ * 전달 내용은 AI가 준 값이 온전하면 접어 두고(카드의 사실 줄에 보인다), 비었거나 고치기를 고르면 펼친다. 입력은 그대로다.
+ * edit: 처리됨의 수락 항목 고치기(요지·전달 내용까지 펼침, 첫 칸에 포커스).
  */
-export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra }: FormBase & { mode: "accept" | "edit"; extra?: ReactNode }) {
+export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra, menu, menuLabel = "이 항목 다른 동작" }: FormBase & {
+  mode: "accept" | "edit"; extra?: ReactNode; menu?: OverflowItem[]; menuLabel?: string;
+}) {
   const [category, setCategory] = useState<DivergenceCategory>(d.category);
   const [route, setRoute] = useState<DivergenceRoute>(d.route);
   const [summary, setSummary] = useState(d.summary);
   const [editSummary, setEditSummary] = useState(mode === "edit");
   const [inform, setInform] = useState<InformDraft>(informDraftOf(d.inform));
+  const [informOpen, setInformOpen] = useState(mode === "edit");
   const [tried, setTried] = useState(false);
   const action = useAction();
   const first = useFirstFocus<HTMLButtonElement>(mode === "edit");
   const id = useId();
   const summaryError = tried && !summary.trim() ? "요지를 적으세요." : null;
+  const showInform = route === "inform" && (informOpen || !informValid(inform));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTried(true);
     if (!summary.trim()) { setEditSummary(true); return; }
-    if (route === "inform" && !informValid(inform)) return;
+    if (route === "inform" && !informValid(inform)) { setInformOpen(true); return; }
     const ok = await action.run(() => send({
       type: "triage-divergence", divergenceId: d.id, action: mode, category, route, summary: summary.trim(),
       inform: route === "inform" ? informPayload(inform) : null, reason: null, mergeInto: null,
@@ -104,30 +112,39 @@ export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra }: For
     if (ok) onDone(mode === "accept" ? "수락했습니다. 브리프에 들어갑니다." : "수락한 항목을 고쳤습니다.");
   }
 
+  const moreItems: OverflowItem[] = [
+    ...(menu ?? []),
+    ...(!editSummary ? [{ label: "요지 고치기", hint: "갈림 문장을 고쳐서 수락합니다", onSelect: () => setEditSummary(true) }] : []),
+    ...(route === "inform" && !showInform ? [{ label: "전달 내용 고치기", hint: "누가 누구에게 무엇을 알릴지", onSelect: () => setInformOpen(true) }] : []),
+  ];
+
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-label={mode === "accept" ? "수락: 분류와 경로 확정" : "수락한 항목 고치기"} id={mode === "accept" ? "triage-accept" : undefined}>
       {mode === "edit" ? <p className={styles.formTitle}>수락한 항목 고치기</p> : null}
-      <div className={styles.row2}>
-        <Select ref={first} id={mode === "accept" ? acceptFieldId(d.id) : `${id}-cat`} label="분류" value={category} options={CATEGORY_OPTIONS} onValueChange={(nextValue) => setCategory(nextValue as DivergenceCategory)} />
-        <Select id={`${id}-route`} label="경로" value={route} options={ROUTE_OPTIONS} onValueChange={(nextValue) => setRoute(nextValue as DivergenceRoute)} />
+      <div className={mode === "accept" ? styles.decideRow : undefined}>
+        <div className={styles.row2}>
+          <Select ref={first} id={mode === "accept" ? acceptFieldId(d.id) : `${id}-cat`} label="분류" value={category} options={CATEGORY_OPTIONS} onValueChange={(nextValue) => setCategory(nextValue as DivergenceCategory)} />
+          <Select id={`${id}-route`} label="경로" value={route} options={ROUTE_OPTIONS} onValueChange={(nextValue) => setRoute(nextValue as DivergenceRoute)} />
+        </div>
+        {mode === "accept" ? (
+          <div className={styles.actions}>
+            <Button id="triage-accept-submit" type="submit" variant="primary" loading={action.pending} aria-keyshortcuts="A">수락</Button>
+            {extra}
+            {moreItems.length > 0 ? <Overflow label={menuLabel} size="md" items={moreItems} /> : null}
+          </div>
+        ) : null}
       </div>
+      {showInform ? <InformFields view={view} value={inform} onChange={setInform} showErrors={tried} /> : null}
       {editSummary ? (
         <TextArea id={`${id}-summary`} label="요지" required rows={3} maxLength={1000} value={summary} error={summaryError} onChange={(e) => setSummary(e.target.value)} />
       ) : null}
-      {route === "inform" ? <InformFields view={view} value={inform} onChange={setInform} showErrors={tried} /> : null}
       {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
-      <div className={styles.actions}>
-        {mode === "accept" ? (
-          <Button id="triage-accept-submit" type="submit" variant="primary" loading={action.pending} aria-keyshortcuts="A">수락</Button>
-        ) : (
-          <>
-            <Button type="submit" variant="primary" loading={action.pending}>고친 내용 저장</Button>
-            <Button variant="ghost" onClick={onCancel} disabled={action.pending}>취소</Button>
-          </>
-        )}
-        {extra}
-        {mode === "accept" && !editSummary ? <Button variant="ghost" size="sm" onClick={() => setEditSummary(true)}>요지 고치기</Button> : null}
-      </div>
+      {mode === "edit" ? (
+        <div className={styles.actions}>
+          <Button type="submit" variant="primary" loading={action.pending}>고친 내용 저장</Button>
+          <Button variant="ghost" onClick={onCancel} disabled={action.pending}>취소</Button>
+        </div>
+      ) : null}
     </form>
   );
 }

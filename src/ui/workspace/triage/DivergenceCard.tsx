@@ -1,0 +1,103 @@
+"use client";
+// 갈린 지점 카드(E4 2차, 시안 "AI가 갈린 지점을 찾아 근거와 함께 올립니다"): 윗줄(갈림 표시 · 분류 · 출처 · 안건, 오른쪽 상태 하나)
+// → 갈림 문장(카드에서 가장 크다) → 근거 인용 카드(펼치지 않아도 앞 3개, 나머지는 접힘) → 바닥(사람이 하는 일과 동작).
+// 분류함 상세(lg, 테두리 카드), 사례 탭의 요지 목록(md, 상자 없이 구분선)에서 같은 모양으로 쓴다.
+// 화면이 갈림을 판정하지 않는다: 분류·경로·관련 참석자·인용은 서버가 준 값 그대로, 인용은 뷰에 있는 것만 그린다.
+import { useId, useState, type ReactNode } from "react";
+import type { Divergence } from "@/domain/types";
+import type { MeetingView } from "@/domain/view-types";
+import { Label } from "../../kit/Label";
+import { Meta } from "../../kit/Meta";
+import { CATEGORY_LABEL, ORIGIN_LABEL, TRIAGE_TEXT } from "../../labels";
+import { agendaLabel } from "../cases/model";
+import { quoteSource, splitMarkOf, splitQuotes, type QuoteItem } from "./model";
+import styles from "./DivergenceCard.module.css";
+
+export interface DivergenceCardProps {
+  view: MeetingView;
+  d: Divergence;
+  /** lg: 분류함 상세(테두리 카드, 문장 20/700). md: 사례 탭·개요·브리프의 목록(상자 없음, 문장 16/600). */
+  size?: "lg" | "md";
+  /** 갈림 문장 요소의 id(상세 section의 aria-labelledby가 가리킨다) */
+  headingId?: string;
+  /** 갈림 문장의 제목 수준. 없으면 문단(p). */
+  level?: 2 | 3 | 4;
+  /** 펼치지 않아도 보일 인용 수. 나머지는 "근거 n개 더 보기"로 접는다. */
+  quoteLimit?: number;
+  /** 윗줄 오른쪽의 조용한 상태 Label 하나(없으면 그리지 않는다) */
+  status?: ReactNode;
+  /** 윗줄 메타 끝에 붙일 것(확정한 사람 등) */
+  meta?: ReactNode[];
+  /** 갈림 문장 오른쪽 동작(고치기·⋯) */
+  titleAction?: ReactNode;
+  /** 인용 아래 사실 줄(관련 참석자·경로) 등 */
+  children?: ReactNode;
+  /** 카드 바닥: 사람이 하는 일 문구와 동작 */
+  footer?: ReactNode;
+}
+
+export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLimit = 3, status, meta = [], titleAction, children, footer }: DivergenceCardProps) {
+  const mark = splitMarkOf(d);
+  const quotes = splitQuotes(view, d.citations, quoteLimit);
+  const H = level ? (`h${level}` as const) : "p";
+  return (
+    <div className={[styles.card, size === "lg" ? styles.lg : styles.md].join(" ")} data-divergence={d.id}>
+      <div className={styles.top}>
+        {mark ? <Label tone="accent">{mark}</Label> : null}
+        <span className={styles.category}>{CATEGORY_LABEL[d.category]}</span>
+        <Meta as="span" className={styles.meta} items={[ORIGIN_LABEL[d.origin], agendaLabel(view, d.agendaId), d.evidenceChanged ? "근거 변경됨" : null, ...meta]} />
+        {status ? <span className={styles.status}>{status}</span> : null}
+      </div>
+      <div className={styles.titleRow}>
+        <H id={headingId} className={styles.sentence}>{d.summary}</H>
+        {titleAction ? <span className={styles.titleAction}>{titleAction}</span> : null}
+      </div>
+      {d.evidenceChanged && size === "lg" ? (
+        <p className={styles.warn}>근거 변경됨: 인용한 카드가 그 뒤 바뀌었습니다. 인용의 &quot;내용 바뀜&quot;을 보고 지금 문장을 확인하세요.</p>
+      ) : null}
+      <Quotes view={view} d={d} shown={quotes.shown} hidden={quotes.hidden} unavailable={quotes.unavailable} />
+      {children}
+      {footer ? <div className={styles.footer}>{footer}</div> : null}
+    </div>
+  );
+}
+
+function Quotes({ view, d, shown, hidden, unavailable }: { view: MeetingView; d: Divergence; shown: QuoteItem[]; hidden: QuoteItem[]; unavailable: number }) {
+  const [more, setMore] = useState(false);
+  const moreId = useId();
+  if (shown.length === 0 && unavailable === 0) return null;
+  return (
+    <div className={styles.quotesWrap}>
+      {shown.length > 0 ? (
+        <ul className={styles.quotes} aria-label="갈렸다고 본 근거">
+          {shown.map((q) => <li key={q.key}><Quote view={view} q={q} /></li>)}
+        </ul>
+      ) : null}
+      {hidden.length > 0 ? (
+        <>
+          <ul id={moreId} className={styles.quotes} aria-label="갈렸다고 본 근거(이어서)" hidden={!more}>
+            {hidden.map((q) => <li key={q.key}><Quote view={view} q={q} /></li>)}
+          </ul>
+          <button type="button" className={styles.moreToggle} aria-expanded={more} aria-controls={moreId} onClick={() => setMore((v) => !v)}>
+            {more ? "근거 접기" : TRIAGE_TEXT.more(hidden.length)}<span className="sr-only">: {d.summary.slice(0, 24)}</span>
+          </button>
+        </>
+      ) : null}
+      {unavailable > 0 ? <p className={styles.unavailable}>{TRIAGE_TEXT.unavailable(unavailable)}</p> : null}
+    </div>
+  );
+}
+
+/** 근거 인용 하나. TODO(E4 2차): 에이전트 A의 kit QuoteCard(역할 톤 강조선)가 올라오면 그것으로 바꾼다. */
+function Quote({ q }: { view: MeetingView; q: QuoteItem }) {
+  const rv = q.view;
+  return (
+    <figure className={styles.quote}>
+      <figcaption className={styles.quoteMeta}>
+        {rv.roleLabel || "역할 없음"} · {rv.authorName} · {quoteSource(rv.kind)}
+        {rv.stale ? <span className={styles.stale}> · 내용 바뀜</span> : null}
+      </figcaption>
+      <blockquote className={styles.quoteText}>{rv.text}</blockquote>
+    </figure>
+  );
+}

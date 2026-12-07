@@ -1,0 +1,39 @@
+/* 갈린 지점 카드: 윗줄 → 갈림 문장(가장 큼) → 근거 인용 카드 → 바닥.
+   lg(분류함 상세)는 흰 면 1px 테두리 카드(그림자 없음), md(사례 탭 요지 목록)는 상자 없이 둔다(안쪽 인용 카드까지 상자 깊이 2). */
+.card { display: grid; gap: var(--space-3); min-width: 0; }
+.lg { padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); gap: var(--space-4); }
+.md { gap: var(--space-2); }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
+.category { color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
+.meta { min-width: 0; }
+.status { margin-left: auto; display: inline-flex; }
+
+.titleRow { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.sentence { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--ink); overflow-wrap: anywhere; word-break: keep-all; }
+.lg .sentence { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
+.md .sentence { font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); }
+.titleAction { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
+
+.warn { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
+
+/* 근거 인용: 넓으면 나란히(시안처럼 한 줄에 셋), 좁으면 세로로 */
+.quotesWrap { display: grid; gap: var(--space-2); min-width: 0; }
+.quotes { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.quotes[hidden] { display: none; }
+.quotes > li { display: grid; min-width: 0; }
+.quote { display: grid; align-content: start; gap: var(--space-1); min-width: 0; margin: 0; padding: var(--space-2) var(--space-3); border-left: 3px solid var(--line-strong); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--surface-soft); }
+.quoteMeta { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
+.quoteText { margin: 0; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.stale { color: var(--attention-text); }
+.moreToggle {
+  justify-self: start; min-height: 32px; padding: 0 var(--space-1); margin: 0 calc(-1 * var(--space-1)); border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); text-align: left;
+  transition: color var(--duration-hover) var(--ease-out);
+}
+.moreToggle:hover { text-decoration: underline; text-underline-offset: 2px; }
+.unavailable { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+
+/* 바닥: 사람이 하는 일. lg는 구분선 위 */
+.footer { display: grid; gap: var(--space-3); min-width: 0; }
+.lg .footer { padding-top: var(--space-4); border-top: 1px solid var(--line-subtle); }

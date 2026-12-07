@@ -343,3 +343,15 @@ export const TAB_ORDER: readonly Todo["tab"][] = ["overview", "stance", "cases",
 
 /** /new 역할 제안 칩. 역할 목록은 고정이 아니며 자유 입력이다. */
 export const ROLE_SUGGESTIONS: readonly string[] = ["디자인", "퍼블리셔", "기획", "백엔드", "프론트", "PM", "PO", "PL", "인프라", "QA"];
+
+/** 분류함·갈린 지점 카드 문구(E4 2차). "분류와 확정은 사람이 한다"는 분류함 카드 바닥에 한 번만 쓴다. */
+export const TRIAGE_TEXT = {
+  humanDecides: "AI는 갈렸다고 본 지점과 근거를 제안할 뿐, 분류와 확정은 여는 사람이 합니다. 수락하기 전까지는 브리프에 들어가지 않습니다.",
+  emptyBeforeCompare: "갈린 지점 후보가 없습니다. 사례 탭에서 공개된 사례로 'AI로 갈린 지점 찾기'를 돌리면 여기에 들어옵니다.",
+  emptyAfterCompare: "갈린 지점 후보가 없습니다. 갈린 지점 찾기에서 나온 것이 없었습니다. 공개된 사례가 늘면 사례 탭에서 다시 찾아 보세요.",
+  waiting: "갈린 지점을 찾는 중입니다. 끝나면 후보가 여기에 들어옵니다.",
+  retryInCases: "사례 탭에서 다시 찾기",
+  allDone: "다음은 브리프입니다. 수락한 것만 브리프에 들어갑니다.",
+  unavailable: (n: number) => `근거 ${n}개를 볼 수 없음`,
+  more: (n: number) => `근거 ${n}개 더 보기`,
+} as const;

@@ -78,6 +78,12 @@ test("공개 뒤 갈린 지점: 근거로 인용된 답 칸에만 '갈림'이 �
   await page.getByRole("tab", { name: /^처리됨/ }).click();
   await page.getByRole("button").filter({ hasText: "한 참석자만 아는 제약" }).first().click();
   const detail = page.getByRole("region", { name: /한 참석자만 아는 제약/ });
+  // 근거 인용 카드가 먼저 보이고(인용한 PM·백엔드의 공개된 답), 관련 사례의 답 전체는 접기 줄 안에 있다.
+  const quotes = detail.getByRole("list", { name: "갈렸다고 본 근거" }).getByRole("listitem");
+  await expect(quotes).toHaveCount(2);
+  await expect(quotes.filter({ hasText: `${pm.roleLabel} · ${pm.name} · 공개된 답` })).toHaveCount(1);
+  await expect(quotes.filter({ hasText: `${backend.roleLabel} · ${backend.name} · 공개된 답` })).toHaveCount(1);
+  await detail.getByRole("button", { name: /관련 사례의 답/ }).click();
   await expect(header(detail, pm)).toContainText("갈림");
   await expect(header(detail, backend)).toContainText("갈림");
   await expect(header(detail, design)).not.toContainText("갈림");
