@@ -4,7 +4,8 @@
   margin-bottom: var(--space-2); padding: 0 var(--space-1);
 }
 .line { flex: 1 1 260px; min-width: 0; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
-.progress { color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+/* 진행 표시는 행동도 갈림도 아니라 코랄이 아니다(ink 600) */
+.progress { color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
 .sep { color: var(--muted); font-weight: var(--weight-regular); }
 .action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
 /* 마친 뒤: 다른 단계처럼 상자 없는 띠. 왼쪽 두 줄(제목 + 접힌 줄 "지나온 단계" / 실제 회의 안내 한 줄), 오른쪽 행동(좁으면 줄바꿈).

@@ -4,7 +4,7 @@
 // 이 탭에 있으면 그 탭의 기존 다음 행동 버튼을 쓴다(체험 전용 명령을 만들지 않는다). 아래에 가려진 버튼이면 "바로 가기"로 스크롤한다.
 import Link from "next/link";
 import { useId, useState } from "react";
-import { ArrowRight, BookOpen, Check, ChevronRight, RotateCw } from "lucide-react";
+import { ArrowDown, ArrowRight, BookOpen, Check, ChevronRight, RotateCw } from "lucide-react";
 import { flushSync } from "react-dom";
 import type { MeetingView } from "@/domain/view-types";
 import { preferToken } from "../casebook/access";
@@ -122,11 +122,13 @@ export function DemoGuide({ view, token, tab, navigate }: { view: MeetingView; t
   let action = null;
   if (overviewLeads) action = null;
   else if (p.tab !== tab) {
-    action = <Button size="sm" icon={<ArrowRight size={14} aria-hidden="true" />} onClick={go}>{DEMO_TEXT.goTab(TAB_LABEL[p.tab])}</Button>;
+    // 다른 탭으로 옮기는 것이 이 화면의 유일한 다음 행동이라 주 버튼(44px)이다.
+    action = <Button variant="primary" icon={<ArrowRight size={16} aria-hidden="true" />} onClick={go}>{DEMO_TEXT.goTab(TAB_LABEL[p.tab])}</Button>;
   } else if (move) {
     // 대상이 아직 없으면(양식이 이미 열려 있는 등) 같은 단계의 다른 자리로: 다시 게시는 열린 양식으로.
     const onJump = move.kind === "focus" ? go : () => { if (!jump(move.id) && !(move.id === "brief-publish-open" && jump("brief-publish"))) go(); };
-    action = <Button size="sm" variant="ghost" onClick={onJump}>{DEMO_TEXT.jump}</Button>;
+    // 같은 탭 아래의 다음 행동으로 내려가는 보조 버튼(32px). 주 행동은 그 자리의 버튼이다.
+    action = <Button size="sm" icon={<ArrowDown size={14} aria-hidden="true" />} onClick={onJump}>{DEMO_TEXT.jump}</Button>;
   }
   return (
     <section tabIndex={-1} className={styles.guide} aria-label={DEMO_TEXT.guideLabel} data-demo-step={p.step} data-demo-key={p.key ?? undefined}>

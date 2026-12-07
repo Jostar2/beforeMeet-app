@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { RotateCw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import type { MeetingView } from "@/domain/view-types";
 import type { ApiError } from "../api";
 import type { WorkspaceTab } from "../format";
@@ -135,6 +135,20 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
 
   const Content = TAB_COMPONENT[tab];
 
+  // 좁은 화면에서 탭 줄이 넘칠 때만(글자 확대 등) 오른쪽 끝을 흐린다: 오른쪽에 더 있으면 data-more. 숫자가 바뀌어도 다시 잰다.
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const countsKey = items.map((x) => x.count).join(",");
+  useEffect(() => {
+    const list = tabsRef.current?.querySelector<HTMLElement>('[role="tablist"]');
+    if (!list) return;
+    const update = () => list.toggleAttribute("data-more", list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(list);
+    list.addEventListener("scroll", update, { passive: true });
+    return () => { observer.disconnect(); list.removeEventListener("scroll", update); };
+  }, [countsKey]);
+
   return (
     <>
       <WorkspaceHeader view={view} token={token} send={send} navigate={navigate} loadedAt={loadedAt} onReload={() => void reload()} />
@@ -144,7 +158,7 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
           {FRAME_TEXT.staleBody(error.message)}
         </Alert>
       ) : null}
-      <div className={styles.tabs}>
+      <div ref={tabsRef} className={styles.tabs}>
         <Tabs items={items} value={tab} onChange={(v) => changeTab(v)} label="회의 작업공간" idPrefix="ws"
           rail={<StageRail groups={stageGroups(view, allowed)} activeTab={tab} allowed={allowed} navigate={navigate} />}>
           {view.demo ? <DemoGuide view={view} token={token} tab={tab} navigate={navigate} /> : null}
