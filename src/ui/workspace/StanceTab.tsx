@@ -78,7 +78,14 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
 
   return (
     <div className={styles.page}>
-    {/* 맨 위: 큰 문장 하나 + 수 한 번 + 역할 카드 줄(누가 냈는지, 남의 내용은 내가 낸 뒤에만) */}
+    {/* 낸 뒤에는 다음 행동 1개가 탭 맨 위(ui-rules 1절, 좁은 화면 첫 화면에 보이게). */}
+    {view.me.submitted ? (
+      <div id="stance-share">
+        <NextAction tone="done" status="준비를 마쳤습니다" detail={nextTodo ? nextTodo.label : view.brief.published ? "게시된 브리프에서 회의에서 정할 것과 비교 결과를 확인하세요." : "입장을 제출했습니다. 비교가 어디까지 진행됐는지 확인하세요."}
+          action={<Button variant="primary" icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate(nextTab, nextTodo?.targetId)}>{nextLabel}</Button>} />
+      </div>
+    ) : null}
+    {/* 큰 문장 하나 + 수 한 번 + 역할 카드 줄(누가 냈는지, 남의 내용은 내가 낸 뒤에만) */}
     <StanceRoles view={view} />
     <div className={styles.layout}>
       <div className={styles.main}>
@@ -88,8 +95,8 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
             <div className={styles.writeHead}>
               <h2>{STANCE_CARD_TEXT.writeTitle}</h2>
               <span className={styles.lockMark}><LockKeyhole size={12} aria-hidden="true" />{STANCE_CARD_TEXT.writeMark}</span>
+              <span className={styles.help}>안건마다 현재 생각과 결정이 필요한 점을 적습니다.</span>
             </div>
-            <p>안건마다 현재 생각과 결정이 필요한 점을 적어 주세요.</p>
           </header>
         ) : null}
 
@@ -119,10 +126,6 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
 
         {view.me.submitted ? (
           <>
-            <div id="stance-share">
-              <NextAction tone="done" status="준비를 마쳤습니다" detail={nextTodo ? nextTodo.label : view.brief.published ? "게시된 브리프에서 회의에서 정할 것과 비교 결과를 확인하세요." : "입장을 제출했습니다. 비교가 어디까지 진행됐는지 확인하세요."}
-                action={<Button variant="primary" icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate(nextTab, nextTodo?.targetId)}>{nextLabel}</Button>} />
-            </div>
             <OthersCards view={view} send={send} expandSignal={justSubmitted} />
             {view.myCards.length > 0 ? <Collapsible title="공유한 입장 카드" summary={`${view.myCards.length}개`}><SharedStance view={view} send={send} onSubmitted={onSubmitted} /></Collapsible> : null}
             {demo ? null : <PrivateWork view={view} token={token} send={send} ex={ex} />}

@@ -399,9 +399,9 @@ export const STANCE_CARD_TEXT = {
   /** 내 카드: 제출 전 작성 중인 카드 수 / 제출 뒤 공유한 카드 수 */
   mineDraft: (n: number) => (n > 0 ? `입장 카드 ${n}장 준비 중 · 아래에서 고치고 제출합니다` : "아래에서 입장을 씁니다"),
   mineFooterBefore: "제출 전 · 나만 봅니다",
-  /** 카드 바닥: 공유한 카드 수(앞의 shown장만 보일 때는 "n장 중 2장"). 전부는 아래 목록에 있다. */
-  mineShared: (n: number, shown: number) => (n > shown ? `제출함 · 카드 ${n}장 중 ${shown}장` : `제출함 · 카드 ${n}장`),
-  othersCount: (n: number, shown: number) => (n > shown ? `카드 ${n}장 중 ${shown}장 · 전부는 아래` : `카드 ${n}장`),
+  /** 카드 바닥: 공유한 카드 수. 카드 안에는 앞의 몇 장만(넓으면 2장, 좁으면 1장) 보이고 전부는 아래 목록에 있다. */
+  mineShared: (n: number) => `제출함 · 카드 ${n}장`,
+  othersCount: (n: number) => `카드 ${n}장 · 전부는 아래`,
   /** 쓰는 곳 제목 */
   writeTitle: "내 입장 쓰기",
   writeMark: "나만 보임",

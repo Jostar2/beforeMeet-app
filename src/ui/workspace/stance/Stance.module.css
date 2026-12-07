@@ -163,8 +163,9 @@
 .responseToggle:hover { color: var(--coral-text); }
 
 /* 입장 제출 현황(화면 1, ui-rules 10절): 큰 문장(h2 20/700) + 수 한 번(핵심 수치 28/700), 그 아래 역할 카드 줄. 본문 폭 전체. */
-.page { display: grid; gap: var(--space-6); min-width: 0; }
-.roles { display: grid; gap: var(--space-3); min-width: 0; }
+.page { display: grid; gap: var(--space-4); min-width: 0; }
+.roles { display: grid; gap: var(--space-2); min-width: 0; }
+.roles > :last-child { margin-top: var(--space-1); }
 .rolesHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); min-width: 0; }
 .rolesTitle { font-size: var(--text-section); line-height: var(--lh-section); letter-spacing: var(--tracking-title); font-weight: var(--weight-bold); }
 .rolesCount { color: var(--ink); font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); font-variant-numeric: tabular-nums; }
@@ -174,6 +175,11 @@
 .rolePreview li { display: grid; gap: 2px; min-width: 0; }
 .roleKind { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .roleText { font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+/* 한 열(좁은 화면): 카드마다 앞의 1장만 2줄로(전부는 아래 목록). 가장 가까운 컨테이너 = 역할 카드 줄(RoleCardRow). */
+@container (width < 420px) {
+  .rolePreview li:nth-child(n + 2) { display: none; }
+  .roleText { -webkit-line-clamp: 2; line-clamp: 2; }
+}
 /* 쓰는 곳 머리(직접 작성일 때): h2 + 나만 보임 */
 .writeHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
 .writeHead h2 { font-size: var(--text-section); line-height: var(--lh-section); }
