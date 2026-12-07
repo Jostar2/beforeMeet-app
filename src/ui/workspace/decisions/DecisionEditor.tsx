@@ -1,8 +1,8 @@
 "use client";
 // 결정권자의 결정문 양식, 상태 바꾸기(미루기·반려), 승인. 명세: docs/spec/screens.md "결정"
-// 승인 전 세 상태를 나눈다(ui-rules 10절):
+// 승인 전 세 상태를 나눈다(ui-rules 12절):
 // - 초안 없음: 지금 상태 + 다음 행동(AI 초안 받기) → 직접 쓰는 양식.
-// - 초안 있음(AI 초안·저장된 초안): 문서처럼 읽는 초안("AI 초안 · 아직 확정 아님") → 승인 주 버튼 1개 + "고쳐 쓰기".
+// - 초안 있음(AI 초안·저장된 초안): 문서처럼 읽는 초안("AI 초안 · 아직 확정 아님", 이유·결정 기록까지 모두 펼친 채) → 그 아래 승인 주 버튼 1개 + "고쳐 쓰기".
 // - 사람이 고치는 중: 한 열 양식(선택 칸은 "더 적기"로 접음) → 저장 → 승인(저장하지 않은 내용이 있으면 잠기고 이유).
 import { Check, FilePen, PenLine, Save } from "lucide-react";
 import type { ReactNode } from "react";
@@ -110,12 +110,12 @@ export interface DecisionEditorProps {
   onApproved: (result: { code?: string; precedentId?: string }) => void;
   /** 초안을 문서처럼 읽어 보일 때 쓰는 사람 이름표 */
   people: People;
-  /** 초안 읽기에 덧붙일 남은 것(후속 작업 반영 등) */
-  remaining?: string[];
   supersedesCode?: string | null;
+  /** 버튼 이름의 안건 구분(예: "안건 1") */
+  label: string;
 }
 
-export function DecisionEditor({ agenda, decision, divergences, defaultIds, draftTargetIds, view, send, precedents, precedentsError, run, onApproved, people, remaining, supersedesCode = null }: DecisionEditorProps) {
+export function DecisionEditor({ agenda, decision, divergences, defaultIds, draftTargetIds, view, send, precedents, precedentsError, run, onApproved, people, supersedesCode = null, label }: DecisionEditorProps) {
   // 새 결정은 연결할 수 있는 항목이 바뀌면(다른 결정을 저장한 뒤 등) 선택을 새 값으로 맞춘다.
   const baseKey = decision ? `${decision.id}:${decision.revision}:${decision.status}` : `new:${divergences.map((d) => d.id).join(",")}`;
   const base = formOf(decision, divergences, defaultIds);
@@ -190,7 +190,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
     reviewAt: orNull(form.reviewAt),
     appliesWhen: orNull(form.appliesWhen),
     supersedes: orNull(form.supersedes),
-    }); if (decision?.status === "draft" && form.statement.trim()) focusAfter.current = "read"; setEditing(false); }, "저장했습니다.");
+    }); if (decision && form.statement.trim()) focusAfter.current = "read"; setEditing(false); }, "저장했습니다.");
   };
 
   // AI 초안은 고른 항목 가운데 내용 결정 항목에 대해서만 받는다(알림·목적·결정권자 항목은 서버가 받지 않는다).
@@ -305,7 +305,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
     return (
       <div className={styles.editor}>
         {run ? <RunStatus run={run} onRetry={canAskDraft ? () => void requestDraft() : undefined} retrying={busy === "draft"} /> : null}
-        <DecisionRead decision={decision} divergences={divergences} people={people} view={view} supersedesCode={supersedesCode} remaining={remaining} headingRef={previewHeading} />
+        <DecisionRead decision={decision} divergences={divergences} people={people} view={view} supersedesCode={supersedesCode} headingRef={previewHeading} approvedOnScreen={0} label={label} />
         {liveMessage}
         {approvePanel}
       </div>

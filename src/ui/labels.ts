@@ -412,15 +412,30 @@ export const DECISION_TEXT = {
   edit: "고쳐 쓰기",
   cancelEdit: "고치기 취소",
   approveHint: "승인하면 판례가 되어 판례집에 쌓입니다. 승인 뒤에는 고칠 수 없습니다.",
-  approvedDone: "승인했습니다.",
-  approvedDoneTail: "가 판례집에 올라갔습니다.",
-  waitingOwner: (owner: string) => `결정권자 ${owner}가 쓰고 승인하면 여기에 결정문이 나옵니다.`,
+  /** 승인 직후 완료 줄: "승인했습니다. 판례집에 올린 판례: BM-0001"(코드 뒤에 조사를 붙이지 않는다) */
+  approvedDone: "승인했습니다. 판례집에 올린 판례:",
+  /** 결정권자가 아닌 사람이 결정 없는 안건을 볼 때(이름 뒤에 조사를 붙이지 않는다) */
+  waitingOwner: (owner: string) => `결정권자가 쓰고 승인하면 여기에 결정문이 나옵니다. 결정권자: ${owner}`,
   emptyStatement: "결정문이 비어 있습니다.",
-  notPrecedentYet: "승인하기 전에는 판례가 되지 않습니다.",
+  /** 결정 경로 "작성" 칸(칸 이름과 같은 낱말을 되풀이하지 않는다) */
+  trailOrigin: { "ai-draft": "AI 초안", "ai-edited": "AI 초안 → 본인 수정", manual: "결정권자가 직접" } as const,
+  /** 결정 문장이 8줄을 넘을 때(버튼 이름은 "안건 1 결정 문장 더 보기"처럼 안건 구분을 앞에) */
+  statementMore: "더 보기",
+  statementLess: "접기",
+  statementToggle: (label: string, open: boolean) => `${label} ${open ? "접기" : "더 보기"}`,
+  /** 결정 탭 머리의 다음 행동(좁은 화면에서도 첫 화면에): 내가 결정권자인 안건으로 */
+  leadReview: "초안 읽고 승인하기",
+  leadWrite: "결정 쓰러 가기",
+  /** 결정이 아직 없는 안건의 갈린 지점(근거라고 부르지 않는다) */
+  divergencesTitle: "갈린 지점",
+  followUps: "후속 작업",
+  followUpsSummary: (reflected: number, total: number) => (total > 0 ? `반영 ${reflected}/${total}` : "결정대로 누가 무엇을 바꿀지 담당자와 함께 적습니다"),
+  /** 판례 상세: 대체된 판례는 승인 표시 옆에 */
+  superseded: "대체됨 →",
   reason: "이유",
   reasonExpand: "이유 펼치기",
   reasonCollapse: "이유 접기",
-  remaining: "남은 것",
+  reasonToggle: (label: string, open: boolean) => `${label} 이유 ${open ? "접기" : "펼치기"}`,
   record: "결정 기록",
   basisTitle: "근거",
   basisDivergence: "갈린 지점",
@@ -428,7 +443,4 @@ export const DECISION_TEXT = {
   basisAnswer: "공개된 답",
   /** 인용한 뒤 원문이 바뀐 근거(인용 칩의 "내용 바뀜"과 같은 말) */
   quoteStale: "내용 바뀜",
-  /** 판례 */
-  precedentLoading: "판례를 불러오는 중…",
-  casebookLoading: "판례집을 불러오는 중…",
 } as const;

@@ -1,7 +1,7 @@
 "use client";
 // 안건 하나의 결정(id = agendaId). 명세: docs/spec/screens.md "결정" (DACI, rfcbot, MADR)
-// 화면 규칙(ui-rules 10절): 안건마다 한 장(1px 테두리 카드). 머리("결정 · 안건 n" + 질문 + 승인 표시) → 승인 전이면 초안 없음·초안 있음·고치는 중,
-// 승인 뒤면 결정 문장(이 화면의 가장 큰 글자) → 이유 → 결정 경로 → 근거 연결 → 남은 것(후속 작업·이의).
+// 화면 규칙(ui-rules 12절): 안건마다 한 장(1px 테두리 카드). 머리(한 줄 "결정 · 안건 n · 결정권자 · 되돌림" + 질문) → 승인 전이면 초안 없음·초안 있음·고치는 중,
+// 승인 뒤면 세 덩어리(결정 문장 / 이유 / 결정자·근거 한 줄) → 그 아래 조용한 접힘(결정 기록 · 후속 작업 · 이의).
 import { Lock } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -24,7 +24,7 @@ import { agendaLabel } from "../cases/model";
 import { ActionList } from "./ActionList";
 import { basisSummary, DivergenceList } from "./DecisionBasis";
 import { DecisionEditor } from "./DecisionEditor";
-import { DecisionRead } from "./DecisionRead";
+import { DecisionRead, RecordRows, recordSummary } from "./DecisionRead";
 import { blockingConcerns, decisionsOfAgenda, precedentCodeOf } from "./model";
 import styles from "./decisions.module.css";
 
@@ -83,24 +83,28 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
   // 결정이 한 건뿐이면 라벨을 안건 제목 줄에 둔다(여럿이면 건마다 자기 제목 줄에).
   const singleDecision = decisions.length === 1 && !showNew ? decisions[0] : null;
   const titleId = `${agenda.id}-title`;
+  const label = agendaLabel(view, agenda.id);
+  // 이 화면(결정 탭)에 보이는 승인된 결정 수: 하나일 때만 결정 문장 28/700(한 화면에 28/700 하나)
+  const approvedOnScreen = view.decisions.filter((d) => d.status === "approved").length;
 
   return (
     <article id={agenda.id} tabIndex={-1} className={styles.agenda} aria-labelledby={titleId}>
+      {/* 머리: 맥락 한 줄(결정 · 안건 n · 결정권자 · 되돌림) + 질문. 결정 문장이 위쪽에 오도록 줄을 줄인다. */}
       <div className={styles.agendaHead}>
         <div className={styles.agendaTitles}>
-          <p className={styles.agendaNo}>{DECISION_TEXT.cardEyebrow(agendaLabel(view, agenda.id))}</p>
+          <Meta
+            items={[
+              DECISION_TEXT.cardEyebrow(label),
+              ownerPresent ? `결정권자 ${people.short(agenda.ownerId)}${isOwner ? " · 나" : ""}` : null,
+              REVERSIBILITY_LABEL[agenda.reversibility],
+              decisions.length > 1 ? `결정 ${decisions.length}건 · 승인 ${approvedCount}건${draftCount > 0 ? ` · 작성 중 ${draftCount}건` : ""}` : null,
+              decisions.length > 0 && left.length > 0 ? `아직 결정에 연결되지 않은 내용 결정 항목 ${left.length}개` : null,
+            ]}
+          />
           <h3 id={titleId} className={styles.agendaTitle}>{agenda.question}</h3>
         </div>
         {singleDecision ? decisionLabel(singleDecision, isOwner) : decisions.length === 0 && !isOwner && ownerPresent ? <Label>{DECISION_TEXT.none}</Label> : null}
       </div>
-      <Meta
-        items={[
-          ownerPresent ? `결정권자 ${people.short(agenda.ownerId)}${isOwner ? " · 나" : ""}` : null,
-          REVERSIBILITY_LABEL[agenda.reversibility],
-          decisions.length > 1 ? `결정 ${decisions.length}건 · 승인 ${approvedCount}건${draftCount > 0 ? ` · 작성 중 ${draftCount}건` : ""}` : null,
-          decisions.length > 0 && left.length > 0 ? `아직 결정에 연결되지 않은 내용 결정 항목 ${left.length}개` : null,
-        ]}
-      />
 
       {!ownerPresent ? (
         <NextAction
@@ -129,6 +133,8 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
               decisions={decisions}
               multiple={decisions.length > 1 || showNew}
               run={run && decision.aiRunId === run.id && decision.status === "draft" ? run : null}
+              approvedOnScreen={approvedOnScreen}
+              label={label}
             />
           ))}
 
@@ -148,6 +154,7 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
                 run={runActive ? run : null}
                 onApproved={() => undefined}
                 people={people}
+                label={label}
               />
             </section>
           ) : null}
@@ -155,8 +162,9 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
           {decisions.length === 0 && !isOwner ? (
             <>
               <p className={styles.muted}>{DECISION_TEXT.waitingOwner(people.short(agenda.ownerId))}</p>
+              {/* 결정이 아직 없으니 근거라고 부르지 않는다: 이 안건에서 수락된 갈린 지점 */}
               {divergences.length > 0 ? (
-                <Collapsible title={DECISION_TEXT.basisTitle} summary={basisSummary(divergences)}>
+                <Collapsible title={DECISION_TEXT.divergencesTitle} summary={basisSummary(divergences, view.refIndex)}>
                   <DivergenceList divergences={divergences} view={view} />
                 </Collapsible>
               ) : null}
@@ -196,10 +204,14 @@ interface DecisionBlockProps {
   multiple: boolean;
   /** 이 결정을 만든 AI 초안 실행(작성 중인 AI 초안일 때만) */
   run: AiRunView | null;
+  /** 결정 탭에 보이는 승인된 결정 수(결정 문장 크기) */
+  approvedOnScreen: number;
+  /** 버튼 이름의 안건 구분(예: "안건 1") */
+  label: string;
 }
 
 /** 결정 한 건: 작성(결정권자)·읽기, 이의, 후속 작업. 결정마다 따로 승인한다. */
-function DecisionBlock({ decision, index, agenda, view, send, navigate, people, precedents, precedentsError, isOwner, divergences, decisions, multiple, run }: DecisionBlockProps) {
+function DecisionBlock({ decision, index, agenda, view, send, navigate, people, precedents, precedentsError, isOwner, divergences, decisions, multiple, run, approvedOnScreen, label: agendaName }: DecisionBlockProps) {
   const [approved, setApproved] = useState<string | null>(null);
   const readHeading = useRef<HTMLHeadingElement>(null);
   const approvedDecision = decision.status === "approved" ? decision : null;
@@ -220,14 +232,8 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
   const others = coveredByLive(decisions.filter((d) => d.id !== decision.id));
   const available = divergences.filter((d) => decision.divergenceIds.includes(d.id) || (!others.all && !others.ids.has(d.id)));
   const label = multiple ? decisionLabel(decision, isOwner) : null;
-  // 남은 것: 반영되지 않은 후속 작업, 이 결정에 걸린 열린 이의(있을 때만)
-  const actions = view.actions.filter((x) => x.decisionId === decision.id);
-  const unreflected = actions.filter((x) => x.status !== "reflected").length;
-  const openConcerns = view.concerns.filter((c) => c.status === "open" && c.targetType === "decision" && c.targetId === decision.id).length;
-  const remaining = [
-    unreflected > 0 ? `후속 작업 반영 ${actions.length - unreflected}/${actions.length}` : null,
-    openConcerns > 0 ? `열린 이의 ${openConcerns}` : null,
-  ].filter((x): x is string => !!x);
+  const name = multiple ? `${agendaName} 결정 ${index + 1}` : agendaName;
+  const record = recordSummary(decision, supersedesCode);
 
   return (
     <section className={index > 0 ? styles.newBlock : styles.block} aria-label={multiple ? `결정 ${index + 1}: ${decision.statement || "작성 중"}` : undefined}>
@@ -239,7 +245,7 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
       ) : null}
       {approved && approvedDecision ? (
         <DoneNote announce>
-          {DECISION_TEXT.approvedDone} 판례 <Link href={casebookPath(code ?? approved)}>{code ?? approved}</Link>{DECISION_TEXT.approvedDoneTail}
+          {DECISION_TEXT.approvedDone} <Link href={casebookPath(code ?? approved)}>{code ?? approved}</Link>
         </DoneNote>
       ) : null}
 
@@ -258,8 +264,8 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
             setApproved(r.code ?? "");
           }}
           people={people}
-          remaining={remaining}
           supersedesCode={supersedesCode}
+          label={name}
         />
       ) : (
         <DecisionRead
@@ -270,12 +276,28 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
           code={code}
           supersedesCode={supersedesCode}
           headingRef={readHeading}
-          remaining={remaining}
+          approvedOnScreen={approvedOnScreen}
+          label={name}
         />
       )}
 
-      <DecisionConcerns decision={decision} view={view} send={send} navigate={navigate} people={people} isOwner={isOwner} />
-      <ActionList decision={decision} view={view} send={send} people={people} isOwner={isOwner} />
+      {approvedDecision ? (
+        // 승인 뒤: 세 덩어리 아래 조용한 접힘(결정 기록 · 후속 작업 · 이의)
+        <div className={styles.quiet}>
+          {record ? (
+            <Collapsible title={DECISION_TEXT.record} summary={record} level={4}>
+              <RecordRows decision={decision} supersedesCode={supersedesCode} />
+            </Collapsible>
+          ) : null}
+          <ActionList decision={decision} view={view} send={send} people={people} isOwner={isOwner} folded />
+          <DecisionConcerns decision={decision} view={view} send={send} navigate={navigate} people={people} isOwner={isOwner} />
+        </div>
+      ) : (
+        <>
+          <DecisionConcerns decision={decision} view={view} send={send} navigate={navigate} people={people} isOwner={isOwner} />
+          <ActionList decision={decision} view={view} send={send} people={people} isOwner={isOwner} />
+        </>
+      )}
     </section>
   );
 }

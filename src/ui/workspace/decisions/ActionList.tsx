@@ -15,13 +15,16 @@ import { List } from "../../kit/List";
 import { Meta } from "../../kit/Meta";
 import { Overflow } from "../../kit/Overflow";
 import { ReflectionStatus } from "../../kit/StatusLozenge";
+import { DECISION_TEXT } from "../../labels";
 import type { TabProps } from "../types";
 import { isWebLink, type People } from "../brief/shared";
 import { reflectLinkError } from "./model";
 import styles from "./decisions.module.css";
 
-export function ActionList({ decision, view, send, people, isOwner }: {
+export function ActionList({ decision, view, send, people, isOwner, folded = false }: {
   decision: Decision; view: MeetingView; send: TabProps["send"]; people: People; isOwner: boolean;
+  /** 승인된 결정 아래 조용한 접힘으로 둔다("후속 작업 · 반영 m/n"). 내가 맡아 아직 반영하지 않은 작업이 있으면 펼친 채. */
+  folded?: boolean;
 }) {
   const actions = view.actions.filter((a) => a.decisionId === decision.id);
   const reflected = actions.filter((a) => a.status === "reflected").length;
@@ -48,15 +51,12 @@ export function ActionList({ decision, view, send, people, isOwner }: {
 
   // 작업이 없고 결정권자가 아니면 그릴 것이 없다.
   if (actions.length === 0 && !isOwner) return null;
+  const myPending = actions.some((a) => a.assigneeId === view.me.participantId && a.status !== "reflected");
 
-  return (
-    <section className={styles.actions} aria-labelledby={titleId}>
-      <div className={styles.subHead}>
-        <h4 id={titleId} className={styles.subTitle}>후속 작업</h4>
-        <ReflectionStatus reflected={reflected} total={actions.length} />
-      </div>
+  const body = (
+    <>
       {actions.length > 0 ? (
-        <List labelledBy={titleId}>
+        <List labelledBy={folded ? undefined : titleId} label={folded ? DECISION_TEXT.followUps : undefined}>
           {actions.map((a) => (
             <ActionRow key={a.id} a={a} meId={view.me.participantId} isOwner={isOwner} people={people} busy={busy} act={act} />
           ))}
@@ -84,6 +84,23 @@ export function ActionList({ decision, view, send, people, isOwner }: {
       <LiveRegion>
         {message ? <Alert tone={message.tone} announce={false} onDismiss={() => setMessage(null)}>{message.text}</Alert> : null}
       </LiveRegion>
+    </>
+  );
+
+  if (folded) {
+    return (
+      <Collapsible title={DECISION_TEXT.followUps} summary={DECISION_TEXT.followUpsSummary(reflected, actions.length)} level={4} defaultOpen={myPending}>
+        {body}
+      </Collapsible>
+    );
+  }
+  return (
+    <section className={styles.actions} aria-labelledby={titleId}>
+      <div className={styles.subHead}>
+        <h4 id={titleId} className={styles.subTitle}>후속 작업</h4>
+        <ReflectionStatus reflected={reflected} total={actions.length} />
+      </div>
+      {body}
     </section>
   );
 }

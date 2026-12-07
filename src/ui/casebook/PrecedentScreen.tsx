@@ -23,12 +23,14 @@ import { Meta } from "../kit/Meta";
 import { DecisionOriginTag } from "../kit/OriginTag";
 import { PageHeader } from "../kit/PageHeader";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
-import { ACTION_STATUS_LABEL, ANSWER_STANCE_LABEL, CATEGORY_LABEL, DECISION_ORIGIN_LABEL, DECISION_TEXT, PRECEDENT_STATUS_LABEL, ROUTE_LABEL } from "../labels";
+import { ACTION_STATUS_LABEL, ANSWER_STANCE_LABEL, CATEGORY_LABEL, DECISION_TEXT, PRECEDENT_STATUS_LABEL, ROUTE_LABEL } from "../labels";
 import { useSavedLinks, type SavedLink } from "../store";
 import { DEMO_TEXT } from "../labels";
 import { AppShell } from "../kit/AppShell";
 import { DemoBanner } from "../demo/DemoBanner";
 import { SyntheticMark } from "../demo/SyntheticMark";
+import { DecisionStatement } from "../workspace/decisions/DecisionStatement";
+import { approvedStatementSize } from "../workspace/decisions/statement";
 import { accessErrorMessage, downloadText, firstAcceptedToken, NoValidLinkError, useHydrated } from "./access";
 import buttonStyles from "../kit/Button.module.css";
 import styles from "./Precedent.module.css";
@@ -177,17 +179,25 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
           {detail.evidenceChanged ? (
             <Alert tone="warn" title="승인 뒤 근거가 바뀌었습니다">이 기록은 승인 시점의 내용입니다. 변경된 입장을 반영하려면 새 결정으로 이 판례를 대체해 주세요.</Alert>
           ) : null}
-          {/* 결정 위계(결정 탭과 같음): 승인 표시 → 결정 문장(이 화면의 가장 큰 글자 28/700, 화면 제목인 질문은 20) → 이유 → 결정 경로 → 근거 연결 */}
+          {/* 결정 위계(결정 탭과 같음): 승인 표시(대체됐으면 "대체됨 → 코드") → 결정 문장(80자 이하 28/700, 넘으면 20/700, 8줄에서 접음.
+              화면 제목인 질문은 20) → 이유 → 결정 경로 → 근거 연결 */}
           <section className={styles.summary} aria-labelledby="precedent-decision">
             <h2 id="precedent-decision" className="sr-only">승인된 결정</h2>
-            <p className={styles.decisionLabel}><ApprovedMark code={detail.code} /></p>
-            <p className={styles.statement}>{d.statement}</p>
+            <p className={styles.decisionLabel}>
+              <ApprovedMark code={detail.code} />
+              {detail.status !== "active" ? (
+                <span className={styles.superseded}>
+                  {PRECEDENT_STATUS_LABEL[detail.status]}{detail.supersededByCode ? <> → {codeLink(detail.supersededByCode)}</> : null}
+                </span>
+              ) : null}
+            </p>
+            <DecisionStatement as="p" text={d.statement} size={approvedStatementSize(d.statement, 1)} label={`${detail.code} 결정 문장`} />
             {d.rationale && d.rationale.trim() ? (
-              <p className={styles.rationale}><span className={styles.rationaleKey}>{DECISION_TEXT.reason}</span>{d.rationale}</p>
+              <p className={styles.rationale}><span className={styles.rationaleKey}>{DECISION_TEXT.reason}</span>{" "}{d.rationale}</p>
             ) : null}
             {/* 결정 경로: AI는 초안까지, 확정은 결정권자(사람)의 승인 */}
             <ol className={styles.trail} aria-label="결정 경로">
-              <li className={styles.trailStep}><span className={styles.trailKey}>작성</span>{DECISION_ORIGIN_LABEL[d.origin]}</li>
+              <li className={styles.trailStep}><span className={styles.trailKey}>작성</span>{DECISION_TEXT.trailOrigin[d.origin]}</li>
               <li className={styles.trailStep}>
                 <ArrowRight size={14} className={styles.trailArrow} aria-hidden="true" />
                 <span className={styles.trailKey}>확정</span>
@@ -202,12 +212,7 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
                 s.cases.length > 0 ? <a key="c" href="#precedent-cases" className={styles.link}>사례 {s.cases.length} · 역할별 답 {s.cases.reduce((n, c) => n + c.answers.length, 0)}</a> : null,
               ]} />
             ) : null}
-            {detail.supersedesCode || detail.supersededByCode ? (
-              <Meta items={[
-                detail.supersedesCode ? <span key="s">이 판례가 대체한 판례 {codeLink(detail.supersedesCode)}</span> : null,
-                detail.supersededByCode ? <span key="b">이 판례를 대체한 판례 {codeLink(detail.supersededByCode)}</span> : null,
-              ]} />
-            ) : null}
+            {/* 대체 관계는 승인 표시 옆("대체됨 → 코드")과 오른쪽 속성 열에만 둔다 */}
           </section>
 
           <Block title="사례와 역할별 답" id="precedent-cases">

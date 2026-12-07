@@ -1,31 +1,34 @@
 "use client";
-// 결정 읽기(모두). 문서처럼 읽는다. 승인 뒤: 승인 표시(선형 체크 "승인됨 · BM-xxxx") → 결정 문장(28/34·700, 이 화면의 가장 큰 글자) → 이유(길면 두 줄에서 접음)
-// → 결정 경로 한 줄("AI 초안 → 가람(PM) 승인 · 시각 · 판 1": AI는 초안까지, 확정은 사람) → 근거 연결(갈린 지점·입장 카드·공개된 답 수, 펼치면 인용)
-// → 남은 것. 승인 전: "AI 초안 · 아직 확정 아님" Label → 결정 문장(20/25·600) → 같은 순서.
-// 반대 의견·손해 보는 역할 같은 나머지 기록은 "결정 기록" 한 줄로 접는다. 적지 않은 칸은 그리지 않는다.
-import { ArrowRight } from "lucide-react";
+// 결정 읽기(모두). 문서처럼 읽는다(ui-rules 12절).
+// 승인 뒤: 세 덩어리가 먼저 읽힌다 — ① 승인 표시("승인됨 · BM-xxxx") + 결정 문장(그 화면의 승인된 결정이 하나이고 80자 이하면 28/700, 아니면 20/700)
+//   ② 이유(길면 두 줄에서 접음) ③ 결정자·근거 한 줄("작성 AI 초안 → 확정 가람(PM) 승인 · 시각 · 판 1" + "근거 · 갈린 지점 n …", 누르면 인용).
+//   결정 기록·후속 작업·이의는 그 아래 조용한 접힘(DecisionBlock이 둔다).
+// 승인 전: "AI 초안 · 아직 확정 아님" Label → 결정 문장(20/25·600) → 이유(접지 않음) → 결정자·근거 → 결정 기록(펼친 채).
+//   사람이 읽지 않은 내용을 승인하게 하지 않는다: AI가 쓴 칸은 모두 펼쳐 두고 승인 버튼은 그 아래에 둔다.
+import { ArrowRight, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode, Ref } from "react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { Decision, Divergence } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
 import { casebookPath, formatDate, formatDateTime } from "../../format";
 import { ApprovedMark } from "../../kit/ApprovedMark";
-import { Collapsible } from "../../kit/Collapsible";
-import { Meta } from "../../kit/Meta";
 import { Label } from "../../kit/Label";
+import { useOverflow } from "../../kit/useOverflow";
 import { DECISION_ORIGIN_LABEL, DECISION_STATUS_LABEL, DECISION_TEXT } from "../../labels";
 import type { People } from "../brief/shared";
-import { DecisionBasis } from "./DecisionBasis";
+import { basisSummary, DivergenceList } from "./DecisionBasis";
+import { DecisionStatement } from "./DecisionStatement";
+import { approvedStatementSize } from "./statement";
 import styles from "./decisions.module.css";
 
-/** 결정 경로: 작성(AI 초안·직접, DECISION_ORIGIN_LABEL) → 사람의 확정. 승인 전이면 누가 승인할 차례인지, 반려·미룸이면 그 상태. */
+/** 결정 경로: 작성(AI 초안·직접) → 사람의 확정. 승인 전이면 누가 승인할 차례인지, 반려·미룸이면 그 상태. */
 export function DecisionTrail({ decision, people }: { decision: Decision; people: People }) {
   const d = decision;
   const approved = d.status === "approved";
   return (
     <ol className={styles.trail} aria-label="결정 경로">
-      <li className={styles.trailStep}><span className={styles.trailKey}>작성</span>{DECISION_ORIGIN_LABEL[d.origin]}</li>
+      <li className={styles.trailStep}><span className={styles.trailKey}>작성</span>{DECISION_TEXT.trailOrigin[d.origin]}</li>
       <li className={[styles.trailStep, approved ? styles.trailDone : ""].filter(Boolean).join(" ")}>
         <ArrowRight size={14} className={styles.trailArrow} aria-hidden="true" />
         <span className={styles.trailKey}>확정</span>
@@ -52,28 +55,20 @@ export function draftLabelText(d: Decision): string {
   return DECISION_STATUS_LABEL[d.status];
 }
 
-/** 이유: 길면 두 줄에서 접고 "이유 펼치기". 넘칠 때만 버튼이 생긴다. */
-export function Rationale({ text }: { text: string }) {
+/** 이유. clamp면 두 줄에서 접고 넘칠 때만 "이유 펼치기"(승인 뒤 읽기). 승인 전에는 접지 않는다. */
+export function Rationale({ text, clamp, label }: { text: string; clamp: boolean; label: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
   const id = useId();
   const [open, setOpen] = useState(false);
-  const [overflows, setOverflows] = useState(false);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || open) return;
-    const measure = () => setOverflows(el.scrollHeight > el.clientHeight + 1);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [open, text]);
+  const clamped = clamp && !open;
+  const overflows = useOverflow(ref, clamped, text);
   return (
     <div className={styles.rationaleBlock}>
-      <p ref={ref} id={id} className={[styles.rationale, open ? "" : styles.rationaleClamped].filter(Boolean).join(" ")}>
-        <span className={styles.rationaleKey}>{DECISION_TEXT.reason}</span>{text}
+      <p ref={ref} id={id} className={[styles.rationale, clamped ? styles.rationaleClamped : ""].filter(Boolean).join(" ")}>
+        <span className={styles.rationaleKey}>{DECISION_TEXT.reason}</span>{" "}{text}
       </p>
-      {overflows || open ? (
-        <button type="button" className={styles.textLink} aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
+      {clamp && (overflows || open) ? (
+        <button type="button" className={styles.textLink} aria-expanded={open} aria-controls={id} aria-label={DECISION_TEXT.reasonToggle(label, open)} onClick={() => setOpen((v) => !v)}>
           {open ? DECISION_TEXT.reasonCollapse : DECISION_TEXT.reasonExpand}
         </button>
       ) : null}
@@ -81,59 +76,47 @@ export function Rationale({ text }: { text: string }) {
   );
 }
 
-export function DecisionRead({ decision, divergences, people, view, code, supersedesCode, headingRef, remaining }: {
-  decision: Decision;
-  /** 이 안건의 수락된 갈린 지점·정렬 항목(연결한 것만 근거로 쓴다) */
-  divergences: Divergence[];
-  people: People;
-  view: MeetingView;
-  /** 승인된 결정의 판례 코드(알면) */
-  code?: string | null;
-  supersedesCode: string | null;
-  headingRef?: Ref<HTMLHeadingElement>;
-  /** 이 결정에 아직 남은 것(후속 작업 반영 등). 없으면 그리지 않는다. */
-  remaining?: string[];
-}) {
-  const d = decision;
-  const linked = divergences.filter((x) => d.divergenceIds.includes(x.id));
-  const approved = d.status === "approved";
-  const rows = ([
-    ["반대 의견", d.dissent],
-    ["손해 보는 역할", d.consequences],
-    ["확인 방법", d.confirmation],
-    ["재검토일", d.reviewAt ? formatDate(d.reviewAt) : null],
-    ["적용 조건", d.appliesWhen],
-  ] as [string, string | null][]).filter(([, v]) => !!v && v.trim());
-  const hasSupersedes = !!(supersedesCode || d.supersedes);
-  const summary = [...rows.map(([k]) => k), hasSupersedes ? "대체할 판례" : null].filter(Boolean).join(" · ");
-
+/** 결정자·근거 한 줄: 결정 경로 + "근거 · 갈린 지점 n · 입장 카드 n"(누르면 아래에 갈린 지점 요지와 인용). */
+function DecisionFacts({ decision, linked, people, view }: { decision: Decision; linked: Divergence[]; people: People; view: MeetingView }) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
   return (
-    <div className={[styles.read, approved ? styles.readApproved : ""].filter(Boolean).join(" ")}>
-      {approved ? (
-        <p className={styles.kicker}>
-          <ApprovedMark code={code} href={code ? casebookPath(code) : undefined} extra={d.evidenceChanged ? "근거 변경됨" : null} />
-        </p>
-      ) : (
-        <p className={styles.kickerLabel}><Label tone={d.status === "draft" ? "attention" : "neutral"}>{draftLabelText(d)}</Label></p>
-      )}
-      <h4 ref={headingRef} tabIndex={-1} className={approved ? styles.statementApproved : styles.statement}>
-        {d.statement || <span className={styles.muted}>{DECISION_TEXT.emptyStatement}</span>}
-      </h4>
-      {d.rationale.trim() ? <Rationale text={d.rationale} /> : null}
-      <DecisionTrail decision={d} people={people} />
-      {!approved && d.status === "draft" ? <p className={styles.muted}>{DECISION_TEXT.notPrecedentYet}</p> : null}
-      <DecisionBasis linked={linked} view={view} />
-      {remaining && remaining.length > 0 ? <Meta items={[<span key="k" className={styles.remainKey}>{DECISION_TEXT.remaining}</span>, ...remaining]} /> : null}
-      {summary ? (
-        <Collapsible title={DECISION_TEXT.record} summary={summary}>
-          <RecordRows rows={rows} supersedesCode={supersedesCode} hasSupersedes={hasSupersedes} />
-        </Collapsible>
+    <div className={styles.facts}>
+      <div className={styles.factsRow}>
+        <DecisionTrail decision={decision} people={people} />
+        {linked.length > 0 ? (
+          <button type="button" className={styles.basisToggle} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((v) => !v)}>
+            <ChevronRight size={14} className={styles.basisChevron} aria-hidden="true" />
+            <span className={styles.basisTitle}>{DECISION_TEXT.basisTitle}</span>
+            <span> · </span>
+            <span className={styles.trailMeta}>{basisSummary(linked, view.refIndex)}</span>
+          </button>
+        ) : null}
+      </div>
+      {linked.length > 0 ? (
+        <div id={panelId} className={styles.basisPanel} hidden={!open}>
+          <DivergenceList divergences={linked} view={view} />
+        </div>
       ) : null}
     </div>
   );
 }
 
-function RecordRows({ rows, supersedesCode, hasSupersedes }: { rows: [string, string | null][]; supersedesCode: string | null; hasSupersedes: boolean }): ReactNode {
+/** 반대 의견·손해 보는 역할·확인 방법·재검토일·적용 조건·대체할 판례 중 적은 칸. */
+export function recordRows(d: Decision): [string, string][] {
+  return ([
+    ["반대 의견", d.dissent],
+    ["손해 보는 역할", d.consequences],
+    ["확인 방법", d.confirmation],
+    ["재검토일", d.reviewAt ? formatDate(d.reviewAt) : null],
+    ["적용 조건", d.appliesWhen],
+  ] as [string, string | null][]).filter((r): r is [string, string] => !!r[1] && !!r[1].trim());
+}
+
+/** 결정 기록 칸(값이 있는 것만). 비면 null. */
+export function RecordRows({ decision, supersedesCode }: { decision: Decision; supersedesCode: string | null }): ReactNode {
+  const rows = recordRows(decision);
+  const hasSupersedes = !!(supersedesCode || decision.supersedes);
   if (rows.length === 0 && !hasSupersedes) return null;
   return (
     <dl className={styles.readList}>
@@ -150,5 +133,62 @@ function RecordRows({ rows, supersedesCode, hasSupersedes }: { rows: [string, st
         </div>
       ) : null}
     </dl>
+  );
+}
+
+/** 접힌 "결정 기록" 줄의 요약(적은 칸 이름). 적은 칸이 없으면 빈 문자열. */
+export function recordSummary(decision: Decision, supersedesCode: string | null): string {
+  const names = recordRows(decision).map(([k]) => k);
+  if (supersedesCode || decision.supersedes) names.push("대체할 판례");
+  return names.join(" · ");
+}
+
+export function DecisionRead({ decision, divergences, people, view, code, supersedesCode, headingRef, approvedOnScreen, label }: {
+  decision: Decision;
+  /** 이 안건의 수락된 갈린 지점·정렬 항목(연결한 것만 근거로 쓴다) */
+  divergences: Divergence[];
+  people: People;
+  view: MeetingView;
+  /** 승인된 결정의 판례 코드(알면) */
+  code?: string | null;
+  supersedesCode: string | null;
+  headingRef?: Ref<HTMLHeadingElement>;
+  /** 이 화면(결정 탭)에 보이는 승인된 결정 수: 하나일 때만 28/700 */
+  approvedOnScreen: number;
+  /** 버튼 이름의 안건 구분(예: "안건 1") */
+  label: string;
+}) {
+  const d = decision;
+  const linked = divergences.filter((x) => d.divergenceIds.includes(x.id));
+  const approved = d.status === "approved";
+  const record = approved ? null : <RecordRows decision={d} supersedesCode={supersedesCode} />;
+
+  return (
+    <div className={styles.read}>
+      <div className={styles.statementBlock}>
+        {approved ? (
+          <p className={styles.kicker}>
+            <ApprovedMark code={code} href={code ? casebookPath(code) : undefined} extra={d.evidenceChanged ? "근거 변경됨" : null} />
+          </p>
+        ) : (
+          <p className={styles.kicker}><Label tone={d.status === "draft" ? "attention" : "neutral"}>{draftLabelText(d)}</Label></p>
+        )}
+        <DecisionStatement
+          text={d.statement}
+          size={approved ? approvedStatementSize(d.statement, approvedOnScreen) : "draft"}
+          headingRef={headingRef}
+          label={`${label} 결정 문장`}
+        />
+      </div>
+      {d.rationale.trim() ? <Rationale text={d.rationale} clamp={approved} label={label} /> : null}
+      <DecisionFacts decision={d} linked={linked} people={people} view={view} />
+      {/* 승인 전: AI가 쓴 나머지 칸도 펼친 채(승인 버튼은 이 아래) */}
+      {record ? (
+        <section className={styles.recordOpen} aria-label={DECISION_TEXT.record}>
+          <p className={styles.partName}>{DECISION_TEXT.record}</p>
+          {record}
+        </section>
+      ) : null}
+    </div>
   );
 }

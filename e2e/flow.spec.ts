@@ -140,11 +140,9 @@ async function answerFirstOpenCase(page: Page, answer: string, reason: string) {
 async function casebookTotal(page: Page): Promise<number> {
   await page.goto("/casebook");
   await chooseOption(page, page.getByLabel("상태"), "전체");
+  // 비어 있어도 "판례 0건"이라고 수를 말한다(설명은 빈 상태가 맡는다).
   const count = page.getByText(/^판례 \d+건$/);
-  // 상태를 "전체"로 바꾸면 거른 상태라 빈 문장이 "조건에 맞는 판례가 없습니다"가 된다.
-  const empty = page.getByText(/^조건에 맞는 판례가 없습니다/);
-  await expect(count.or(empty)).toBeVisible();
-  if (await empty.isVisible()) return 0;
+  await expect(count).toBeVisible();
   return Number((await count.textContent())!.match(/\d+/)![0]);
 }
 

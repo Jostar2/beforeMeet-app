@@ -14,12 +14,12 @@
 .block { display: grid; gap: 14px; min-width: 0; padding-top: 28px; border-top: 1px solid var(--line-subtle); }
 .block h2 { font-size: 16px; line-height: 1.5; font-weight: var(--weight-strong); }
 .summary { display: grid; gap: 16px; min-width: 0; padding-bottom: 4px; }
-.decisionLabel { display: flex; align-items: center; gap: 8px; margin-bottom: -4px; }
-.summaryName { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.5; font-weight: var(--weight-strong); letter-spacing: 0; }
-/* 결정 문장이 이 화면의 가장 큰 위계(28/34·700, 640px 이하 20). 화면 제목(안건 질문)은 20으로 낮춰 28/700은 한 화면에 하나. */
+.decisionLabel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: -4px; }
+/* 대체된 판례: 승인 표시 옆 중립 글자 + 대체한 판례 링크 */
+.superseded { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
+/* 결정 문장(DecisionStatement: 80자 이하 28/34·700, 넘으면 20/25·700, 540px 이하 20, 8줄에서 접음)이 이 화면의 가장 큰 위계.
+   화면 제목(안건 질문)은 20으로 낮춰 28/700은 한 화면에 하나. */
 .header h1 { font-size: var(--text-section); line-height: var(--lh-section); }
-.statement { font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
-.statementLong { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
 .rationale { max-width: 68ch; color: var(--ink); font-size: var(--text-md); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rationaleKey { margin-right: 8px; color: var(--muted); font-weight: var(--weight-strong); }
 .trailKey { color: var(--muted); font-size: 12px; line-height: 18px; }
@@ -51,7 +51,6 @@
   .doc { padding: 24px 20px; }
   .side { padding: 20px; }
   .block { padding-top: 24px; }
-  .statement { font-size: var(--text-section); line-height: var(--lh-section); }
   /* 좁은 화면에서도 결정 문장(20)이 질문(16)보다 크다 */
   .header h1 { font-size: var(--text-md); line-height: 24px; }
   .props > div { grid-template-columns: 5rem minmax(0, 1fr); gap: 12px; align-items: baseline; }

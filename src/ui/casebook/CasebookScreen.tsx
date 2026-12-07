@@ -211,7 +211,8 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
         {!refreshing && load.state === "ready" ? (
           <section aria-labelledby={`${id}-count`} className={styles.results}>
             <p id={`${id}-count`} className={styles.count} role="status">
-              {items.length > 0 ? `판례 ${items.length}건` : filtered ? "조건에 맞는 판례가 없습니다. 거르기를 넓혀 보세요." : "결정권자가 결정을 승인하면 여기에 판례가 쌓입니다."}
+              {/* 수만 말한다. 비었을 때의 설명은 아래 빈 상태 하나가 맡는다(같은 말을 세 번 하지 않는다). */}
+              {`판례 ${items.length}건`}
             </p>
             {items.length > 0 ? <PrecedentList items={items} demo={load.demo} /> : (
               <EmptyState
