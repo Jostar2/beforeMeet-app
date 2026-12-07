@@ -25,6 +25,7 @@ import { BriefItemView, isRelevant } from "./brief/BriefItemView";
 import { PrecedentLinker } from "./brief/PrecedentLinker";
 import { peopleOf, useFocusTarget, type People } from "./brief/shared";
 import { TabLink } from "./brief/TabLink";
+import { guideMoveTarget } from "../demo/DemoGuide";
 import { liveOpenConcerns } from "./lock";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
@@ -57,7 +58,7 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   const wide = useWide();
   useFocusTarget(focusId);
 
-  if (!view.me.submitted) return <SubmitLock navigate={navigate} />;
+  if (!view.me.submitted) return <SubmitLock view={view} tab="brief" navigate={navigate} />;
 
   // 초안이 게시본과 같으면 고를 것이 없으므로 게시본을 보인다.
   const canSwitch = isOrganizer && !!draft && !!published && draftDiffersFromPublished;
@@ -240,7 +241,8 @@ function PublishField({ view, token, send, navigate, onPublished }: { view: Meet
         <form id="brief-publish" className={styles.publishForm} onSubmit={(e) => { e.preventDefault(); void publish(); }}>
           <TextArea label="메모" optional hint="게시본에 참석자 모두에게 보입니다." rows={2} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} autoFocus={formOpen} />
           <div className={styles.publishRow}>
-            <Button type="submit" variant="primary" icon={<Send size={14} aria-hidden="true" />} loading={busy} loadingLabel="게시 중">
+            {/* 체험 안내가 다른 탭으로 옮기는 주 버튼을 들고 있으면(분류 전 등) 게시는 보조로 둔다(첫 화면 주 버튼 하나) */}
+            <Button type="submit" variant={guideMoveTarget(view, "brief") ? "secondary" : "primary"} icon={<Send size={14} aria-hidden="true" />} loading={busy} loadingLabel="게시 중">
               {published ? `v${published.version + 1}로 게시` : "게시"}
             </Button>
             {published ? <Button variant="ghost" onClick={() => { setFormOpen(false); setNote(""); }}>취소</Button> : null}

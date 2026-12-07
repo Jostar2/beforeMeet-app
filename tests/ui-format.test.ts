@@ -692,9 +692,10 @@ describe("바꿔 말하기 거절 → 같은 말, 다른 뜻 초안(#37)", () =>
 describe("제출 전 잠금 문장 통일(#39)", () => {
   test("한 문장을 사례·분류함·브리프·결정 탭이 같이 쓴다", () => {
     assert.equal(SUBMIT_LOCK_TEXT, "남의 입장을 먼저 보면 내 답이 그쪽으로 끌려갈 수 있어, 내 입장을 제출한 뒤에 보입니다.");
-    for (const f of ["CasesTab", "TriageTab", "BriefTab", "DecisionsTab"]) {
+    // 탭 이름을 넘긴다: 체험 안내가 같은 곳(내 입장 탭)으로 옮기는 주 버튼을 들고 있으면 잠금의 버튼을 빼려고(ui-rules 13절).
+    for (const [f, tab] of [["CasesTab", "cases"], ["TriageTab", "triage"], ["BriefTab", "brief"], ["DecisionsTab", "decisions"]]) {
       const src = readFileSync(new URL(`../src/ui/workspace/${f}.tsx`, import.meta.url), "utf8");
-      assert.match(src, /<SubmitLock navigate=\{navigate\} \/>/, f);
+      assert.ok(src.includes(`<SubmitLock view={view} tab="${tab}" navigate={navigate} />`), f);
       assert.doesNotMatch(src, /입장을 제출하면 .*볼 수 있습니다/, f);
     }
   });

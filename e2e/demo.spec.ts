@@ -521,10 +521,16 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   const submit = page.locator("#stance-submit").getByRole("button", { name: "제출", exact: true });
   await expect(submit).toBeFocused();
   await inView(submit, "1/5 제출");
+  // 1/5 다른 탭: 안내의 "내 입장 탭으로 가기"(주 버튼) 하나만. 제출 전 잠금은 같은 곳으로 가는 버튼을 두지 않는다(ui-rules 13절).
+  await page.goto(`${demo.link}?tab=cases`);
+  await expect(page.getByText(/내 입장을 제출한 뒤에 보입니다/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "내 입장 탭으로 가기" })).toHaveCount(1);
 
   // 2/5 사례: 다른 탭(브리프)에서 안내 → 사례 탭(대상 사례로), 다음 행동(답하기)이 보인다
   await advance("start", "cases-open");
   await page.goto(`${demo.link}?tab=brief`);
+  // 안내가 다른 탭으로 옮기는 주 버튼을 들고 있으면 게시는 보조다(첫 화면 주 버튼 하나)
+  await expect(page.locator("#brief-publish").getByRole("button", { name: "게시" })).toHaveClass(/secondary/);
   await guide(page).getByRole("button", { name: "사례 탭으로 가기" }).click();
   await expectFocusKept(page, "390 사례 탭");
   await inView(page.getByRole("button", { name: "답하기" }).first(), "2/5 답하기");
@@ -556,6 +562,7 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   await guide(page).getByRole("button", { name: "바로 가기" }).click();
   const publish = page.locator("#brief-publish").getByRole("button", { name: "게시" });
   await expect(publish).toBeFocused();
+  await expect(publish, "안내가 이 탭의 게시를 가리키면 게시가 주 버튼이다").toHaveClass(/primary/);
   await inView(publish, "4/5 게시");
 
   // 5/5 승인: 바로 가기 → 승인 버튼

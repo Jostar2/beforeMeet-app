@@ -44,7 +44,7 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
     return () => ac.abort();
   }, [needsList, token, approvedKey]);
 
-  if (!view.me.submitted) return <SubmitLock navigate={navigate} />;
+  if (!view.me.submitted) return <SubmitLock view={view} tab="decisions" navigate={navigate} />;
   if (agenda.length === 0) return <EmptyState title="결정할 안건이 없습니다" message="여는 사람이 개요에서 안건을 추가하면 안건마다 결정 자리가 생깁니다." />;
 
   const people = peopleOf(view);

@@ -11,6 +11,7 @@ import { refKey } from "@/domain/ids";
 import type { AgendaItem, Decision, Divergence } from "@/domain/types";
 import type { AiRunView, MeetingView, PrecedentListItem } from "@/domain/view-types";
 import { errorMessage, isApiError } from "../../api";
+import { guideMoveTarget } from "../../demo/DemoGuide";
 import { isValidCalendarDate, latestRun } from "../../format";
 import { Alert, LiveRegion } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
@@ -248,8 +249,9 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   const foldForm = !decision && canAskDraft && !!view.demo && !writeOpen && !draftFailed;
   let next: { status: string; detail: ReactNode; action?: ReactNode };
   if (!decision) {
+    // 체험 안내가 다른 탭으로 옮기는 주 버튼을 들고 있으면(브리프 게시 전 등) 보조로 둔다(첫 화면 주 버튼 하나)
     const askDraft = canAskDraft ? (
-      <Button variant="primary" icon={<FilePen size={14} aria-hidden="true" />} onClick={() => void requestDraft()} loading={busy === "draft" || activeRun} loadingLabel="AI 초안 만드는 중" disabled={!!draftBlocked}>
+      <Button variant={guideMoveTarget(view, "decisions") ? "secondary" : "primary"} icon={<FilePen size={14} aria-hidden="true" />} onClick={() => void requestDraft()} loading={busy === "draft" || activeRun} loadingLabel="AI 초안 만드는 중" disabled={!!draftBlocked}>
         AI 초안 받기
       </Button>
     ) : undefined;
