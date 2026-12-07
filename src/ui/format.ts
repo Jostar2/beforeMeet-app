@@ -55,6 +55,12 @@ export function formatDate(value: string | number | Date, now?: string | number 
   return `${yearPart}${p.month}월 ${p.day}일 (${p.weekday})`;
 }
 
+/** "12월 14일"(서울 기준). 읽지 못하는 값은 빈 문자열. */
+export function formatMonthDay(value: string | number | Date): string {
+  const p = kst(value);
+  return p ? `${p.month}월 ${p.day}일` : "";
+}
+
 /** "2026년 11월 1일 (일) 오후 3:05". now를 주면 같은 해일 때 연도를 뺀다. */
 export function formatDateTime(value: string | number | Date, now?: string | number | Date): string {
   const date = formatDate(value, now);
@@ -157,6 +163,26 @@ export function isoToLocalInput(value: string | null): string {
   return `${p.year}-${pad2(p.month)}-${pad2(p.day)}T${pad2(p.hour)}:${pad2(p.minute)}`;
 }
 
+// ── 사람 표기 ───────────────────────────────────────────
+
+/**
+ * 역할 머리글자(상태판의 원 안 글자). 규칙 하나: 역할 이름의 첫 한글 글자, 한글이 없으면 첫 글자(대문자),
+ * 역할이 비었으면 이름의 첫 글자. "CS 운영" → "운", "기획(PM)" → "기", "QA" → "Q". 한 줄에 한글과 영문 머리글자가 섞이지 않게 한다.
+ */
+export function roleInitial(roleLabel: string, name: string): string {
+  const role = roleLabel.trim();
+  const hangul = role.match(/[가-힣]/u)?.[0];
+  if (hangul) return hangul;
+  const first = Array.from(role || name.trim())[0];
+  return first ? first.toUpperCase() : "?";
+}
+
+/** "이름(역할)". 역할에 이미 괄호가 있으면 겹괄호 대신 안쪽 괄호를 띄어쓰기로 바꾼다: "체험자(기획 PM)". */
+export function personShort(name: string, roleLabel: string): string {
+  const role = roleLabel.replace(/\s*\(([^()]*)\)/g, " $1").replace(/\s+/g, " ").trim();
+  return role ? `${name}(${role})` : name;
+}
+
 // ── 앱 안 경로 ──────────────────────────────────────────
 
 export type WorkspaceTab = Todo["tab"];
@@ -224,9 +250,11 @@ export function latestRun<R extends { stage: string; targetId: string | null; st
   return best;
 }
 
-/** 성공한 실행의 결과 한 줄: "만든 3개 · 근거 검증에서 버린 1개 · 이미 있는 것과 같아 건너뜀 2개". 건너뜀은 있을 때만. */
+/** 성공한 실행의 결과 한 줄: "만든 3개 · 근거 검증에서 버린 1개 · 이미 있는 것과 같아 건너뜀 2개". 버린 것·건너뜀은 있을 때만. */
 export function runResultSummary(run: { created: number; dropped: number; skipped?: number }): string {
-  const parts = [`만든 ${run.created}개`, `근거 검증에서 버린 ${run.dropped}개`];
+  // 0은 표시하지 않는다(ui-rules 5절): 버린 근거·건너뛴 것은 있을 때만.
+  const parts = [`만든 ${run.created}개`];
+  if (run.dropped > 0) parts.push(`근거 검증에서 버린 ${run.dropped}개`);
   if ((run.skipped ?? 0) > 0) parts.push(`이미 있는 것과 같아 건너뜀 ${run.skipped}개`);
   return parts.join(" · ");
 }

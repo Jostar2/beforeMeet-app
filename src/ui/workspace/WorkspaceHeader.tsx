@@ -94,9 +94,12 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
     ...(me.isOrganizer
       ? [
         { label: "회의 정보 고치기", onSelect: () => navigate("overview", INTENT_EDIT_MEETING) },
-        { label: "안건 추가", onSelect: () => navigate("overview", INTENT_ADD_AGENDA) },
-        { label: "참석자 추가", onSelect: () => navigate("overview", INTENT_ADD_PERSON) },
-        { label: "회의 JSON 내보내기", icon: <Download size={14} />, onSelect: () => void handleExportJson(), hint: "공유 산출물만 담아 복원용 파일로 저장합니다" },
+        // 체험 회의에서는 안건·참석자 바꾸기와 내보내기를 서버가 거부한다(product.md "혼자 체험"). 누를 수 없게 메뉴에서 뺀다.
+        ...(view.demo ? [] : [
+          { label: "안건 추가", onSelect: () => navigate("overview", INTENT_ADD_AGENDA) },
+          { label: "참석자 추가", onSelect: () => navigate("overview", INTENT_ADD_PERSON) },
+          { label: "회의 JSON 내보내기", icon: <Download size={14} />, onSelect: () => void handleExportJson(), hint: "공유 산출물만 담아 복원용 파일로 저장합니다" },
+        ]),
       ]
       : [{ label: OWN_LINK_BUTTON, onSelect: () => setRotating(true), hint: "여는 사람이 가진 사본은 열리지 않게 됩니다" }]),
   ];
@@ -119,8 +122,9 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
                 className={styles.headMeta}
                 items={[
                   meeting.scheduledAt ? <span key="when"><span className="sr-only">일시 </span>{formatDateTime(meeting.scheduledAt)}</span> : null,
-                  organizer ? <span key="org">여는 사람 {organizer.name}</span> : null,
-                  <span key="me">{me.name} · {me.roleLabel}</span>,
+                  // 여는 사람이 나면 한 번만 적는다("체험자 · 기획(PM) · 여는 사람").
+                  organizer && organizer.id !== me.participantId ? <span key="org">여는 사람 {organizer.name}</span> : null,
+                  <span key="me">{me.name} · {me.roleLabel}{organizer && organizer.id === me.participantId ? " · 여는 사람" : ""}</span>,
                   onReload ? <Refreshed key="refresh" loadedAt={loadedAt} /> : null,
                   <span key="ai-law">생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다</span>,
                 ]}

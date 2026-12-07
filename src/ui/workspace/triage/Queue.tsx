@@ -91,7 +91,7 @@ export function SignalDetail({ view, item, onPrefill, onBack }: { view: MeetingV
         <dd className={styles.quote}>{p.reason ?? "사유 없음"}</dd>
       </dl>
       <div className={styles.decide}>
-        {card ? (
+        {card && !view.demo ? (
           <div className={styles.actions}>
             <Button variant="primary" icon={<Plus size={14} aria-hidden="true" />}
               onClick={() => onPrefill(termPrefill(p, card, { owner: personOf(view, card.participantId).name, author: personOf(view, p.authorId).name }))}>

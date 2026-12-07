@@ -1,7 +1,7 @@
 "use client";
 // 결정권자의 결정문 양식, 상태 바꾸기(미루기·반려), 승인. 담당: B3. 명세: docs/spec/screens.md "결정"
 // 화면 규칙: 맨 위 NextAction 1줄(지금 상태 + 다음 행동) → 한 열 양식(선택 칸은 "더 적기"로 접음) → 승인 주 버튼 1개(잠기면 이유).
-import { Save, Sparkles, Stamp } from "lucide-react";
+import { FilePen, Save, Stamp } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { refKey } from "@/domain/ids";
@@ -68,7 +68,7 @@ const OPTIONAL: { key: keyof Form; label: string }[] = [
 ];
 
 /** 승인할 수 없는 이유(서버 판정을 화면에서 미리). 비면 승인할 수 있다. */
-function approveReasons(decision: Decision, agenda: AgendaItem, view: MeetingView, dirty: boolean, meId: string): string[] {
+function approveReasons(decision: Decision, agenda: AgendaItem, view: MeetingView, dirty: boolean, meId: string, staleBasis = false): string[] {
   const agendaAlnIds = view.alignments.filter((a) => a.agendaId === agenda.id).map((a) => a.id);
   const blocking = blockingConcerns(view.concerns, decision, agendaAlnIds);
   const reasons: string[] = [];
@@ -76,6 +76,7 @@ function approveReasons(decision: Decision, agenda: AgendaItem, view: MeetingVie
   if (decision.ownerId !== meId || agenda.ownerId !== meId) reasons.push("결정권자가 바뀌었습니다. 결정을 다시 저장한 뒤 승인하세요.");
   if (!decision.statement.trim() || !decision.rationale.trim()) reasons.push("결정과 이유를 모두 적어 저장해야 승인할 수 있습니다.");
   if (decision.evidenceChanged) reasons.push("근거가 바뀌었습니다. 다시 확인하고 저장하세요.");
+  if (staleBasis) reasons.push("연결한 갈린 지점 중 수락 상태가 아닌 것이 있습니다. 결정을 다시 저장하세요.");
   if (blocking.total > 0) {
     const parts = [
       blocking.decision.length ? `이 결정 ${blocking.decision.length}` : null,
@@ -131,6 +132,8 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   }
 
   const dirty = !sameForm(form, base);
+  // 저장된 연결 중 지금 수락 상태가 아닌 갈린 지점이 있으면(기각·병합) 다시 저장해야 승인할 수 있다(서버 판정). 저장하면 그 연결은 빠진다.
+  const staleBasis = !!decision && decision.divergenceIds.some((id) => !divergences.some((d) => d.id === id));
   // AI 초안 요청은 연결 항목을 고르는 것과 무관하게, 적던 글이 있을 때만 막는다.
   const textDirty = !sameForm({ ...form, divergenceIds: base.divergenceIds }, base);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -200,7 +203,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   const superOptions = (precedents ?? []).filter((p) => p.status === "active" && p.id !== decision?.precedentId);
   const pickedSuper = form.supersedes && !superOptions.some((p) => p.id === form.supersedes) ? form.supersedes : null;
   const filledOptional = OPTIONAL.filter(({ key }) => (form[key] as string).trim());
-  const reasons = decision?.status === "draft" ? approveReasons(decision, agenda, view, dirty, meId) : [];
+  const reasons = decision?.status === "draft" ? approveReasons(decision, agenda, view, dirty, meId, staleBasis) : [];
   const origin = decision ? <DecisionOriginTag origin={decision.origin} /> : null;
 
   // 맨 위 한 줄: 지금 상태 + 다음 행동
@@ -210,7 +213,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
       status: canAskDraft ? "결정문 없음 · 다음: AI 초안 받기 또는 직접 쓰기" : "결정문 없음 · 다음: 아래에 직접 쓰기",
       detail: draftBlocked ?? (canAskDraft ? "고른 결정할 내용 항목과 그 인용만 보냅니다. 승인은 직접 합니다." : null),
       action: canAskDraft ? (
-        <Button variant="primary" icon={<Sparkles size={14} aria-hidden="true" />} onClick={() => void requestDraft()} loading={busy === "draft" || activeRun} loadingLabel="AI 초안 만드는 중" disabled={!!draftBlocked}>
+        <Button variant="primary" icon={<FilePen size={14} aria-hidden="true" />} onClick={() => void requestDraft()} loading={busy === "draft" || activeRun} loadingLabel="AI 초안 만드는 중" disabled={!!draftBlocked}>
           AI 초안 받기
         </Button>
       ) : undefined,
@@ -248,7 +251,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
       ) : null}
 
       <form className={styles.form} onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
-        <TextArea label="결정" hint="무엇을 고르는지 한 문장으로. 승인하려면 필요합니다." rows={2} maxLength={4000} value={form.statement} onChange={(e) => set("statement", e.target.value)} />
+        <TextArea id={decision ? `decision-statement-${decision.id}` : `decision-statement-new-${agenda.id}`} label="결정" hint="무엇을 고르는지 한 문장으로. 승인하려면 필요합니다." rows={2} maxLength={4000} value={form.statement} onChange={(e) => set("statement", e.target.value)} />
         <TextArea label="이유" hint="회의 목적에 비춰 왜 이것인지. 승인하려면 필요합니다." rows={3} maxLength={4000} value={form.rationale} onChange={(e) => set("rationale", e.target.value)} />
 
         <Collapsible
@@ -310,7 +313,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
         ) : null}
 
         <div className={styles.actionsRow}>
-          <Button type="submit" icon={<Save size={14} aria-hidden="true" />} loading={busy === "save"} loadingLabel="저장 중" disabled={!!decision && !dirty && !decision.evidenceChanged && decision.status === "draft"}>
+          <Button type="submit" icon={<Save size={14} aria-hidden="true" />} loading={busy === "save"} loadingLabel="저장 중" disabled={!!decision && !dirty && !decision.evidenceChanged && !staleBasis && decision.status === "draft"}>
             저장
           </Button>
           {statusItems.length > 0 ? <Overflow label={`결정 상태 바꾸기: ${agenda.question}`} items={statusItems} align="start" /> : null}
@@ -357,7 +360,7 @@ function ApprovePanel({ decision, reasons, busy, confirming, setConfirming, onAp
   const locked = reasons.length > 0;
 
   return (
-    <div className={styles.approve}>
+    <div className={styles.approve} id={`decision-approve-${decision.id}`}>
       <div className={styles.actionsRow}>
         <Button variant="primary" icon={<Stamp size={14} aria-hidden="true" />} disabled={locked} aria-describedby={locked ? reasonId : undefined} onClick={() => setConfirming(true)}>
           {`판 ${decision.revision} 승인`}

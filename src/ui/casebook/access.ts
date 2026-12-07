@@ -18,24 +18,48 @@ export class NoValidLinkError extends Error {
 }
 
 /**
- * 저장된 링크를 차례로 시험해 처음 통한 토큰으로 fn을 부른다.
+ * 다음에 판례집을 열 때 이 토큰을 먼저 쓴다(이 탭에서만). 체험을 마친 카드가 그 회의의 판례를 그 회의 토큰으로 열 때 쓴다.
+ * 판례는 토큰마다 보이는 범위가 달라서(체험 회의의 판례는 그 체험 토큰으로만 보인다) 다른 링크가 먼저 통하면 찾지 못한다.
+ */
+export function preferToken(token: string): void {
+  lastGood = token;
+}
+
+export interface SavedTokenOptions {
+  /**
+   * 404(not_found)도 다음 링크로 넘어갈지. 판례 상세처럼 토큰마다 보이는 범위가 다른 대상에 쓴다.
+   * 모든 링크가 404면 마지막 404를 그대로 던진다(화면은 "찾지 못했습니다").
+   */
+  nextOnNotFound?: boolean;
+}
+
+/**
+ * 저장된 링크를 차례로 시험해 처음 통한 토큰으로 fn을 부르고, 결과와 그 토큰을 돌려준다.
  * 링크가 거부되면(401·403) 다음 링크로 넘어가고, 그 밖의 오류는 그대로 던진다.
  */
-export async function withSavedToken<T>(links: readonly SavedLink[], fn: (token: string) => Promise<T>): Promise<T> {
+export async function firstAcceptedToken<T>(links: readonly SavedLink[], fn: (token: string) => Promise<T>, options: SavedTokenOptions = {}): Promise<{ value: T; token: string }> {
   const tokens = links.map((l) => l.token);
   const ordered = lastGood && tokens.includes(lastGood) ? [lastGood, ...tokens.filter((t) => t !== lastGood)] : tokens;
+  let notFound: unknown = null;
   for (const token of ordered) {
     try {
-      const out = await fn(token);
+      const value = await fn(token);
       lastGood = token;
-      return out;
+      return { value, token };
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") throw e;
+      if (options.nextOnNotFound && isApiError(e) && e.code === "not_found") { notFound = e; continue; }
       if (!isTokenRejected(e)) throw e;
       if (lastGood === token) lastGood = null;
     }
   }
+  if (notFound) throw notFound;
   throw new NoValidLinkError(ordered.length);
+}
+
+/** firstAcceptedToken의 결과만. */
+export async function withSavedToken<T>(links: readonly SavedLink[], fn: (token: string) => Promise<T>, options: SavedTokenOptions = {}): Promise<T> {
+  return (await firstAcceptedToken(links, fn, options)).value;
 }
 
 export const accessErrorMessage = (e: unknown): string =>

@@ -58,6 +58,8 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const headingId = useId();
   const isTarget = c.answerTargets.includes(me);
   const progress = submittedCount(c);
+  // 이 행이 잠긴(공개 전) 상태로 처음 그려졌는지. 그 뒤 공개되면 공개 순간을 이 화면에서 본 것이다(전환 한 번).
+  const [lockedAtMount] = useState(c.status !== "revealed");
 
   async function mark(outcome: "aligned" | null) {
     setNotice(null);
@@ -137,7 +139,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
             </>
           ) : null}
 
-          {c.status === "revealed" ? <RevealedAnswers view={view} c={c} /> : null}
+          {c.status === "revealed" ? <RevealedAnswers view={view} c={c} revealMoment={lockedAtMount} /> : null}
 
           {org && !editing && (tools.length > 0 || c.status === "draft") ? (
             <div className={styles.actions}>

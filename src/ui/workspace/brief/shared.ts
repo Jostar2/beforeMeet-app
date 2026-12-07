@@ -2,7 +2,7 @@
 // 브리프·결정 탭이 함께 쓰는 작은 도구. 담당: B3.
 import { useEffect } from "react";
 import type { MeetingView } from "@/domain/view-types";
-import { meetingPath, type WorkspaceTab } from "../../format";
+import { meetingPath, personShort, type WorkspaceTab } from "../../format";
 
 /** navigate로 들어온 항목(id 속성 = focusId)을 보이게 하고 포커스를 옮긴다. 대상 요소는 tabIndex={-1}을 가진다. */
 export function useFocusTarget(focusId: string | null): void {
@@ -28,7 +28,7 @@ export interface People {
   name: (id: string | null | undefined) => string;
   /** "이름 · 역할" */
   label: (id: string | null | undefined) => string;
-  /** "이름(역할)": 메타 줄 안에서 " · " 구분과 섞이지 않게 */
+  /** "이름(역할)": 메타 줄 안에서 " · " 구분과 섞이지 않게(역할의 괄호는 겹치지 않게 푼다) */
   short: (id: string | null | undefined) => string;
 }
 
@@ -43,7 +43,7 @@ export function peopleOf(view: Pick<MeetingView, "participants">): People {
     },
     short: (id) => {
       const p = id ? byId.get(id) : undefined;
-      return p ? `${p.name}(${p.roleLabel})` : "빠진 참석자";
+      return p ? personShort(p.name, p.roleLabel) : "빠진 참석자";
     },
   };
 }

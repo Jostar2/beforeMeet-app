@@ -1,4 +1,5 @@
-.loading { padding: var(--space-6) 0; color: var(--muted); font-size: var(--text-body); }
+/* 불러오는 중: 작업공간 머리 자리(제목·단계·탭)를 잡아 두어 뷰가 온 뒤 배치가 튀지 않게 한다. 움직임 없음. */
+.loading { display: grid; align-content: start; min-height: 320px; padding: var(--space-6) 0; color: var(--muted); font-size: var(--text-body); border-bottom: 1px solid var(--line); }
 .fatal { display: grid; gap: var(--space-3); max-width: 560px; }
 .fatalDetail { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .fatalActions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

@@ -3,7 +3,7 @@
 // 좁으면 역할마다 한 덩이로 쌓는다. 분류함 상세에서도 쓴다.
 // 갈린 지점(서버·AI가 준 값)이 이 사례에 걸려 있으면 그 요지를 표 위에 먼저 두고, 갈린 지점이 근거로 인용한 답 칸에만
 // 코랄 "갈림" 표시와 옅은 면을 준다(answerSplitMark). 인용되지 않은 답은 표시 없이 조용하게 둔다. 화면이 갈림을 판정하지 않는다.
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { Divergence } from "@/domain/types";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Button } from "../../kit/Button";
@@ -11,6 +11,8 @@ import { CitationChip, CitationList } from "../../kit/CitationChip";
 import { Label } from "../../kit/Label";
 import { Meta } from "../../kit/Meta";
 import { CATEGORY_LABEL, DIVERGENCE_STATUS_LABEL, ORIGIN_LABEL } from "../../labels";
+import { isSynthetic } from "../../demo/model";
+import { SyntheticMark } from "../../demo/SyntheticMark";
 import styles from "./cases.module.css";
 import { answerCardCitation, answerColumns, answerSplitMark, caseSplits, personOf, splitLabel } from "./model";
 
@@ -24,10 +26,13 @@ export interface RevealedAnswersProps {
   only?: Divergence;
   /** 갈린 지점 요지를 표 위에 보일지(분류함 상세는 제목이 이미 요지라 끈다) */
   showSplits?: boolean;
+  /** 공개 순간을 이 화면에서 봤는지(사례 행이 잠긴 상태로 그려진 뒤 공개됐을 때만). 그때 한 번 전환한다. */
+  revealMoment?: boolean;
 }
 
-export function RevealedAnswers({ view, c, title = "공개된 답", only, showSplits = true }: RevealedAnswersProps) {
+export function RevealedAnswers({ view, c, title = "공개된 답", only, showSplits = true, revealMoment = false }: RevealedAnswersProps) {
   const columns = answerColumns(c);
+  const firstReveal = useRevealMoment(c.id, revealMoment);
   const many = columns.length > COLUMN_MAX;
   const [listMode, setListMode] = useState(many);
   const titleId = useId();
@@ -62,7 +67,7 @@ export function RevealedAnswers({ view, c, title = "공개된 답", only, showSp
         </ul>
       ) : null}
       {columns.length === 0 ? <p className={styles.muted}>답한 사람이 없습니다.</p> : (
-        <div className={styles.answers}>
+        <div className={[styles.answers, firstReveal ? "enter-rise" : ""].filter(Boolean).join(" ")} data-first-reveal={firstReveal || undefined}>
           <table className={[styles.table, stacked ? styles.stacked : ""].filter(Boolean).join(" ")} aria-labelledby={titleId}>
             <thead>
               <tr>
@@ -72,6 +77,7 @@ export function RevealedAnswers({ view, c, title = "공개된 답", only, showSp
                   return (
                     <th key={participantId} scope="col" className={mark ? styles.splitCell : undefined}>
                       {who.roleLabel || "역할 없음"} <span>· {who.name}</span>
+                      {isSynthetic(view, participantId) ? <SyntheticMark /> : null}
                       {mark ? <em className={styles.splitMark}>{mark}</em> : null}
                     </th>
                   );
@@ -88,6 +94,7 @@ export function RevealedAnswers({ view, c, title = "공개된 답", only, showSp
                       <div className={styles.cell}>
                         <p className={styles.cellWho}>
                           {who.roleLabel || "역할 없음"} <span>· {who.name}</span>
+                          {isSynthetic(view, participantId) ? <SyntheticMark /> : null}
                           {mark ? <em className={styles.splitMark}>{mark}</em> : null}
                         </p>
                         {!answer ? <p className={styles.missing}>{missing ? "미제출(공개 때 기록)" : "답 없음"}</p> : (
@@ -114,4 +121,19 @@ export function RevealedAnswers({ view, c, title = "공개된 답", only, showSp
       )}
     </div>
   );
+}
+
+/**
+ * 공개 순간 전환(ui-rules "움직임"): 사례 탭에서 잠긴 사례가 눈앞에서 공개될 때 한 번만, 답 표 전체가 한꺼번에 떠오른다
+ * (전역 토큰 .enter-rise: 8px·240ms·ease-out, 투명도 그대로, prefers-reduced-motion이면 없음).
+ * 이미 공개된 사례를 펼치거나 다시 불러올 때, 분류함 상세에서는 움직이지 않는다. 한 번 재생한 사례는 이 탭에서 다시 재생하지 않는다(저장하지 않는다).
+ */
+const played = new Set<string>();
+
+function useRevealMoment(caseId: string, revealMoment: boolean): boolean {
+  const [first] = useState(() => revealMoment && !played.has(caseId));
+  useEffect(() => {
+    if (first) played.add(caseId);
+  }, [first, caseId]);
+  return first;
 }

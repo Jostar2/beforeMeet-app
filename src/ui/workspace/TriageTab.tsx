@@ -135,7 +135,8 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
   const nothing = queue.length === 0 && done.length === 0;
   const back = () => { setDetailOpen(false); if (selectedId) requestAnimationFrame(() => document.getElementById(queueButtonId(selectedId))?.focus()); };
   const startCreate = () => { setNotice(null); setPrefill(null); setCreating(true); setDetailOpen(true); };
-  const addButton = (
+  // 체험 회의에서는 갈린 지점을 직접 만들 수 없다(서버가 거부한다). 버튼을 두지 않는다.
+  const addButton = view.demo ? null : (
     <Button size="sm" variant="ghost" icon={<Plus size={14} aria-hidden="true" />} aria-expanded={creating && !prefill} onClick={() => (creating && !prefill ? setCreating(false) : startCreate())}>직접 추가</Button>
   );
 
@@ -180,7 +181,7 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
                 ? <Queue view={view} items={queue} selectedId={selectedId} onSelect={(id) => select(id)} />
                 : <DoneList view={view} items={done} selectedId={selectedId} onSelect={(id) => select(id)} />}
               {tab === "queue" && queue.length === 0 ? <p className={styles.muted}>남은 후보가 없습니다. 공개된 사례가 늘면 사례 탭에서 갈린 지점 찾기를 다시 돌리세요.</p> : null}
-              <div>{addButton}</div>
+              {addButton ? <div>{addButton}</div> : null}
             </div>
             <div className={styles.pane}>{detail}</div>
           </div>

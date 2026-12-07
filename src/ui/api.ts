@@ -92,7 +92,7 @@ async function request(path: string, options: RequestOptions = {}): Promise<unkn
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e;
-    throw new ApiError("network", "서버에 연결하지 못했습니다. 앱이 실행 중인지 확인하세요.", 0);
+    throw new ApiError("network", "서버에 연결하지 못했습니다. 네트워크 연결을 확인하고 다시 시도하세요.", 0);
   }
 
   const contentType = res.headers.get("content-type") ?? "";
@@ -102,7 +102,7 @@ async function request(path: string, options: RequestOptions = {}): Promise<unkn
     const body: unknown = isJson ? await res.json().catch(() => null) : null;
     const err = isObject(body) && isObject(body.error) ? body.error : null;
     const code = typeof err?.code === "string" && KNOWN_CODES.has(err.code) ? (err.code as ErrorCode) : STATUS_CODE[res.status] ?? "internal";
-    const message = typeof err?.message === "string" && err.message ? err.message : `요청이 실패했습니다(HTTP ${res.status}).`;
+    const message = typeof err?.message === "string" && err.message ? err.message : `서버가 요청을 처리하지 못했습니다(HTTP ${res.status}). 잠시 뒤 다시 시도하세요.`;
     throw new ApiError(code, message, res.status);
   }
 
@@ -158,6 +158,30 @@ export async function exportMeetingJson(token: string, signal?: AbortSignal): Pr
 /** 내보낸 회의 JSON 번들을 검증해 복원한다(관리자 권한). */
 export async function importMeetingJson(bundle: unknown, signal?: AbortSignal): Promise<CreatedMeetingResponse> {
   return unwrap<CreatedMeetingResponse>(await request("/api/meetings/import", { method: "POST", body: bundle, signal, admin: true }));
+}
+
+// ── 혼자 체험 ───────────────────────────────────────────
+
+/** GET /api/demo: 혼자 체험을 켰는지(BM_DEMO=0이면 false). 인증 없음. */
+export async function getDemoStatus(signal?: AbortSignal): Promise<boolean> {
+  return unwrap<boolean>(await request("/api/demo", { signal }), "enabled") === true;
+}
+
+export interface CreatedDemoResponse {
+  meetingId: string;
+  /** 방문자 링크 토큰(합성 참석자 링크는 없다). 이 브라우저에 저장한다. */
+  token: string;
+  /** "/p/<token>" */
+  path: string;
+}
+
+/** POST /api/demo: 체험 회의를 하나 만든다. 꺼짐 404, 생성 한도 429(서버 문장 그대로 던진다). */
+export async function createDemo(signal?: AbortSignal): Promise<CreatedDemoResponse> {
+  const body = unwrap<Partial<CreatedDemoResponse>>(await request("/api/demo", { method: "POST", body: {}, signal }));
+  if (typeof body.token !== "string" || typeof body.meetingId !== "string" || typeof body.path !== "string") {
+    throw new ApiError("network", "서버 응답 형식이 맞지 않습니다.", 200);
+  }
+  return { meetingId: body.meetingId, token: body.token, path: body.path };
 }
 
 export async function getView(token: string, signal?: AbortSignal): Promise<MeetingView> {

@@ -17,6 +17,8 @@ import { useAction } from "../overview/hooks";
 import { sortCards } from "./MyCard";
 import { agendaShort } from "./stance";
 import styles from "./Stance.module.css";
+import { isSynthetic } from "../../demo/model";
+import { SyntheticMark } from "../../demo/SyntheticMark";
 
 /** 제출 전: 남의 입장 대신 몇 명이 냈는지. */
 export function OthersLocked({ view }: Pick<TabProps, "view">) {
@@ -68,7 +70,7 @@ export function OthersCards({ view, send, expandSignal }: Pick<TabProps, "view" 
             <Collapsible
               key={p.id}
               level={3}
-              title={`${p.name} · ${p.roleLabel}`}
+              title={isSynthetic(view, p.id) ? <>{`${p.name} · ${p.roleLabel}`}<SyntheticMark /></> : `${p.name} · ${p.roleLabel}`}
               summary={[`카드 ${cards.length}개`, mineCount > 0 ? `내가 바꿔 말함 ${mineCount}` : null].filter(Boolean).join(" · ")}
               open={openMap[p.id] ?? allOpen}
               onOpenChange={(o) => setOpenMap((m) => ({ ...m, [p.id]: o }))}

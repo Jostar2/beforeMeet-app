@@ -2,17 +2,23 @@
 // 사용: BM_ADMIN=1 BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture 로 띄운 서버에 대해(회의 만들기는 관리자만)
 //   npx tsx scripts/seed-demo.ts http://127.0.0.1:3010 <stage>
 // stage: created | submitted | cases-open | revealed | triaged | published | approved (기본 approved)
+//   혼자 체험 회의(POST /api/demo, 관리자 불필요): demo-start | demo-cases-open | demo-revealed | demo-triage | demo-decide | demo-done
+//   (방문자가 화면에서 누르는 것과 같은 명령으로 그 단계까지 간다. 출력의 참석자는 방문자 한 명)
 // 출력: 참석자별 링크(JSON). 링크는 뷰에 없으므로 회의 생성 응답의 participants[].token으로 만든다.
 // BM_ADMIN_TOKEN이 있으면 x-admin-token으로 보낸다(LAN 실행 서버). 실제 사람·회사 자료를 넣지 않는다.
 
 type Json = Record<string, unknown>;
 const STAGES = ["created", "submitted", "cases-open", "revealed", "triaged", "published", "approved"] as const;
 type Stage = (typeof STAGES)[number];
+const DEMO_STAGES = ["demo-start", "demo-cases-open", "demo-revealed", "demo-triage", "demo-decide", "demo-done"] as const;
+type DemoStage = (typeof DEMO_STAGES)[number];
 
 const base = process.argv[2] ?? "http://127.0.0.1:3010";
 const target = (process.argv[3] ?? "approved") as Stage;
-if (!STAGES.includes(target)) throw new Error(`알 수 없는 단계: ${target}`);
+const isDemo = (DEMO_STAGES as readonly string[]).includes(target);
+if (!STAGES.includes(target) && !isDemo) throw new Error(`알 수 없는 단계: ${target}`);
 const reached = (s: Stage) => STAGES.indexOf(target) >= STAGES.indexOf(s);
+const demoReached = (s: DemoStage) => DEMO_STAGES.indexOf(target as unknown as DemoStage) >= DEMO_STAGES.indexOf(s);
 
 async function call(path: string, init: { method?: string; token?: string; body?: unknown } = {}): Promise<Json> {
   const res = await fetch(base + path, {
@@ -30,14 +36,14 @@ async function call(path: string, init: { method?: string; token?: string; body?
 }
 
 type View = {
-  me: { participantId: string; isOrganizer: boolean };
+  me: { participantId: string; name: string; roleLabel: string; isOrganizer: boolean };
   participants: { id: string; name: string; roleLabel: string }[];
   agenda: { id: string; ownerId: string | null }[];
   artifacts: { id: string }[];
   candidates: { id: string; status: string; agendaId: string | null }[];
   myCards: { id: string; kind: string; status: string; agendaId: string | null }[];
   cases: { id: string; status: string; agendaId: string; answerTargets: string[]; myAnswer: unknown }[];
-  divergences: { id: string; status: string; route: string; agendaId: string | null }[];
+  divergences: { id: string; status: string; route: string; agendaId: string | null; inform?: { fromId: string; toIds: string[]; what: string } | null }[];
   decisions: { id: string; agendaId: string; status: string; revision: number }[];
   brief: { draft: { inputHash: string } | null };
   runs: { id: string; status: string; error: string | null }[];
@@ -65,7 +71,46 @@ const ARTIFACTS: Record<string, string> = {
   인프라: "결제 서버는 동시 연결 500개를 넘으면 큐로 보낸다.\n재시도 폭주를 막기 위해 지수 백오프를 쓴다.",
 };
 
+/** 혼자 체험 회의를 만들고 방문자의 명령으로 원하는 단계까지 간다(체험 AI는 재생, 관리자 불필요). */
+async function demo() {
+  const created = await call("/api/demo", { body: {} });
+  const token = created.token as string;
+  const v0 = await view(token);
+  const out = () => console.log(JSON.stringify({ stage: target, participants: [{ name: v0.me.name, roleLabel: v0.me.roleLabel, link: `/p/${token}` }] }, null, 2));
+  if (!demoReached("demo-cases-open")) return out();
+
+  await cmd(token, { type: "submit-stance" });
+  const agendaId = v0.agenda[0].id;
+  const gen = await cmd(token, { type: "generate-cases", agendaId });
+  await waitRun(token, gen.result.runId as string);
+  const first = (await view(token)).cases.find((c) => c.status === "draft")!;
+  await cmd(token, { type: "open-case", caseId: first.id, answerTargets: null });
+  if (!demoReached("demo-revealed")) return out();
+
+  const mine = (await view(token)).myCards.find((c) => c.agendaId === agendaId && c.status === "shared");
+  await cmd(token, { type: "answer-case", caseId: first.id, stance: "answer", answer: "10초가 지나도 실패 화면 대신 확인 중 화면을 보이고 다시 결제는 막는다.", reason: "실패로 보이면 사용자가 다시 결제해 두 번 청구된다.", cardIds: mine ? [mine.id] : [] });
+  if (!demoReached("demo-triage")) return out();
+
+  const cmp = await cmd(token, { type: "run-comparison", agendaId });
+  await waitRun(token, cmp.result.runId as string);
+  if (!demoReached("demo-decide")) return out();
+
+  for (const d of (await view(token)).divergences.filter((x) => x.status === "candidate")) {
+    await cmd(token, { type: "triage-divergence", divergenceId: d.id, action: "accept", category: null, route: null, summary: null, inform: d.route === "inform" ? d.inform ?? null : null, reason: null, mergeInto: null });
+  }
+  const draft = (await view(token)).brief.draft!;
+  await cmd(token, { type: "publish-brief", organizerNote: null, expectedInputHash: draft.inputHash });
+  const dd = await cmd(token, { type: "draft-decision", agendaId });
+  await waitRun(token, dd.result.runId as string);
+  if (!demoReached("demo-done")) return out();
+
+  const dec = (await view(token)).decisions.find((d) => d.agendaId === agendaId && d.status === "draft")!;
+  await cmd(token, { type: "approve-decision", decisionId: dec.id, expectedRevision: dec.revision });
+  out();
+}
+
 async function main() {
+  if (isDemo) return demo();
   const created = await call("/api/meetings", {
     body: {
       title: "[합성] 결제 실패 처리 사전 조율",

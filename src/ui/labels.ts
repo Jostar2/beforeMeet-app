@@ -114,6 +114,111 @@ export const LOCK_TEXT = {
   stanceRemaining: (n: number) => `${n}개 안건이 남았습니다. 모든 안건을 제출하면 다른 사람의 입장이 열립니다.`,
 } as const;
 
+/**
+ * 혼자 체험(product.md "혼자 체험")의 화면 문구. 공개 전 낱말은 위 LOCK_TEXT와 같은 용어를 쓴다("잠김", "비공개로 낸다", "한꺼번에 열린다").
+ * 수는 모두 뷰에서 센 값을 넣는다(문구가 진행을 지어내지 않는다).
+ */
+export const DEMO_TEXT = {
+  /** 홈 */
+  homeHeading: ["회의 전에,", "각자의 입장부터 맞춥니다"] as const,
+  homeEyebrow: "회의 전 사전 조율",
+  homeDescription: "각자 입장을 비공개로 내고 한꺼번에 열어, 갈린 지점만 회의에 올립니다.",
+  start: "혼자 체험해 보기",
+  starting: "체험 회의 만드는 중…",
+  resume: "하던 체험 이어서 하기",
+  restart: "새로 시작",
+  /** 끝낸 체험이 저장돼 있을 때: 주 행동은 새 체험, 보조는 끝낸 체험 다시 보기 */
+  startAgain: "처음부터 다시 체험",
+  reviewFinished: "마친 체험 다시 보기",
+  startHint: "가입·로그인 없이 시작 · 합성 참석자 3명과 미리 준비한 AI 결과로 진행 · 약 3분",
+  resumeHint: (until: string) => `이 브라우저에 저장된 체험 회의를 ${until}까지 다시 열 수 있습니다. 새로 시작하면 저장된 체험 링크는 목록에서 빠집니다.`,
+  finishedHint: "마친 체험은 다시 볼 수 있습니다. 처음부터 다시 하면 저장된 체험 링크는 목록에서 빠지고 새 체험 회의를 만듭니다.",
+  startFailed: "체험 회의를 만들지 못했습니다",
+  retry: "다시 시도",
+  /** 관리자가 아니면 새 회의 버튼 대신(새 회의는 관리자 토큰이 있어야 만든다) */
+  newMeetingAdminOnly: "새 회의는 관리자가 만들어 참석자에게 링크를 보냅니다.",
+  /** 홈 미리보기(체험 대본과 다른 주제의 합성 예시) */
+  previewCaption: "실제 화면 부품으로 그린 미리보기",
+  previewLockTitle: "공개 전 · 잠김",
+  previewRevealTitle: "공개 뒤 · 갈린 지점",
+  previewTableLabel: "공개된 답(합성 예시)",
+  previewQuestion: "3년 전 버전의 앱으로 결제하려는 사용자를 어떻게 하나?",
+  previewSplit: "결제를 막고 업데이트를 강제할지, 웹 결제로 우회시킬지가 갈립니다.",
+  previewPeople: [
+    { id: "dev", name: "서진", roleLabel: "개발", answer: "결제를 막고 업데이트 화면만 보인다.", split: true },
+    { id: "design", name: "하람", roleLabel: "디자인", answer: "결제만 막고 나머지 기능은 쓰게 둔 채 업데이트 배너를 띄운다.", split: false },
+    { id: "support", name: "도윤", roleLabel: "고객지원", answer: "업데이트를 강제하지 말고 웹 결제 링크로 안내한다.", split: true },
+  ] as const,
+  previewMe: { id: "pm", name: "나", roleLabel: "기획" },
+  /** 저장된 회의 목록 */
+  savedTag: "체험",
+  savedExpired: "체험 보관 기간이 끝났습니다. 이 링크는 목록에서 지워 주세요.",
+  savedGone: "정리된 체험 회의입니다. 이 링크는 목록에서 지워 주세요.",
+  /** 체험 띠(AppShell 맨 위): 작업공간, 체험 링크로 연 판례집·판례 */
+  bannerLabel: "체험 모드",
+  bannerTitle: "체험 모드 · 합성 예시 회의입니다.",
+  bannerDetail: (n: number) => `다른 참석자 ${n}명과 AI 결과는 미리 준비한 예시입니다.`,
+  keepUntil: (date: string) => `${date}까지 다시 열 수 있습니다.`,
+  precedentBannerTitle: "체험 모드 · 합성 예시 판례입니다.",
+  precedentBannerDetail: "혼자 체험에서 만든 판례입니다. 다른 참석자의 답과 AI 결과는 미리 준비한 예시입니다.",
+  casebookBannerTitle: "체험 모드 · 체험 회의의 판례만 보입니다.",
+  casebookBannerDetail: "혼자 체험에서 만든 합성 예시 판례입니다.",
+  /** 보관이 끝났거나 정리된 체험 링크를 직접 열었을 때 */
+  fatalTitle: "체험 보관이 끝났습니다",
+  fatalBody: "체험 회의는 보관 기한이 지나면 정리됩니다. 홈에서 새로 체험을 시작하세요.",
+  fatalAction: "새로 체험 시작",
+  /** 합성 참석자 표시(SyntheticMark) */
+  synthetic: "합성 예시",
+  syntheticAll: "모두 합성 예시",
+  /** 재생한 AI 실행(RunStatus) */
+  replayedRun: "합성 예시 · 미리 준비한 AI 결과",
+  /** 체험 내 입장 탭(카드로만 준비) */
+  stanceDraftCount: (n: number) => `${n}장`,
+  stanceDraftCards: "제출 전 입장 카드",
+  /** 체험 안내(다음 할 일) */
+  guideLabel: "체험 안내",
+  progress: (n: number, total: number) => `체험 ${n}/${total}`,
+  /** 화면 낭독용: "5단계 중 2단계" */
+  progressSpoken: (n: number, total: number) => `${total}단계 중 ${n}단계`,
+  steps: [
+    "내 입장 제출",
+    "사례 열고 답을 비공개로 내기",
+    "한꺼번에 공개 확인과 갈린 지점 찾기",
+    "갈린 지점 분류와 브리프 게시",
+    "결정 승인과 판례",
+  ] as const,
+  detail: {
+    submit: (cards: number) => `초안으로 채워 둔 내 입장 카드 ${cards}장을 읽고, 고칠 곳은 고친 뒤 '제출'을 누르세요. 제출해야 다른 참석자의 입장이 보입니다.`,
+    generate: "'AI로 사례 만들기'를 누르면 미리 준비한 사례 초안이 들어옵니다.",
+    open: "사례 초안을 '열기'로 엽니다. 열면 합성 참석자가 미리 준비한 답을 비공개로 냅니다.",
+    // 몇 명이 냈는지(n/m)는 바로 아래 상태판이 보인다. 안내는 할 일만 말한다.
+    answer: (done: number, total: number) => done + 1 >= total
+      ? "내 답만 남았습니다. 내 답을 비공개로 내면 모두의 답이 한꺼번에 열립니다."
+      : "내 답을 비공개로 내세요. 답할 사람이 모두 내면 한꺼번에 열립니다.",
+    wait: () => "답할 사람이 모두 내면 한꺼번에 열립니다.",
+    compare: "답이 한꺼번에 열렸습니다. 역할별 답을 확인하고 'AI로 갈린 지점 찾기'를 누르세요.",
+    triage: (n: number) => `갈린 지점 후보 ${n}개를 하나씩 수락하거나 기각하세요. 수락한 것만 브리프에 들어가고, 경로가 '회의에서 정함'인 항목이 결정의 근거가 됩니다.`,
+    reopen: "결정할 항목(경로 '회의에서 정함')을 기각해서 결정 초안을 받을 수 없습니다. 분류함 '처리됨'에서 그 항목의 ⋯ '되돌리기'로 다시 후보로 만든 뒤 수락하세요.",
+    reroute: "수락한 항목 중 경로가 '회의에서 정함'인 것이 없어 결정 초안을 받을 수 없습니다. 분류함 '처리됨'에서 '고치기'로 경로를 '회의에서 정함'으로 바꾸세요.",
+    publish: "수락한 갈린 지점이 브리프에 모였습니다. '게시'를 누르세요.",
+    republish: "게시한 뒤 분류가 바뀌었습니다. 바뀐 브리프를 다시 게시하세요.",
+    draft: "'AI 초안 받기'로 결정 초안을 받고, 고칠 곳은 고쳐 저장하세요.",
+    write: "미리 준비한 AI 결정 초안을 받을 수 없는 상태입니다. 아래에 결정과 이유를 직접 써서 저장하세요.",
+    resave: "결정의 근거나 내용이 바뀌었습니다. 결정과 이유를 확인해 다시 저장한 뒤 승인하세요.",
+    concern: "열린 이의가 있어 승인할 수 없습니다. 내가 건 이의는 '해결'로 닫고, 결정권자는 사유를 남겨 기각할 수 있습니다.",
+    approve: "결정 초안을 확인하고 승인하면 판례로 남습니다.",
+  },
+  goTab: (tab: string) => `${tab} 탭으로 가기`,
+  jump: "바로 가기",
+  /** 마친 뒤: 주 행동 "판례 보기", 보조 "처음부터 다시 체험". 새 회의 안내는 관리자 여부에 맞춘다(문장과 행동이 어긋나지 않게). */
+  doneTitle: "체험을 마쳤습니다",
+  doneDetail: "입장 제출 → 답을 비공개로 내기 → 한꺼번에 공개 → 갈린 지점 → 브리프 → 결정 → 판례까지 모두 거쳤습니다.",
+  donePrecedent: (code: string) => `판례 ${code} 보기`,
+  doneNewMeeting: "실제 회의는 '새 회의 만들기'에서 자료와 참석자를 넣어 시작합니다.",
+  doneNeedsAdmin: "실제 회의는 관리자가 만들어 참석자에게 링크를 보냅니다.",
+  newMeeting: "새 회의 만들기",
+} as const;
+
 export const CASE_STATUS_LABEL: Record<CaseStatus, string> = {
   draft: "초안",
   open: LOCK_TEXT.state,

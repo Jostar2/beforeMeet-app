@@ -1,7 +1,7 @@
 // 화면 접근성·가로 넘침(docs/spec/harness.md 완료 기준 4). 회의 단계별로 주요 화면을 320px·1280px에서
 // axe(wcag2a, wcag2aa, wcag21aa) 위반 0, 문서 가로 넘침 0. 씨앗은 helpers.seedMeeting(API)로 만든다.
 import { expect, test, type Page } from "@playwright/test";
-import { expectNoAxeViolations, expectNoHorizontalOverflow, expectTestModeBanner, seedMeeting, type Stage } from "./helpers";
+import { expectNoAxeViolations, expectNoHorizontalOverflow, expectTestModeBanner, seedDemo, seedMeeting, type DemoStage, type Stage } from "./helpers";
 
 // cases-open: 공개 전 현황(개요)·잠긴 사례의 공개 전 상태판(사례). triaged 이후: 갈린 사례 행을 펼친 답 표까지 검사한다.
 const STAGES: Stage[] = ["created", "submitted", "cases-open", "revealed", "triaged", "published", "approved"];
@@ -9,10 +9,11 @@ const WIDTHS = [320, 1280] as const;
 const TABS = ["overview", "stance", "cases", "triage", "brief", "decisions"] as const;
 
 /** 화면이 다 그려질 때까지(불러오는 중 문장이 사라질 때까지) 기다린다. */
-async function settle(page: Page) {
+async function settle(page: Page, textCheck = true) {
   await expect(page.locator("main")).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: /불러오는 중|확인 중/ })).toHaveCount(0);
-  await expect(page.getByText(/불러오는 중|상태 확인 중/)).toHaveCount(0);
+  // 체험 회의의 합성 시나리오 문장에는 "결제 상태 확인 중" 같은 말이 있어 글자 검사는 건너뛴다(상태 표시 검사로 충분).
+  if (textCheck) await expect(page.getByText(/불러오는 중|상태 확인 중/)).toHaveCount(0);
 }
 
 /** 갈린 지점이 걸린 사례 행(요지 한 줄 "갈린 지점 n · …")을 모두 펼친다. 펼친 답 표·요지 목록까지 axe·넘침 검사에 넣는다. */
@@ -26,8 +27,8 @@ async function expandSplitCases(page: Page) {
   }
 }
 
-async function check(page: Page, label: string) {
-  await settle(page);
+async function check(page: Page, label: string, textCheck = true) {
+  await settle(page, textCheck);
   await expectTestModeBanner(page);
   await expectNoAxeViolations(page, label);
   await expectNoHorizontalOverflow(page, label);
@@ -35,7 +36,8 @@ async function check(page: Page, label: string) {
 
 test("첫 방문 홈의 접근성과 회의 시작·초대 링크 진입", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /생각은 각자\.\s*결정은 함께\./ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "혼자 체험해 보기" })).toBeVisible();
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     await check(page, `[첫 방문 ${width}px] 내 회의`);
@@ -47,6 +49,46 @@ test("첫 방문 홈의 접근성과 회의 시작·초대 링크 진입", async
   await page.getByRole("link", { name: "새 회의 만들기", exact: true }).click();
   await expect(page.getByRole("heading", { name: "새 회의", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "파일 선택", exact: true })).toBeVisible();
+});
+
+// 혼자 체험: 체험 회의의 단계별 화면(체험 안내 n/5가 붙은 탭)과 하던·마친 체험이 저장된 홈을 320·1280에서 검사한다.
+const DEMO_SCREENS: { stage: DemoStage; tabs: string[]; step: string }[] = [
+  { stage: "start", tabs: ["overview", "stance"], step: "체험 1/5" },
+  { stage: "cases-open", tabs: ["overview", "cases"], step: "체험 2/5" },
+  { stage: "revealed", tabs: ["cases"], step: "체험 3/5" },
+  { stage: "triage", tabs: ["cases", "triage"], step: "체험 4/5" },
+  { stage: "decide", tabs: ["brief", "decisions"], step: "체험 5/5" },
+  { stage: "done", tabs: ["overview", "decisions"], step: "체험을 마쳤습니다" },
+];
+
+test("axe·가로 넘침: 혼자 체험 단계별 화면과 이어서 하기·마친 체험 홈", async ({ browser, request }) => {
+  test.setTimeout(240_000);
+  for (const { stage, tabs, step } of DEMO_SCREENS) {
+    const seeded = await seedDemo(request, stage);
+    const ctx = await browser.newContext({ viewport: { width: WIDTHS[1], height: 900 } });
+    const page = await ctx.newPage();
+    for (const tab of tabs) {
+      await page.goto(tab === "overview" ? seeded.link : `${seeded.link}?tab=${tab}`);
+      await expect(page.getByRole("note", { name: "체험 모드" })).toBeVisible();
+      await expect(page.getByRole("region", { name: /체험 안내|체험을 마쳤습니다/ })).toContainText(step);
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 900 });
+        await check(page, `[체험 ${stage} ${tab} ${width}px]`, false);
+      }
+      await page.setViewportSize({ width: WIDTHS[1], height: 900 });
+    }
+    // 하던 체험이 저장된 홈(이어서 하기)과 마친 체험이 저장된 홈(처음부터 다시 체험)
+    if (stage === "decide" || stage === "done") {
+      await page.goto("/");
+      const primary = stage === "done" ? page.getByRole("button", { name: "처음부터 다시 체험" }) : page.getByRole("link", { name: "하던 체험 이어서 하기" });
+      await expect(primary).toBeVisible();
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 900 });
+        await check(page, `[${stage === "done" ? "마친 체험" : "이어서 하기"} 홈 ${width}px]`);
+      }
+    }
+    await ctx.close();
+  }
 });
 
 for (const stage of STAGES) {

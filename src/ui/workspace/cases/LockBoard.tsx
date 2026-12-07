@@ -3,12 +3,30 @@
 // 머리글자는 역할 첫 글자(없으면 이름 첫 글자). 역할 구분은 글자로 하고 색만으로 구분하지 않는다.
 // 공개 조건 문장은 상태판마다 반복하지 않고 그 영역(안건, 개요 섹션)에 한 번 둔다(LOCK_TEXT.caseCondition).
 import { Lock } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { LOCK_TEXT } from "../../labels";
+import { SyntheticMark } from "../../demo/SyntheticMark";
 import { initialOf, type LockEntry } from "./model";
 import styles from "./LockBoard.module.css";
 
 const who = (e: LockEntry) => (e.roleLabel ? `${e.roleLabel} ${e.name}` : e.name);
+
+/** 이름 줄: "역할 이름 · 역할 이름". 합성 참석자는 이름 뒤에 "합성 예시"를 붙인다. */
+function Names({ list }: { list: LockEntry[] }) {
+  if (!list.some((e) => e.synthetic)) return <>{list.map(who).join(" · ")}</>;
+  // 모두 합성 참석자면 표시를 끝에 한 번만("나래 · 다온 · 라온 (모두 합성 예시)"). 섞여 있으면 합성인 이름마다 붙인다.
+  if (list.every((e) => e.synthetic)) return <>{list.map(who).join(" · ")}<SyntheticMark all={list.length > 1} /></>;
+  return (
+    <>
+      {list.map((e, i) => (
+        <Fragment key={e.id}>
+          {i > 0 ? " · " : null}
+          <span className={styles.who}>{who(e)}{e.synthetic ? <SyntheticMark /> : null}</span>
+        </Fragment>
+      ))}
+    </>
+  );
+}
 
 /** 목록 행 메타용 한 줄 표시("●●○○"). 수는 옆의 "제출 2/4"가 말하므로 보조기기에는 숨긴다. */
 export function LockDots({ entries }: { entries: LockEntry[] }) {
@@ -49,11 +67,11 @@ export function LockBoard({ entries, noun, title, variant = "panel" }: LockBoard
       </div>
       {variant === "panel" ? (
         <dl className={styles.names}>
-          {done.length > 0 ? <div><dt>{LOCK_TEXT.doneKey}</dt><dd>{done.map(who).join(" · ")}</dd></div> : null}
-          {waiting.length > 0 ? <div><dt>{LOCK_TEXT.waitKey}</dt><dd>{waiting.map(who).join(" · ")}</dd></div> : null}
+          {done.length > 0 ? <div><dt>{LOCK_TEXT.doneKey}</dt><dd><Names list={done} /></dd></div> : null}
+          {waiting.length > 0 ? <div><dt>{LOCK_TEXT.waitKey}</dt><dd><Names list={waiting} /></dd></div> : null}
         </dl>
       ) : waiting.length > 0 ? (
-        <p className={styles.waiting}><span className={styles.waitKey}>{LOCK_TEXT.waitKey}</span> {waiting.map(who).join(" · ")}</p>
+        <p className={styles.waiting}><span className={styles.waitKey}>{LOCK_TEXT.waitKey}</span> <Names list={waiting} /></p>
       ) : null}
     </div>
   );

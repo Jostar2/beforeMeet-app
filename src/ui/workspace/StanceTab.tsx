@@ -5,7 +5,7 @@ import type { MeetingView, Todo } from "@/domain/view-types";
 import { Button } from "../kit/Button";
 import { Collapsible } from "../kit/Collapsible";
 import { NextAction } from "../kit/NextAction";
-import { LOCK_TEXT } from "../labels";
+import { DEMO_TEXT, LOCK_TEXT } from "../labels";
 import { useHidePrivate } from "../store";
 import { useFocusTarget } from "./overview/hooks";
 import { useExtraction } from "./stance/ArtifactPanel";
@@ -60,7 +60,9 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
   const [justSubmitted, setJustSubmitted] = useState(0);
   const [hidden, setHidden] = useHidePrivate();
   const hasLegacyWork = view.artifacts.length > 0 || view.candidates.length > 0 || (view.myCards.length > 0 && view.myResponses.length === 0);
-  const [method, setMethod] = useState<"response" | "artifacts">(hasLegacyWork ? "artifacts" : "response");
+  // 체험 회의: 미리 채운 입장 카드로만 진행한다(자료 올리기·붙여넣기·추출·압축은 서버가 거부한다). 직접 작성·자료 단계는 두지 않는다.
+  const demo = !!view.demo;
+  const [method, setMethod] = useState<"response" | "artifacts">(demo || hasLegacyWork ? "artifacts" : "response");
   const done = view.myResponses.filter((r) => r.state === "submitted").length;
   const remaining = view.agenda.length - done;
   const legacyComplete = view.me.submitted && done < view.agenda.length;
@@ -78,10 +80,11 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
       <div className={styles.main}>
         <header className={styles.preparationHead}>
           <h2>{view.me.submitted ? "내 생각을 공유했습니다." : "회의 전에, 내 생각부터."}</h2>
-          <p>{view.me.submitted ? "제출한 답변을 확인하고 다른 역할의 생각을 살펴보세요." : "안건마다 현재 생각과 결정이 필요한 점을 적어 주세요."}</p>
+          {/* 체험 회의는 미리 채운 입장 카드로 진행한다(할 일은 위 체험 안내가 말한다). 안건별로 적으라는 문장은 두지 않는다. */}
+          {demo && !view.me.submitted ? null : <p>{view.me.submitted ? "제출한 답변을 확인하고 다른 역할의 생각을 살펴보세요." : "안건마다 현재 생각과 결정이 필요한 점을 적어 주세요."}</p>}
         </header>
 
-        {!view.me.submitted ? (
+        {!view.me.submitted && !demo ? (
           <div className={styles.methodChoices} role="group" aria-label="입장 준비 방법">
             <button type="button" aria-pressed={method === "response"} onClick={() => setMethod("response")}>
               <PenLine size={18} aria-hidden="true" /><span><strong>직접 작성 · 기본</strong><small>안건별로 답하고 필요하면 참고 자료 첨부</small></span>
@@ -93,12 +96,14 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
         ) : null}
 
         {hidden && (method === "response" || view.myResponses.length > 0) ? <p className={styles.help}>비공개 영역을 가렸습니다. 가리기 버튼으로 다시 볼 수 있습니다.</p> : null}
-        <div hidden={hidden || !(method === "response" || view.myResponses.length > 0)}>
-          <ResponsePanel view={view} send={send} />
-        </div>
+        {demo ? null : (
+          <div hidden={hidden || !(method === "response" || view.myResponses.length > 0)}>
+            <ResponsePanel view={view} send={send} />
+          </div>
+        )}
         {!view.me.submitted && method === "artifacts" ? (
           <>
-            <p className={styles.help}>보조 단계: 긴 문서·코드에서 AI가 입장 후보를 추려 줄 때만 씁니다. 평소에는 직접 작성만으로 충분합니다.</p>
+            {demo ? null : <p className={styles.help}>보조 단계: 긴 문서·코드에서 AI가 입장 후보를 추려 줄 때만 씁니다. 평소에는 직접 작성만으로 충분합니다.</p>}
             <PrepSteps view={view} token={token} send={send} ex={ex} step={step} onSubmitted={onSubmitted} />
           </>
         ) : null}
@@ -111,7 +116,7 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
             </div>
             <OthersCards view={view} send={send} expandSignal={justSubmitted} />
             {view.myCards.length > 0 ? <Collapsible title="공유한 입장 카드" summary={`${view.myCards.length}개`}><SharedStance view={view} send={send} onSubmitted={onSubmitted} /></Collapsible> : null}
-            <PrivateWork view={view} token={token} send={send} ex={ex} />
+            {demo ? null : <PrivateWork view={view} token={token} send={send} ex={ex} />}
           </>
         ) : null}
       </div>
@@ -119,9 +124,12 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
         <div className={styles.preparationAside}>
           <span className={styles.eyebrow}>내 준비 현황</span>
           <h3>{view.me.name}<span>{view.me.roleLabel}</span></h3>
-          {legacyComplete ? <div className={styles.completionCount}><strong>제출 완료</strong><span>공유 카드 {view.myCards.filter((c) => c.status === "shared").length}개</span></div> : <div className={styles.completionCount}><strong>{done}</strong><span>/ {view.agenda.length} 안건 제출</span></div>}
+          {legacyComplete ? <div className={styles.completionCount}><strong>제출 완료</strong><span>공유 카드 {view.myCards.filter((c) => c.status === "shared").length}개</span></div>
+            : demo && !view.me.submitted ? <div className={styles.completionCount}><strong>{DEMO_TEXT.stanceDraftCount(view.myCards.filter((c) => c.status === "draft").length)}</strong><span>{DEMO_TEXT.stanceDraftCards}</span></div>
+            : <div className={styles.completionCount}><strong>{done}</strong><span>/ {view.agenda.length} 안건 제출</span></div>}
           <div className={styles.completionTrack} aria-hidden="true"><span style={{ width: `${view.me.submitted ? 100 : view.agenda.length ? done / view.agenda.length * 100 : 0}%` }} /></div>
-          <p>{view.me.submitted ? LOCK_TEXT.stanceOpen : LOCK_TEXT.stanceRemaining(remaining)}</p>
+          {/* 체험에서 제출 전: "제출하면 열린다"는 체험 안내와 아래 잠김 상자가 이미 말한다. 한 번만 쓴다. */}
+          {demo && !view.me.submitted ? null : <p>{view.me.submitted ? LOCK_TEXT.stanceOpen : LOCK_TEXT.stanceRemaining(remaining)}</p>}
           {!view.me.submitted ? <OthersLocked view={view} /> : null}
           <div className={styles.privacyNote}><LockKeyhole size={18} aria-hidden="true" /><p>작업물 원문과 AI 후보는 나만 봅니다. 직접 제출한 답변과 카드만 공유됩니다.</p></div>
           <Button size="sm" variant="ghost" aria-pressed={hidden} icon={hidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />} onClick={() => setHidden(!hidden)}>비공개 영역 가리기</Button>

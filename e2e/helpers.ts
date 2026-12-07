@@ -20,7 +20,7 @@ export interface SeedView {
   candidates: { id: string; status: string; agendaId: string | null }[];
   myCards: { id: string; kind: string; status: string; agendaId: string | null }[];
   cases: { id: string; status: string; agendaId: string; answerTargets: string[]; myAnswer: unknown }[];
-  divergences: { id: string; status: string; route: string; agendaId: string | null }[];
+  divergences: { id: string; status: string; route: string; agendaId: string | null; inform?: { fromId: string; toIds: string[]; what: string } | null }[];
   decisions: { id: string; agendaId: string; status: string; revision: number }[];
   brief: { draft: { inputHash: string } | null };
   runs: { id: string; status: string; error: string | null }[];
@@ -218,4 +218,55 @@ export async function confirmAiRun(page: Page): Promise<void> {
   await expect(dlg.getByText("이번 실행 처리량(예상)")).toBeVisible();
   await dlg.getByRole("button", { name: "실행", exact: true }).click();
   await expect(dlg).toHaveCount(0);
+}
+
+// ── 혼자 체험 회의 씨앗 ──────────────────────────────────
+// scripts/seed-demo.ts의 demo-* 단계와 같은 흐름: POST /api/demo(관리자 불필요) → 방문자 명령으로 그 단계까지.
+export const DEMO_STAGES = ["start", "cases-open", "revealed", "triage", "decide", "done"] as const;
+export type DemoStage = (typeof DEMO_STAGES)[number];
+
+export async function seedDemo(api: APIRequestContext, target: DemoStage): Promise<{ token: string; link: string }> {
+  const created = await call(api, "/api/demo", { body: {} });
+  const token = created.token as string;
+  await advanceDemo(api, token, "start", target);
+  return { token, link: `/p/${token}` };
+}
+
+/**
+ * 이미 만든 체험 회의를 from 단계에서 to 단계까지 방문자 명령으로 진행한다.
+ * 체험 회의 만들기는 서버 전체에 시간당 한도가 있어(60개), 한 테스트에서 여러 단계를 볼 때는 회의 하나를 진행시켜 쓴다.
+ */
+export async function advanceDemo(api: APIRequestContext, token: string, from: DemoStage, to: DemoStage): Promise<void> {
+  const crosses = (s: DemoStage) => DEMO_STAGES.indexOf(from) < DEMO_STAGES.indexOf(s) && DEMO_STAGES.indexOf(to) >= DEMO_STAGES.indexOf(s);
+  const agendaId = (await getView(api, token)).agenda[0].id;
+  if (crosses("cases-open")) {
+    await cmd(api, token, { type: "submit-stance" });
+    const gen = await cmd(api, token, { type: "generate-cases", agendaId });
+    await waitRun(api, token, gen.result.runId as string);
+    const first = (await getView(api, token)).cases.find((c) => c.status === "draft")!;
+    await cmd(api, token, { type: "open-case", caseId: first.id, answerTargets: null });
+  }
+  if (crosses("revealed")) {
+    const view = await getView(api, token);
+    const open = view.cases.find((c) => c.status === "open")!;
+    const mine = view.myCards.find((c) => c.agendaId === agendaId && c.status === "shared");
+    await cmd(api, token, { type: "answer-case", caseId: open.id, stance: "answer", answer: "10초가 지나도 실패 화면 대신 확인 중 화면을 보이고 다시 결제는 막는다.", reason: "실패로 보이면 사용자가 다시 결제해 두 번 청구된다.", cardIds: mine ? [mine.id] : [] });
+  }
+  if (crosses("triage")) {
+    const cmp = await cmd(api, token, { type: "run-comparison", agendaId });
+    await waitRun(api, token, cmp.result.runId as string);
+  }
+  if (crosses("decide")) {
+    for (const d of (await getView(api, token)).divergences.filter((x) => x.status === "candidate")) {
+      await cmd(api, token, { type: "triage-divergence", divergenceId: d.id, action: "accept", category: null, route: null, summary: null, inform: d.route === "inform" ? d.inform ?? null : null, reason: null, mergeInto: null });
+    }
+    const draft = (await getView(api, token)).brief.draft!;
+    await cmd(api, token, { type: "publish-brief", organizerNote: null, expectedInputHash: draft.inputHash });
+    const dd = await cmd(api, token, { type: "draft-decision", agendaId });
+    await waitRun(api, token, dd.result.runId as string);
+  }
+  if (crosses("done")) {
+    const dec = (await getView(api, token)).decisions.find((d) => d.agendaId === agendaId && d.status === "draft")!;
+    await cmd(api, token, { type: "approve-decision", decisionId: dec.id, expectedRevision: dec.revision });
+  }
 }

@@ -105,7 +105,7 @@ export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra }: For
   }
 
   return (
-    <form className={styles.form} onSubmit={submit} noValidate aria-label={mode === "accept" ? "수락: 분류와 경로 확정" : "수락한 항목 고치기"}>
+    <form className={styles.form} onSubmit={submit} noValidate aria-label={mode === "accept" ? "수락: 분류와 경로 확정" : "수락한 항목 고치기"} id={mode === "accept" ? "triage-accept" : undefined}>
       {mode === "edit" ? <p className={styles.formTitle}>수락한 항목 고치기</p> : null}
       <div className={styles.row2}>
         <Select ref={first} id={mode === "accept" ? acceptFieldId(d.id) : `${id}-cat`} label="분류" value={category} options={CATEGORY_OPTIONS} onValueChange={(nextValue) => setCategory(nextValue as DivergenceCategory)} />
@@ -118,7 +118,7 @@ export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra }: For
       {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
       <div className={styles.actions}>
         {mode === "accept" ? (
-          <Button type="submit" variant="primary" loading={action.pending} aria-keyshortcuts="A">수락</Button>
+          <Button id="triage-accept-submit" type="submit" variant="primary" loading={action.pending} aria-keyshortcuts="A">수락</Button>
         ) : (
           <>
             <Button type="submit" variant="primary" loading={action.pending}>고친 내용 저장</Button>

@@ -20,3 +20,5 @@
 .waitKey { color: var(--ink); font-weight: var(--weight-strong); }
 /* 목록 행 메타의 한 줄 표시 */
 .dots { margin-right: 4px; color: var(--coral-text); letter-spacing: 1px; }
+/* 합성 참석자 이름 덩어리(이름과 "합성 예시"를 한 줄에) */
+.who { white-space: nowrap; }

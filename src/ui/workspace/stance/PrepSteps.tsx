@@ -33,6 +33,8 @@ export function PrepSteps({ view, token, send, ex, step, onSubmitted }: Pick<Tab
 
   const runStatus = <RunStatus run={ex.run} onRetry={ex.selected.length > 0 ? () => void ex.start() : undefined} retrying={ex.action.pending} />;
   const artifacts = view.artifacts.length;
+  // 체험 회의: 작업물·후보 단계(자료 올리기·추출)는 서버가 거부하므로 그리지 않고, 미리 채운 카드의 제출 단계만 둔다.
+  const demo = !!view.demo;
   const cards = view.myCards.filter((c) => c.status !== "withdrawn").length;
 
   return (
@@ -45,6 +47,7 @@ export function PrepSteps({ view, token, send, ex, step, onSubmitted }: Pick<Tab
         <p className={styles.help}>화면 공유 중이라 가렸습니다. 다시 보려면 &quot;비공개 영역 가리기&quot;를 끄세요.</p>
       ) : (
       <div className={styles.steps}>
+        {demo ? null : (<>
         <Collapsible
           id="stance-artifacts"
           level={3}
@@ -66,11 +69,12 @@ export function PrepSteps({ view, token, send, ex, step, onSubmitted }: Pick<Tab
         >
           <CandidateQueue view={view} send={send} runStatus={step === 2 ? runStatus : undefined} onAllDone="stance-share" />
         </Collapsible>
+        </>)}
 
         <Collapsible
           id="stance-share"
           level={3}
-          title={<StepTitle n={3}>제출</StepTitle>}
+          title={demo ? "제출" : <StepTitle n={3}>제출</StepTitle>}
           summary={cards > 0 ? `공유될 카드 ${cards}개` : undefined}
           open={open[3]}
           onOpenChange={set(3)}

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Command, CommandType } from "@/domain/commands";
 import type { MeetingView, SettingsView } from "@/domain/view-types";
-import { ApiError, getSettings, getView, isApiError, sendCommand } from "./api";
+import { ApiError, getDemoStatus, getSettings, getView, isApiError, sendCommand } from "./api";
 import { participantIdFromToken } from "./format";
 
 // ── 작은 외부 저장소 도구 ────────────────────────────────
@@ -49,6 +49,8 @@ export interface SavedLink {
   title: string;
   roleLabel: string;
   savedAt: string;
+  /** 혼자 체험 회의면 자동 정리 예정 시각(뷰 demo.expiresAt). 체험이 아니면 없다. */
+  demoExpiresAt?: string;
 }
 
 const EMPTY_LINKS: readonly SavedLink[] = Object.freeze([]);
@@ -67,7 +69,9 @@ export function parseLinks(raw: string | null): SavedLink[] {
     if (typeof v !== "object" || v === null) return [];
     const o = v as Record<string, unknown>;
     if (!isStr(o.token) || !o.token || !isStr(o.meetingId) || !isStr(o.title) || !isStr(o.roleLabel) || !isStr(o.savedAt)) return [];
-    return [{ token: o.token, meetingId: o.meetingId, title: o.title, roleLabel: o.roleLabel, savedAt: o.savedAt }];
+    const link: SavedLink = { token: o.token, meetingId: o.meetingId, title: o.title, roleLabel: o.roleLabel, savedAt: o.savedAt };
+    if (isStr(o.demoExpiresAt) && o.demoExpiresAt) link.demoExpiresAt = o.demoExpiresAt;
+    return [link];
   });
 }
 
@@ -99,12 +103,17 @@ export function removeLink(token: string): void {
   if (list.some((l) => l.token === token)) writeLinks(list.filter((l) => l.token !== token));
 }
 
-/** 이미 저장된 링크의 제목·역할을 뷰에 맞춘다. 저장되지 않은 링크는 새로 저장하지 않는다. */
-export function refreshLinkMeta(token: string, meta: { meetingId: string; title: string; roleLabel: string }): void {
+/**
+ * 이미 저장된 링크의 제목·역할(과 체험 보관 기한)을 뷰에 맞춘다. 저장되지 않은 링크는 새로 저장하지 않는다.
+ * demoExpiresAt을 넘기지 않으면 저장된 값을 그대로 둔다.
+ */
+export function refreshLinkMeta(token: string, meta: { meetingId: string; title: string; roleLabel: string; demoExpiresAt?: string }): void {
   const list = getSavedLinks();
   const found = list.find((l) => l.token === token);
-  if (!found || (found.title === meta.title && found.roleLabel === meta.roleLabel && found.meetingId === meta.meetingId)) return;
-  writeLinks(list.map((l) => (l.token === token ? { ...l, ...meta } : l)));
+  if (!found) return;
+  const demoSame = meta.demoExpiresAt === undefined || found.demoExpiresAt === meta.demoExpiresAt;
+  if (found.title === meta.title && found.roleLabel === meta.roleLabel && found.meetingId === meta.meetingId && demoSame) return;
+  writeLinks(list.map((l) => (l.token === token ? { ...l, ...meta, ...(meta.demoExpiresAt === undefined ? { demoExpiresAt: l.demoExpiresAt } : {}) } : l)));
 }
 
 function subscribeLinks(fn: Listener): () => void {
@@ -249,15 +258,19 @@ const serverSettingsSignal = createSignal();
 let serverSettings: SettingsView | null = null;
 let serverSettingsRequested = false;
 
+/** GET /api/settings를 이 탭에서 한 번만 부른다(설정·테스트 모드·관리자 여부가 같은 응답을 쓴다). */
+function requestServerSettings(): void {
+  if (serverSettingsRequested || serverSettings !== null) return;
+  serverSettingsRequested = true;
+  getSettings().then(
+    (s) => { serverSettings = s; setKnownTestMode(s.testMode); serverSettingsSignal.emit(); },
+    () => { serverSettingsRequested = false; },
+  );
+}
+
 function subscribeServerSettings(fn: Listener): () => void {
   const off = serverSettingsSignal.subscribe(fn);
-  if (!serverSettingsRequested && serverSettings === null) {
-    serverSettingsRequested = true;
-    getSettings().then(
-      (s) => { serverSettings = s; setKnownTestMode(s.testMode); serverSettingsSignal.emit(); },
-      () => { serverSettingsRequested = false; },
-    );
-  }
+  requestServerSettings();
   return off;
 }
 
@@ -265,6 +278,64 @@ function subscribeServerSettings(fn: Listener): () => void {
 export function useServerSettings(): SettingsView | null {
   return useSyncExternalStore(subscribeServerSettings, () => serverSettings, () => null);
 }
+
+// ── 혼자 체험을 켰는지 (GET /api/demo) ───────────────────
+// "loading": 아직 모름, "on"/"off": 서버 답, "unknown": 묻지 못함(네트워크 오류). 모르면 홈은 체험 버튼을 그대로 두고
+// 누를 때 서버의 답(꺼짐 404 등)을 그대로 보인다. 꺼졌다고 답했을 때만 버튼을 그리지 않는다.
+
+export type DemoAvailability = "loading" | "on" | "off" | "unknown";
+const demoSignal = createSignal();
+let demoAvailability: DemoAvailability = "loading";
+let demoRequested = false;
+
+function subscribeDemoAvailability(fn: Listener): () => void {
+  const off = demoSignal.subscribe(fn);
+  if (!demoRequested) {
+    demoRequested = true;
+    getDemoStatus().then(
+      (enabled) => { demoAvailability = enabled ? "on" : "off"; demoSignal.emit(); },
+      () => { demoAvailability = "unknown"; demoRequested = false; demoSignal.emit(); },
+    );
+  }
+  return off;
+}
+
+/** 이 서버에서 혼자 체험을 켰는지. 서버 렌더와 첫 hydration에서는 "loading". */
+export function useDemoAvailability(): DemoAvailability {
+  return useSyncExternalStore(subscribeDemoAvailability, () => demoAvailability, () => "loading");
+}
+
+// ── 닫은 AI 실패 한 줄 ──────────────────────────────────
+// 단계의 최신 실행이 실패면 그 한 줄은 닫을 때까지 보인다(탭을 옮겨도). 닫은 실행 id만 이 브라우저에 둔다(최근 100개).
+
+export const DISMISSED_RUNS_KEY = "beforemeet.dismissedRuns";
+const dismissedSignal = createSignal();
+let dismissedRaw: string | null = null;
+let dismissedCache: readonly string[] = [];
+
+function getDismissedRuns(): readonly string[] {
+  const raw = readStorage("local", DISMISSED_RUNS_KEY);
+  if (raw === dismissedRaw) return dismissedCache;
+  dismissedRaw = raw;
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    dismissedCache = Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch { dismissedCache = []; }
+  return dismissedCache;
+}
+
+export function dismissRun(runId: string): void {
+  const next = [...getDismissedRuns().filter((id) => id !== runId), runId].slice(-100);
+  writeStorage("local", DISMISSED_RUNS_KEY, JSON.stringify(next));
+  dismissedSignal.emit();
+}
+
+/** 이 실행의 실패 한 줄을 닫았는지. 서버 렌더에서는 false. */
+export function useRunDismissed(runId: string | null | undefined): boolean {
+  const list = useSyncExternalStore(dismissedSignal.subscribe, getDismissedRuns, () => EMPTY_IDS);
+  return !!runId && list.includes(runId);
+}
+const EMPTY_IDS: readonly string[] = [];
 
 // ── 비공개 영역 가리기 (화면 공유용) ─────────────────────
 
@@ -289,7 +360,6 @@ export function useHidePrivate(): [boolean, (hidden: boolean) => void] {
 
 const testModeSignal = createSignal();
 let testModeKnown: boolean | null = null;
-let testModeRequested = false;
 
 /** 뷰나 설정 응답으로 알게 된 테스트 모드 값을 전역에 알린다. */
 export function setKnownTestMode(value: boolean): void {
@@ -300,10 +370,7 @@ export function setKnownTestMode(value: boolean): void {
 
 function subscribeTestMode(fn: Listener): () => void {
   const off = testModeSignal.subscribe(fn);
-  if (!testModeRequested && testModeKnown === null) {
-    testModeRequested = true;
-    getSettings().then((s) => setKnownTestMode(s.testMode), () => { testModeRequested = false; });
-  }
+  if (testModeKnown === null) requestServerSettings();
   return off;
 }
 
@@ -451,7 +518,7 @@ export function useMeetingView(token: string | null): MeetingViewState {
   useEffect(() => {
     if (!view || !token) return;
     setKnownTestMode(view.testMode);
-    refreshLinkMeta(token, { meetingId: view.meeting.id, title: view.meeting.title, roleLabel: view.me.roleLabel });
+    refreshLinkMeta(token, { meetingId: view.meeting.id, title: view.meeting.title, roleLabel: view.me.roleLabel, ...(view.demo ? { demoExpiresAt: view.demo.expiresAt } : {}) });
   }, [view, token]);
 
   const send = useCallback(async <R,>(command: Command): Promise<R> => {

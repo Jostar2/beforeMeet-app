@@ -89,6 +89,8 @@ async function expandSplitCases(page) {
 // 공개 전(cases-open)과 갈린 지점이 있는 공개 뒤(triaged) 화면은 글자·상자·Label·버튼 기준으로 잰다. 높이 기준은 탭 이름이
 // created·submitted·approved 단계 화면에만 걸린다(cases-open은 답 양식이 펼쳐지는 단계, triaged 펼침은 일부러 연 화면이다).
 const SEED_STAGES = ["created", "submitted", "cases-open", "triaged", "approved"];
+// 혼자 체험 회의(POST /api/demo, 방문자 한 명): 체험 안내 n/5가 붙은 단계별 화면과 하던 체험이 저장된 홈.
+const DEMO_SEED = ["demo-start", "demo-cases-open", "demo-revealed", "demo-triage", "demo-decide", "demo-done"];
 
 function screenGroups(L) {
   const org = (s) => L[s][0].link; // 가람(PM, 여는 사람)
@@ -110,10 +112,21 @@ function screenGroups(L) {
       ...PAR_TABS.map((t) => [`par-approved-${t}`, () => tabPath(par("approved"), t)]),
       ["par-home", () => "/"], ["par-casebook", () => "/casebook"], ["par-precedent", () => `/casebook/${L.code}`],
     ], prime: () => SEED_STAGES.map(par) },
+    { who: "demo", needsSeed: false, needsDemo: true, screens: [
+      ["demo-start-overview", () => L.demo["demo-start"]],
+      ["demo-start-stance", () => tabPath(L.demo["demo-start"], "stance")],
+      ["demo-cases-open-cases", () => tabPath(L.demo["demo-cases-open"], "cases")],
+      ["demo-revealed-cases", () => tabPath(L.demo["demo-revealed"], "cases")],
+      ["demo-triage-triage", () => tabPath(L.demo["demo-triage"], "triage")],
+      ["demo-decide-brief", () => tabPath(L.demo["demo-decide"], "brief")],
+      ["demo-decide-decisions", () => tabPath(L.demo["demo-decide"], "decisions")],
+      ["demo-done-decisions", () => tabPath(L.demo["demo-done"], "decisions")],
+      ["demo-home", () => "/"],
+    ], prime: () => DEMO_SEED.map((s) => L.demo[s]) },
     { who: "new", needsSeed: false, screens: [["empty-home", () => "/"], ["new", () => "/new"], ["new-form", () => "/new", async (page) => { await page.getByRole("button", { name: "자료 없이 직접 작성" }).click(); await page.locator("#title").waitFor(); await page.evaluate(() => window.scrollTo(0, 0)); }], ["empty-casebook", () => "/casebook"]], prime: () => [] },
   ];
 }
-const blankLinks = () => Object.fromEntries(SEED_STAGES.map((s) => [s, [{}, {}]]));
+const blankLinks = () => ({ ...Object.fromEntries(SEED_STAGES.map((s) => [s, [{}, {}]])), demo: Object.fromEntries(DEMO_SEED.map((s) => [s, "/"])) });
 const ALL_SCREEN_NAMES = screenGroups(blankLinks()).flatMap((g) => g.screens.map(([n]) => n));
 const pick = (name, prefixes) => !prefixes || prefixes.some((p) => name === p || name.startsWith(p));
 
@@ -454,12 +467,19 @@ async function main() {
     const groupsBlank = screenGroups(blankLinks());
     const needSeed = groupsBlank.some((g) => g.needsSeed && g.screens.some(([n]) => pick(n, opt.screens)));
     const L = { ...blankLinks(), code: "BM-0001" };
+    L.demo = { ...L.demo };
     if (needSeed) {
       for (const stage of SEED_STAGES) {
         L[stage] = await seed(server.base, stage);
         console.log(`씨앗: ${stage}`);
       }
       L.code = await precedentCode(server.base, L.approved[0].link);
+    }
+    if (groupsBlank.some((g) => g.needsDemo && g.screens.some(([n]) => pick(n, opt.screens)))) {
+      for (const stage of DEMO_SEED) {
+        L.demo[stage] = (await seed(server.base, stage))[0].link;
+        console.log(`씨앗: ${stage}`);
+      }
     }
 
     const useRea = opt.rea && reaAvailable();

@@ -88,7 +88,8 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
     <div className={styles.tab}>
       <aside className={styles.aside} aria-label="브리프 정보">
         {wide ? panel : (
-          <Collapsible title="브리프 정보" summary={panelSummary}>
+          // 체험 회의에서 아직 게시 전이면 게시가 다음 행동이라 좁은 화면에서도 펼쳐 둔다.
+          <Collapsible title="브리프 정보" summary={panelSummary} defaultOpen={!!view.demo && isOrganizer && !!draft && (!published || view.brief.draftDiffersFromPublished)}>
             {panel}
           </Collapsible>
         )}
@@ -208,11 +209,11 @@ function PublishField({ view, token, send, navigate, onPublished }: { view: Meet
       {published && !formOpen ? (
         <>
           <p className={styles.muted}>{same ? "초안이 게시본과 같습니다." : "게시 후 바뀐 초안이 있습니다."}</p>
-          <Button size="sm" className={styles.publishOpen} aria-expanded={false} onClick={() => setFormOpen(true)}>새 판 게시</Button>
+          <Button id="brief-publish-open" size="sm" className={styles.publishOpen} aria-expanded={false} onClick={() => setFormOpen(true)}>새 판 게시</Button>
         </>
       ) : null}
       {showForm ? (
-        <form className={styles.publishForm} onSubmit={(e) => { e.preventDefault(); void publish(); }}>
+        <form id="brief-publish" className={styles.publishForm} onSubmit={(e) => { e.preventDefault(); void publish(); }}>
           <TextArea label="메모" optional hint="게시본에 참석자 모두에게 보입니다." rows={2} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} autoFocus={formOpen} />
           <div className={styles.publishRow}>
             <Button type="submit" variant="primary" icon={<Send size={14} aria-hidden="true" />} loading={busy} loadingLabel="게시 중">
@@ -245,7 +246,9 @@ function BriefBody({ content, view, token, send, navigate, people, mineFirst }: 
     <BriefItemView key={it.key} item={it} view={view} token={token} people={people} send={send} navigate={navigate} markRelevant={mineFirst && isRelevant(it, meId)} level={level} />
   );
   const warnings = [...ordered(s.goal, meId, mineFirst), ...ordered(s.owner, meId, mineFirst)];
-  const showPrecedents = s.precedents.length > 0 || view.me.isOrganizer;
+  // 체험 회의의 판례는 다른 회의와 연결할 수 없다(서버가 거부한다). 체험에서는 판례 연결 칸을 두지 않는다.
+  const canLink = view.me.isOrganizer && !view.demo;
+  const showPrecedents = s.precedents.length > 0 || canLink;
 
   return (
     <>
@@ -268,7 +271,7 @@ function BriefBody({ content, view, token, send, navigate, people, mineFirst }: 
       {showPrecedents ? (
         <DocSection section="precedents" count={s.precedents.length}>
           {s.precedents.length > 0 ? <ul className={styles.items}>{ordered(s.precedents, meId, mineFirst).map((it) => <li key={it.key}>{item(it, 3)}</li>)}</ul> : null}
-          {view.me.isOrganizer ? (
+          {canLink ? (
             <Collapsible title="판례 연결" summary={view.precedentLinks.length > 0 ? `연결 ${view.precedentLinks.length}` : "판례집에서 골라 회의 전에 함께 읽게 합니다"}>
               <PrecedentLinker view={view} token={token} send={send} />
             </Collapsible>

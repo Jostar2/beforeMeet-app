@@ -1,0 +1,11 @@
+/* 체험 모드 띠: 테스트 모드 띠와 같은 높이·글자(12/18). ink 바탕으로 실제 회의와 구분한다.
+   문장을 자르지 않는다: 넓으면 한 줄(32px), 좁으면 줄을 바꾼다(AppShell이 띠 높이를 재서 고정 위치를 맞춘다). */
+.banner {
+  display: flex; align-items: flex-start; gap: 8px; min-height: var(--banner-h, 32px); padding: 7px var(--space-4);
+  background: var(--ink); color: #fff; border-bottom: 1px solid var(--ink);
+  font-size: var(--text-meta); line-height: var(--lh-meta);
+}
+.icon { flex: 0 0 auto; margin-top: 1.5px; }
+.text { min-width: 0; margin: 0; }
+.text strong { font-weight: var(--weight-strong); }
+.until { color: #d1d3d6; }

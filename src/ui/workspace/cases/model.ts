@@ -2,7 +2,7 @@
 import { refKey } from "@/domain/ids";
 import type { CaseAnswer, Divergence, Ref, StanceCard } from "@/domain/types";
 import type { CaseView, MeetingView, RefView } from "@/domain/view-types";
-import { latestRun } from "../../format";
+import { latestRun, roleInitial } from "../../format";
 
 export interface Person {
   id: string;
@@ -70,18 +70,21 @@ export interface LockEntry {
   name: string;
   roleLabel: string;
   done: boolean;
+  /** 체험 회의의 합성 참석자(이름 옆에 "합성 예시"). 없으면 false. */
+  synthetic?: boolean;
 }
 
-/** 머리글자: 역할 첫 글자(이름은 성이 겹치기 쉽다). 역할이 없으면 이름 첫 글자. */
-export const initialOf = (e: Pick<LockEntry, "name" | "roleLabel">) => Array.from((e.roleLabel || e.name).trim())[0] ?? "?";
+/** 머리글자: 역할 이름의 첫 한글 글자(이름은 성이 겹치기 쉽다). 규칙은 format.ts roleInitial 한 곳. */
+export const initialOf = (e: Pick<LockEntry, "name" | "roleLabel">) => roleInitial(e.roleLabel, e.name);
 
 /**
  * 잠긴 사례의 답할 사람과 낸 사람(답 내용 없음). 분모는 답할 사람(answerTargets)만이다(일부만 답하는 사례도 맞게).
  * "내 소관 아님"도 낸 답이라 answeredIds에 들어 있고 낸 사람으로 센다(서버의 자동 공개 조건과 같다).
  * 순서는 낸 사람 먼저, 그다음 아직(각각 답할 사람 순서).
  */
-export function caseLockEntries(view: Pick<MeetingView, "participants">, c: Pick<CaseView, "answerTargets" | "answeredIds">): LockEntry[] {
-  const all = c.answerTargets.map((id) => ({ ...personOf(view, id), done: c.answeredIds.includes(id) }));
+export function caseLockEntries(view: Pick<MeetingView, "participants"> & Partial<Pick<MeetingView, "demo">>, c: Pick<CaseView, "answerTargets" | "answeredIds">): LockEntry[] {
+  const synthetic = new Set(view.demo?.syntheticParticipantIds ?? []);
+  const all = c.answerTargets.map((id) => ({ ...personOf(view, id), done: c.answeredIds.includes(id), ...(synthetic.has(id) ? { synthetic: true } : {}) }));
   return [...all.filter((e) => e.done), ...all.filter((e) => !e.done)];
 }
 
@@ -142,6 +145,11 @@ export function agendaStep(input: {
   compared: boolean;
   /** 이 안건의 분류할 후보 수(후보·보류) */
   candidates: number;
+  /**
+   * 공개된 사례가 있으면 남은 초안 열기보다 갈린 지점 찾기·분류를 먼저(혼자 체험: 사례 하나로 흐름 끝까지 가게).
+   * 일반 회의는 false(초안을 먼저 열어 답을 더 모은다).
+   */
+  preferCompare?: boolean;
 }): AgendaStep {
   const { cases, me, organizer, compared, candidates } = input;
   const toAnswer = cases.filter((c) => needsMyAnswer(c, me)).length;
@@ -149,6 +157,12 @@ export function agendaStep(input: {
   const drafts = cases.filter((c) => c.status === "draft");
   const open = cases.filter((c) => c.status === "open").length;
   const revealed = cases.filter((c) => c.status === "revealed").length;
+  if (organizer && input.preferCompare && revealed > 0) {
+    if (candidates > 0) return { kind: "triage", candidates };
+    if (!compared) return { kind: "compare", revealed };
+    // 비교·분류까지 끝났으면 사례 탭의 할 일은 없다(남은 초안은 행에서 열 수 있고, 다음 단계는 브리프·결정).
+    if (open === 0) return { kind: "done", revealed, compared };
+  }
   if (organizer) {
     if (cases.length === 0) return { kind: "generate" };
     if (drafts.length > 0) return { kind: "open", drafts: drafts.length, firstDraftId: drafts[0].id };
@@ -167,7 +181,7 @@ export function agendaStepOf(view: MeetingView, agendaId: string): AgendaStep {
   const cmp = latestRun(view.runs, "compare", agendaId);
   const compared = cmp?.status === "succeeded" || view.divergences.some((d) => d.agendaId === agendaId);
   const candidates = view.divergences.filter((d) => d.agendaId === agendaId && (d.status === "candidate" || d.status === "snoozed")).length;
-  return agendaStep({ cases: casesOfAgenda(view, agendaId), me: view.me.participantId, organizer: view.me.isOrganizer, compared, candidates });
+  return agendaStep({ cases: casesOfAgenda(view, agendaId), me: view.me.participantId, organizer: view.me.isOrganizer, compared, candidates, preferCompare: !!view.demo });
 }
 
 /**

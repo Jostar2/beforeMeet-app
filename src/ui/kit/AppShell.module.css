@@ -1,5 +1,8 @@
 .shell { --sticky-top: 0px; min-height: 100vh; background: var(--bg); }
 .withBanner { --sticky-top: var(--banner-h, 32px); }
+/* 체험 띠 묶음(테스트 모드 띠 + 체험 띠). 맨 위에 고정한다(체험 띠는 좁으면 줄을 바꿔 높이가 바뀌므로 AppShell이 높이를 잰다).
+   안의 테스트 모드 띠는 자기 sticky가 묶음 안에서만 작동해 묶음과 함께 움직인다. */
+.banners { position: sticky; top: 0; z-index: 40; }
 .skip { position: absolute; left: 16px; top: -100px; z-index: 50; padding: 12px 16px; background: var(--ink); color: white; border-radius: var(--radius-control); }
 .skip:focus { top: calc(var(--sticky-top) + 8px); }
 .frame { display: grid; min-height: calc(100vh - var(--sticky-top)); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; grid-template-areas: "nav" "main" "aside"; }

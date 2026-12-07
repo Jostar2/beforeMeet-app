@@ -118,7 +118,8 @@ export function AgendaSection({ view, send, adding, onAddingChange }: Pick<TabPr
               onSelect={() => setPicked((x) => (x === a.id ? null : a.id))}
               selected={picked === a.id}
               className={styles.pickRow}
-              actions={isOrganizer ? <Overflow label={`${label} 동작`} items={items} /> : undefined}
+              // 체험 회의에서는 안건을 고치거나 지우거나 순서를 바꿀 수 없다(서버가 거부한다).
+              actions={isOrganizer && !view.demo ? <Overflow label={`${label} 동작`} items={items} /> : undefined}
             >
               {picked === a.id ? <AgendaDetail view={view} agenda={a} /> : null}
             </ListRow>
@@ -137,7 +138,7 @@ export function AgendaSection({ view, send, adding, onAddingChange }: Pick<TabPr
           onSubmit={async (v) => { await send({ type: "update-agenda", agendaId: editingItem.id, ...v }); setEditing(null); focusRowAction(editingItem.id); }}
         />
       ) : null}
-      {adding && isOrganizer ? (
+      {adding && isOrganizer && !view.demo ? (
         <AgendaForm
           id={INTENT_ADD_AGENDA}
           view={view}

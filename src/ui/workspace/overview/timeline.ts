@@ -12,6 +12,8 @@ export interface TimelineLine {
   text: string;
   at: string;
   private: boolean;
+  /** 행위자가 체험 회의의 합성 참석자인지(화면이 "합성 예시"를 붙인다) */
+  synthetic: boolean;
 }
 
 /**
@@ -113,11 +115,17 @@ export function timelineLines(view: MeetingView, max = 20): TimelineLine[] {
   const isEnd = (e: DomainEvent) => e.type === "ai.succeeded" || e.type === "ai.failed";
   const ended = new Set(events.filter(isEnd).map((e) => e.targetId));
   const requester = new Map(events.filter((e) => e.type === "ai.queued" && ended.has(e.targetId)).map((e) => [e.targetId, e.actorId]));
-  return events.filter((e) => !(e.type === "ai.queued" && ended.has(e.targetId))).map((e) => ({
-    id: e.id,
-    actor: isEnd(e) && requester.get(e.targetId) ? actorName(view, requester.get(e.targetId)!) : actorName(view, e.actorId, e),
-    text: describeEvent(e, view),
-    at: e.at,
-    private: e.privateTo !== null,
-  }));
+  const synthetic = new Set(view.demo?.syntheticParticipantIds ?? []);
+  return events.filter((e) => !(e.type === "ai.queued" && ended.has(e.targetId))).map((e) => {
+    const by = isEnd(e) && requester.get(e.targetId) ? requester.get(e.targetId)! : null;
+    const actorId = by ?? e.actorId;
+    return {
+      id: e.id,
+      actor: by ? actorName(view, by) : actorName(view, e.actorId, e),
+      text: describeEvent(e, view),
+      at: e.at,
+      private: e.privateTo !== null,
+      synthetic: actorId !== null && synthetic.has(actorId),
+    };
+  });
 }
