@@ -1,0 +1,85 @@
+"use client";
+// 작업공간 탭 이동의 포커스·주소 규칙 한 곳. 판단은 순수 함수(단위 테스트: tests/ui-nav-focus.test.ts), 훅은 그 판단을 커밋의 효과에서 쓴다.
+//
+// 늦게 오는 포커스 이동은 키보드 사용자가 이미 옮긴 자리를 빼앗는다(다음 프레임에 옮기면, 그 사이 누른 Tab·Enter가 엉뚱한 곳에 떨어진다).
+// 그래서 다음 프레임·고정 지연·폴링을 쓰지 않고, 화면이 그려진 커밋의 효과에서 옮긴다.
+// - 대상이 지정된 이동(navigate(tab, targetId)): 들어온 커밋(그 대상으로 처음 그린 커밋)에 대상이 있으면 바로 옮긴다. 사람이 누른 이동의 목적지다.
+//   그 커밋에 대상이 없었으면(아직 준비 전) 뒤의 커밋에서 대상이 생길 때 한 번 보되, 포커스가 body(잃은 상태)일 때만 옮긴다.
+//   작업공간의 대체 포커스(체험 안내·탭 내용)는 이런 이동에서는 하지 않는다(대상이 나타날 자리를 먼저 차지하지 않게).
+// - 대상이 없는 이동: 누른 버튼이 사라져 포커스가 body면 그 커밋에서 대체 자리로 한 번.
+// 분류함은 #28의 자체 효과(그린 커밋에서 카드로, 머리가 보이면 스크롤하지 않음)가 같은 규칙을 따른다.
+import { useEffect, useRef } from "react";
+import type { WorkspaceTab } from "../format";
+
+/** 대상 포커스를 지금 옮길지: 들어온 커밋이면 옮기고, 뒤의 커밋이면 포커스를 잃었을 때만. */
+export function shouldFocusTarget(entering: boolean, activeIsBody: boolean): boolean {
+  return entering || activeIsBody;
+}
+
+/** 작업공간의 대체 포커스(체험 안내·탭 내용)를 지금 옮길지: 탭을 옮겼고, 대상이 지정되지 않았고, 포커스를 잃었을 때만. */
+export function shouldFallbackFocus(navigated: boolean, targetId: string | null, activeIsBody: boolean): boolean {
+  return navigated && !targetId && activeIsBody;
+}
+
+/**
+ * 주소의 탭 값(useSearchParams)이 바뀌었을 때 화면 탭이 따를지. 화면 탭이 정본이고 주소는 그것을 따라간다.
+ * 지금 주소창(location)의 값과 같을 때만 따른다: 뒤로·앞으로 가기·주소 고침은 주소창이 그 값이다.
+ * 내가 쓴 주소가 늦게 돌아온 것(그 사이 더 새 탭을 골라 주소창은 이미 다른 값)은 따르지 않는다(떠난 탭으로 되돌아가지 않게).
+ */
+export function shouldFollowUrlTab(fromUrl: WorkspaceTab, liveUrlTab: WorkspaceTab): boolean {
+  return fromUrl === liveUrlTab;
+}
+
+/** 주소의 tab 값을 허용 탭으로(없거나 허용되지 않으면 개요). */
+export function tabOfSearch(search: string, allowed: readonly WorkspaceTab[]): WorkspaceTab {
+  const v = new URLSearchParams(search).get("tab");
+  return v !== null && (allowed as readonly string[]).includes(v) ? (v as WorkspaceTab) : "overview";
+}
+
+/** 지금 주소에 탭 값을 쓴 주소(다른 검색어는 그대로, 개요는 tab을 지운다). */
+export function searchWithTab(search: string, tab: WorkspaceTab): string {
+  const params = new URLSearchParams(search);
+  if (tab === "overview") params.delete("tab");
+  else params.set("tab", tab);
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
+const activeIsBody = () => { const a = document.activeElement; return !a || a === document.body; };
+
+export interface NavigationFocusOptions {
+  /** false면 아직 보지 않는다(예: 제출 전 잠긴 탭). 준비된 뒤의 커밋은 "뒤의 커밋" 규칙을 따른다. */
+  ready?: boolean;
+  /** 스크롤 위치 */
+  block?: ScrollLogicalPosition;
+  /** 스크롤만 한다(양식처럼 안의 첫 칸이 스스로 포커스를 가져가는 경우) */
+  skipFocus?: boolean;
+}
+
+export function useNavigationFocus(focusId: string | null, { ready = true, block = "center", skipFocus = false }: NavigationFocusOptions = {}): void {
+  const seen = useRef<string | null>(null);
+  const done = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusId) { seen.current = null; return; }
+    const entering = seen.current !== focusId;
+    seen.current = focusId;
+    if (done.current === focusId || !ready) return;
+    const el = document.getElementById(focusId);
+    if (!el) return;
+    done.current = focusId;
+    if (!shouldFocusTarget(entering, activeIsBody())) return;
+    el.scrollIntoView({ block });
+    if (skipFocus) return;
+    if (!el.hasAttribute("tabindex") && el.tabIndex < 0) el.setAttribute("tabindex", "-1");
+    el.focus({ preventScroll: true });
+  });
+}
+
+/** 탭을 옮긴 커밋의 효과에서 대체 포커스(체험 안내, 없으면 탭 내용). 자식(옮겨 간 탭)의 대상 포커스 효과가 먼저 돈 뒤다. */
+export function useFallbackFocus(navSeq: number, tab: WorkspaceTab, targetId: string | null): void {
+  useEffect(() => {
+    if (!shouldFallbackFocus(navSeq > 0, targetId, activeIsBody())) return;
+    const target = document.querySelector<HTMLElement>("[data-demo-step]") ?? document.getElementById(`ws-panel-${tab}`);
+    target?.focus({ preventScroll: true });
+  }, [navSeq, tab, targetId]);
+}

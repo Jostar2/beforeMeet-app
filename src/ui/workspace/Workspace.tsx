@@ -1,9 +1,9 @@
 "use client";
 // "/p/[token]" 회의 작업공간. 명세: docs/spec/screens.md "/p/[token]". 탭 계약: ./types.ts
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { RotateCw } from "lucide-react";
-import { useCallback, useEffect, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import type { MeetingView } from "@/domain/view-types";
 import type { ApiError } from "../api";
 import type { WorkspaceTab } from "../format";
@@ -26,6 +26,7 @@ import { TriageTab } from "./TriageTab";
 import { StageRail, stageGroups, WorkspaceHeader } from "./WorkspaceHeader";
 import { useAiEstimateGate } from "./AiEstimateGate";
 import { resolveFocusId } from "./lock";
+import { searchWithTab, shouldFollowUrlTab, tabOfSearch, useFallbackFocus } from "./navFocus";
 import { OwnLinkRotated } from "./OwnLink";
 import { DemoBanner } from "../demo/DemoBanner";
 import { DemoGuide } from "../demo/DemoGuide";
@@ -85,53 +86,46 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
 }) {
   // AI 명령은 처리량 예상을 보여 주고 확인을 받은 뒤 보낸다. 체험 회의는 AI를 부르지 않고 계량하지 않으므로(재생) 확인 창 없이 보낸다.
   const { send, dialog: estimateDialog } = useAiEstimateGate(token, rawSend, { skip: !!view.demo });
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const urlTab = searchParams.get("tab");
 
   // 분류함은 여는 사람만. 체험 회의에는 정렬 탭이 없다(직접 답변 정렬은 재생할 결과가 없어 서버가 거부한다).
-  const allowed = TAB_ORDER.filter((t) => (t !== "triage" || view.me.isOrganizer) && (t !== "align" || !view.demo));
+  const isOrganizer = view.me.isOrganizer;
+  const demo = !!view.demo;
+  const allowed = useMemo(() => TAB_ORDER.filter((t) => (t !== "triage" || isOrganizer) && (t !== "align" || !demo)), [isOrganizer, demo]);
   const fromUrl: WorkspaceTab = isTab(urlTab) && allowed.includes(urlTab) ? urlTab : "overview";
 
-  // 화면 상태는 바로 바꾸고 URL은 뒤따라 맞춘다. 뒤로 가기 등으로 URL이 바뀌면 그 값을 따른다.
+  // 탭의 정본은 화면 상태(사람이 고른 탭)이고 주소는 그것을 따라간다(navFocus.shouldFollowUrlTab).
+  // 주소의 탭 값이 바뀌면(뒤로·앞으로 가기, 주소 고침) 그 값이 지금 주소창의 값일 때만 따른다. 내가 쓴 주소가 늦게 돌아온 것
+  // (그 사이 더 새 탭을 골라 주소창은 이미 다른 값)은 따르지 않는다: 따르면 떠난 탭으로 되돌아갔다 오며 탭 내용이 다시 붙어 쓰던 글이 사라진다.
   const [tab, setTab] = useState<WorkspaceTab>(fromUrl);
   const [seenUrlTab, setSeenUrlTab] = useState(fromUrl);
   if (seenUrlTab !== fromUrl) {
     setSeenUrlTab(fromUrl);
-    setTab(fromUrl);
+    const live = typeof window === "undefined" ? fromUrl : tabOfSearch(window.location.search, allowed);
+    if (shouldFollowUrlTab(fromUrl, live)) setTab(fromUrl);
   }
   const [focus, setFocus] = useState<{ id: string | null; seq: number }>({ id: null, seq: 0 });
   const [navSeq, setNavSeq] = useState(0);
   const decisions = view.decisions;
 
+  // 탭은 누른 이벤트의 렌더에서 바로 바꾸고, 주소는 history.replaceState로 그 자리에서 맞춘다(서버 왕복 없음, Next가 useSearchParams와 맞춘다).
+  // 주소 값은 지금 주소창에서 만든다(연달아 바꾸면 useSearchParams는 아직 옛 값일 수 있다). 허용되지 않은 탭으로는 옮기지 않는다.
   const changeTab = useCallback((next: WorkspaceTab, rawTarget: string | null = null) => {
+    if (!allowed.includes(next)) return;
     const targetId = resolveFocusId({ decisions }, next, rawTarget);
     setTab(next);
-    setSeenUrlTab(next);
     setNavSeq((n) => n + 1);
     setFocus((f) => ({ id: targetId, seq: targetId ? f.seq + 1 : f.seq }));
-    const params = new URLSearchParams(searchParams.toString());
-    if (next === "overview") params.delete("tab");
-    else params.set("tab", next);
-    const qs = params.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  }, [router, pathname, searchParams, decisions]);
+    window.history.replaceState(null, "", `${pathname}${searchWithTab(window.location.search, next)}`);
+  }, [allowed, pathname, decisions]);
 
   const navigate = useCallback<TabProps["navigate"]>((next, targetId) => changeTab(next, targetId ?? null), [changeTab]);
 
-  // 화면 안 버튼(다음 행동·체험 안내)으로 탭을 옮기면 누른 버튼이 사라진다. 옮겨 간 탭이 대상에 포커스를 주지 않았으면
-  // 키보드 위치를 잃지 않게 체험 안내(있으면) 또는 탭 내용으로 옮긴다. 탭 줄에서 옮길 때는 탭 버튼에 포커스가 남아 있어 건드리지 않는다.
-  useEffect(() => {
-    if (navSeq === 0) return;
-    const timer = window.setTimeout(() => {
-      const active = document.activeElement;
-      if (active && active !== document.body) return;
-      const target = document.querySelector<HTMLElement>("[data-demo-step]") ?? document.getElementById(`ws-panel-${tab}`);
-      target?.focus({ preventScroll: true });
-    }, 200);
-    return () => window.clearTimeout(timer);
-  }, [navSeq, tab]);
+  // 화면 안 버튼(다음 행동·체험 안내)으로 탭을 옮기면 누른 버튼이 사라진다. 대상이 지정되지 않은 이동에서 포커스를 잃었으면
+  // 그 커밋에서 체험 안내(있으면) 또는 탭 내용으로 한 번 옮긴다. 대상이 지정된 이동은 대상 탭이 맡는다(navFocus). 탭 줄에서 옮기면 탭 버튼에 남는다.
+  useFallbackFocus(navSeq, tab, focus.id);
 
   const todoCount = (t: WorkspaceTab) => view.todos.filter((x) => x.tab === t).length;
   const items: TabItem<WorkspaceTab>[] = allowed.map((t) => {

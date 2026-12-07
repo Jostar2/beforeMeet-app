@@ -41,8 +41,12 @@ export function OthersCards({ view, send, expandSignal }: Pick<TabProps, "view" 
     setOpenMap({});
   }
   const sectionRef = useRef<HTMLElement>(null);
+  // 제출 직후(누른 제출 버튼과 확인 창이 사라짐) 이 섹션으로. 그 사이 사람이 다른 곳으로 옮겼으면 빼앗지 않는다(포커스가 body일 때만).
   useEffect(() => {
-    if (expandSignal > 0) sectionRef.current?.focus();
+    if (expandSignal === 0) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    sectionRef.current?.focus();
   }, [expandSignal]);
 
   return (

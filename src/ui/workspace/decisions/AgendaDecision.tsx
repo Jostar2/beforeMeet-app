@@ -223,9 +223,12 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
   // 승인 뒤 읽기 화면의 결정문 제목으로 포커스를 옮긴다(승인 버튼과 대화상자가 사라지므로). 읽기 화면이 실제로 붙은 커밋의 효과에서
   // 옮긴다: 다음 프레임에 옮기면 뷰가 아직 바뀌지 않아 제목이 없을 때 포커스가 body로 떨어진다.
   const focusReadPending = useRef(false);
+  // 그 사이 사람이 다른 곳으로 옮겼으면 빼앗지 않는다(포커스가 body일 때만).
   useEffect(() => {
     if (!focusReadPending.current || editable || !readHeading.current) return;
     focusReadPending.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
     readHeading.current.focus();
   });
   // 이 결정에 연결할 수 있는 항목: 이 결정의 항목 + 다른 결정에 연결되지 않은 항목
