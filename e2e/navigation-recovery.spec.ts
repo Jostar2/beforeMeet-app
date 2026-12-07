@@ -25,13 +25,13 @@ test("홈 조회 실패를 다시 불러와도 저장한 회의 링크는 유지
 
   await page.goto("/");
   const meetings = page.getByRole("list", { name: "이 브라우저에 저장된 회의" });
-  await expect(meetings.getByRole("alert")).toHaveText("서버에 연결하지 못했습니다. 앱이 실행 중인지 확인하세요.");
+  await expect(meetings.getByRole("alert")).toHaveText("서버에 연결하지 못했습니다. 네트워크 연결을 확인하고 다시 시도하세요.");
   await expect(meetings.getByText("불러오지 못함", { exact: true })).toBeVisible();
   await expect(meetings.getByText("열 수 없는 링크", { exact: true })).toHaveCount(0);
   const failureStatus = meetings.getByText("불러오지 못함", { exact: true }).locator("..");
   await expect(failureStatus).not.toHaveAttribute("title", /.+/);
   await failureStatus.focus();
-  await expect(page.getByRole("tooltip")).toHaveText("서버에 연결하지 못했습니다. 앱이 실행 중인지 확인하세요.");
+  await expect(page.getByRole("tooltip")).toHaveText("서버에 연결하지 못했습니다. 네트워크 연결을 확인하고 다시 시도하세요.");
   await failureStatus.press("Escape");
   await expect(page.getByRole("tooltip")).toHaveCount(0);
   await expect(failureStatus).toBeFocused();
@@ -74,7 +74,8 @@ test("키보드로 저장 링크를 지우면 다음 행·이전 행·페이지 
   await removeAt(2);
   await expect(meetings.locator(`a[href="/p/${people[1].token}"]`)).toBeFocused();
   await removeAt(1);
-  await expect(page.getByRole("heading", { level: 1, name: "내 회의", exact: true })).toBeFocused();
+  // 저장된 회의가 모두 빠지면 첫 방문 소개 면이 되고, 그 제목(h1)으로 포커스가 간다.
+  await expect(page.getByRole("heading", { level: 1, name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeFocused();
   await expect(meetings).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("beforemeet.links"))).toBeNull();
 });

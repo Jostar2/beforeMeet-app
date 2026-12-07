@@ -4,7 +4,7 @@
 // e2e 서버는 BM_ADMIN=1로 뜬다: 체험 버튼은 관리자 여부와 무관하게 보인다(서버의 POST /api/demo는 관리자 검사를 하지 않는다).
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { PAYMENT_DELAY_SCENARIO as SCENARIO } from "../src/server/demo/scenario";
-import { cmd, getView } from "./helpers";
+import { cmd, getView, seedDemo } from "./helpers";
 
 const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" });
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
@@ -82,7 +82,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   // 체험 띠(테스트 모드 띠와 함께), 체험 1/5, 합성 표시
   await expect(banner(page)).toContainText("체험 모드 · 합성 예시 회의입니다.");
   await expect(banner(page)).toContainText("다른 참석자 3명과 AI 결과는 미리 준비한 예시입니다.");
-  await expect(banner(page)).toContainText(/\d+월 \d+일까지 다시 열 수 있어요/);
+  await expect(banner(page)).toContainText(/\d+월 \d+일까지 다시 열 수 있습니다\./);
   await expect(page.getByRole("note", { name: "테스트 모드" })).toBeVisible();
   await expectStep(page, 1);
   const people = page.getByRole("list", { name: "참석자" });
@@ -154,12 +154,11 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await click(page.getByRole("button", { name: "열기", exact: true }));
   const openDialog = page.locator("dialog[open]");
   await click(openDialog.getByRole("button", { name: "열기", exact: true }));
-  await expect(guide(page)).toContainText("잠김 3/4");
   await expect(guide(page)).toContainText("내 답만 남았습니다");
   // 공개 전 상태판: 합성 참석자 3명이 냈고(이름 옆 합성 예시), 답 내용은 화면과 응답 어디에도 없다
   const board = page.getByRole("list", { name: "안건 1의 사례" }).getByRole("listitem").first();
   await expect(board).toContainText("3/4");
-  await expect(board).toContainText("(합성 예시)");
+  await expect(board).toContainText("(모두 합성 예시)"); // 낸 사람이 모두 합성이면 끝에 한 번
   const lockedHtml = await page.content();
   for (const answer of SYNTHETIC_ANSWERS) {
     expect(lockedHtml, "공개 전 화면에 합성 참석자의 답이 없다").not.toContain(answer);
@@ -230,37 +229,76 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   const done = page.getByRole("region", { name: "체험을 마쳤습니다" });
   await expect(done).toBeVisible({ timeout: 20_000 });
   await expect(done).toContainText("체험 5/5");
-  await expect(done).toContainText("'새 회의 만들기'"); // BM_ADMIN=1: 관리자라 권한 안내 대신 새 회의 안내
+  await expect(done).toContainText("'새 회의 만들기'"); // BM_ADMIN=1: 관리자라 새 회의 안내와 링크
+  await expect(done.getByRole("button", { name: "처음부터 다시 체험" })).toBeVisible();
   await expectNoDevTrace(page, "결정 5/5");
   const precedentLink = done.getByRole("link", { name: /^판례 BM-\d+ 보기$/ });
+  await expect(precedentLink).toHaveClass(/primary/); // 주 행동은 판례 보기
   const code = ((await precedentLink.textContent()) ?? "").match(/BM-\d+/)?.[0];
   expect(code).toBeTruthy();
   await click(precedentLink);
   await expect(page).toHaveURL(new RegExp(`/casebook/${code}$`));
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // 체험 판례: 맨 위 체험 띠, 역할별 답의 합성 참석자 3명에 "합성 예시"(방문자는 아님)
+  await expect(banner(page)).toContainText("체험 모드 · 합성 예시 판례입니다.");
+  await page.getByRole("button", { name: /역할별 답/ }).first().click();
+  await expect(page.getByRole("table").first().getByText("(합성 예시)")).toHaveCount(3);
+  await expectNoDevTrace(page, "판례");
 
   const seconds = Math.round((Date.now() - started) / 1000);
   test.info().annotations.push({ type: "demo-clicks", description: `클릭(Enter 포함) ${clicks}회, ${seconds}초` });
   console.log(`[demo] 시작부터 판례까지 클릭(Enter 포함, 실패 재현 클릭 포함) ${clicks}회, ${seconds}초`);
 
-  // 홈으로 돌아오면 새로 만들지 않고 "하던 체험 이어서 하기"가 주 행동, "새로 시작"은 보조. 목록에 "체험" 표시
+  // 판례집도 체험 링크로 열리면 체험 띠와 행마다 합성 예시
+  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "판례집" }).click();
+  await expect(banner(page)).toContainText("체험 모드 · 체험 회의의 판례만 보입니다.");
+  await expect(page.getByRole("list", { name: "판례 목록" })).toContainText("합성 예시");
+
+  // 홈으로 돌아오면: 마친 체험이라 "처음부터 다시 체험"이 주 행동, "마친 체험 다시 보기"가 보조. 목록에 "체험" 표시
   await page.goto("/");
-  await expect(page.getByRole("link", { name: "하던 체험 이어서 하기" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "새로 시작" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "혼자 체험해 보기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "처음부터 다시 체험" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "마친 체험 다시 보기" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "하던 체험 이어서 하기" })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "이 브라우저에 저장된 회의" }).getByText("체험", { exact: true })).toBeVisible();
+  // 처음부터 다시 하면 새 체험 회의를 만들고, 마친 체험 링크는 목록에서 빠진다(체험이 쌓이지 않는다)
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem("beforemeet.links") ?? "[]") as { token: string }[]);
+  await page.getByRole("button", { name: "처음부터 다시 체험" }).click();
+  await page.waitForURL(/\/p\//);
+  await expectStep(page, 1);
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem("beforemeet.links") ?? "[]") as { token: string }[]);
+  expect(after).toHaveLength(1);
+  expect(before.map((l) => l.token)).not.toContain(after[0].token);
 });
 
-test("홈 체험 시작의 상태: 불러오는 중 자리 표시, 429·네트워크 실패는 서버 문장과 다시 시도, 꺼졌으면 버튼 없음", async ({ page }) => {
-  // 불러오는 중: GET /api/demo를 늦춘다. 소개 면 자리에 불러오는 중 표시, 그 뒤 체험 버튼
+test("홈 체험 시작의 상태: 소개 문장은 바로, 주 행동 자리는 답을 기다리고, 429·네트워크 실패는 서버 문장과 다시 시도", async ({ page }) => {
+  // 불러오는 중: GET /api/demo를 늦춘다. 소개 문장·미리보기는 바로 보이고, 주 행동 자리는 비워 둔 채(같은 높이) 답을 기다린다
   await page.route("**/api/demo", async (route) => {
     if (route.request().method() === "GET") { await new Promise((r) => setTimeout(r, 1200)); await route.fallback(); }
     else await route.fallback();
   });
   await page.goto("/");
-  await expect(page.getByRole("status").filter({ hasText: "저장된 회의를 불러오는 중…" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeVisible();
+  await expect(page.getByRole("figure", { name: /합성 예시/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "혼자 체험해 보기" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "내 회의" })).toHaveCount(0); // 첫 방문은 소개 문장이 유일한 큰 제목
   await expect(page.getByRole("button", { name: "혼자 체험해 보기" })).toBeVisible();
   await page.unroute("**/api/demo");
+
+  // 중복 클릭: 만드는 동안 버튼은 "체험 회의 만드는 중…"이고 다시 눌리지 않는다(POST 한 번)
+  let posts = 0;
+  await page.route("**/api/demo", async (route) => {
+    if (route.request().method() === "POST") { posts += 1; await new Promise((r) => setTimeout(r, 800)); }
+    await route.fallback();
+  });
+  const startButton = page.getByRole("button", { name: "혼자 체험해 보기" });
+  await startButton.click();
+  await expect(page.getByRole("button", { name: "체험 회의 만드는 중…" })).toBeDisabled();
+  await page.getByRole("button", { name: "체험 회의 만드는 중…" }).click({ force: true }).catch(() => undefined);
+  await page.waitForURL(/\/p\//);
+  expect(posts).toBe(1);
+  await page.unroute("**/api/demo");
+  await page.evaluate(() => localStorage.removeItem("beforemeet.links"));
+  await page.goto("/");
 
   // 429: 서버 문장 그대로, 다시 시도
   const message = "체험 회의가 잠시 많이 만들어졌습니다. 잠시 뒤 다시 시도해 주세요.";
@@ -315,4 +353,213 @@ test("입장 카드 0장: 초안 카드를 모두 철회하면 제출 대신 이
   await expect(page.getByText("아직 제출할 수 없습니다")).toBeVisible();
   await expect(page.getByRole("form", { name: "목적 이해 카드 쓰기" })).toBeVisible();
   await expect(page.locator("#stance-submit").getByRole("button", { name: "제출", exact: true })).toBeDisabled();
+});
+
+/** Tab만 눌러 대상에 포커스가 닿게 한다(마우스·프로그램 focus 없이). 누른 Tab 수를 돌려준다. */
+async function tabTo(page: Page, target: Locator, label: string, max = 120): Promise<number> {
+  await expect(target, label).toBeVisible();
+  for (let i = 0; i < max; i += 1) {
+    if (await target.evaluate((el) => el === document.activeElement)) return i;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error(`Tab ${max}번 안에 닿지 못했다: ${label}`);
+}
+
+/** 포커스가 화면에서 사라지지 않았다(body로 떨어지지 않음). 다른 탭으로 옮긴 직후에 본다. */
+async function expectFocusKept(page: Page, where: string) {
+  await expect.poll(() => page.evaluate(() => !!document.activeElement && document.activeElement !== document.body), { message: `${where}: 포커스가 body로 떨어졌다` }).toBe(true);
+}
+
+test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글자 입력만, 마우스 없음)", async ({ page }) => {
+  test.setTimeout(240_000);
+  let keys = 0;
+  const press = async (key: string) => { keys += 1; await page.keyboard.press(key); };
+  const go = async (target: Locator, label: string, key = "Enter") => { keys += await tabTo(page, target, label); await press(key); };
+
+  await page.goto("/");
+  await go(page.getByRole("button", { name: "혼자 체험해 보기" }), "혼자 체험해 보기");
+  await page.waitForURL(/\/p\//);
+  await expectStep(page, 1);
+
+  // ① 개요의 다음 행동 → 내 입장 탭(포커스 유지) → 안내 "바로 가기" → 제출 → 확인 창 "제출"
+  await go(page.getByRole("button", { name: "내 입장 쓰기" }), "내 입장 쓰기");
+  await expectFocusKept(page, "내 입장 탭");
+  await go(guide(page).getByRole("button", { name: "바로 가기" }), "1/5 바로 가기");
+  await expect(page.locator("#stance-submit").getByRole("button", { name: "제출", exact: true })).toBeFocused();
+  await press("Enter");
+  await go(page.locator("dialog[open]").getByRole("button", { name: "제출", exact: true }), "제출 확인");
+  await expectStep(page, 2);
+
+  // ② 안내 → 사례 탭 → AI로 사례 만들기 → 열기 → 확인 창 열기 → 답하기 → 답·이유 입력 → 답 제출(Space로 누른다)
+  await go(guide(page).getByRole("button", { name: "사례 탭으로 가기" }), "사례 탭으로 가기");
+  await expectFocusKept(page, "사례 탭");
+  await go(page.getByRole("button", { name: "AI로 사례 만들기" }), "AI로 사례 만들기");
+  await expect(page.getByText("초안 2개 · 다음: 열어서 답 받기")).toBeVisible({ timeout: 20_000 });
+  await go(page.getByRole("button", { name: "열기", exact: true }).first(), "사례 열기");
+  await go(page.locator("dialog[open]").getByRole("button", { name: "열기", exact: true }), "열기 확인");
+  await expect(guide(page)).toContainText("내 답만 남았습니다");
+  await go(page.getByRole("button", { name: "답하기" }), "답하기");
+  const answer = page.locator("form[aria-label='내 답 내기'] textarea[id$='-answer']");
+  keys += await tabTo(page, answer, "답 칸");
+  await page.keyboard.type("확인 중 화면을 보이고 다시 결제는 막는다.");
+  keys += await tabTo(page, page.locator("form[aria-label='내 답 내기'] textarea[id$='-reason']"), "이유 칸");
+  await page.keyboard.type("실패로 보이면 두 번 청구된다.");
+  await go(page.getByRole("button", { name: "답 제출" }), "답 제출", "Space");
+  await expectStep(page, 3);
+
+  // ③ 갈린 지점 찾기 → ④ 안내 → 분류함(첫 후보 상세에 포커스) → 수락 3번 → 안내 → 브리프 → 바로 가기 → 게시
+  await go(page.getByRole("button", { name: "AI로 갈린 지점 찾기" }), "AI로 갈린 지점 찾기");
+  await expectStep(page, 4);
+  await go(guide(page).getByRole("button", { name: "분류함 탭으로 가기" }), "분류함 탭으로 가기");
+  await expectFocusKept(page, "분류함 탭");
+  for (let left = 3; left > 0; left -= 1) {
+    await expect(guide(page)).toContainText(`갈린 지점 후보 ${left}개`);
+    await go(page.getByRole("button", { name: "수락", exact: true }), `수락 ${4 - left}`);
+    await expect(page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
+  }
+  await go(guide(page).getByRole("button", { name: "브리프 탭으로 가기" }), "브리프 탭으로 가기");
+  await expectFocusKept(page, "브리프 탭");
+  await go(guide(page).getByRole("button", { name: "바로 가기" }), "4/5 바로 가기");
+  await expect(page.locator("#brief-publish").getByRole("button", { name: "게시" })).toBeFocused();
+  await press("Enter");
+  await expectStep(page, 5);
+
+  // ⑤ 안내 → 결정 탭 → AI 초안 받기 → 안내 "바로 가기"(승인 버튼에 포커스) → 승인 → 확인 창 승인 → 판례 보기
+  await go(guide(page).getByRole("button", { name: "결정 탭으로 가기" }), "결정 탭으로 가기");
+  await expectFocusKept(page, "결정 탭");
+  await go(page.getByRole("button", { name: "AI 초안 받기" }), "AI 초안 받기");
+  await expect(page.getByText(/판 1 초안 · 다음: 아래에서 승인/)).toBeVisible({ timeout: 20_000 });
+  await go(guide(page).getByRole("button", { name: "바로 가기" }), "5/5 바로 가기");
+  await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
+  await press("Enter");
+  await go(page.locator("dialog[open]").getByRole("button", { name: "승인", exact: true }), "승인 확인");
+  const done = page.getByRole("region", { name: "체험을 마쳤습니다" });
+  await expect(done).toBeVisible({ timeout: 20_000 });
+  await expectFocusKept(page, "마친 뒤");
+  await go(done.getByRole("link", { name: /^판례 BM-\d+ 보기$/ }), "판례 보기");
+  await expect(page).toHaveURL(/\/casebook\/BM-\d+$/);
+  await expect(banner(page)).toContainText("합성 예시 판례");
+  console.log(`[demo-keyboard] 홈에서 판례까지 키 ${keys}번(Tab 포함)`);
+});
+
+test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 화면에 보이고 포커스를 옮긴다", async ({ page, request }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const inView = async (locator: Locator, label: string) => {
+    await expect(locator, label).toBeVisible();
+    await expect(locator, label).toBeInViewport();
+  };
+
+  // 1/5 내 입장: 바로 가기 → 제출 버튼
+  const start = await seedDemo(request, "start");
+  await page.goto(`${start.link}?tab=stance`);
+  await guide(page).getByRole("button", { name: "바로 가기" }).click();
+  const submit = page.locator("#stance-submit").getByRole("button", { name: "제출", exact: true });
+  await expect(submit).toBeFocused();
+  await inView(submit, "1/5 제출");
+
+  // 2/5 사례: 다른 탭(브리프)에서 안내 → 사례 탭(대상 사례로), 다음 행동(답하기)이 보인다
+  const open = await seedDemo(request, "cases-open");
+  await page.goto(`${open.link}?tab=brief`);
+  await guide(page).getByRole("button", { name: "사례 탭으로 가기" }).click();
+  await expectFocusKept(page, "390 사례 탭");
+  await inView(page.getByRole("button", { name: "답하기" }).first(), "2/5 답하기");
+
+  // 3/5 공개 뒤: 갈린 지점 찾기
+  const revealed = await seedDemo(request, "revealed");
+  await page.goto(`${revealed.link}?tab=cases`);
+  await inView(page.getByRole("button", { name: "AI로 갈린 지점 찾기" }).first(), "3/5 갈린 지점 찾기");
+
+  // 4/5 분류함: 좁은 화면은 목록과 상세를 번갈아 보인다. 바로 가기는 첫 후보의 상세(수락 양식)를 연다
+  const triaging = await seedDemo(request, "triage");
+  await page.goto(`${triaging.link}?tab=triage`);
+  await guide(page).getByRole("button", { name: "바로 가기" }).click();
+  await inView(page.getByRole("button", { name: "수락", exact: true }), "4/5 수락");
+  await page.getByRole("button", { name: "수락", exact: true }).click();
+  await expect(page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
+  // 다른 탭(사례)에서 안내 → 분류함(대상 후보 상세)
+  await page.goto(`${triaging.link}?tab=cases`);
+  await guide(page).getByRole("button", { name: "분류함 탭으로 가기" }).click();
+  await inView(page.getByRole("button", { name: "수락", exact: true }), "4/5 분류함으로 가기 → 수락");
+
+  // 5/5 승인: 바로 가기 → 승인 버튼
+  const deciding = await seedDemo(request, "decide");
+  await page.goto(`${deciding.link}?tab=decisions`);
+  await guide(page).getByRole("button", { name: "바로 가기" }).click();
+  await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
+  await inView(page.getByRole("button", { name: "판 1 승인" }), "5/5 승인");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "390 가로 넘침 없음").toBe(true);
+});
+
+test("390px: 브리프 게시 단계의 바로 가기가 접히는 브리프 정보 안의 게시 버튼에 닿는다", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seeded = await seedDemo(request, "triage");
+  const view = await getView(request, seeded.token);
+  for (const d of view.divergences.filter((x) => x.status === "candidate") as { id: string; route: string; inform?: unknown }[]) {
+    await cmd(request, seeded.token, { type: "triage-divergence", divergenceId: d.id, action: "accept", category: null, route: null, summary: null, inform: d.route === "inform" ? d.inform ?? null : null, reason: null, mergeInto: null });
+  }
+  await page.goto(`${seeded.link}?tab=brief`);
+  await expect(guide(page)).toContainText("'게시'를 누르세요");
+  await guide(page).getByRole("button", { name: "바로 가기" }).click();
+  const publish = page.locator("#brief-publish").getByRole("button", { name: "게시" });
+  await expect(publish).toBeFocused();
+  await expect(publish).toBeInViewport();
+});
+
+test("한 걸음 벗어나도 막히지 않는다: 결정 항목을 기각하면 안내가 분류함의 그 항목(되돌리기)으로 보낸다", async ({ page, request }) => {
+  const seeded = await seedDemo(request, "triage");
+  const view = await getView(request, seeded.token);
+  const candidates = view.divergences.filter((d) => d.status === "candidate") as unknown as { id: string; category: string; route: string; inform?: unknown }[];
+  for (const d of candidates) {
+    const decline = d.category === "priority";
+    await cmd(request, seeded.token, {
+      type: "triage-divergence", divergenceId: d.id, action: decline ? "decline" : "accept", category: null, route: null, summary: null,
+      inform: !decline && d.route === "inform" ? d.inform ?? null : null, reason: decline ? "방문자가 기각" : null, mergeInto: null,
+    });
+  }
+  await page.goto(seeded.link);
+  await expectStep(page, 4);
+  await expect(guide(page)).toContainText("'되돌리기'");
+  await guide(page).getByRole("button", { name: "분류함 탭으로 가기" }).click();
+  const declinedId = candidates.find((d) => d.category === "priority")!.id;
+  const detail = page.locator(`section[id="${declinedId}"]`);
+  await expect(detail).toBeVisible();
+  await expect(detail).toBeFocused();
+  await detail.getByRole("button", { name: "이 처리 항목 다른 동작" }).click();
+  await page.getByRole("menuitem", { name: /되돌리기/ }).click();
+  await expect(guide(page)).toContainText("갈린 지점 후보 1개");
+  await page.getByRole("tab", { name: /^후보/ }).click();
+  await page.getByRole("button", { name: "수락", exact: true }).click();
+  await expect(guide(page)).toContainText("'게시'를 누르세요");
+});
+
+test("관리자가 아니면 새 회의 버튼이 관리자 토큰 화면으로 보내지 않는다(홈·사이드바·완료 카드)", async ({ page, request }) => {
+  await page.route("**/api/settings", async (route) => {
+    const res = await route.fetch();
+    const json = (await res.json()) as { settings?: { admin?: boolean; adminVia?: unknown } };
+    if (json.settings) { json.settings.admin = false; json.settings.adminVia = null; }
+    await route.fulfill({ response: res, json });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "혼자 체험해 보기" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "새 회의 만들기" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /회의 준비 시작하기/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "회의 JSON 가져오기" })).toHaveCount(0);
+  const done = await seedDemo(request, "done");
+  await page.goto(`${done.link}?tab=decisions`);
+  const card = page.getByRole("region", { name: "체험을 마쳤습니다" });
+  await expect(card).toContainText("실제 회의는 관리자가 만들어 참석자에게 링크를 보냅니다.");
+  await expect(card.getByRole("link", { name: "새 회의 만들기" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "처음부터 다시 체험" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /회의 준비 시작하기/ })).toHaveCount(0);
+});
+
+test("보관이 끝난 체험 링크를 직접 열면 체험 보관이 끝났다고 알리고 새 체험으로 보낸다", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("beforemeet.links", JSON.stringify([
+    { token: "par_gone.x", meetingId: "mtg_gone", title: "[합성 예시] 지난 체험", roleLabel: "기획(PM)", savedAt: "2026-12-01T00:00:00Z", demoExpiresAt: "2026-12-02T00:00:00Z" },
+  ])));
+  await page.goto("/p/par_gone.x");
+  await expect(page.getByRole("heading", { name: "체험 보관이 끝났습니다" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "새로 체험 시작" })).toHaveAttribute("href", "/");
 });

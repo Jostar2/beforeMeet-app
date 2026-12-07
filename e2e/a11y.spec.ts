@@ -51,7 +51,7 @@ test("첫 방문 홈의 접근성과 회의 시작·초대 링크 진입", async
   await expect(page.getByRole("button", { name: "파일 선택", exact: true })).toBeVisible();
 });
 
-// 혼자 체험: 체험 회의의 단계별 화면(체험 안내 n/5가 붙은 탭)과 하던 체험이 저장된 홈("이어서 하기")을 320·1280에서 검사한다.
+// 혼자 체험: 체험 회의의 단계별 화면(체험 안내 n/5가 붙은 탭)과 하던·마친 체험이 저장된 홈을 320·1280에서 검사한다.
 const DEMO_SCREENS: { stage: DemoStage; tabs: string[]; step: string }[] = [
   { stage: "start", tabs: ["overview", "stance"], step: "체험 1/5" },
   { stage: "cases-open", tabs: ["overview", "cases"], step: "체험 2/5" },
@@ -61,7 +61,7 @@ const DEMO_SCREENS: { stage: DemoStage; tabs: string[]; step: string }[] = [
   { stage: "done", tabs: ["overview", "decisions"], step: "체험을 마쳤습니다" },
 ];
 
-test("axe·가로 넘침: 혼자 체험 단계별 화면과 이어서 하기 홈", async ({ browser, request }) => {
+test("axe·가로 넘침: 혼자 체험 단계별 화면과 이어서 하기·마친 체험 홈", async ({ browser, request }) => {
   test.setTimeout(240_000);
   for (const { stage, tabs, step } of DEMO_SCREENS) {
     const seeded = await seedDemo(request, stage);
@@ -77,12 +77,14 @@ test("axe·가로 넘침: 혼자 체험 단계별 화면과 이어서 하기 홈
       }
       await page.setViewportSize({ width: WIDTHS[1], height: 900 });
     }
-    if (stage === "done") {
+    // 하던 체험이 저장된 홈(이어서 하기)과 마친 체험이 저장된 홈(처음부터 다시 체험)
+    if (stage === "decide" || stage === "done") {
       await page.goto("/");
-      await expect(page.getByRole("link", { name: "하던 체험 이어서 하기" })).toBeVisible();
+      const primary = stage === "done" ? page.getByRole("button", { name: "처음부터 다시 체험" }) : page.getByRole("link", { name: "하던 체험 이어서 하기" });
+      await expect(primary).toBeVisible();
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 });
-        await check(page, `[이어서 하기 홈 ${width}px]`);
+        await check(page, `[${stage === "done" ? "마친 체험" : "이어서 하기"} 홈 ${width}px]`);
       }
     }
     await ctx.close();
