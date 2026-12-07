@@ -39,7 +39,7 @@ function defaultPort() {
 }
 
 function parseArgs(argv) {
-  const o = { screens: null, build: true, port: defaultPort(), out: "ui-audit/results", rea: false, dist: ".next-audit" };
+  const o = { screens: null, build: true, port: null, out: "ui-audit/results", rea: false, dist: ".next-audit" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => {
@@ -57,6 +57,7 @@ function parseArgs(argv) {
     else throw new Error(`알 수 없는 옵션: ${a}`);
   }
   if (!/^\.next-[A-Za-z0-9_-]+$/.test(o.dist)) throw new Error("--dist는 .next-<이름> 꼴이어야 합니다(.next는 npm run start가 쓴다).");
+  if (o.port === null) o.port = defaultPort(); // --port가 있으면 BM_E2E_PORT는 보지 않는다
   if (!Number.isInteger(o.port) || o.port < 1024 || o.port > 65535) throw new Error("--port는 1024~65535 정수여야 합니다.");
   return o;
 }

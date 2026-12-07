@@ -1,6 +1,7 @@
-/* 역할 카드(ui-rules 3절 "역할 톤", 4절 상자): 1px 테두리, 그림자 없음, 안에 상자를 더 두지 않는다.
+/* 역할 카드(ui-rules 10절 "역할 톤과 역할 카드", 4절 상자): 1px 테두리, 그림자 없음, 안에 상자를 더 두지 않는다.
    mine만 역할 톤 2px 테두리(카드 강조선). 장식 줄은 높이 8px·모서리 2px(상자로 세지 않는 크기). */
-.rowWrap { container: role-row / inline-size; min-width: 0; }
+/* inline-size 컨테이너는 내용으로 폭을 정하지 못하므로 width 100%로 자리의 폭을 채운다(start 정렬 부모에서 0px로 접히지 않게). */
+.rowWrap { container: role-row / inline-size; width: 100%; min-width: 0; }
 .row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 @container role-row (width >= 420px) { .row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container role-row (width >= 720px) { .row { grid-template-columns: repeat(var(--role-cols, 4), minmax(0, 1fr)); } }

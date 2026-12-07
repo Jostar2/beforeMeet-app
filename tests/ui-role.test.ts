@@ -31,7 +31,9 @@ test("roleTone: 참석자 순서대로 1부터 배정하고 7명째부터 되풀
 test("roleTone: 순서는 뷰가 준 순서 그대로(같은 회의에서 화면마다 같다), 목록에 없는 사람은 6", () => {
   const reordered = [people[2], people[0], people[1]];
   assert.equal(roleTone(reordered, "p3"), 1, "정렬하지 않는다");
-  assert.equal(roleTone(people, "p3"), roleTone(people, "p3"), "같은 입력이면 같은 톤");
+  // 문서화한 한계(ui-rules 10절): 뷰가 뺀 참석자를 순서에서 제외하므로 그 뒤 사람의 색이 다시 배정된다. 추가는 끝이라 유지.
+  assert.equal(roleTone(people.filter((p) => p.id !== "p2"), "p3"), 2, "p2를 빼면 p3은 3 → 2");
+  assert.equal(roleTone([...people, { id: "p9" }], "p3"), 3, "끝에 더해도 기존 색은 그대로");
   assert.equal(roleTone(people, "gone"), 6);
   assert.equal(roleTone([], "p1"), 6);
 });
@@ -94,6 +96,19 @@ test("RoleCard 머리: 토큰(장식)·역할·이름, 역할 톤 속성", async
   assert.match(html, /data-role-tone="2"/);
   assert.match(html, /<span class="token md" data-role-tone="2" aria-hidden="true">디<\/span>/, "옆에 역할·이름이 있으니 토큰은 장식");
   assert.ok(html.includes(">디자인<") && html.includes("나래"));
+});
+
+test("RoleCard locked: footer·mark는 모든 상태에서 그려진다(그래서 쓰는 쪽이 내용을 넣지 않는다), 기본 상태 줄을 대신한다", async () => {
+  const { RoleCard } = await kit();
+  const html = renderToStaticMarkup(h(RoleCard, { ...base, state: "locked", footer: "바닥", mark: h("em", null, "표시") }));
+  assert.ok(html.includes(">바닥<") && html.includes(">표시<"));
+  assert.ok(!html.includes(ROLE_TEXT.locked), "footer를 넘기면 기본 상태 줄 대신 그것");
+});
+
+test("QuoteCard 접기·펼치기 이름: 카드마다 다르고 보이는 글자를 포함한다", () => {
+  assert.equal(ROLE_TEXT.quoteToggle(ROLE_TEXT.tokenLabel("백엔드", "다온"), false), "백엔드 · 다온 인용 펼치기");
+  assert.equal(ROLE_TEXT.quoteToggle(ROLE_TEXT.tokenLabel("", "다온"), true), "다온 인용 접기");
+  assert.ok(ROLE_TEXT.quoteToggle("x", false).endsWith(ROLE_TEXT.quoteExpand) && ROLE_TEXT.quoteToggle("x", true).endsWith(ROLE_TEXT.quoteCollapse));
 });
 
 test("RoleToken: label이 있으면 '역할 · 이름'으로 읽히는 그림, 크기 sm·md", async () => {
