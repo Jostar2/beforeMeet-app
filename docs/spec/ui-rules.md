@@ -107,7 +107,7 @@
   - 굵기: 400·600·700 밖의 값이 보이거나 3종 초과(두 폭 모두, svg 안 글자 제외)
   - 움직임: 가만히 있을 때 도는 무한 반복 애니메이션 1개 이상(로딩 표시 제외), 또는 불러온 스타일시트에 hover에서 transform·translate·scale·rotate·그림자를 바꾸는 규칙이 1개 이상(값이 none으로 풀리는 그림자 토큰은 제외)(두 폭 모두)
   - 상자 중첩 깊이 3 이상(두 폭 모두). 상자 = 보이는 테두리 3변 이상, 그림자, 또는 부모와 다른 배경 + 모서리 4px 이상
-  - 1280px: 첫 화면 Label 8 초과, 전체 Label 20 초과, 첫 화면 버튼 6 초과, 같은 이름 버튼 3개 이상. 버튼에서 입력 역할의 combobox(native select와 같은 분류), 탭, 진행 단계 탐색(nav), 글자 모양 트리거(List 행 제목, Collapsible 줄, 인용)는 뺀다. 진행 단계 탐색 개수는 navigationControlsInFold로 따로 기록한다. Counter는 Label로 세지 않는다
+  - 1280px: 첫 화면 Label 8 초과, 전체 Label 20 초과, 첫 화면 버튼 6 초과, 같은 이름 버튼 3개 이상. 버튼에서 입력 역할의 combobox(native select와 같은 분류), 탭, 진행 단계 탐색(nav), 글자 모양 트리거(List 행 제목, Collapsible 줄, 인용, 작업공간 머리의 "회의 정보" 접기 줄)는 뺀다. 진행 단계 탐색 개수는 navigationControlsInFold로 따로 기록한다. Counter는 Label로 세지 않는다
   - 페이지 높이: created·submitted·approved 단계의 내 입장·사례·브리프 탭이 1280px에서 1.5화면, 390px에서 3화면 초과(cases-open은 내 답 양식이 펼쳐지는 단계, triaged 펼침은 일부러 연 화면이라 높이는 재지 않는다)
   - 결과는 `ui-audit/results/<시각>/`(`results.json`, `summary.md`, 위쪽만 자른 전체 페이지 jpeg)에 두고, 하나라도 실패하면 exit 1. `--screens <접두>`, `--no-build`, `--port`, `--out`, `--rea`(REA 접근성 요약) 옵션이 있다.
 - `npm run ui:vision`(`scripts/ui-vision.mjs`, 수동): ui-audit 결과 폴더(기본 최신)의 스크린샷을 Claude 구독 CLI로 기준 이미지와 비교해 Linear·GitHub 대비 정돈도(1~10)와 원인 5개, 고칠 방법을 받는다. `scripts/ui-baseline.json`(지난 감사 점수)과 나란히 `vision.json`·`vision.md`에 적는다. 목표: 모든 화면 7 이상.

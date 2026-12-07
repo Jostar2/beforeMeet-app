@@ -210,7 +210,7 @@ function measurePage(clipH) {
   const isTab = (el) => el.getAttribute("role") === "tab";
   const isJourneyNavigation = (el) => !!el.closest('nav[aria-label="회의 진행 단계"]');
   const isButtonLike = (el) => el.getAttribute("role") !== "combobox" && (el.tagName === "BUTTON" || el.getAttribute("role") === "button" || (el.tagName === "A" && mods(el).some((m) => /^Button\.button$/.test(m))));
-  const textTrigger = (el) => el.getAttribute("role") === "menuitem" || mods(el).some((m) => /^(List\.title|Collapsible\.toggle|CitationChip\.chip)$/.test(m));
+  const textTrigger = (el) => el.getAttribute("role") === "menuitem" || mods(el).some((m) => /^(List\.title|Collapsible\.toggle|CitationChip\.chip|Workspace\.detailsToggle)$/.test(m));
   const navigationControls = all.filter((el) => isVis(el) && isButtonLike(el) && isJourneyNavigation(el));
   const controls = all.filter((el) => isVis(el) && isButtonLike(el) && !isTab(el) && !isJourneyNavigation(el));
   const buttons = controls.filter((el) => !textTrigger(el));
