@@ -48,7 +48,7 @@ export function TriageTab(props: TabProps) {
   if (!view.me.isOrganizer) {
     return <EmptyState message="분류함은 회의를 여는 사람만 봅니다. 수락된 갈린 지점은 브리프에서 볼 수 있습니다." />;
   }
-  if (!view.me.submitted) return <SubmitLock navigate={navigate} />;
+  if (!view.me.submitted) return <SubmitLock view={view} tab="triage" navigate={navigate} />;
   return <Triage {...props} />;
 }
 

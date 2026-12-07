@@ -1,10 +1,10 @@
 "use client";
-// 체험 안내(다음 할 일): 작업공간 탭 내용 맨 위, 그 탭의 "지금 상태 + 다음 행동" 바로 위에 "체험 n/5"와 한 줄 설명을 둔다.
+// 체험 안내(다음 할 일): 작업공간 탭 내용 맨 위, 그 탭의 "지금 상태 + 다음 행동" 바로 위에 한 줄("체험 n/5 · 할 일 한 문장" + 버튼)로 둔다.
 // 단계는 뷰의 실제 상태로만 정한다(demoProgress). 다음 행동이 다른 탭에 있으면 그 탭으로 옮기는 버튼이 되고,
 // 이 탭에 있으면 그 탭의 기존 다음 행동 버튼을 쓴다(체험 전용 명령을 만들지 않는다). 아래에 가려진 버튼이면 "바로 가기"로 스크롤한다.
 import Link from "next/link";
 import { useId, useState } from "react";
-import { ArrowRight, BookOpen, Check, ChevronRight, RotateCw } from "lucide-react";
+import { ArrowDown, ArrowRight, BookOpen, Check, ChevronRight, RotateCw } from "lucide-react";
 import { flushSync } from "react-dom";
 import type { MeetingView } from "@/domain/view-types";
 import { preferToken } from "../casebook/access";
@@ -43,6 +43,18 @@ export function guideMoveOf(p: Pick<DemoProgress, "key" | "targetId">): GuideMov
     case "approve": return p.targetId ? jumpTo(`decision-approve-${p.targetId}`) : null;
     default: return null;
   }
+}
+
+/**
+ * 이 탭(tab)에서 체험 안내가 다른 탭으로 옮기는 주 버튼을 들고 있으면 그 목적지 탭, 아니면 null.
+ * 그 화면의 다른 주 버튼은 보조로 낮추거나(목적지가 같으면 빼서) 첫 화면의 주 버튼을 하나로 둔다(ui-rules 4절). 실제 회의는 늘 null이다.
+ */
+export function guideMoveTarget(view: MeetingView, tab: WorkspaceTab): WorkspaceTab | null {
+  const p = demoProgress(view);
+  if (!p || p.done || p.tab === tab) return null;
+  // 개요의 "지금 상태 + 다음 행동"이 이미 같은 탭으로 보내면(서버 할 일 첫째) 안내는 버튼을 두지 않는다.
+  if (tab === "overview" && view.todos[0]?.tab === p.tab) return null;
+  return p.tab;
 }
 
 function detailOf(p: DemoProgress): string {
@@ -110,8 +122,7 @@ export function DemoGuide({ view, token, tab, navigate }: { view: MeetingView; t
   if (p.done) return <DemoDone p={p} token={token} tab={tab} />;
   const title = DEMO_TEXT.steps[p.step - 1];
   const move = guideMoveOf(p);
-  // 개요의 "지금 상태 + 다음 행동"이 이미 같은 탭으로 보내면(서버 할 일 첫째) 같은 이동 버튼을 하나 더 두지 않는다.
-  const overviewLeads = tab === "overview" && view.todos[0]?.tab === p.tab;
+  const moveTarget = guideMoveTarget(view, tab);
   // 다른 탭으로 옮긴 뒤 포커스는 그 탭이 대상(targetId)에 주고, 대상이 없으면 작업공간이 이 안내로 옮긴다.
   // 분류는 대상 후보의 상세가 열린 뒤 그 아래 "수락" 버튼까지 옮긴다(좁은 화면에서 상세 위쪽만 보이고 끝나지 않게). 누른 그 자리에서 끝난다.
   const followUp = p.key === "triage" ? "triage-accept-submit" : null;
@@ -120,26 +131,26 @@ export function DemoGuide({ view, token, tab, navigate }: { view: MeetingView; t
     else navigate(p.tab, p.targetId);
   };
   let action = null;
-  if (overviewLeads) action = null;
-  else if (p.tab !== tab) {
-    action = <Button size="sm" icon={<ArrowRight size={14} aria-hidden="true" />} onClick={go}>{DEMO_TEXT.goTab(TAB_LABEL[p.tab])}</Button>;
-  } else if (move) {
+  if (moveTarget) {
+    // 다른 탭으로 옮기는 것이 이 화면의 다음 행동이라 주 버튼(44px)이다. 이 화면의 다른 주 버튼은 보조로 낮춘다(guideMoveTarget).
+    action = <Button variant="primary" icon={<ArrowRight size={16} aria-hidden="true" />} onClick={go}>{DEMO_TEXT.goTab(TAB_LABEL[p.tab])}</Button>;
+  } else if (p.tab === tab && move) {
     // 대상이 아직 없으면(양식이 이미 열려 있는 등) 같은 단계의 다른 자리로: 다시 게시는 열린 양식으로.
     const onJump = move.kind === "focus" ? go : () => { if (!jump(move.id) && !(move.id === "brief-publish-open" && jump("brief-publish"))) go(); };
-    action = <Button size="sm" variant="ghost" onClick={onJump}>{DEMO_TEXT.jump}</Button>;
+    // 같은 탭 아래의 다음 행동으로 내려가는 보조 버튼(32px). 주 행동은 그 자리의 버튼이다.
+    action = <Button size="sm" icon={<ArrowDown size={14} aria-hidden="true" />} onClick={onJump}>{DEMO_TEXT.jump}</Button>;
   }
   return (
     <section tabIndex={-1} className={styles.guide} aria-label={DEMO_TEXT.guideLabel} data-demo-step={p.step} data-demo-key={p.key ?? undefined}>
-      <div className={styles.text} aria-live="polite" aria-atomic="true">
-        <p className={styles.title}>
-          <span className={styles.progress} aria-hidden="true">{DEMO_TEXT.progress(p.step, p.total)}</span>
-          <span className="sr-only">{`${DEMO_TEXT.guideLabel} ${DEMO_TEXT.progressSpoken(p.step, p.total)}, `}</span>
-          <span aria-hidden="true" className={styles.sep}> · </span>
-          {title}
-        </p>
-        <p className={styles.detail}>{detailOf(p)}</p>
-      </div>
-      {action ? <div className={styles.action}>{action}</div> : null}
+      {/* 한 줄: "체험 n/5 · 할 일 한 문장" + 버튼. 단계 이름은 화면 낭독기에만 읽힌다(탭 머리 큰 문장과 같은 말을 거듭 보이지 않는다). */}
+      <p className={styles.line} aria-live="polite" aria-atomic="true">
+        <span className={styles.progress} aria-hidden="true">{DEMO_TEXT.progress(p.step, p.total)}</span>
+        <span className="sr-only">{`${DEMO_TEXT.guideLabel} ${DEMO_TEXT.progressSpoken(p.step, p.total)}, ${title}: `}</span>
+        <span aria-hidden="true" className={styles.sep}> · </span>
+        {detailOf(p)}
+      </p>
+      {/* 좁은 화면: 탭 이동(주 버튼)은 아래 줄 전폭, "바로 가기"(보조)는 문장 오른쪽에 둔다 */}
+      {action ? <div className={[styles.action, moveTarget ? styles.moveAction : ""].filter(Boolean).join(" ")}>{action}</div> : null}
     </section>
   );
 }
