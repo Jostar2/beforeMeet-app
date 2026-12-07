@@ -1,9 +1,14 @@
-// 쓰임새: 한 사람의 입장·답 칸(ui-rules 3절 "역할 톤", 4절 상자). 역할 카드 줄(RoleCardRow) 안에 나란히 둔다.
+// 쓰임새: 한 사람의 입장·답 칸(ui-rules 10절 "역할 톤과 역할 카드", 4절 상자). 역할 카드 줄(RoleCardRow) 안에 나란히 둔다.
 // 머리: 역할 토큰 + 역할 + 이름(합성 참석자면 "합성 예시", 내 카드면 "나"). 본문 슬롯, 바닥 상태 슬롯.
 // state는 서버가 준 상태만 그린다(화면이 공개·진행을 지어내지 않는다):
 //   revealed 내용 보임 · locked 냈지만 공개 전(장식 줄만, 실제 내용은 DOM에 없다) · pending 아직 안 냄 · mine 내 것(역할 톤 테두리).
 // locked·pending은 children을 받아도 그리지 않는다. 장식 줄은 언제나 같은 3줄이며 길이·개수가 내용에서 나오지 않는다.
 // 카드는 1px 테두리, 그림자 없음. 안에 상자를 더 두지 않는다(상태 줄도 글자와 선형 자물쇠만).
+// 쓰는 쪽 주의(ui-rules 10절, 4줄):
+//   1) 톤은 rolePerson(view, id)로만 얻는다(걸러낸 목록을 roleTone에 넘기지 않는다).
+//   2) 잠긴·아직 카드에는 내용을 넘기지 않는다: children뿐 아니라 footer·mark(모든 상태에서 그려진다)에도 내용이나 내용에서 나온 값을 넣지 않는다.
+//   3) 옅은 면(--tone-soft) 위 글자는 --tone-text만 쓴다(--tone은 원 바탕·선 전용, 청록은 옅은 면 위 4.45:1).
+//   4) RoleCardRow는 폭이 정해지는 블록 자리에 둔다(가로 flex·start 정렬 안에서는 폭 0으로 접힐 수 있다). 카드가 상자 깊이 1을 쓰므로 테두리 상자 둘 안에 넣지 않는다.
 import { Lock } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { SyntheticMark } from "../demo/SyntheticMark";
