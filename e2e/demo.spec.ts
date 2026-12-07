@@ -4,7 +4,7 @@
 // e2e 서버는 BM_ADMIN=1로 뜬다: 체험 버튼은 관리자 여부와 무관하게 보인다(서버의 POST /api/demo는 관리자 검사를 하지 않는다).
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { PAYMENT_DELAY_SCENARIO as SCENARIO } from "../src/server/demo/scenario";
-import { advanceDemo, cmd, expectAcceptInFirstScreen, getView, seedDemo, tabTo, type DemoStage } from "./helpers";
+import { advanceDemo, cmd, expectAcceptInFirstScreen, expectTriageLeadOnScreen, getView, seedDemo, tabTo, type DemoStage } from "./helpers";
 
 const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" });
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
@@ -229,6 +229,8 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   for (let left = 3; left > 0; left -= 1) {
     await expect(guide(page)).toContainText(`갈린 지점 후보 ${left}개`);
     await expectAcceptInFirstScreen(page, `체험 수락 ${4 - left}`);
+    // 안내 버튼은 수락 버튼이 이미 화면 안이면 스크롤하지 않는다: 진행 문장이 연속 수락 내내 화면 안에 남는다
+    await expectTriageLeadOnScreen(page, `후보 3개 중 ${3 - left}개 분류함`, `체험 수락 ${4 - left}`);
     // 처리 결과 문장은 머리의 한 줄 설명 자리에 든다: 머리 높이가 그대로다(카드를 밀지 않는다)
     const h = (await triageLead.boundingBox())?.height;
     if (leadHeight === undefined) leadHeight = h;
@@ -237,7 +239,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
     await expect(triageLead.getByRole("status")).toHaveText("수락했습니다. 브리프에 들어갑니다.");
   }
   // 마지막 후보를 처리한 직후: 빈 패널이 아니라 완료(큰 문장 + 완료 한 줄과 처리됨으로 가는 버튼)
-  await expect(triageLead.getByRole("heading", { level: 2 })).toHaveText("모두 분류했습니다");
+  await expectTriageLeadOnScreen(page, "모두 분류했습니다", "체험 수락 뒤 완료");
   await expect(page.locator("#triage-queue-done")).toContainText("남은 후보가 없습니다.");
   await expect(page.locator("#triage-queue-done").getByRole("button", { name: "처리됨 3개 보기" })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });

@@ -60,8 +60,10 @@ interface FocusRequest { id: string; onlyIfLost: boolean; reveal: boolean; seq: 
  */
 function revealAndFocus(el: HTMLElement, reveal = true) {
   if (reveal) {
+    // 맨 위에 붙은 띠(체험·테스트 모드, AppShell의 --sticky-top)에 가린 머리도 화면 밖으로 친다. 맞출 때는 .detail의 scroll-margin이 띠 아래로 둔다.
+    const inset = Number.parseFloat(getComputedStyle(el).getPropertyValue("--sticky-top")) || 0;
     const top = el.getBoundingClientRect().top;
-    if (top < 0 || top > window.innerHeight * 0.6) el.scrollIntoView({ block: "start" });
+    if (top < inset || top > window.innerHeight * 0.6) el.scrollIntoView({ block: "start" });
   }
   el.focus({ preventScroll: true });
 }

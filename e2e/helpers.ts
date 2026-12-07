@@ -324,6 +324,25 @@ export async function expectAcceptInFirstScreen(page: Page, label: string, margi
   return bottom;
 }
 
+/**
+ * 분류함 탭 머리의 큰 문장(진행 "후보 n개 중 m개 분류함" 등)이 그 글자로 화면 안에 다 보인다: 맨 위에 붙은 띠(테스트 모드·체험) 아래에서
+ * 시작하고 화면 아래로 넘치지 않는다(연속 수락 중 진행 문장이 화면 밖으로 밀리지 않는다).
+ */
+export async function expectTriageLeadOnScreen(page: Page, text: string, label: string): Promise<void> {
+  const heading = page.locator("#triage-lead").getByRole("heading", { level: 2 });
+  await expect(heading, label).toHaveText(text);
+  await scrollSettled(page);
+  const box = await heading.boundingBox();
+  if (!box) throw new Error(`${label}: 탭 머리 위치를 읽지 못했다`);
+  let bandBottom = 0;
+  for (const band of await page.getByRole("note").filter({ hasText: /테스트 모드|체험 모드/ }).all()) {
+    const b = await band.boundingBox();
+    if (b && b.y < 120) bandBottom = Math.max(bandBottom, b.y + b.height); // 맨 위에 붙어 있는 띠만
+  }
+  expect(box.y, `${label}: 진행 문장이 맨 위 띠 아래에서 보인다(위 ${Math.round(box.y)}, 띠 아래 ${Math.round(bandBottom)})`).toBeGreaterThanOrEqual(bandBottom);
+  expect(box.y + box.height, `${label}: 진행 문장이 화면 아래로 넘치지 않는다`).toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
+}
+
 /** ⋯ 메뉴를 키보드로만 연다: Tab으로 트리거에 닿고 Enter, ↓로 항목에 닿아 Enter. */
 export async function chooseByKeyboard(page: Page, trigger: Locator, item: RegExp, label: string): Promise<void> {
   await tabTo(page, trigger, `${label}: ⋯`);
