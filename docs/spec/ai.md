@@ -3,7 +3,7 @@
 ## 경로 (Claude 구독 CLI 헤드리스 전송 계층)
 - 기본 AI 호출은 시스템에 로그인된 공식 Claude Code 구독 CLI(`ClaudeCliTransport`, `src/ai/transport.ts`)로 수행한다. 외부 프록시 게이트웨이는 쓰지 않는다. 기본 모드는 상용 API 키(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`)를 읽지 않으며 자식 프로세스 환경에서 명시적으로 제거해 구독 인증(`claude.ai`)으로만 동작한다.
 - 예외: `BM_AI_PROVIDER=anthropic`이면 `AnthropicApiTransport`가 공식 `@anthropic-ai/sdk`로 Messages API(`POST /v1/messages`, 스트리밍)를 직접 부른다(Claude CLI가 없는 배포 서버용). 이 모드에서만 `ANTHROPIC_API_KEY`를 읽는다. 요청: 단계 모델 ID 그대로(`sonnet`/`opus` 별칭은 `claude-sonnet-5-5`/`claude-opus-5-5`), `thinking: {type: "adaptive"}`, `output_config: {effort, format: {type: "json_schema", schema}}`, `max_tokens` 64000, 서버 측 거절 fallback(`fallbacks: "default"`, 베타 `server-side-fallback-2026-07-01`, `BM_ANTHROPIC_FALLBACK=0`이면 끔). SDK가 429·5xx·529·연결 오류를 2회까지 재시도하고, 호출 제한 시간은 재시도·스트림 수신을 합친 전체 마감이다. `stop_reason=refusal`은 재시도하지 않는 `model` 실패, `max_tokens`·스트림 끊김은 `stream` 형식 오류(1회 재시도)로 본다. 사용량은 `usage`(fallback이 돌았으면 `usage.iterations` 합계)의 입력(캐시 포함)·출력 토큰이다.
-- 예외: `BM_AI_PROVIDER=openai`면 `OpenAiApiTransport`가 Responses API(`POST /v1/responses`, `text.format` json_schema strict)를 직접 부른다. 이 모드에서만 `OPENAI_API_KEY`를 읽고, 단계 설정의 Claude 모델 ID는 `BM_OPENAI_MODEL`(기본 `gpt-5-mini`)로 바꿔 부른다(`docs/DEPLOY_LAB_VM.md`). 서버 기본 전송은 429·5xx·연결 실패를 최대 2회 다시 보낸다(아래 "실패 분류와 재시도"). 사용량은 응답 `usage`의 입력·출력 토큰이다.
+- 예외: `BM_AI_PROVIDER=openai`면 `OpenAiApiTransport`가 Responses API(`POST /v1/responses`, `text.format` json_schema strict)를 직접 부른다. 이 모드에서만 `OPENAI_API_KEY`를 읽고, 단계 설정의 Claude 모델 ID는 `BM_OPENAI_MODEL`(기본 `gpt-5-mini`)로 바꿔 부른다(`docs/DEPLOY_LAB_VM.md`). 서버 기본 전송은 시도 1회를 4분으로 끊고, 429·5xx·연결 단계 오류만 최대 2회 다시 보낸다(아래 "실패 분류와 재시도"). 사용량은 응답 `usage`의 입력·출력 토큰이다.
 - 실행 바이너리: `process.env.BM_CLAUDE_BIN` → `/Users/jostar2/.local/bin/claude` → `"claude"`.
 - 호출 인자: `["-p", "--output-format", "json", "--json-schema", JSON.stringify(req.jsonSchema), "--system-prompt", req.system, "--model", toCliModel(req.model), "--effort", req.effort, "--tools", "", "--no-session-persistence", "--safe-mode"]`, 사용자 프롬프트는 `stdin`으로 전달한다.
 - CLI 출력 끝의 ANSI 이스케이프 시퀀스를 제거한 뒤 JSON을 파싱하고, 연결 점검(`POST /api/settings/test`, `checkAiConnection`)은 `claude auth status`로 수행한다. `BM_AI_PROVIDER=anthropic`·`openai`면 해당 키 환경변수가 비어 있지 않은지만 보고(키 값 비노출, API 호출 없음) 응답에 `provider`를 붙인다.
@@ -24,11 +24,12 @@
 | `compare` | claude-sonnet-5-5 / high | 목적, 안건 1개(또는 목적 비교), 공개된 사례와 답, shared 카드, 현재 카드 revision의 거절된 바꿔 말하기(`align`도 같다) | Divergence 후보[]: category, summary, participantIds, citations[Ref], route, inform? | Divergence `candidate`. 저장할 때 인용이 지금 DB와 다르면(카드 revision 불일치·shared 아님, 답 revision 불일치) evidenceChanged=true |
 | `decision-draft` | claude-sonnet-5-5 / medium | 안건, 고른(없으면 남은 전부의) **내용 결정 항목**, 인용된 카드·답(`inform`·목적·결정권자 항목은 제외. decision-draft-v3: 본문에 id를 쓰지 않고 앱이 남은 id도 지운다) | statement, rationale, dissent?, consequences?, confirmation? | Decision `draft`, origin `ai-draft`. 실행 중 입력이 바뀌었거나(staleInput) 연결한 Divergence가 evidenceChanged면 evidenceChanged=true |
 
-`compress`는 claude-sonnet-5-5 / low, `align`은 claude-sonnet-5-5 / high. 제품 AI는 Claude Sonnet 5.5 이상만 쓴다: 설정에서 고를 수 있는 모델은 `claude-sonnet-5-5`, `claude-opus-5-5`뿐이고(`src/ai/models.ts` SELECTABLE_MODELS), 다른 이름은 저장을 거부하며 예전에 저장된 다른 모델은 그 단계 기본값으로 읽는다. `align` 단계는 `kind: "question"` 카드(`blocker`)를 `decision-need`로 매핑하며, 후처리에서 결정론적 충돌 가드(`src/domain/conflict-guard.ts`)가 수치+단위 불일치 또는 긍정·부정 극성 충돌이 있는 `agreed` 항목을 `decide`로 승격한다.
+`compress`는 claude-sonnet-5-5 / low, `align`은 claude-sonnet-5-5 / high. 단계 기본 모델은 `claude-sonnet-5-5`다. 설정에서 고를 수 있는 모델은 `claude-sonnet-5-5`, `claude-opus-5-5`뿐이고(`src/ai/models.ts` SELECTABLE_MODELS), 다른 이름은 저장을 거부하며 예전에 저장된 다른 모델은 그 단계 기본값으로 읽는다. 구독 CLI와 `BM_AI_PROVIDER=anthropic`은 이 모델을 그대로 부른다. `BM_AI_PROVIDER=openai`로 API 전송을 쓰는 배포 서버는 단계 설정과 관계없이 환경변수 `BM_OPENAI_MODEL`로 정한 모델을 부른다(현재 배포 서버는 `gpt-6.1-terra`). 실행 기록의 `model`은 단계 설정 값이고, 실제 응답 모델은 `ai.succeeded` 이벤트의 `model`에 남는다. `align` 단계는 `kind: "question"` 카드(`blocker`)를 `decision-need`로 매핑하며, 후처리에서 결정론적 충돌 가드(`src/domain/conflict-guard.ts`)가 수치+단위 불일치 또는 긍정·부정 극성 충돌이 있는 `agreed` 항목을 `decide`로 승격한다.
 
 단계별 모델·강도는 설정(settings 테이블)에서 바꾼다. 설정 화면은 Claude 구독 CLI 연결 상태와 단계별 모델·추론 강도를 보여 준다.
 
 ## 근거 처리 규칙
+- 공유 단계 입력의 참석자·카드·사례·답·바꿔 말하기·갈린 지점·정렬 항목은 만든 순서(`createdAt`, 같으면 넣은 순서 rowid)로 읽는다. 한 AI 실행이 만든 행은 시각이 같고 id가 무작위라, id로 정하면 같은 회의라도 실행마다 순서가 달라질 수 있다. 화면(`view.ts`)도 넣은 순서로 보인다.
 - 모델은 줄 번호와 id만 고른다. 인용 문장은 **앱이** 원문·카드에서 잘라 붙인다(옛 저장소 `ai.ts`의 방식).
 - 검증: agendaId·artifactId·cardId·participantId가 입력에 실제 있던 것인지, 줄 범위가 원문 안인지, 공유 단계 인용이 shared 카드/공개 답인지. 틀린 근거는 버리고, 근거가 0개가 된 항목은 `extract`면 `needsConfirmation=true`로 남기고 다른 단계면 버린다. 버린 수는 AiRun에 기록하고 화면에 보인다. 이미 있는 후보와 같은 문장이라 만들지 않은 수는 `skipped`로 따로 남긴다.
 - `extract` 인용은 최대 20줄·2000자다. 넘쳐서 끝 줄을 당기면 Evidence에 `requestedEndLine`(모델이 고른 원래 끝 줄)을 남긴다.
@@ -46,18 +47,20 @@
 ## 실행 제한과 비용
 - 같은 회의·단계·대상(안건, 목적 비교는 null, `extract`는 행위자)의 `queued`/`running` 실행이 있으면 새 실행을 `invalid`("같은 실행이 진행 중입니다")로 막는다.
 - 호출 한도(aiRuns 행, 최근 1시간): 참석자당 30회, 회의당 120회, 서버 전체 400회. 회의당 동시 실행 4개. 넘으면 `rate_limited`. 한 실행은 형식 재시도까지 최대 2번 호출한다. 단계의 호출 수(형식 재시도 포함)는 `ai.succeeded`/`ai.failed` 이벤트 payload의 `calls`에 남긴다.
-- 서버 전체 동시 실행 6개(`src/server/limits.ts` AI_LIMITS.concurrentPerServer): 체험이 아닌 회의의 queued/running 실행 + 진행 중인 회의 초안. 넘으면 `rate_limited`("지금 AI 요청이 많습니다. 잠시 뒤 다시 시도해 주세요."). 실행 행을 만드는 트랜잭션 안에서 세므로 한꺼번에 몰린 요청도 넘지 않는다. 체험 회의의 재생 실행은 실제 호출이 아니므로 이 상한과 서버 시간당 한도에 세지도 막히지도 않는다(참석자·회의 단위 한도는 그대로).
+- 서버 전체 동시 실행 6개(`src/server/limits.ts` AI_LIMITS.concurrentPerServer): 체험이 아닌 회의의 queued/running 실행 + 진행 중인 회의 초안. 넘으면 `rate_limited`("지금 AI 요청이 많습니다. 잠시 뒤 다시 시도해 주세요."). 실행 행을 만드는 트랜잭션 안에서 세므로 한꺼번에 몰린 요청도 넘지 않는다. 체험 회의의 재생 실행은 실제 호출이 아니므로 이 상한과 서버 시간당 한도에 세지도 막히지도 않는다(참석자·회의 단위 한도는 그대로). 상한으로 거절할 때 서버 로그에 점유 수와 가장 오래된 실행의 나이를 한 줄 남긴다(회의 내용·키 없음).
+- 남은 자리 정리: 실행기가 실행을 시작하지 못했거나 실패 기록(행 + `ai.failed` 이벤트)을 남기지 못하면 이벤트 없이 행만 `failed`로 닫는다. 그것도 못 하면 로그를 남긴다. 회의당·서버 전체 동시 실행 수와 같은 실행 중복 검사는 시작한 지 20분(`AI_LIMITS.activeRunMaxAgeMs`, 형식 재시도 2회 × 호출 제한 9분 + 여유)이 넘은 queued/running 행을 끝나지 못한 행으로 보고 세지 않는다.
 - 서버가 시작될 때 queued/running으로 남은 실행은 "서버가 다시 시작되어 AI 실행이 중단되었습니다. 다시 시도해 주세요."로 닫는다(`runtime.ts` closeInterruptedRuns).
 - 비용: CLI 응답의 `total_cost_usd`가 있으면 그 값, 없으면 토큰 × 단가로 `usage.costUsd`를 채운다(캐시 생성·읽기 토큰 합산). 단가표는 `src/ai/models.ts` MODEL_PRICES(1M 토큰당 USD: claude-sonnet-5-5 2/10, claude-opus-5-5 4/20).
 - 처리량(요금제 계량): 실행마다 AI에 보낸 원시 입력 글자 수를 `aiRuns.inputChars`에 남기고(체험 회의의 재생은 0), 회의별·월별 집계(`usage.ts`)와 사전 예상에서는 모델별 가중치(`claude-opus-5-5` 2.0x, `claude-sonnet-5-5` 1.0x)를 곱해 계산한다. 한도는 architecture.md "제한".
 
 ## 실패 분류와 재시도
 - 화면 문장은 `src/ai/failure.ts` 한 곳에서 만든다. 본인 전용 실행, 공유 실행, 회의 초안이 같은 문장을 쓴다. 문장에 키, 호출 주소, 제공사 응답 본문, 모델 원응답을 넣지 않고 "게이트웨이"라고 쓰지 않는다. 서버 로그에는 실패 종류, HTTP 상태, 제공사 오류 코드(예: `invalid_api_key`, `insufficient_quota`), 호출 수만 남긴다.
-- 다시 시도 안내("…잠시 뒤 다시 시도해 주세요."): 시간 초과, 429(사용 한도 소진 `insufficient_quota` 제외), 5xx("AI 서비스가 일시적으로 요청을 처리하지 못했습니다(HTTP 503)."), 연결 실패, 응답 끊김, 형식 오류, 모델 실패(계속되면 운영자에게 알리라고 덧붙인다), 취소, 서버 재시작.
-- 운영자 조치 안내("AI 연결 설정에 문제가 있어 지금은 실행할 수 없습니다(HTTP 401). 운영자에게 알려 주세요."): 401·403, 404(모델 없음), 429 `insufficient_quota`, 그 밖의 4xx, 키·CLI 설치·구독 로그인·모델 설정 문제(`config`). 다시 시도를 권하지 않는다.
+- 다시 시도 안내("…잠시 뒤 다시 시도해 주세요."): 시간 초과, 408·409, 429(아래 결제·계정 코드 제외), 5xx("AI 서비스가 일시적으로 요청을 처리하지 못했습니다(HTTP 503)."), 연결 실패, 응답 끊김, 형식 오류, 모델 실패(계속되면 운영자에게 알리라고 덧붙인다), 취소, 서버 재시작.
+- 입력 문제 안내("입력이 너무 길거나 AI가 처리할 수 없는 내용이 있어 실행하지 못했습니다. 자료를 줄이거나 나눠서 다시 시도해 주세요."): 413, 제공사 오류 코드가 컨텍스트 길이 초과(`context_length_exceeded`, `string_above_max_length`)·콘텐츠 정책(`content_policy_violation`, `content_filter`)·요청 크기(`request_too_large`)인 4xx.
+- 운영자 조치 안내("AI 연결 설정에 문제가 있어 지금은 실행할 수 없습니다(HTTP 401). 운영자에게 알려 주세요."): 401·403, 404(모델 없음), 사용 한도·결제·계정 코드(`insufficient_quota`, `billing_not_active`, `billing_hard_limit_reached`, `account_deactivated`)의 429, 제공사 오류 코드로 구분할 수 없는 그 밖의 4xx(일반 400·422 등), 키·CLI 설치·구독 로그인·모델 설정 문제(`config`). 다시 시도를 권하지 않는다.
 - 앱이 만든 안내(`app`: 체험 재생 불가, 고정 응답 파일 문제, 회의 초안의 처리량 재검사)와 실행 중 입력 변경 같은 도메인 문장은 그대로 보인다.
-- 전송 재시도: Anthropic은 SDK가 2회(위 "경로"). OpenAI는 서버 기본 전송(`createDefaultTransport`)이 429(`insufficient_quota` 제외)·5xx·연결 실패를 최대 2회, 1초·3초 뒤 다시 보낸다. `Retry-After-Ms`·`Retry-After`가 있으면 10초 상한 안에서 그 값을 쓴다. 그 밖의 4xx는 다시 보내지 않는다. 재시도와 대기는 호출 제한 시간·취소 안에서만 하고, 기다리면 마감을 넘길 때는 다시 보내지 않고 마지막 실패를 돌려준다. `OpenAiApiTransport` 생성자 기본은 0회라 평가 실행기(아래 "평가")는 지금처럼 바깥에서 다시 보낸다. 구독 CLI는 다시 보내지 않는다.
-- 전송 안의 재시도는 모델이 처리하지 않은 요청이라 단계의 `calls`와 처리량(`inputChars`)에 넣지 않는다(Anthropic SDK 재시도와 같다).
+- 전송 재시도: Anthropic은 SDK가 2회(위 "경로"). OpenAI는 서버 기본 전송(`createDefaultTransport`)이 시도 1회를 4분(`OPENAI_RETRY.attemptTimeoutMs`)으로 끊고, 재시도·대기를 합친 전체는 호출 제한 시간(9분)을 넘지 않는다. 다시 보내는 것은 429(결제·계정 코드 제외)·5xx와, 요청이 서버에 닿지 못한 연결 단계 오류(DNS `ENOTFOUND`·`EAI_AGAIN`, 연결 거부 `ECONNREFUSED`, 연결 재설정 `ECONNRESET`, 연결 시간 초과 `UND_ERR_CONNECT_TIMEOUT`·`ETIMEDOUT`, 경로 없음)뿐이고 최대 2회, 1초·3초 뒤다. `Retry-After-Ms`·`Retry-After`가 기본 대기보다 길면 10초 상한 안에서 그 값을, 짧으면(0·음수·지난 날짜) 기본 대기를 쓴다. 응답 헤더 없이 끊긴 요청(내장 fetch의 약 300초 헤더·본문 시간 초과)과 시도 4분 초과는 같은 큰 요청을 두 번 보내지 않도록 시간 초과로 끝낸다. 원인 코드를 모르는 fetch 실패와 그 밖의 4xx도 다시 보내지 않는다. 기다리면 마감을 넘길 때는 다시 보내지 않고 마지막 실패를 돌려준다. `OpenAiApiTransport` 생성자 기본은 0회라 평가 실행기(아래 "평가")는 지금처럼 바깥에서 다시 보낸다. 구독 CLI는 다시 보내지 않는다.
+- 전송 안의 재시도는 단계의 `calls`와 처리량(`inputChars`)에 넣지 않는다(Anthropic SDK 재시도와 같다). 429·연결 단계 오류는 모델이 처리하지 않은 요청이지만, 5xx는 제공사가 일부 처리했을 수 있는데 응답을 받지 못한 요청이다.
 
 ## 전송 계층 (테스트 경계)
 - `AiTransport` 인터페이스 하나. 실제 구현 `ClaudeCliTransport`. 테스트 구현 `FixtureTransport`는 `BM_TEST_MODE=1`이고 `BM_AI_TRANSPORT=fixture`일 때만 서버가 고른다. 이때 모든 화면 상단에 "테스트 모드: 고정 AI 응답" 띠가 보인다.
