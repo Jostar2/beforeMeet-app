@@ -15,6 +15,8 @@
 .title { min-width: 0; font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); overflow-wrap: anywhere; }
 /* ⋯ 버튼(44px)이 제목 줄(25px)을 늘리지 않게 */
 .headActions { flex: none; margin-block: -10px -9px; }
+/* 좁은 화면: 회의 제목은 16/24(문서 제목). 탭 머리 큰 문장(20)과 결정 문장이 제목보다 크다. */
+@media (max-width: 540px) { .title { font-size: var(--text-md); line-height: 24px; } }
 .headMeta { min-width: 0; }
 /* 목적 한 줄: 길면 자른다(전문은 개요의 회의 정보) */
 .goalText { min-width: 0; max-width: var(--doc-w); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
