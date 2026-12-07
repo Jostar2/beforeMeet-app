@@ -11,6 +11,7 @@ import { Meta } from "../../kit/Meta";
 import { OriginTag } from "../../kit/OriginTag";
 import { CATEGORY_LABEL, DIVERGENCE_STATUS_LABEL } from "../../labels";
 import { agendaLabel, personLabel, personOf, visibleSharedCards } from "../cases/model";
+import { RoleTokens } from "./People";
 import { termPrefill, type DivergencePrefill } from "./prefill";
 import styles from "./triage.module.css";
 
@@ -49,6 +50,7 @@ export function Queue({ view, items, selectedId, onSelect }: {
             const d = item.d;
             return (
               <ListRow key={d.id} titleId={queueButtonId(d.id)} selected={d.id === selectedId} onSelect={() => onSelect(d.id)}
+                leading={<RoleTokens view={view} ids={d.participantIds} />}
                 title={<span className={styles.clamp}>{d.summary}</span>}
                 meta={[CATEGORY_LABEL[d.category], rolesText(view, d.participantIds), agendaLabel(view, d.agendaId), <OriginTag key="o" origin={d.origin} />, d.evidenceChanged ? "근거 변경됨" : null]}
                 status={d.status === "snoozed" ? <Label>{DIVERGENCE_STATUS_LABEL.snoozed}</Label> : undefined} />

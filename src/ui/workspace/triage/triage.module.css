@@ -16,6 +16,10 @@
 /* 목록 행 */
 .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .signalTitle { font-weight: var(--weight-regular); }
+.tokens { display: inline-flex; align-items: center; gap: 2px; }
+.tokensMore { margin-left: 2px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.people { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-3); }
+.person { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink); }
 
 /* 상세(카드 한 장) */
 .detail { display: grid; gap: var(--space-3); min-width: 0; scroll-margin-top: var(--space-4); }
@@ -25,7 +29,7 @@
 .summary { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); overflow-wrap: anywhere; }
 .warn { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .facts { display: grid; gap: 2px; margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
-.facts > div { display: flex; gap: var(--space-2); min-width: 0; }
+.facts > div { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
 .facts dt { flex: 0 0 auto; font-weight: var(--weight-strong); }
 .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .outcome { overflow-wrap: anywhere; }
