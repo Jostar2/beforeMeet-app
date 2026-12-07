@@ -1,7 +1,8 @@
 "use client";
-// 사례 한 행(목록 안): 접힌 줄은 질문 + 메타 한 줄 + 오른쪽 상태 1개. 펼치면 상황 전문, 내 답 양식 또는 공개된 답 비교표.
+// 사례 한 행(목록 안): 접힌 줄은 질문 + 메타 한 줄(상황 앞부분) + 오른쪽 상태 1개. 펼치면 질문 바로 아래 역할 카드 줄(공개 전: 잠김·아직·내 답 칸,
+// 공개 뒤: 역할별 답)이 먼저 오고, 상황 전문·판별 이유는 그 아래 한 덩어리(펼친 줄의 메타에서는 상황 앞부분을 빼서 겹치지 않게).
 // 여는 사람 도구(편집·삭제·강제 공개·이미 맞음)는 펼친 행의 ⋯ 메뉴. 대화상자(열기·강제 공개·삭제)는 안건이 하나씩 그린다.
-import { useId, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
@@ -16,14 +17,70 @@ import { formatRatio } from "../../format";
 import { CASE_OUTCOME_LABEL, CASE_STATUS_LABEL, LOCK_TEXT } from "../../labels";
 import type { TabProps } from "../types";
 import { CaseEditor } from "./CaseEditor";
-import { OpenRoles } from "./CaseRoles";
+import { caseCardsId, OpenRoles } from "./CaseRoles";
 import styles from "./cases.module.css";
-import { useAction, useRefocusWhenLost } from "./hooks";
-import { caseLockEntries, caseSplits, clip, personLabel, personOf, splitSummaryLine, submittedCount } from "./model";
+import { useAction } from "./hooks";
+import { answerColumns, caseLockEntries, caseSplits, clip, firstCaseNeedingMe, personLabel, personOf, splitSummaryLine, submittedCount } from "./model";
+import { settleUnveil, startUnveil, type Unveil } from "./unveil";
 import { Note } from "./Note";
 import { RevealedAnswers } from "./RevealedAnswers";
 import { LockDots } from "./LockBoard";
 import { notTargetReason, unsubmittedParticipants } from "../lock";
+
+/** 움직임 줄이기(브라우저 설정). 서버 렌더에서는 false. */
+const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * 공개 순간 카드 줄 자리를 맞추려고 사례 탭 끝에 두는 빈 자리(탭 요소의 아래 여백). 요소가 아니라 여백이라 면·테두리·글자가 없고
+ * 보조기기에 읽히거나 포커스를 받지 않는다. 사용자가 위로 스크롤해 빈 자리가 화면 아래로 완전히 벗어난 첫 순간에 없앤다
+ * (화면 아래 밖이라 없애도 화면이 움직이지 않는다). 스크롤 이벤트 하나를 듣다가 없애면 떼고, 탭을 다시 그려 요소가 사라져도 뗀다.
+ */
+const roomed = new WeakSet<HTMLElement>();
+function addRoom(tab: HTMLElement, px: number) {
+  // 움직임 줄이기의 전역 규칙(모든 요소 transition-duration .01ms)에서도 여백이 바로 잡히게 이 요소는 전환하지 않는다.
+  tab.style.transitionProperty = "none";
+  tab.style.paddingBottom = `${px + (Number.parseFloat(tab.style.paddingBottom) || 0)}px`;
+  if (roomed.has(tab)) return;
+  roomed.add(tab);
+  const done = () => {
+    window.removeEventListener("scroll", onScroll);
+    roomed.delete(tab);
+    tab.style.paddingBottom = "";
+    tab.style.transitionProperty = "";
+  };
+  const onScroll = () => {
+    if (!tab.isConnected) { done(); return; }
+    const room = Number.parseFloat(tab.style.paddingBottom) || 0;
+    // 문서가 창보다 짧은 회의(공개 뒤 내용 < 창 높이)에서는 빈 자리가 화면 아래로 벗어날 수 없다. 그때는 맨 위까지 올린 순간
+    // (없애도 창 높이 최소값 안이라 화면이 움직이지 않는 때) 없앤다.
+    if (tab.getBoundingClientRect().bottom - room >= window.innerHeight || window.scrollY <= 0) done();
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+}
+
+/**
+ * "답 제출"을 누른 뒤 응답을 기다리는 동안 사용자가 스크롤했는지. 누를 때 스크롤 위치를 기억하고 스크롤 이벤트 하나를 듣다가
+ * 공개가 그려진 커밋(또는 공개되지 않고 끝남)에서 뗀다. 공개 커밋 자체가 일으키는 스크롤(문서가 줄어 맨 아래에서 멈춤)은
+ * 이벤트가 그 커밋 뒤에 오므로 세지 않는다.
+ */
+function useScrollMoved() {
+  const state = useRef<{ y: number; moved: boolean; onScroll: () => void } | null>(null);
+  const stopWatchingScroll = useCallback((): boolean => {
+    const s = state.current;
+    state.current = null;
+    if (!s) return false;
+    window.removeEventListener("scroll", s.onScroll);
+    return s.moved;
+  }, []);
+  const watchScroll = useCallback(() => {
+    stopWatchingScroll();
+    const s = { y: window.scrollY, moved: false, onScroll: () => { if (Math.abs(window.scrollY - s.y) > 1) s.moved = true; } };
+    state.current = s;
+    window.addEventListener("scroll", s.onScroll, { passive: true });
+  }, [stopWatchingScroll]);
+  useEffect(() => () => { stopWatchingScroll(); }, [stopWatchingScroll]);
+  return { watchScroll, stopWatchingScroll };
+}
 
 export type CaseDialog = "open" | "reveal" | "delete";
 
@@ -56,11 +113,62 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const [notice, setNotice] = useState<string | null>(null);
   const action = useAction();
   const headingId = useId();
-  const refocus = useRefocusWhenLost();
   const isTarget = c.answerTargets.includes(me);
+  // 탭 머리 "답하기"가 가리키는 사례이고 행이 펼쳐져 답 양식이 보이면 머리 버튼은 숨고(CasesTab) 이 양식의 "답 제출"이 주 버튼이다.
+  const primaryForm = open && firstCaseNeedingMe(view, me)?.id === c.id;
   const progress = submittedCount(c);
-  // 이 행이 잠긴(공개 전) 상태로 처음 그려졌는지. 그 뒤 공개되면 공개 순간을 이 화면에서 본 것이다(전환 한 번).
-  const [lockedAtMount] = useState(c.status !== "revealed");
+  // 공개 순간 전환: 이전 렌더가 잠김(open)이고 이번 렌더가 공개(revealed)이며 그때 행이 펼쳐져 있을 때 그 한 번만(렌더 중 상태 조정).
+  // 새로고침·탭 이동·직접 주소로 이미 공개된 것을 처음 그릴 때, 접힌 행이 공개될 때, 움직임 줄이기에서는 재생하지 않는다.
+  const [seenStatus, setSeenStatus] = useState(c.status);
+  const [unveil, setUnveil] = useState<Unveil>(null);
+  const [revealSeq, setRevealSeq] = useState(0);
+  if (seenStatus !== c.status) {
+    setSeenStatus(c.status);
+    if (seenStatus === "open" && c.status === "revealed" && open) {
+      setRevealSeq((n) => n + 1);
+      // 가릴 카드는 남의 답 카드(내 카드는 이미 보이던 것). 0장이면 시작하지 않는다(끝을 알릴 animationend가 없다).
+      setUnveil(startUnveil(answerColumns(c).filter((x) => x.answer && x.participantId !== me).length, prefersReducedMotion()));
+    }
+  }
+  // 도는 중에 행을 접으면 끝난 것으로 정리한다(접힌 패널에서는 animationend가 오지 않는다. 다시 펴도 돌지 않게).
+  const settled = settleUnveil(unveil, open);
+  if (settled !== unveil) setUnveil(settled);
+  // 내 답으로 공개될 때 카드 줄을 제출 직전과 같은 화면 y에 둔다(전환은 카드가 같은 자리에 있을 때만 보인다).
+  // "답 제출"을 누른 순간 잠긴 줄 위끝을 기억하고(공개되지 않았거나 실패하면 버린다), 공개된 줄이 그려진 커밋의 layout effect에서
+  // 차이만큼 한 번 스크롤한다(그려지기 전이라 튐이 보이지 않는다). 포커스는 공개된 답 묶음으로, 스크롤 없이, 포커스를 잃었을 때만.
+  const cardsId = caseCardsId(c.id);
+  const answersId = `${c.id}-answers`;
+  const anchorTop = useRef<number | null>(null);
+  const { watchScroll, stopWatchingScroll } = useScrollMoved();
+  useLayoutEffect(() => {
+    if (revealSeq === 0) return;
+    const before = anchorTop.current;
+    anchorTop.current = null;
+    const moved = stopWatchingScroll();
+    if (before === null) return; // 다른 사람의 답으로 공개됨: 스크롤·포커스를 건드리지 않는다
+    const row = document.getElementById(cardsId);
+    // 누른 뒤 응답을 기다리는 동안 사용자가 스크롤했으면 그 자리를 빼앗지 않는다(보정하지 않는다).
+    if (row && !moved) {
+      // 잠긴 줄 위끝이 화면 안이었으면 그 y 그대로(전환이 제자리에서 보인다). 답 양식이 길어 줄 위끝이 화면 위(또는 맨 위 띠 아래)로
+      // 나가 있었으면 이어 볼 자리가 없으므로 다음 행동이 보이게 둔다: 탭 머리(다음 행동)부터 카드 줄까지가 화면 위 절반 안에 들면
+      // 탭 머리를 띠 바로 아래에, 아니면(좁은 화면) 카드 줄을 띠 바로 아래에.
+      const inset = Number.parseFloat(getComputedStyle(row).getPropertyValue("--sticky-top")) || 0;
+      const top = row.getBoundingClientRect().top;
+      const lead = document.getElementById("cases-lead");
+      const leadGap = lead ? top - lead.getBoundingClientRect().top : Infinity;
+      const goal = before >= inset ? before : leadGap >= 0 && leadGap <= (window.innerHeight - inset) / 2 ? inset + leadGap : inset;
+      const delta = top - goal;
+      // 답 양식이 빠져 문서가 짧아지면 그 자리까지 스크롤할 수 없다(맨 아래에서 멈춰 줄이 내려간다). 모자란 만큼 탭 끝에 빈 자리를 둔다(addRoom).
+      // 문서가 창보다 짧으면 더한 여백 일부가 창 높이 최소값(AppShell min-height 100vh)에 먹히므로 더한 뒤 한 번 더 재서 보탠다.
+      const short = () => window.scrollY + delta - (document.documentElement.scrollHeight - window.innerHeight);
+      const tab = row.closest<HTMLElement>("[data-cases-tab]");
+      if (tab && short() > 0) addRoom(tab, Math.ceil(short()));
+      if (tab && short() > 0) addRoom(tab, Math.ceil(short()));
+      if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
+    }
+    const active = document.activeElement;
+    if (!active || active === document.body) document.getElementById(answersId)?.focus({ preventScroll: true });
+  }, [revealSeq, cardsId, answersId, stopWatchingScroll]);
 
   async function mark(outcome: "aligned" | null) {
     setNotice(null);
@@ -72,7 +180,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const splits = c.status === "revealed" ? caseSplits(view, c.id) : [];
   const splitLine = splitSummaryLine(splits);
   const meta = [
-    clip(c.scenario, 32),
+    open ? null : clip(c.scenario, 32), // 펼치면 상황 전문이 본문에 있다
     c.status === "open" ? <span key="lock"><LockDots entries={lock} />제출 {formatRatio(progress.done, progress.total)}</span> : null,
     c.status === "revealed" && c.missingAtReveal.length > 0 ? `미제출 ${c.missingAtReveal.length}명` : null,
     c.status === "draft" ? <OriginTag key="origin" origin={c.origin} /> : null,
@@ -104,41 +212,47 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
             <span className={styles.rowQuestion}><span className="sr-only">사례 {index + 1}. </span>{c.question}</span>
             <Meta as="span" items={meta} className={styles.rowMeta} />
             {/* 접힌 행에서도 무엇이 갈렸는지 먼저 읽히게: 갈린 지점 수와 첫 요지 한 줄(서버·AI가 준 값) */}
-            {splitLine ? <span className={styles.rowSplitLine}>{splitLine}</span> : null}
+            {/* 펼치면 요지 목록이 바로 아래에 있어 화면에서는 숨긴다(같은 문장을 두 번 보이지 않는다). 행 이름은 접힘·펼침에서 같게 둔다. */}
+            {splitLine ? <span className={open ? "sr-only" : styles.rowSplitLine}>{splitLine}</span> : null}
           </span>
         }
         actions={right ?? undefined}>
         <div className={styles.body}>
+          {/* 공개 전·뒤의 역할 카드 줄이 질문 바로 아래(이 사례의 주인공). 초안·편집 중에는 카드 줄이 없다. */}
+          {c.status === "open" ? (
+            <>
+              {/* 공개되면 답 양식이 사라진다. 포커스·스크롤은 위 layout effect가 공개된 줄이 그려진 커밋에서 한 번 맡는다. */}
+              <OpenRoles view={view} send={send} c={c} primary={primaryForm} onRevealed={setNotice}
+                beforeSubmit={() => {
+                  anchorTop.current = document.getElementById(cardsId)?.getBoundingClientRect().top ?? null;
+                  watchScroll();
+                  // 이 답으로 공개돼도 행을 펼친 채 둔다(참석자의 행은 공개되면 기본이 접힘이라 방금 쓴 자리가 사라진다).
+                  onOpenChange(true);
+                }}
+                afterSubmit={(revealed) => { if (!revealed) { anchorTop.current = null; stopWatchingScroll(); } }} />
+              {isTarget ? null : <p className={styles.muted}>{notTargetReason(c, view.participants.find((p) => p.id === me)?.submittedAt ?? null, view.timeline)}</p>}
+            </>
+          ) : null}
+          {c.status === "revealed" ? <RevealedAnswers view={view} c={c} titleHidden ownCitations cardsId={cardsId} groupId={answersId} unveil={unveil} onUnveilEnd={() => setUnveil("done")} /> : null}
+
+          <div aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
+          {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
+
           {editing ? (
             <div className={styles.editor}>
               <CaseEditor send={send} agendaId={c.agendaId} existing={c} onCancel={() => setEditing(false)}
                 onDone={() => { setEditing(false); setNotice("초안을 고쳤습니다."); }} />
             </div>
           ) : (
-            <dl className={styles.facts}>
+            // 상황 전문·판별 이유는 카드 줄 아래 한 덩어리(초안은 카드 줄이 없어 맨 위).
+            <dl className={[styles.facts, c.status === "draft" ? "" : styles.factsAfter].filter(Boolean).join(" ")}>
               <div className={styles.fact}><dt>상황</dt><dd>{c.scenario}</dd></div>
               {c.rationale ? <div className={styles.fact}><dt>판별 이유</dt><dd className={styles.reason}>{c.rationale}</dd></div> : null}
             </dl>
           )}
           {!c.discriminating && org && c.status === "draft" ? <p className={styles.muted}>판별력 낮음: 역할마다 답이 비슷하게 나올 수 있습니다. 상황을 더 구체적으로 고치거나 지우세요.</p> : null}
 
-          <div aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
-          {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
-
           {c.status === "draft" && org && c.predicted && c.predicted.length > 0 ? <Predicted view={view} c={c} /> : null}
-
-          {c.status === "open" ? (
-            <>
-              <OpenRoles view={view} send={send} c={c} onRevealed={(message) => {
-                setNotice(message);
-                // 답 양식이 사라지므로 포커스를 사례 행으로 옮긴다(공개된 답이 이어서 읽힌다). 양식이 사라진 커밋 뒤 한 번, 잃었을 때만.
-                refocus(c.id);
-              }} />
-              {isTarget ? null : <p className={styles.muted}>{notTargetReason(c, view.participants.find((p) => p.id === me)?.submittedAt ?? null, view.timeline)}</p>}
-            </>
-          ) : null}
-
-          {c.status === "revealed" ? <RevealedAnswers view={view} c={c} revealMoment={lockedAtMount} /> : null}
 
           {org && !editing && (tools.length > 0 || c.status === "draft") ? (
             <div className={styles.actions}>

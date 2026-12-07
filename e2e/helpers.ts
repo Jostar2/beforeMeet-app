@@ -356,3 +356,37 @@ export async function chooseByKeyboard(page: Page, trigger: Locator, item: RegEx
   await expect(target, `${label}: ↓로 닿음`).toBeFocused();
   await page.keyboard.press("Enter");
 }
+
+// ── 공개 순간 카드 줄 자리(사례 탭, E4 3차) ─────────────────────────
+
+/** "답 제출"을 누르는 그 순간(누를 때 생기는 스크롤까지 반영) 잠긴 카드 줄 위끝을 페이지 안에서 기록한다. 누르기 직전에 부른다. */
+export async function recordRevealAnchor(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.addEventListener("click", () => {
+      const row = document.querySelector("li[id]:has(form[aria-label='내 답 내기']) ul[id$='-cards']");
+      if (!row) return;
+      (window as unknown as { __anchor: unknown }).__anchor = {
+        id: row.id, top: row.getBoundingClientRect().top, inset: Number.parseFloat(getComputedStyle(row).getPropertyValue("--sticky-top")) || 0,
+      };
+    }, { capture: true, once: true });
+  });
+}
+
+/**
+ * 공개 뒤 카드 줄 위끝이 정한 자리(±4px)에 있는지(screens.md "E4 3차 공개·제출 순간 자리"): 잠긴 줄이 화면 안이었으면 그 y 그대로.
+ * 화면 위로 나가 있었으면 탭 머리(다음 행동)부터 카드 줄까지가 화면 위 절반 안에 들 때 탭 머리를 띠 바로 아래에(다음 행동이 보인다),
+ * 아니면 카드 줄을 띠 바로 아래에.
+ */
+export async function expectRevealAnchored(page: Page, label: string): Promise<{ before: number; inset: number; after: number }> {
+  const r = await page.evaluate(() => {
+    const a = (window as unknown as { __anchor: { id: string; top: number; inset: number } }).__anchor;
+    const lead = document.getElementById("cases-lead");
+    return { ...a, after: document.getElementById(a.id)!.getBoundingClientRect().top, leadTop: lead ? lead.getBoundingClientRect().top : null, vh: window.innerHeight };
+  });
+  const gap = r.leadTop === null ? Number.POSITIVE_INFINITY : r.after - r.leadTop;
+  const toLead = r.top < r.inset && gap >= 0 && gap <= (r.vh - r.inset) / 2;
+  const goal = r.top >= r.inset ? r.top : toLead ? r.inset + gap : r.inset;
+  expect(Math.abs(r.after - goal), `${label}: 공개 전후 카드 줄 위끝(${Math.round(r.top)}, 띠 ${r.inset} → ${Math.round(r.after)}, 목표 ${Math.round(goal)})`).toBeLessThanOrEqual(4);
+  if (toLead) expect(Math.abs((r.leadTop ?? 0) - r.inset), `${label}: 탭 머리(다음 행동)가 띠 바로 아래`).toBeLessThanOrEqual(4);
+  return { before: r.top, inset: r.inset, after: r.after };
+}

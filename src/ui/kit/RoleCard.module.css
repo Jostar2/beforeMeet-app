@@ -27,6 +27,26 @@
 .lines > span:nth-child(2) { width: 84%; }
 .lines > span:nth-child(3) { width: 58%; }
 
+/* 공개 순간 전환(그 한 번만, unveil): 잠긴 카드의 장식 줄과 같은 가림이 본문을 덮고 있다가 왼쪽부터 걷히며 답이 드러난다.
+   240ms ease-out(ui-rules 움직임), clip-path·opacity만(3D 회전·이동·그림자 없음). 끝 상태에서 멈추고(forwards) 부모가 animationend에 걷어 낸다.
+   움직임 줄이기면 가림을 그리지 않는다(답이 바로 보인다). */
+.unveilBody { position: relative; }
+.veil {
+  position: absolute; inset: 0; display: grid; align-content: start; gap: 8px; padding-block: 4px;
+  background: var(--surface); pointer-events: none;
+  animation: role-unveil var(--duration-enter) var(--ease-out) forwards;
+}
+.veil > span { display: block; height: 8px; border-radius: 2px; background: var(--sunken); }
+.veil > span:nth-child(2) { width: 84%; }
+.veil > span:nth-child(3) { width: 58%; }
+/* 가림은 끝까지 불투명하게 왼쪽부터 걷히고(clip-path), 마지막 순간에만 투명해진다(남는 가장자리 없이). */
+@keyframes role-unveil {
+  0% { clip-path: inset(0 0 0 0); opacity: 1; }
+  90% { opacity: 1; }
+  100% { clip-path: inset(0 0 0 100%); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .veil { display: none; } }
+
 .foot {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: auto; min-width: 0;
   color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta);

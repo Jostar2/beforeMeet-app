@@ -75,6 +75,8 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
 
   // 사례 상태가 모두 같으면 목록 머리에 한 번만 쓰고 행에는 결과(이미 맞음·갈림)만 붙인다.
   const uniform = cases.length > 0 && cases.every((c) => c.status === cases[0].status) ? cases[0].status : null;
+  const casesSummary = `사례 ${cases.length}개${uniform ? ` · 모두 ${CASE_STATUS_LABEL[uniform]}` : ""}`;
+  const single = view.agenda.length === 1;
   const inline = isTop ? null : inlineStep({ step, busy, start, openFirst: () => { const c = step.kind === "open" ? cases.find((x) => x.id === step.firstDraftId) : null; if (c) onDialog("open", c); }, token, navigate });
 
   return (
@@ -86,6 +88,8 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
             `안건 ${no}`,
             owner ? `결정권자 ${personLabel(owner)}` : <span key="owner" className={styles.human}>결정권자 없음</span>,
             REVERSIBILITY_LABEL[agenda.reversibility],
+            // 안건이 하나면 "사례 n개" 줄을 따로 두지 않고 이 메타 줄에 합친다(사례 질문·카드 줄이 위로 올라오게).
+            single && cases.length > 0 ? casesSummary : null,
           ]} />
         </div>
         {org ? <Overflow label={`안건 ${no} 사례 도구`} items={tools} /> : null}
@@ -123,7 +127,7 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
       {/* 공개 조건은 잠긴 사례가 있는 안건마다 한 번(사례 행마다 반복하지 않는다) */}
       {cases.some((c) => c.status === "open") ? <p className={styles.lockCondition}>{LOCK_TEXT.caseCondition}</p> : null}
       {cases.length > 0 ? (
-        <List label={`안건 ${no}의 사례`} head={<span>사례 {cases.length}개{uniform ? <span className={styles.count}> · 모두 {CASE_STATUS_LABEL[uniform]}</span> : null}</span>}>
+        <List label={`안건 ${no}의 사례`} head={single ? undefined : <span>사례 {cases.length}개{uniform ? <span className={styles.count}> · 모두 {CASE_STATUS_LABEL[uniform]}</span> : null}</span>}>
           {cases.map((c, i) => (
             <CaseRow key={c.id} view={view} send={send} c={c} index={i} agendaNo={no} open={isOpen(c)} onOpenChange={(v) => setOpen(c.id, v)}
               onDialog={(kind) => onDialog(kind, c)} showStatus={!uniform} />
