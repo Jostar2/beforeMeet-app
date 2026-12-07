@@ -1,12 +1,13 @@
 "use client";
 // 다른 사람의 공유 카드(역할별 Collapsible, 기본 접힘)와 바꿔 말하기(paraphrase-card). 고른 행에서만 입력이 열린다.
-// 제출 전에는 몇 명이 냈는지만(OthersLocked, 속성 열).
+// 제출 전에는 몇 명이 냈는지만(맨 위 역할 카드 줄, StanceRoles).
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { StanceCard } from "@/domain/types";
 import type { TabProps } from "../types";
 import { CARD_KIND_LABEL, PARAPHRASE_STATUS_LABEL } from "../../labels";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
+import { EmptyState } from "../../kit/EmptyState";
 import { TextArea } from "../../kit/Field";
 import { List, ListRow } from "../../kit/List";
 import { Meta } from "../../kit/Meta";
@@ -20,22 +21,11 @@ import styles from "./Stance.module.css";
 import { isSynthetic } from "../../demo/model";
 import { SyntheticMark } from "../../demo/SyntheticMark";
 
-/** 제출 전: 남의 입장 대신 몇 명이 냈는지. */
-export function OthersLocked({ view }: Pick<TabProps, "view">) {
-  const n = view.participants.filter((p) => p.id !== view.me.participantId && p.submittedAt).length;
-  return (
-    <p id="stance-others" className={styles.asideNote}>
-      다른 사람의 입장: {n > 0 ? `${n}명 제출함, 제출하면 볼 수 있습니다.` : "아직 아무도 제출하지 않았습니다. 제출하면 볼 수 있습니다."} 먼저 보면 내 입장이 그쪽으로 끌려가서 막아 둡니다.
-    </p>
-  );
-}
-
 export function OthersCards({ view, send, expandSignal }: Pick<TabProps, "view" | "send"> & {
   /** 값이 바뀌면 역할별 묶음을 모두 펼친다(방금 제출했을 때). */
   expandSignal: number;
 }) {
   const others = view.participants.filter((p) => p.id !== view.me.participantId);
-  const submittedOthers = others.filter((p) => p.submittedAt).length;
   const people = others
     .map((p) => ({ p, cards: sortCards(view.sharedCards.filter((c) => c.participantId === p.id), view.agenda) }))
     .filter((x) => x.cards.length > 0);
@@ -59,10 +49,11 @@ export function OthersCards({ view, send, expandSignal }: Pick<TabProps, "view" 
     <section ref={sectionRef} id="stance-others" tabIndex={-1} className={styles.section} aria-labelledby="stance-others-title">
       <div className={styles.sectionHead}>
         <h2 id="stance-others-title" className={styles.sectionTitle}>다른 사람의 입장</h2>
-        <Meta as="p" items={[`${submittedOthers}/${others.length}명 제출`, people.length > 0 ? "카드를 골라 내 말로 바꿔 말하면 카드 주인이 확인합니다" : null]} />
+        {/* 제출 수는 틀의 단계 줄이 한 번 말한다. */}
+        <Meta as="p" items={[people.length > 0 ? "카드를 골라 내 말로 바꿔 말하면 카드 주인이 확인합니다" : null]} />
       </div>
       {people.length === 0 ? (
-        <p className={styles.help}>아직 공유된 다른 사람의 카드가 없습니다.</p>
+        <EmptyState message="아직 공유된 다른 사람의 카드가 없습니다." />
       ) : (
         people.map(({ p, cards }) => {
           const mineCount = cards.filter((c) => view.paraphrases.some((x) => x.cardId === c.id && x.authorId === view.me.participantId)).length;

@@ -158,7 +158,7 @@ for (const stage of STAGES) {
 
       // 씨앗이 그 단계까지 갔는지 화면으로 확인(빈 화면을 검사하고 통과하지 않게).
       await page.goto(`${who.link}?tab=stance`);
-      if (stage === "created") await expect(page.getByRole("heading", { name: "회의 전에, 내 생각부터." })).toBeVisible();
+      if (stage === "created") await expect(page.getByRole("heading", { name: "각자 입장을 비공개로 냅니다" })).toBeVisible();
       else await expect(page.locator("#stance-share").getByText("준비를 마쳤습니다")).toBeVisible();
       if (stage !== "created") {
         await page.goto(`${who.link}?tab=cases`);

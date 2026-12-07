@@ -13,12 +13,17 @@ test("두 안건의 답변을 확인 후 각각 제출하고 준비를 마친다
   const people = created.participants as { token: string }[];
   const token = people[1].token;
   await page.goto(`/p/${token}?tab=stance`);
-  await expect(page.getByRole("heading", { name: "회의 전에, 내 생각부터." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "각자 입장을 비공개로 냅니다" })).toBeVisible();
   const first = page.getByRole("article", { name: "안건 1: 결제를 포함할까요?" });
+  // 탭 머리의 다음 행동(제출로 가는 주 행동): 열린 안건의 첫 입력칸으로 옮긴다. 비공개 영역을 가리면 옮길 곳이 없어 두지 않는다.
+  await page.getByRole("button", { name: "입장 쓰러 가기", exact: true }).click();
+  await expect(first.getByLabel("현재 생각")).toBeFocused();
+  await expect(first.getByLabel("현재 생각")).toBeInViewport();
   await first.getByLabel("현재 생각").fill("결제 안정화가 먼저입니다.");
   await first.getByLabel("결정 필요한 것").fill("범위를 정해 주세요.");
   await page.getByRole("button", { name: "비공개 영역 가리기" }).click();
   await expect(first).toBeHidden();
+  await expect(page.getByRole("button", { name: "입장 쓰러 가기", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "비공개 영역 가리기" }).click();
   await expect(first.getByLabel("현재 생각")).toHaveValue("결제 안정화가 먼저입니다.");
   await page.getByRole("button", { name: /자료에서 추출/ }).click();

@@ -5,3 +5,5 @@
 }
 .md { width: 32px; height: 32px; font-size: var(--text-body); line-height: var(--lh-body); }
 .sm { width: 24px; height: 24px; font-size: var(--text-meta); line-height: var(--lh-meta); }
+/* 속이 빈 원: 흰 바탕 + 역할 톤 1px 테두리 + 톤 글자(4.5:1 이상) */
+.hollow { border: 1px solid var(--tone, var(--role-6)); background: var(--surface); color: var(--tone-text, var(--role-6-text)); }

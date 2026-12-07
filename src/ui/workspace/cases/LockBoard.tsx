@@ -6,6 +6,7 @@ import { Lock } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { LOCK_TEXT } from "../../labels";
 import { SyntheticMark } from "../../demo/SyntheticMark";
+import { RoleToken } from "../../kit/RoleToken";
 import { initialOf, type LockEntry } from "./model";
 import styles from "./LockBoard.module.css";
 
@@ -32,7 +33,8 @@ function Names({ list }: { list: LockEntry[] }) {
 export function LockDots({ entries }: { entries: LockEntry[] }) {
   return (
     <span className={styles.dots} aria-hidden="true">
-      {entries.map((e) => (e.done ? "●" : "○")).join("")}
+      {/* 점마다 그 사람의 역할 톤(낸 사람 채움 ●, 아직 ○). 색만으로 구분하지 않는다: 옆에 "제출 2/4" 글자가 있다. */}
+      {entries.map((e) => <span key={e.id} className={styles.dot} data-role-tone={e.tone ?? 6}>{e.done ? "●" : "○"}</span>)}
     </span>
   );
 }
@@ -60,7 +62,8 @@ export function LockBoard({ entries, noun, title, variant = "panel" }: LockBoard
         </p>
         <ul className={styles.faces} aria-hidden="true">
           {entries.map((e) => (
-            <li key={e.id} className={styles.face} data-done={e.done || undefined}>{initialOf(e)}</li>
+            // 역할 톤 토큰(같은 회의의 다른 화면과 같은 색): 낸 사람은 채움, 아직은 속이 빈 원.
+            <li key={e.id} className={styles.face} data-done={e.done || undefined}><RoleToken tone={e.tone ?? 6} initial={initialOf(e)} size="sm" hollow={!e.done} /></li>
           ))}
         </ul>
         {title ? <p className={styles.title}>{title}</p> : null}

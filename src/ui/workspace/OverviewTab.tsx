@@ -60,23 +60,26 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
   );
 }
 
-/** "지금" 한 줄: 회의 단계의 진행 정도. 단계 이름은 머리의 주 상태가 말하므로 수만 쓴다. */
+/**
+ * "지금" 한 줄: 회의가 어디쯤이고 누구 차례인지. 수(입장 n/m, 브리프 vN, 승인 n/m)는 틀의 단계 줄이 말하므로
+ * 여기서는 거듭 말하지 않는다(ui-rules 11절). 단계 이름은 머리의 주 상태가 말한다.
+ */
 function progressText(view: MeetingView): string {
   const r = view.readiness;
-  const decided = r.agendas.filter((a) => a.decision === "approved").length;
   switch (r.phase) {
     case "setup":
     case "collecting":
-      return `입장 ${formatRatio(r.submitted, r.participants)} 제출`;
+      return !view.me.submitted ? "내 입장을 낼 차례입니다" : r.submitted >= r.participants ? "입장이 모두 모였습니다" : "다른 사람의 입장을 기다리는 중";
     case "comparing":
       return "사례 답 비교 중";
     case "triage":
       return "갈린 지점 분류 중";
     case "briefed":
-      return view.brief.published ? `브리프 v${view.brief.published.version} 게시됨` : "브리프 게시됨";
+      return "회의에서 정할 것이 정리됐습니다";
     case "deciding":
+      return "안건별 결정을 승인하는 중";
     case "done":
-      return `결정 ${formatRatio(decided, r.agendas.length)} 승인`;
+      return "모든 안건을 결정했습니다";
   }
 }
 

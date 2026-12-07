@@ -10,7 +10,7 @@
 //   3) 옅은 면(--tone-soft) 위 글자는 --tone-text만 쓴다(--tone은 원 바탕·선 전용, 청록은 옅은 면 위 4.45:1).
 //   4) RoleCardRow는 폭이 정해지는 블록 자리에 둔다(가로 flex·start 정렬 안에서는 폭 0으로 접힐 수 있다). 카드가 상자 깊이 1을 쓰므로 테두리 상자 둘 안에 넣지 않는다.
 import { Lock } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { SyntheticMark } from "../demo/SyntheticMark";
 import { ROLE_TEXT } from "../labels";
 import type { RoleTone } from "../role";
@@ -36,6 +36,8 @@ export interface RoleCardProps {
   footer?: ReactNode;
   /** RoleCardRow(ul) 안에서는 li(기본). 줄 밖에 혼자 두면 div·article. */
   as?: "li" | "div" | "article";
+  /** 줄의 폭 전체를 쓴다(예: 내 카드 안에서 답을 쓰는 동안). */
+  wide?: boolean;
   id?: string;
   className?: string;
 }
@@ -46,11 +48,11 @@ function defaultFooter(state: RoleCardState): ReactNode {
   return null;
 }
 
-export function RoleCard({ state, tone, initial, roleLabel, name, synthetic = false, mark, children, footer, as: Tag = "li", id, className }: RoleCardProps) {
+export function RoleCard({ state, tone, initial, roleLabel, name, synthetic = false, mark, children, footer, as: Tag = "li", wide = false, id, className }: RoleCardProps) {
   const showsContent = state === "revealed" || state === "mine";
   const foot = footer ?? defaultFooter(state);
   return (
-    <Tag id={id} className={[styles.card, className ?? ""].filter(Boolean).join(" ")} data-state={state} data-role-tone={tone}>
+    <Tag id={id} className={[styles.card, wide ? styles.wide : "", className ?? ""].filter(Boolean).join(" ")} data-state={state} data-role-tone={tone}>
       <div className={styles.head}>
         <RoleToken tone={tone} initial={initial} />
         <p className={styles.who}>
@@ -82,16 +84,20 @@ export interface RoleCardRowProps {
   /** 줄 전체에 붙일 클래스(예: 공개 순간 1회 전환 "enter-rise") */
   className?: string;
   id?: string;
+  /** 넓은 줄(720px 이상)의 열 수. 카드가 3장이면 3을 넘겨 빈 칸 없이 채운다. 2~4, 기본 4. */
+  columns?: number;
 }
 
 /**
  * 같은 높이 격자. 줄 자신의 폭으로 열 수를 고른다(사이드바·속성 열이 있어도 칸이 좁아지지 않게):
- * 720px 이상 4열, 420px 이상 2열, 그 아래 1열(잠김·아직 카드는 한 줄로 줄인다). 5명 이상이면 다음 줄로 넘긴다. 가로 넘침 없음.
+ * 720px 이상 4열(columns), 420px 이상 2열, 그 아래 1열(잠김·아직 카드는 한 줄로 줄인다). 5명 이상이면 다음 줄로 넘긴다. 가로 넘침 없음.
  */
-export function RoleCardRow({ children, label, className, id }: RoleCardRowProps) {
+export function RoleCardRow({ children, label, className, id, columns = 4 }: RoleCardRowProps) {
+  const cols = Math.min(4, Math.max(2, Math.round(columns)));
   return (
     <div className={styles.rowWrap}>
-      <ul id={id} className={[styles.row, className ?? ""].filter(Boolean).join(" ")} aria-label={label}>{children}</ul>
+      <ul id={id} className={[styles.row, className ?? ""].filter(Boolean).join(" ")} aria-label={label}
+        style={cols === 4 ? undefined : ({ "--role-cols": cols } as CSSProperties)}>{children}</ul>
     </div>
   );
 }
