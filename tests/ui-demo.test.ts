@@ -304,7 +304,7 @@ describe("판례 상세 접근(체험을 두 번 해도 판례 보기가 열린�
     await assert.rejects(withSavedToken(links, (t) => { tried.push(t); return notFound(); }));
     assert.equal(tried.length, 1);
   });
-  test("완료 카드가 고른 토큰(그 회의)을 먼저 쓴다", async () => {
+  test("완료 띠가 고른 토큰(그 회의)을 먼저 쓴다", async () => {
     preferToken("B");
     const tried: string[] = [];
     await withSavedToken(links, (t) => { tried.push(t); return Promise.resolve(t); });

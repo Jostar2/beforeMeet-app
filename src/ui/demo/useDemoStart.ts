@@ -1,5 +1,5 @@
 "use client";
-// 체험 회의 만들기: POST /api/demo → 받은 방문자 토큰을 이 브라우저에 저장 → 작업공간. 홈과 체험 완료 카드가 같이 쓴다.
+// 체험 회의 만들기: POST /api/demo → 받은 방문자 토큰을 이 브라우저에 저장 → 작업공간. 홈과 체험 완료 띠가 같이 쓴다.
 // 새로 만들면 이 브라우저에 저장된 이전 체험 링크는 목록에서 뺀다(체험이 목록에 쌓이지 않게). 서버의 체험 회의는 보관 기한에 정리된다.
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
