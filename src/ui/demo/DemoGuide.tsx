@@ -3,7 +3,8 @@
 // 단계는 뷰의 실제 상태로만 정한다(demoProgress). 다음 행동이 다른 탭에 있으면 그 탭으로 옮기는 버튼이 되고,
 // 이 탭에 있으면 그 탭의 기존 다음 행동 버튼을 쓴다(체험 전용 명령을 만들지 않는다). 아래에 가려진 버튼이면 "바로 가기"로 스크롤한다.
 import Link from "next/link";
-import { ArrowRight, BookOpen, Check, RotateCw } from "lucide-react";
+import { useId, useState } from "react";
+import { ArrowRight, BookOpen, Check, ChevronRight, RotateCw } from "lucide-react";
 import type { MeetingView } from "@/domain/view-types";
 import { preferToken } from "../casebook/access";
 import { casebookPath, type WorkspaceTab } from "../format";
@@ -17,9 +18,9 @@ import { demoProgress, type DemoProgress } from "./model";
 import { useDemoStart } from "./useDemoStart";
 import styles from "./DemoGuide.module.css";
 
-const primaryLink = [buttonStyles.button, buttonStyles.primary, buttonStyles.small].join(" ");
+// 주 행동은 주요 버튼 높이(44px), 보조는 밀집 조작(32px)
+const primaryLink = [buttonStyles.button, buttonStyles.primary].join(" ");
 const secondaryLink = [buttonStyles.button, buttonStyles.secondary, buttonStyles.small].join(" ");
-const ghostLink = [buttonStyles.button, buttonStyles.ghost, buttonStyles.small].join(" ");
 
 /**
  * 같은 탭 안에서 다음 행동으로 옮기는 방법. 탭 맨 위 다음 행동이 곧 버튼인 단계는 null.
@@ -151,31 +152,39 @@ export function DemoGuide({ view, token, tab, navigate }: { view: MeetingView; t
 }
 
 /**
- * 마친 뒤: 한 줄 띠 "체험 5/5 · 체험을 마쳤습니다" + 접힌 "거친 단계와 실제 회의"(펼치면 띠 아래로: 입장 제출 → … → 판례,
- * 새 회의 안내는 관리자 여부에 맞춘다. 관리자면 새 회의 만들기 링크, 아니면 관리자가 만든다는 안내만) + 주 행동 "판례 보기"(이 회의의 토큰으로 연다),
- * 보조 "처음부터 다시 체험". 정보는 그대로 두고 높이만 낮춰, 결정 탭에서 승인된 결정 문장이 화면 위쪽에 오게 한다.
- * 결정 탭에서는 결정 카드(읽기 폭)와 같은 폭으로 둔다.
+ * 마친 뒤: 상자 없는 띠. 왼쪽은 "✓ 체험 5/5 · 체험을 마쳤습니다" + 접힌 줄 "지나온 단계", 그 아래 실제 회의 안내 한 줄(접지 않는다.
+ * 관리자면 "새 회의 만들기" 링크가 든 안내, 아니면 관리자가 만든다는 안내만), 오른쪽은 주 행동 "판례 보기"(이 회의의 토큰으로 연다)와
+ * 보조 "처음부터 다시 체험". 지나온 단계(입장 제출 → … → 판례)는 펼치면 띠 맨 아래에 나온다. 화면 순서와 DOM 순서가 같다
+ * (접힌 줄 머리는 제자리, 내용은 행동 뒤). 결정 탭에서는 결정 카드(읽기 폭)와 같은 폭으로 두어 승인된 결정 문장이 첫 화면 위쪽에 오게 한다.
  */
 function DemoDone({ p, token, tab }: { p: DemoProgress; token: string; tab: WorkspaceTab }) {
   const settings = useServerSettings();
   const { start, pending, error, clearError } = useDemoStart();
+  const [stepsOpen, setStepsOpen] = useState(false);
+  const stepsId = useId();
   const [first, ...rest] = p.precedentCodes;
   return (
     <section tabIndex={-1} className={[styles.guide, styles.done, tab === "decisions" ? styles.doneNarrow : ""].filter(Boolean).join(" ")} aria-labelledby="demo-done-title" data-demo-step="done">
-      <h2 className={styles.doneTitle}>
-        <Check size={16} strokeWidth={2.25} className={styles.doneIcon} aria-hidden="true" />
-        <span className={styles.progress}>{DEMO_TEXT.progress(p.total, p.total)}</span>
-        <span aria-hidden="true" className={styles.sep}> · </span>
-        <span id="demo-done-title">{DEMO_TEXT.doneTitle}</span>
-      </h2>
-      {/* 거친 단계와 새 회의 안내는 접힌 한 줄(펼치면 띠 아래로). 정보는 그대로 둔다. */}
-      <details className={styles.doneSteps}>
-        <summary>{DEMO_TEXT.doneStepsSummary}</summary>
-        <div className={styles.doneMore}>
-          <p className={styles.detail}>{DEMO_TEXT.doneDetail}</p>
-          {settings ? <p className={styles.detail}>{settings.admin ? DEMO_TEXT.doneNewMeeting : DEMO_TEXT.doneNeedsAdmin}</p> : null}
+      <div className={styles.doneText}>
+        <div className={styles.doneHead}>
+          <h2 className={styles.doneTitle}>
+            <Check size={16} strokeWidth={2.25} className={styles.doneIcon} aria-hidden="true" />
+            <span className={styles.progress}>{DEMO_TEXT.progress(p.total, p.total)}</span>
+            <span aria-hidden="true" className={styles.sep}> · </span>
+            <span id="demo-done-title">{DEMO_TEXT.doneTitle}</span>
+          </h2>
+          <button type="button" className={styles.doneToggle} aria-expanded={stepsOpen} aria-controls={stepsId} onClick={() => setStepsOpen((v) => !v)}>
+            <ChevronRight size={14} className={styles.doneChevron} aria-hidden="true" />{DEMO_TEXT.doneStepsToggle}
+          </button>
         </div>
-      </details>
+        {/* 설정을 받기 전에도 줄 높이를 비워 두어 아래 결정 카드가 밀리지 않게 한다.
+            관리자면 문장 가운데 "새 회의 만들기"가 곧 링크다(같은 말의 버튼을 행동 줄에 하나 더 두지 않는다). */}
+        <p className={styles.doneNote}>
+          {settings ? (settings.admin ? (
+            <>{DEMO_TEXT.doneNewMeeting.before}<Link href="/new" className={styles.noteLink}>{DEMO_TEXT.newMeeting}</Link>{DEMO_TEXT.doneNewMeeting.after}</>
+          ) : DEMO_TEXT.doneNeedsAdmin) : null}
+        </p>
+      </div>
       <div className={styles.action}>
         {first ? (
           <Link href={casebookPath(first)} className={primaryLink} onClick={() => preferToken(token)}><BookOpen size={14} aria-hidden="true" />{DEMO_TEXT.donePrecedent(first)}</Link>
@@ -184,8 +193,8 @@ function DemoDone({ p, token, tab }: { p: DemoProgress; token: string; tab: Work
           <Link key={code} href={casebookPath(code)} className={secondaryLink} onClick={() => preferToken(token)}><BookOpen size={14} aria-hidden="true" />{DEMO_TEXT.donePrecedent(code)}</Link>
         ))}
         <Button size="sm" icon={<RotateCw size={14} aria-hidden="true" />} onClick={start} loading={pending} loadingLabel={DEMO_TEXT.starting}>{DEMO_TEXT.startAgain}</Button>
-        {settings?.admin ? <Link href="/new" className={ghostLink}>{DEMO_TEXT.newMeeting}</Link> : null}
       </div>
+      <p id={stepsId} className={styles.doneSteps} hidden={!stepsOpen}>{DEMO_TEXT.doneDetail}</p>
       {error ? (
         <div className={styles.doneError}>
           <Alert tone="error" title={DEMO_TEXT.startFailed} onDismiss={clearError}
