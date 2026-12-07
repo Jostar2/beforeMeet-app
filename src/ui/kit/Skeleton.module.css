@@ -28,6 +28,8 @@
 .wsStages { display: flex; align-items: flex-end; gap: var(--space-6); min-height: 32px; padding: 0 0 6px 12px; }
 .workspace .tabs { min-height: 37px; align-items: center; padding: 0 0 0 16px; gap: var(--space-6); }
 .workspace .group { margin-top: var(--space-2); }
+/* 제목 줄 높이 32(제목 막대 25 + 위아래 3.5) */
+@media (min-width: 541px) { .workspace .wsHead .title { margin-block: 3.5px; } }
 @media (min-width: 1280px) { .workspace .goal { display: none; } }
 /* 좁은 화면: 제목 24 → 상태·"회의 정보" 줄 32 → AI 안내 한 줄 18 */
 @media (max-width: 540px) {
