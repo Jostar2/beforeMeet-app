@@ -15,14 +15,14 @@ import { OriginTag } from "../../kit/OriginTag";
 import { formatRatio } from "../../format";
 import { CASE_OUTCOME_LABEL, CASE_STATUS_LABEL, LOCK_TEXT } from "../../labels";
 import type { TabProps } from "../types";
-import { AnswerPanel } from "./AnswerPanel";
 import { CaseEditor } from "./CaseEditor";
+import { OpenRoles } from "./CaseRoles";
 import styles from "./cases.module.css";
 import { useAction, useRefocusWhenLost } from "./hooks";
 import { caseLockEntries, caseSplits, clip, personLabel, personOf, splitSummaryLine, submittedCount } from "./model";
 import { Note } from "./Note";
 import { RevealedAnswers } from "./RevealedAnswers";
-import { LockBoard, LockDots } from "./LockBoard";
+import { LockDots } from "./LockBoard";
 import { notTargetReason, unsubmittedParticipants } from "../lock";
 
 export type CaseDialog = "open" | "reveal" | "delete";
@@ -129,14 +129,12 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
 
           {c.status === "open" ? (
             <>
-              <LockBoard entries={lock} noun="답" />
-              {isTarget ? (
-                <AnswerPanel view={view} send={send} c={c} primary={false} onRevealed={(message) => {
-                  setNotice(message);
-                  // 답 양식이 사라지므로 포커스를 사례 행으로 옮긴다(공개된 답이 이어서 읽힌다). 양식이 사라진 커밋 뒤 한 번, 잃었을 때만.
-                  refocus(c.id);
-                }} />
-              ) : <p className={styles.muted}>{notTargetReason(c, view.participants.find((p) => p.id === me)?.submittedAt ?? null, view.timeline)}</p>}
+              <OpenRoles view={view} send={send} c={c} onRevealed={(message) => {
+                setNotice(message);
+                // 답 양식이 사라지므로 포커스를 사례 행으로 옮긴다(공개된 답이 이어서 읽힌다). 양식이 사라진 커밋 뒤 한 번, 잃었을 때만.
+                refocus(c.id);
+              }} />
+              {isTarget ? null : <p className={styles.muted}>{notTargetReason(c, view.participants.find((p) => p.id === me)?.submittedAt ?? null, view.timeline)}</p>}
             </>
           ) : null}
 

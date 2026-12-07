@@ -1,6 +1,6 @@
 "use client";
 // 담당: B2. 명세: docs/spec/screens.md "사례" (Example Mapping 보드, FigJam 비공개 투표, Polis 참여 화면)
-// 화면 규칙(ui-rules 1·6절): 탭 맨 위에 "지금 상태 한 줄 + 다음 행동 1개"(진한 주 버튼은 이것 하나), 아래에 안건별 섹션.
+// 화면 규칙(ui-rules 1·6·11절): 탭 맨 위 탭 머리(StageLead: 큰 문장 + 한 줄 설명 + 다음 행동 1개, 진한 주 버튼은 이것 하나), 아래에 안건별 섹션.
 // 다른 안건의 할 일은 그 안건 안에 상자 없는 한 줄과 보조 버튼으로. 참고 자료(입장 카드, 회의 목적 비교)는 접는다.
 import { ListPlus, Search, Target } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -9,8 +9,9 @@ import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Collapsible } from "../kit/Collapsible";
 import { EmptyState } from "../kit/EmptyState";
-import { NextAction } from "../kit/NextAction";
 import { RunStatus } from "../kit/RunStatus";
+import { StageLead } from "../kit/StageLead";
+import { demoProgress } from "../demo/model";
 import { latestRun } from "../format";
 import { dismissRun, useRunDismissed } from "../store";
 import { LOCK_TEXT } from "../labels";
@@ -77,6 +78,8 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
   const setOpen = (id: string, v: boolean) => setToggled((t) => ({ ...t, [id]: v }));
   const openDialog = (kind: CaseDialog, c: CaseView) => { setNotice(null); setDialog({ kind, c }); };
 
+  const guide = view.demo ? demoProgress(view) : null;
+  const guideTab = guide && !guide.done && guide.tab !== "cases" ? guide.tab : null;
   const next = topAction({ view, top, runs, token, navigate,
     onAnswer: () => {
       const c = view.agenda.flatMap((a) => view.cases.filter((x) => x.agendaId === a.id)).find((x) => needsMyAnswer(x, me));
@@ -90,10 +93,8 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
   return (
     <div className={styles.tab}>
       <div className={styles.top}>
-        {next.tone === "done" && !next.action ? (
-          // 할 일이 없으면 상자 없이 상태 한 줄(빈 상태는 한 문장, ui-rules 1절)
-          <p className={styles.quiet}><span className={styles.quietStatus}>{next.status}</span>{next.detail ? <span className={styles.muted}> · {next.detail}</span> : null}</p>
-        ) : <NextAction status={next.status} detail={next.detail} action={next.action} tone={next.tone} />}
+        {/* 체험 안내(n/5)가 같은 탭으로 보내는 버튼을 들고 있으면(분류함으로) 탭 머리에는 두지 않는다(같은 행동 두 번 금지). */}
+        <StageLead id="cases-lead" title={next.status} description={next.detail} action={guideTab && guideTab === next.goes ? undefined : next.action} />
         <LiveRegion>{notice ? <Alert tone="success" announce={false} onDismiss={() => setNotice(null)}>{notice}</Alert> : null}</LiveRegion>
       </div>
       {view.agenda.map((a, i) => (
@@ -117,7 +118,7 @@ function topAction({ view, top, runs, token, navigate, onAnswer, onOpenDraft, on
   view: MeetingView; top: { agendaId: string | null; step: AgendaStep }; runs: AgendaRuns;
   token: string; navigate: TabProps["navigate"];
   onAnswer: () => void; onOpenDraft: (caseId: string) => void; onRun: () => void;
-}): { status: string; detail?: string; action?: ReactNode; tone: "default" | "human" | "done" } {
+}): { status: string; detail?: string; action?: ReactNode; tone: "default" | "human" | "done"; goes?: "triage" } {
   const { step, agendaId } = top;
   const i = agendaId ? view.agenda.findIndex((a) => a.id === agendaId) : -1;
   const agenda = i >= 0 ? view.agenda[i] : null;
@@ -128,18 +129,18 @@ function topAction({ view, top, runs, token, navigate, onAnswer, onOpenDraft, on
   switch (step.kind) {
     case "answer":
       return { status: `답할 사례 ${step.count}개`, detail: LOCK_TEXT.peerNote, tone: "human",
-        action: <Button variant="primary" size="sm" onClick={onAnswer}>답하기</Button> };
+        action: <Button variant="primary" onClick={onAnswer}>답하기</Button> };
     case "generate":
       return { status: `${where}사례 없음 · 다음: AI로 사례 만들기`, detail: `${question} · 이 안건의 공유된 입장 카드만 씁니다.`, tone: "default",
-        action: <Button variant="primary" size="sm" icon={<ListPlus size={14} aria-hidden="true" />} onClick={() => start("cases")} loading={busy("cases")} loadingLabel="사례 만드는 중">AI로 사례 만들기</Button> };
+        action: <Button variant="primary" icon={<ListPlus size={16} aria-hidden="true" />} onClick={() => start("cases")} loading={busy("cases")} loadingLabel="사례 만드는 중">AI로 사례 만들기</Button> };
     case "open":
       return { status: `${where}초안 ${step.drafts}개 · 다음: 열어서 답 받기`, detail: `${question} · 열기 전에는 참석자에게 보이지 않고, 연 뒤에는 고칠 수 없습니다.`, tone: "default",
-        action: <Button variant="primary" size="sm" onClick={() => onOpenDraft(step.firstDraftId)}>열기</Button> };
+        action: <Button variant="primary" onClick={() => onOpenDraft(step.firstDraftId)}>열기</Button> };
     case "compare":
       return { status: `${where}공개된 사례 ${step.revealed}개 · 다음: AI로 갈린 지점 찾기`, detail: `${question} · 공개된 답과 입장 카드를 비교해 분류함에 후보를 넣습니다.`, tone: "default",
-        action: <Button variant="primary" size="sm" icon={<Search size={14} aria-hidden="true" />} onClick={() => start("compare")} loading={busy("compare")} loadingLabel="찾는 중">AI로 갈린 지점 찾기</Button> };
+        action: <Button variant="primary" icon={<Search size={16} aria-hidden="true" />} onClick={() => start("compare")} loading={busy("compare")} loadingLabel="찾는 중">AI로 갈린 지점 찾기</Button> };
     case "triage":
-      return { status: `${where}갈린 지점 후보 ${step.candidates}개 · 다음: 분류`, detail: question, tone: "default", action: <TriageLink token={token} navigate={navigate} /> };
+      return { status: `${where}갈린 지점 후보 ${step.candidates}개 · 다음: 분류`, detail: question, tone: "default", action: <TriageLink token={token} navigate={navigate} />, goes: "triage" };
     case "wait":
       // 공개 조건 문장은 잠긴 사례가 있는 안건 위에 한 번 둔다(AgendaBoard).
       return { status: LOCK_TEXT.waiting(step.open), tone: "done" };
