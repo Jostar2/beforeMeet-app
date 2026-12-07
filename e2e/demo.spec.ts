@@ -292,9 +292,10 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   const quotes = page.getByRole("list", { name: / 근거$/ }).first().getByRole("listitem");
   await expect(quotes.filter({ hasText: "입장 카드" }).first()).toHaveAttribute("data-role-tone", /^[1-6]$/);
   await expect(quotes.filter({ hasText: "공개된 답" }).first()).toContainText("(합성 예시)");
-  const precedentLink = done.getByRole("link", { name: /^판례 BM-\d+ 보기$/ });
-  await expect(precedentLink).toHaveClass(/primary/); // 주 행동은 판례 보기
-  const code = ((await precedentLink.textContent()) ?? "").match(/BM-\d+/)?.[0];
+  const precedentLink = done.getByRole("link", { name: "판례 보기", exact: true });
+  await expect(precedentLink).toHaveClass(/primary/); // 주 행동은 판례 보기(판례 코드는 승인 표시 한 곳에만)
+  const code = ((await precedentLink.getAttribute("href")) ?? "").match(/BM-\d+$/)?.[0];
+  await expect(page.getByRole("article").getByRole("link", { name: code ?? "BM-" })).toBeVisible();
   expect(code).toBeTruthy();
   await click(precedentLink);
   await expect(page).toHaveURL(new RegExp(`/casebook/${code}$`));
@@ -497,7 +498,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   const done = page.getByRole("region", { name: "체험을 마쳤습니다" });
   await expect(done).toBeVisible({ timeout: 20_000 });
   await expectFocusKept(page, "마친 뒤");
-  await go(done.getByRole("link", { name: /^판례 BM-\d+ 보기$/ }), "판례 보기");
+  await go(done.getByRole("link", { name: "판례 보기", exact: true }), "판례 보기");
   await expect(page).toHaveURL(/\/casebook\/BM-\d+$/);
   await expect(banner(page)).toContainText("합성 예시 판례");
   console.log(`[demo-keyboard] 홈에서 판례까지 키 ${keys}번(Tab 포함)`);

@@ -216,7 +216,9 @@ export const DEMO_TEXT = {
   doneDetail: "입장 제출 → 답을 비공개로 내기 → 한꺼번에 공개 → 갈린 지점 → 브리프 → 결정 → 판례까지 모두 거쳤습니다.",
   /** 띠 안 접힌 줄 이름(펼치면 doneDetail). 실제 회의 안내(doneNewMeeting·doneNeedsAdmin)는 접지 않는다. */
   doneStepsToggle: "지나온 단계",
-  donePrecedent: (code: string) => `판례 ${code} 보기`,
+  /** 주 행동. 판례 코드는 승인 표시 한 곳에서만 보인다(같은 코드를 세 번 쓰지 않는다). 판례가 둘 이상이면 나머지는 코드로 구분. */
+  donePrecedent: "판례 보기",
+  donePrecedentCode: (code: string) => `판례 ${code} 보기`,
   /** 관리자: 실제 회의 안내 한 줄. 가운데에 "새 회의 만들기"(newMeeting) 링크가 들어간다(따로 버튼을 두지 않는다). */
   doneNewMeeting: { before: "실제 회의는 ", after: "에서 자료와 참석자를 넣어 시작합니다." },
   doneNeedsAdmin: "실제 회의는 관리자가 만들어 참석자에게 링크를 보냅니다.",
@@ -512,7 +514,6 @@ export const DECISION_TEXT = {
   cancelEdit: "고치기 취소",
   approveHint: "승인하면 판례가 되어 판례집에 쌓입니다. 승인 뒤에는 고칠 수 없습니다.",
   /** 승인 직후 완료 줄: "승인했습니다. 판례집에 올린 판례: BM-0001"(코드 뒤에 조사를 붙이지 않는다) */
-  approvedDone: "승인했습니다. 판례집에 올린 판례:",
   /** 결정권자가 아닌 사람이 결정 없는 안건을 볼 때(이름 뒤에 조사를 붙이지 않는다) */
   waitingOwner: (owner: string) => `결정권자가 쓰고 승인하면 여기에 결정문이 나옵니다. 결정권자: ${owner}`,
   emptyStatement: "결정문이 비어 있습니다.",
