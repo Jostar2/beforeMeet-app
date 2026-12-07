@@ -4,7 +4,7 @@ import { refKey } from "@/domain/ids";
 import type { Divergence, Ref } from "@/domain/types";
 import type { AiRunView, MeetingView, RefView } from "@/domain/view-types";
 import { latestRun } from "../../format";
-import { TRIAGE_TEXT } from "../../labels";
+import { DIVERGENCE_STATUS_LABEL, ROUTE_LABEL, TRIAGE_TEXT } from "../../labels";
 import { splitLabel } from "../cases/model";
 
 const CLASSIFIED = new Set<Divergence["status"]>(["accepted", "declined", "merged"]);
@@ -36,6 +36,29 @@ export function progressText(p: TriageProgress): string {
 
 /** 모두 분류함: 갈린 지점이 1개 이상이고 남은 후보(보류 포함)가 없다. */
 export const allClassified = (p: TriageProgress): boolean => p.total > 0 && p.left === 0;
+
+/**
+ * 다 분류한 화면의 한 줄 요약(서버 값으로 센 수): 수락한 것은 경로별("회의에서 정함 1 · 정보 공유 2"), 이어서 기각·병합 수.
+ * 0인 값은 쓰지 않는다. 경로 순서는 회의에서 정함 → 목적 먼저 정함 → 정보 공유(회의에서 할 일이 앞).
+ */
+export function doneSummary(done: readonly Pick<Divergence, "status" | "route">[]): string {
+  const count = (pred: (d: Pick<Divergence, "status" | "route">) => boolean) => done.filter(pred).length;
+  const routes: Divergence["route"][] = ["decide", "clarify-goal", "inform"];
+  const parts = [
+    ...routes.map((r) => [ROUTE_LABEL[r], count((d) => d.status === "accepted" && d.route === r)] as const),
+    [DIVERGENCE_STATUS_LABEL.declined, count((d) => d.status === "declined")] as const,
+    [DIVERGENCE_STATUS_LABEL.merged, count((d) => d.status === "merged")] as const,
+  ];
+  return parts.filter(([, n]) => n > 0).map(([label, n]) => `${label} ${n}`).join(" · ");
+}
+
+/**
+ * 분류함의 처리 결과 문장(수락·기각 등)을 둘 때 기억하는 회의 단계. 체험이면 안내 단계(n/5), 아니면 서버의 회의 단계.
+ * 단계가 달라지면 그 결과 문장은 그리지 않는다(ui-rules 11절 성공 알림 규칙).
+ */
+export function noticeStage(view: Pick<MeetingView, "readiness">, demoStep: number | null): string {
+  return demoStep !== null ? `demo:${demoStep}` : `phase:${view.readiness.phase}`;
+}
 
 export type BriefNext = "publish" | "republish" | "current";
 

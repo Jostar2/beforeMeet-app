@@ -16,7 +16,8 @@
 .md .sentence { font-size: var(--text-md); line-height: 1.5; font-weight: var(--weight-strong); }
 .titleAction { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; margin-left: auto; }
 
-.warn { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
+/* 문장(주어·서술어가 있는 안내)은 14px(ui-rules 글자: 12px은 메타와 칸 이름만) */
+.warn { color: var(--attention-text); font-size: var(--text-body); line-height: var(--lh-body); }
 
 /* 근거 인용: 넓으면 나란히(시안처럼 한 줄에 셋), 좁으면 세로로 */
 .quotesWrap { display: grid; gap: var(--space-2); min-width: 0; }

@@ -1,21 +1,20 @@
 "use client";
 // 담당: B2. 명세: docs/spec/screens.md "분류함 · 여는 사람만" (Linear Triage, Kiro 분석 카드)
-// 화면(E4 2차): 탭 머리(StageLead: 큰 문장 "후보 3개 중 1개 분류함"/"모두 분류했습니다" + 한 줄 설명 자리에 처리 결과 + 다음 행동)
-// → 탭(후보 n / 처리됨 n) → 고른 항목 1개의 갈린 지점 카드(위, 문장·근거 인용·수락 양식) → 목록(아래). 후보를 다 처리하면 완료 한 줄.
-// 상태 4종: 빈(찾기 전·찾았는데 0개) EmptyState, 찾는 중 Skeleton, 찾기 실패 FailureNote, 완료 DoneNote(ui-rules 11절).
+// 화면(E4 2차·3차): 탭 머리(StageLead: 큰 문장 "후보 3개 중 1개 분류함" + 한 줄 설명 자리에 처리 결과 + 오른쪽에 다음 행동과
+// 처리됨이 생기면 조용한 전환 "후보 n · 처리됨 n") → 고른 항목 1개의 갈린 지점 카드(위, 문장·근거 인용·수락 양식) → 목록(아래).
+// 후보를 다 처리하면 머리가 28/700 "모두 분류했습니다" + 서버 값 요약이 되고 그 아래 처리됨 목록을 바로 보인다.
+// 상태 4종: 빈(찾기 전·찾았는데 0개) EmptyState, 찾는 중 Skeleton, 찾기 실패 FailureNote, 완료는 다 분류한 화면(큰 문장 + 요약 + 처리됨 목록).
 // 단축키는 이 영역 안에서 A 수락 · D 기각 · M 병합 · S 보류 · J/K 이동.
 import { ArrowRight, CircleCheck, Plus } from "lucide-react";
 import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
 import type { Divergence } from "@/domain/types";
 import { Alert } from "../kit/Alert";
 import { Button } from "../kit/Button";
-import { DoneNote } from "../kit/DoneNote";
 import { EmptyState } from "../kit/EmptyState";
 import { FailureNote } from "../kit/FailureNote";
 import { RunStatus } from "../kit/RunStatus";
 import { Skeleton } from "../kit/Skeleton";
 import { StageLead } from "../kit/StageLead";
-import { Tabs } from "../kit/Tabs";
 import { demoProgress } from "../demo/model";
 import { TRIAGE_TEXT } from "../labels";
 import { agendaLabel } from "./cases/model";
@@ -24,17 +23,20 @@ import { CreateDivergence } from "./triage/CreateDivergence";
 import { Detail, DoneDetail, type Mode } from "./triage/Detail";
 import { DoneList } from "./triage/DoneList";
 import { acceptFieldId } from "./triage/forms";
-import { allClassified, briefNextOf, compareRunState, progressText, triageProgress, type TriageProgress } from "./triage/model";
+import { allClassified, briefNextOf, compareRunState, doneSummary, noticeStage, progressText, triageProgress, type TriageProgress } from "./triage/model";
 import { buildQueue, Queue, SignalDetail } from "./triage/Queue";
 import type { DivergencePrefill } from "./triage/prefill";
+import { switchPanelId, switchTabId, ViewSwitch, type TriageView } from "./triage/ViewSwitch";
 import styles from "./triage/triage.module.css";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
 
 const DONE = new Set<Divergence["status"]>(["accepted", "declined", "merged"]);
-type View = "queue" | "done";
-/** 후보를 다 처리한 뒤 후보 탭의 완료 한 줄(포커스를 잃으면 여기로) */
+type View = TriageView;
+/** 후보를 다 처리한 뒤의 처리됨 목록 묶음(마지막 처리로 포커스를 잃으면 여기로) */
 const QUEUE_DONE_ID = "triage-queue-done";
+/** 처리 결과 문장과 그때의 회의 단계(단계가 바뀌면 그리지 않는다) */
+interface Notice { text: string; stage: string }
 
 /** 단축키를 받지 않을 곳: 입력칸, 양식 안, 대화상자 안, 열린 ⋯ 메뉴. */
 function ignoreKey(e: KeyboardEvent): boolean {
@@ -85,16 +87,20 @@ function useFocusAfterCommit(): (id: string, opts?: { onlyIfLost?: boolean; reve
   return useCallback((id, opts = {}) => setTarget((t) => ({ id, onlyIfLost: !!opts.onlyIfLost, reveal: opts.reveal ?? true, seq: (t?.seq ?? 0) + 1 })), []);
 }
 
-/** 탭 머리 한 줄 설명(처리 결과 문장이 없을 때). 같은 말을 체험 안내와 두 번 하지 않는다. */
-function leadDescription(view: TabProps["view"], progress: TriageProgress, hasSignals: boolean, guideActive: boolean): string {
+/** 탭 머리 한 줄 설명(처리 결과 문장이 없을 때, 아직 분류할 것이 남은 화면). */
+function leadDescription(progress: TriageProgress, hasSignals: boolean): string {
   if (progress.total === 0) return hasSignals ? TRIAGE_TEXT.leadSignals : TRIAGE_TEXT.leadCreating;
-  if (allClassified(progress)) {
-    const next = briefNextOf(view);
-    if (next === "current") return TRIAGE_TEXT.leadBriefCurrent(view.brief.published?.version ?? 1);
-    if (guideActive) return TRIAGE_TEXT.leadBriefNextDemo; // 체험 안내가 "'게시'를 누르세요"·"다시 게시하세요"를 말한다
-    return next === "publish" ? TRIAGE_TEXT.leadBriefNext : TRIAGE_TEXT.leadRepublish;
-  }
   return progress.left === progress.snoozed ? TRIAGE_TEXT.leadOnlySnoozed : TRIAGE_TEXT.leadNext;
+}
+
+/**
+ * 다 분류한 화면의 한 줄 요약: 서버 값으로 센 처리 결과("회의에서 정함 1 · 정보 공유 2") + 브리프 상태(게시본에 반영됨 / 다시 게시 필요).
+ * 게시 전이면 브리프 상태를 붙이지 않는다(다음 행동 버튼이나 체험 안내가 말한다).
+ */
+function completedSummary(view: TabProps["view"], done: Divergence[]): string {
+  const next = briefNextOf(view);
+  const brief = next === "current" ? TRIAGE_TEXT.doneBriefCurrent(view.brief.published?.version ?? 1) : next === "republish" ? TRIAGE_TEXT.doneRepublish : null;
+  return [doneSummary(done), brief].filter(Boolean).join(" · ");
 }
 
 function Triage({ view, token, send, navigate, focusId }: TabProps) {
@@ -117,16 +123,23 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
   const [mode, setMode] = useState<Mode>(null);
   const [creating, setCreating] = useState(false);
   const [prefill, setPrefill] = useState<DivergencePrefill | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNoticeState] = useState<Notice | null>(null);
+  // 수락·기각 뒤 들어온 다음 카드(한 번 떠오른다). 목록 선택·J/K·탭 전환에서는 비운다.
+  const [entering, setEntering] = useState<string | null>(null);
   const [seenFocus, setSeenFocus] = useState(focusId);
   const snooze = useAction();
   const focusAfter = useFocusAfterCommit();
+  // 체험 안내(n/5)가 지금 보내는 탭(진행 중일 때만). 처리 결과 문장은 둔 때의 단계(체험 n/5, 아니면 회의 단계)가 지금과 같을 때만 그린다.
+  const guide = view.demo ? demoProgress(view) : null;
+  const stage = noticeStage(view, guide ? guide.step : null);
+  const setNotice = (text: string | null) => setNoticeState(text ? { text, stage } : null);
+  const shownNotice = notice && notice.stage === stage ? notice.text : null;
 
   // navigate로 다른 항목이 들어오면 그 항목의 탭으로 가서 고른다(렌더 중 상태 조정).
   if (focusId !== seenFocus) {
     setSeenFocus(focusId);
     const where: View | null = focusId && queue.some((q) => q.id === focusId) ? "queue" : focusId && done.some((d) => d.id === focusId) ? "done" : null;
-    if (where && focusId) { setTab(where); setPicked((p) => ({ ...p, [where]: focusId })); setMode(null); setCreating(false); }
+    if (where && focusId) { setTab(where); setPicked((p) => ({ ...p, [where]: focusId })); setMode(null); setCreating(false); setEntering(null); }
   }
   // 다른 탭·안내에서 항목을 들고 오면(navigate) 그 카드에 포커스. 그린 커밋의 효과에서 한 번, 머리가 이미 보이면 스크롤하지 않는다.
   useEffect(() => {
@@ -134,38 +147,42 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
     if (el) revealAndFocus(el);
   }, [focusId]);
 
-  const ids = tab === "queue" ? queue.map((q) => q.id) : done.map((d) => d.id);
-  const index = Math.max(0, ids.indexOf(picked[tab] ?? ""));
-  const selectedId = ids[index] ?? null;
-  const selectedQueue = tab === "queue" ? queue.find((q) => q.id === selectedId) ?? null : null;
-  const selectedDone = tab === "done" ? done.find((d) => d.id === selectedId) ?? null : null;
+  // 후보와 처리됨이 둘 다 있을 때만 전환이 있다. 후보가 0개면(다 분류함) 처리됨 목록, 처리됨이 0개면 후보뿐이다.
+  const showSwitch = queue.length > 0 && done.length > 0;
+  const allDone = queue.length === 0 && done.length > 0;
+  const current: View = allDone ? "done" : showSwitch ? tab : "queue";
+  const ids = current === "queue" ? queue.map((q) => q.id) : done.map((d) => d.id);
+  const pickedIndex = ids.indexOf(picked[current] ?? "");
+  const index = Math.max(0, pickedIndex);
+  // 다 분류한 화면은 처리됨 목록부터 보인다: 고른 항목(목록·J/K·다른 탭에서 들고 온 항목)이 있을 때만 그 카드를 목록 위에 둔다.
+  const selectedId = allDone && pickedIndex < 0 ? null : ids[index] ?? null;
+  const selectedQueue = current === "queue" ? queue.find((q) => q.id === selectedId) ?? null : null;
+  const selectedDone = current === "done" ? done.find((d) => d.id === selectedId) ?? null : null;
   const selectedDivergence = selectedQueue?.kind === "divergence" ? selectedQueue.d : null;
 
   /** 목록에서 누르거나(마우스·Enter) J/K로 고르면 위 카드로 포커스를 옮긴다(카드 머리가 화면 밖이면 머리부터 보이게). */
   function select(id: string) {
     if (id !== selectedId) { setMode(null); snooze.clearError(); }
     setCreating(false);
-    setPicked((p) => ({ ...p, [tab]: id }));
+    setEntering(null);
+    setPicked((p) => ({ ...p, [current]: id }));
     focusAfter(id);
   }
 
   /**
    * 처리한 항목이 큐를 떠나면 다음(없으면 앞) 항목으로. 결과 문장은 탭 머리 설명 자리(높이가 늘지 않는다).
-   * 누른 버튼이 사라져 포커스를 잃으면 다음 카드로, 다음이 없으면 완료 한 줄로 옮긴다. stays: 큐에 남는 항목(보류)이면 그 id.
+   * 누른 버튼이 사라져 포커스를 잃으면 다음 카드로, 다음이 없으면 처리됨 목록 묶음으로 옮긴다. stays: 큐에 남는 항목(보류)이면 그 id.
+   * 마지막 후보를 처리하면 결과 문장 대신 다 분류한 화면(큰 문장 + 요약)이 결과를 말한다(같은 뜻을 두 번 쓰지 않는다).
+   * enter: 수락·기각이면 들어오는 다음 카드가 한 번 떠오른다.
    */
-  function advance(message: string, stays?: string) {
-    setNotice(message);
-    setMode(null);
+  function advance(message: string, stays?: string, enter = false) {
     const next = queue[index + 1] ?? queue[index - 1] ?? null;
-    setPicked((p) => ({ ...p, queue: next?.id ?? null }));
+    const emptied = !next && !stays;
+    setNotice(emptied ? null : message);
+    setMode(null);
+    setEntering(enter && next ? next.id : null);
+    setPicked((p) => ({ ...p, queue: next?.id ?? null, ...(emptied ? { done: null } : {}) }));
     focusAfter(next?.id ?? stays ?? QUEUE_DONE_ID, { onlyIfLost: true });
-  }
-
-  function showDone() {
-    const first = done[0]?.id ?? null;
-    setTab("done");
-    setPicked((p) => ({ ...p, done: first }));
-    if (first) focusAfter(first, { onlyIfLost: true });
   }
 
   async function toggleSnooze() {
@@ -203,9 +220,8 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
   }
 
   const nothing = queue.length === 0 && done.length === 0;
-  // 체험 안내(n/5)가 지금 보내는 탭(진행 중일 때만). 안내가 같은 이동 버튼을 들고 있으면 탭 머리·빈 상태에는 두지 않는다
-  // (ui-rules 11절, 사례 탭과 같은 규칙). 안내가 이 탭을 가리키면(되돌리기·경로 고치기) 다음 행동은 이 탭 안에 있다.
-  const guide = view.demo ? demoProgress(view) : null;
+  // 안내가 같은 이동 버튼을 들고 있으면 탭 머리·빈 상태에는 두지 않는다(ui-rules 11절, 사례 탭과 같은 규칙).
+  // 안내가 이 탭을 가리키면(되돌리기·경로 고치기) 다음 행동은 이 탭 안에 있다.
   const guideTab = guide && !guide.done ? guide.tab : null;
   const startCreate = () => { setNotice(null); setPrefill(null); setCreating(true); };
   // 체험 회의에서는 갈린 지점을 직접 만들 수 없다(서버가 거부한다). 버튼을 두지 않는다.
@@ -229,7 +245,8 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
   } else if (selectedDivergence) {
     detail = (
       <Detail key={selectedDivergence.id} view={view} token={token} send={send} navigate={navigate} d={selectedDivergence} mode={mode} setMode={setMode}
-        onSnooze={() => void toggleSnooze()} snoozing={snooze.pending} onDone={advance} />
+        onSnooze={() => void toggleSnooze()} snoozing={snooze.pending} onDone={(message, enter) => advance(message, undefined, enter)}
+        enter={entering === selectedDivergence.id} onEntered={() => setEntering(null)} />
     );
   } else if (selectedDone) {
     detail = <DoneDetail key={selectedDone.id} view={view} token={token} send={send} navigate={navigate} d={selectedDone} onDone={setNotice} />;
@@ -280,38 +297,45 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
     ? <Button size="sm" variant="primary" icon={<ArrowRight size={14} aria-hidden="true" />} onClick={() => navigate("brief")}>{TRIAGE_TEXT.goBrief}</Button>
     : null;
 
+  const switcher = showSwitch ? (
+    <ViewSwitch value={current} counts={{ queue: queue.length, done: done.length }}
+      onChange={(v) => { setTab(v); setMode(null); setCreating(false); setEntering(null); }} />
+  ) : null;
+  // 전환이 있을 때만 아래 묶음이 탭 패널이다(같은 div라 전환이 생기고 없어져도 카드가 다시 그려지지 않는다).
+  const panel = showSwitch ? { role: "tabpanel", id: switchPanelId(current), "aria-labelledby": switchTabId(current), tabIndex: 0 } : {};
+
   return (
     <div className={styles.tab} onKeyDown={onKeyDown}>
       {srProgress}
-      <StageLead id="triage-lead" size="section" title={progressText(progress)}
+      {/* 다 분류한 화면은 기본 크기(28/700) 큰 문장 + 서버 값 요약. 분류하는 동안은 16/24(갈림 문장 20/700이 화면에서 가장 크다). */}
+      <StageLead id="triage-lead" size={allDone ? "lead" : "section"} title={progressText(progress)}
         // 처리 결과 문장은 이 한 줄 설명 자리에 바뀌어 든다(한 줄이라 높이가 늘지 않아 카드·수락 버튼이 밀리지 않는다).
+        // 결과 문장은 성공색·600, 낭독은 role="status"(ui-rules 11절 성공 알림). 둔 때의 단계가 지나면 그리지 않는다.
         description={(
           <span role="status" className={styles.leadStatus}>
-            {notice ? <><CircleCheck size={14} className={styles.noticeIcon} aria-hidden="true" />{notice}</> : leadDescription(view, progress, queue.length > 0, !!guideTab)}
+            {shownNotice ? <><CircleCheck size={14} className={styles.noticeIcon} aria-hidden="true" /><span className={styles.noticeText}>{shownNotice}</span></>
+              : allDone ? completedSummary(view, done) : leadDescription(progress, queue.length > 0)}
           </span>
         )}
-        action={goBrief || addButton ? <>{goBrief}{addButton}</> : undefined}>
+        action={switcher || goBrief || addButton ? <>{switcher}{goBrief}{addButton}</> : undefined}>
         {snooze.error ? <Alert tone="error" onDismiss={snooze.clearError}>{snooze.error}</Alert> : null}
         {runLines}
       </StageLead>
-      <Tabs label="분류함 목록" idPrefix="triage" value={tab} onChange={(v) => { setTab(v); setMode(null); setCreating(false); }}
-        items={[
-          { value: "queue", label: "후보", count: queue.length, countLabel: `${queue.length}개` },
-          { value: "done", label: "처리됨", count: done.length, countLabel: `${done.length}개` },
-        ]}>
+      <div className={styles.body} {...panel}>
         <div className={styles.layout}>
           {detail ? <div className={styles.pane}>{detail}</div> : null}
           <div className={styles.listCol}>
-            {tab === "done" ? <DoneList view={view} items={done} selectedId={selectedId} onSelect={select} />
-              : queue.length === 0 && !creating ? (
-                // 후보를 다 처리한 직후: 빈 패널 대신 완료 한 줄과 처리됨 목록으로 옮기는 버튼
-                <div id={QUEUE_DONE_ID} tabIndex={-1} className={styles.queueDone}>
-                  <DoneNote action={done.length > 0 ? <Button size="sm" onClick={showDone}>{TRIAGE_TEXT.showDone(done.length)}</Button> : undefined}>{TRIAGE_TEXT.queueEmpty}</DoneNote>
-                </div>
-              ) : <Queue view={view} items={queue} selectedId={selectedId} onSelect={select} />}
+            {allDone ? (
+              // 다 분류한 화면: 빈 패널 대신 처리됨 목록을 바로(마지막 처리로 포커스를 잃으면 이 묶음으로)
+              <div id={QUEUE_DONE_ID} tabIndex={-1} className={styles.queueDone}>
+                <h3 className={styles.listTitle}>{TRIAGE_TEXT.doneListTitle(done.length)}</h3>
+                <DoneList view={view} items={done} selectedId={selectedId} onSelect={select} />
+              </div>
+            ) : current === "done" ? <DoneList view={view} items={done} selectedId={selectedId} onSelect={select} />
+              : <Queue view={view} items={queue} selectedId={selectedId} onSelect={select} />}
           </div>
         </div>
-      </Tabs>
+      </div>
     </div>
   );
 }

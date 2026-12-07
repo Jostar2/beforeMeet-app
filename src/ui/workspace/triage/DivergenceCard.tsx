@@ -33,19 +33,23 @@ export interface DivergenceCardProps {
   meta?: ReactNode[];
   /** 갈림 문장 오른쪽 동작(고치기·⋯) */
   titleAction?: ReactNode;
-  /** 인용 아래 사실 줄(관련 참석자·경로) 등 */
-  children?: ReactNode;
+  /** 인용 아래 사실 줄(관련 참석자·경로) 등. 함수면 "근거 출처 보기"를 펼쳤는지(open)를 받아 그린다. */
+  children?: ReactNode | ((open: boolean) => ReactNode);
+  /** 사실 줄에도 펼쳐야 보이는 것이 있다(예: 정보 공유의 전달 문장). 인용에 펼칠 것이 없어도 펼치기 버튼을 둔다. */
+  hasMore?: boolean;
   /** 카드 바닥: 사람이 하는 일 문구와 동작 */
   footer?: ReactNode;
 }
 
-export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLimit = 3, status, meta = [], titleAction, children, footer }: DivergenceCardProps) {
+export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLimit = 3, status, meta = [], titleAction, children, hasMore = false, footer }: DivergenceCardProps) {
   const mark = splitMarkOf(d);
   const quotes = splitQuotes(view, d.citations, quoteLimit);
   const [open, setOpen] = useState(false);
   const quotesId = useId();
-  // 펼칠 것이 있을 때만 버튼: 접힌 나머지 인용, 또는 카드 인용의 출처 상세.
-  const hasDetail = quotes.hidden.length > 0 || [...quotes.shown, ...quotes.hidden].some((q) => !!quoteOrigin(view, q));
+  const factsId = useId();
+  // 펼칠 것이 있을 때만 버튼: 접힌 나머지 인용, 카드 인용의 출처 상세, 또는 사실 줄의 펼침(hasMore).
+  const hasDetail = hasMore || quotes.hidden.length > 0 || [...quotes.shown, ...quotes.hidden].some((q) => !!quoteOrigin(view, q));
+  const facts = typeof children === "function" ? children(open) : children;
   const H = level ? (`h${level}` as const) : "p";
   return (
     <div className={[styles.card, size === "lg" ? styles.lg : styles.md].join(" ")} data-divergence={d.id}>
@@ -63,14 +67,14 @@ export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLi
         <p className={styles.warn}>근거 변경됨: 인용한 카드가 그 뒤 바뀌었습니다. 인용의 &quot;내용 바뀜&quot;을 보고 지금 문장을 확인하세요.</p>
       ) : null}
       <Quotes view={view} shown={quotes.shown} hidden={quotes.hidden} open={open} id={quotesId} />
-      {children || hasDetail || quotes.unavailable > 0 ? (
+      {facts || hasDetail || quotes.unavailable > 0 ? (
         // 인용 아래 한 줄: 사실 줄(왼쪽)과 근거 펼치기·볼 수 없는 근거(오른쪽). 수락 버튼이 첫 화면에 들어오게 줄을 하나로 둔다.
         <div className={styles.under}>
-          {children ? <div className={styles.underMain}>{children}</div> : null}
+          {facts ? <div id={factsId} className={styles.underMain}>{facts}</div> : null}
           <span className={styles.underSide}>
             {quotes.unavailable > 0 ? <span className={styles.unavailable}>{TRIAGE_TEXT.unavailable(quotes.unavailable)}</span> : null}
             {hasDetail ? (
-              <button type="button" className={styles.moreToggle} aria-expanded={open} aria-controls={quotesId} onClick={() => setOpen((v) => !v)}>
+              <button type="button" className={styles.moreToggle} aria-expanded={open} aria-controls={[quotes.shown.length > 0 ? quotesId : null, facts ? factsId : null].filter(Boolean).join(" ") || undefined} onClick={() => setOpen((v) => !v)}>
                 {open ? TRIAGE_TEXT.detailClose : TRIAGE_TEXT.detail(quotes.hidden.length)}<span className="sr-only">: {d.summary.slice(0, 24)}</span>
               </button>
             ) : null}

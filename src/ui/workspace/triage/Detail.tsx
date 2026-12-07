@@ -34,24 +34,37 @@ export interface DetailProps {
   setMode: (m: Mode) => void;
   onSnooze: () => void;
   snoozing: boolean;
-  onDone: (message: string) => void;
+  /** 처리 결과. enter: 다음 후보 카드가 들어올 때 한 번 떠오를지(수락·기각만. 병합은 아니다). */
+  onDone: (message: string, enter?: boolean) => void;
+  /** 수락·기각 뒤 들어온 카드: 한 번 떠오른다(.enter-rise). 끝나면(animationend) onEntered로 알려 클래스를 뗀다. */
+  enter?: boolean;
+  onEntered?: () => void;
 }
 
-export function informSentence(view: MeetingView, d: Pick<Divergence, "inform">): string | null {
-  if (!d.inform) return null;
-  return `${personLabel(personOf(view, d.inform.fromId))} → ${namesOf(view, d.inform.toIds)}: ${d.inform.what}`;
+/** 정보 공유의 전달 방향 "보내는 사람 → 받는 사람들"(메타). */
+function informPath(view: MeetingView, inform: NonNullable<Divergence["inform"]>): string {
+  return `${personLabel(personOf(view, inform.fromId))} → ${namesOf(view, inform.toIds)}`;
 }
 
-/** 인용 아래 사실 줄(12px 두 줄까지): 관련 참석자, 경로(후보면 "제안 경로")와 전달 내용. 서버 값 그대로. */
-function Facts({ view, d }: { view: MeetingView; d: Divergence }) {
-  const inform = d.route === "inform" ? informSentence(view, d) : null;
+/**
+ * 인용 아래 사실 줄(12px 메타): 관련 참석자, 경로(후보면 "제안 경로")와 정보 공유의 전달 방향. 서버 값 그대로.
+ * 전달 문장(무엇을 알릴지)은 "근거 출처 보기"를 펼쳤을 때만 14px 문장으로 보인다(접힌 카드는 경로 한 줄까지).
+ */
+function Facts({ view, d, open }: { view: MeetingView; d: Divergence; open: boolean }) {
+  const inform = d.route === "inform" ? d.inform : null;
   return (
-    <dl className={styles.facts}>
-      {d.participantIds.length > 0 ? <div><dt>관련 참석자</dt><dd><People view={view} ids={d.participantIds} /></dd></div> : null}
-      <div><dt>{d.status === "accepted" ? "경로" : "제안 경로"}</dt><dd>{ROUTE_LABEL[d.route]}{inform ? ` · ${inform}` : ""}</dd></div>
-    </dl>
+    <>
+      <dl className={styles.facts}>
+        {d.participantIds.length > 0 ? <div><dt>관련 참석자</dt><dd><People view={view} ids={d.participantIds} /></dd></div> : null}
+        <div><dt>{d.status === "accepted" ? "경로" : "제안 경로"}</dt><dd>{ROUTE_LABEL[d.route]}{inform ? ` · ${informPath(view, inform)}` : ""}</dd></div>
+      </dl>
+      {inform && open ? <p className={styles.informWhat}><span className="sr-only">전달할 내용: </span>{inform.what}</p> : null}
+    </>
   );
 }
+
+/** 사실 줄에 펼쳐야 보이는 것(정보 공유의 전달 문장)이 있는지 */
+const factsHaveMore = (d: Divergence) => d.route === "inform" && !!d.inform;
 
 /** 카드 아래 접기 줄: 이 항목이 걸린 사례의 공개된 답(이 항목이 인용한 답 칸에만 갈림 표시)과 사례 탭으로 가는 링크. */
 function RelatedCases({ view, token, navigate, d }: Pick<DetailProps, "view" | "token" | "navigate" | "d">) {
@@ -77,17 +90,17 @@ function RelatedCases({ view, token, navigate, d }: Pick<DetailProps, "view" | "
 }
 
 /** 후보·보류 항목: 카드 바닥이 수락 양식(주 버튼 하나), 기각은 옆 버튼, 병합·보류는 ⋯. */
-export function Detail({ view, token, send, navigate, d, mode, setMode, onSnooze, snoozing, onDone }: DetailProps) {
+export function Detail({ view, token, send, navigate, d, mode, setMode, onSnooze, snoozing, onDone, enter = false, onEntered }: DetailProps) {
   const headingId = `${d.id}-title`;
   const snoozed = d.status === "snoozed";
   const footer = (
     <div className={styles.decide} role="group" aria-label="이 항목 처리">
       {/* 체험에서는 안내(4/5)가 "수락한 것만 브리프에 들어가고"를 이미 말해 뒤 절을 뺀다(같은 말을 한 화면에 두 번 쓰지 않는다). */}
       <p className={styles.human}>{view.demo ? TRIAGE_TEXT.humanDecides : `${TRIAGE_TEXT.humanDecides} ${TRIAGE_TEXT.notInBrief}`}</p>
-      {mode === "decline" ? <DeclineForm key={`d-${d.id}`} view={view} send={send} d={d} onDone={onDone} onCancel={() => setMode(null)} /> : null}
-      {mode === "merge" ? <MergeForm key={`m-${d.id}`} view={view} send={send} d={d} onDone={onDone} onCancel={() => setMode(null)} /> : null}
+      {mode === "decline" ? <DeclineForm key={`d-${d.id}`} view={view} send={send} d={d} onDone={(m) => onDone(m, true)} onCancel={() => setMode(null)} /> : null}
+      {mode === "merge" ? <MergeForm key={`m-${d.id}`} view={view} send={send} d={d} onDone={(m) => onDone(m, false)} onCancel={() => setMode(null)} /> : null}
       {mode === null ? (
-        <AcceptForm key={`a-${d.id}`} mode="accept" view={view} send={send} d={d} onDone={onDone} onCancel={() => setMode(null)}
+        <AcceptForm key={`a-${d.id}`} mode="accept" view={view} send={send} d={d} onDone={(m) => onDone(m, true)} onCancel={() => setMode(null)}
           extra={<Button aria-keyshortcuts="D" onClick={() => setMode("decline")}>기각</Button>}
           menu={[
             { label: "병합", hint: "다른 후보나 수락 항목에 합칩니다 (M)", onSelect: () => setMode("merge") },
@@ -100,11 +113,14 @@ export function Detail({ view, token, send, navigate, d, mode, setMode, onSnooze
       </p>
     </div>
   );
+  // 수락·기각 뒤 들어온 카드만 한 번 떠오른다(ui-rules 움직임). J/K·목록 선택·탭 전환·새로고침에는 없다.
+  // data-enter: playing(도는 중) → 없음(끝남, 클래스를 뗀다). 움직임 줄이기면 .enter-rise가 움직이지 않는다.
   return (
-    <section id={d.id} tabIndex={-1} className={styles.detail} aria-labelledby={headingId}>
-      <DivergenceCard view={view} d={d} size="lg" level={2} headingId={headingId}
+    <section id={d.id} tabIndex={-1} className={[styles.detail, enter ? "enter-rise" : ""].filter(Boolean).join(" ")} aria-labelledby={headingId}
+      data-enter={enter ? "playing" : undefined} onAnimationEnd={(e) => { if (enter && e.target === e.currentTarget) onEntered?.(); }}>
+      <DivergenceCard view={view} d={d} size="lg" level={2} headingId={headingId} hasMore={factsHaveMore(d)}
         status={snoozed ? <Label>{DIVERGENCE_STATUS_LABEL.snoozed}</Label> : null} footer={footer}>
-        <Facts view={view} d={d} />
+        {(open) => <Facts view={view} d={d} open={open} />}
       </DivergenceCard>
       <RelatedCases view={view} token={token} navigate={navigate} d={d} />
     </section>
@@ -141,7 +157,7 @@ export function DoneDetail({ view, token, send, navigate, d, onDone }: Pick<Deta
             <AcceptForm mode="edit" view={view} send={send} d={d} onCancel={() => setEditing(false)} onDone={(m) => { setEditing(false); onDone(m); }} />
           </div>
         ) : null}>
-        <Facts view={view} d={d} />
+        <Facts view={view} d={d} open />
         {d.status === "declined" ? <p className={styles.outcome}>기각 사유: {d.declineReason ?? "없음"}</p> : null}
         {d.status === "merged" ? <p className={styles.outcome}>병합 대상: {target ? target.summary : "찾을 수 없는 항목"}</p> : null}
         {reopen.error ? <Note tone="error" onDismiss={reopen.clearError}>{reopen.error}</Note> : null}
