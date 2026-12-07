@@ -33,8 +33,10 @@ export function informErrors(d: InformDraft): { from?: string; to?: string; what
 export const informValid = (d: InformDraft) => Object.values(informErrors(d)).every((x) => !x);
 export const informPayload = (d: InformDraft): InformSpec => ({ fromId: d.fromId, toIds: d.toIds, what: d.what.trim() });
 
-export function InformFields({ view, value, onChange, showErrors }: { view: MeetingView; value: InformDraft; onChange: (v: InformDraft) => void; showErrors: boolean }) {
-  const id = useId();
+/** idPrefix: 입력 id 앞부분(첫 칸 "알리는 사람"은 `${idPrefix}-from`). 넘기지 않으면 useId. */
+export function InformFields({ view, value, onChange, showErrors, idPrefix }: { view: MeetingView; value: InformDraft; onChange: (v: InformDraft) => void; showErrors: boolean; idPrefix?: string }) {
+  const autoId = useId();
+  const id = idPrefix ?? autoId;
   const err = showErrors ? informErrors(value) : {};
   return (
     <fieldset className={styles.sub}>
@@ -79,9 +81,22 @@ function useFirstFocus<T extends HTMLElement>(enabled = true) {
 export const acceptFieldId = (divergenceId: string) => `${divergenceId}-accept-cat`;
 
 /**
+ * 고른 입력칸으로 그 선택이 그려진 커밋의 효과에서 한 번 포커스를 옮긴다(⋯ "요지 고치기"처럼 사용자가 직접 연 칸).
+ * 칸을 펼치면 수락 줄이 입력 뒤로 옮겨 가 누른 ⋯ 버튼이 다시 그려지므로, 포커스를 잃지 않게 연 칸으로 옮긴다. 프레임·지연에 기대지 않는다.
+ */
+function useFocusField(): (id: string) => void {
+  const [target, setTarget] = useState<{ id: string; seq: number } | null>(null);
+  useEffect(() => {
+    if (target) document.getElementById(target.id)?.focus();
+  }, [target]);
+  return (id: string) => setTarget((t) => ({ id, seq: (t?.seq ?? 0) + 1 }));
+}
+
+/**
  * accept: 갈린 지점 카드 바닥에 늘 펼쳐 둔 수락 양식(분류·경로 고르기 + 주 버튼 "수락"을 한 줄에). extra는 같은 줄의 보조 동작(기각),
  * menu는 ⋯ "이 항목 다른 동작"(병합·보류)이고 여기에 "요지 고치기"와(경로가 정보 공유면) "전달 내용 고치기"를 더한다.
  * 전달 내용은 AI가 준 값이 온전하면 접어 두고(카드의 사실 줄에 보인다), 비었거나 고치기를 고르면 펼친다. 입력은 그대로다.
+ * 입력(전달 내용·요지)이 펼쳐지면 수락 줄을 입력 뒤로 옮긴다: 보이는 순서와 DOM 순서가 같다(입력 → 수락, ui-rules 8절).
  * edit: 처리됨의 수락 항목 고치기(요지·전달 내용까지 펼침, 첫 칸에 포커스).
  */
 export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra, menu, menuLabel = "이 항목 다른 동작" }: FormBase & {
@@ -96,15 +111,19 @@ export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra, menu,
   const [tried, setTried] = useState(false);
   const action = useAction();
   const first = useFirstFocus<HTMLButtonElement>(mode === "edit");
+  const focusField = useFocusField();
   const id = useId();
+  const summaryId = `${id}-summary`;
+  const informId = `${id}-inform`;
   const summaryError = tried && !summary.trim() ? "요지를 적으세요." : null;
   const showInform = route === "inform" && (informOpen || !informValid(inform));
+  const expanded = showInform || editSummary;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTried(true);
-    if (!summary.trim()) { setEditSummary(true); return; }
-    if (route === "inform" && !informValid(inform)) { setInformOpen(true); return; }
+    if (!summary.trim()) { setEditSummary(true); focusField(summaryId); return; }
+    if (route === "inform" && !informValid(inform)) { setInformOpen(true); focusField(`${informId}-from`); return; }
     const ok = await action.run(() => send({
       type: "triage-divergence", divergenceId: d.id, action: mode, category, route, summary: summary.trim(),
       inform: route === "inform" ? informPayload(inform) : null, reason: null, mergeInto: null,
@@ -114,31 +133,35 @@ export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra, menu,
 
   const moreItems: OverflowItem[] = [
     ...(menu ?? []),
-    ...(!editSummary ? [{ label: "요지 고치기", hint: "갈림 문장을 고쳐서 수락합니다", onSelect: () => setEditSummary(true) }] : []),
-    ...(route === "inform" && !showInform ? [{ label: "전달 내용 고치기", hint: "누가 누구에게 무엇을 알릴지", onSelect: () => setInformOpen(true) }] : []),
+    ...(!editSummary ? [{ label: "요지 고치기", hint: "갈림 문장을 고쳐서 수락합니다", onSelect: () => { setEditSummary(true); focusField(summaryId); } }] : []),
+    ...(route === "inform" && !showInform ? [{ label: "전달 내용 고치기", hint: "누가 누구에게 무엇을 알릴지", onSelect: () => { setInformOpen(true); focusField(`${informId}-from`); } }] : []),
   ];
+
+  const acceptRow = mode === "accept" ? (
+    <div className={styles.actions}>
+      <Button id="triage-accept-submit" type="submit" variant="primary" loading={action.pending} aria-keyshortcuts="A">수락</Button>
+      {extra}
+      {moreItems.length > 0 ? <Overflow label={menuLabel} size="md" items={moreItems} /> : null}
+    </div>
+  ) : null;
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-label={mode === "accept" ? "수락: 분류와 경로 확정" : "수락한 항목 고치기"} id={mode === "accept" ? "triage-accept" : undefined}>
       {mode === "edit" ? <p className={styles.formTitle}>수락한 항목 고치기</p> : null}
-      <div className={mode === "accept" ? styles.decideRow : undefined}>
+      {/* 입력이 접혀 있으면 분류·경로와 수락 줄을 한 줄에(좁으면 줄 바꿈), 펼쳐지면 수락 줄은 입력 뒤(아래)로 */}
+      <div className={mode === "accept" && !expanded ? styles.decideRow : undefined}>
         <div className={styles.row2}>
           <Select ref={first} id={mode === "accept" ? acceptFieldId(d.id) : `${id}-cat`} label="분류" value={category} options={CATEGORY_OPTIONS} onValueChange={(nextValue) => setCategory(nextValue as DivergenceCategory)} />
           <Select id={`${id}-route`} label="경로" value={route} options={ROUTE_OPTIONS} onValueChange={(nextValue) => setRoute(nextValue as DivergenceRoute)} />
         </div>
-        {mode === "accept" ? (
-          <div className={styles.actions}>
-            <Button id="triage-accept-submit" type="submit" variant="primary" loading={action.pending} aria-keyshortcuts="A">수락</Button>
-            {extra}
-            {moreItems.length > 0 ? <Overflow label={menuLabel} size="md" items={moreItems} /> : null}
-          </div>
-        ) : null}
+        {expanded ? null : acceptRow}
       </div>
-      {showInform ? <InformFields view={view} value={inform} onChange={setInform} showErrors={tried} /> : null}
+      {showInform ? <InformFields view={view} value={inform} onChange={setInform} showErrors={tried} idPrefix={informId} /> : null}
       {editSummary ? (
-        <TextArea id={`${id}-summary`} label="요지" required rows={3} maxLength={1000} value={summary} error={summaryError} onChange={(e) => setSummary(e.target.value)} />
+        <TextArea id={summaryId} label="요지" required rows={3} maxLength={1000} value={summary} error={summaryError} onChange={(e) => setSummary(e.target.value)} />
       ) : null}
       {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
+      {expanded ? acceptRow : null}
       {mode === "edit" ? (
         <div className={styles.actions}>
           <Button type="submit" variant="primary" loading={action.pending}>고친 내용 저장</Button>
@@ -184,7 +207,8 @@ export function DeclineForm({ send, d, onDone, onCancel }: FormBase) {
 // ── 병합 ───────────────────────────────────────────────
 
 export function MergeForm({ view, send, d, onDone, onCancel }: FormBase) {
-  const targets = view.divergences.filter((x) => x.id !== d.id && (x.status === "candidate" || x.status === "accepted"));
+  // 서버는 같은 안건(회의 목적은 회의 목적끼리)의 후보·수락 항목에만 병합한다. 거부될 대상을 고르게 두지 않는다.
+  const targets = view.divergences.filter((x) => x.id !== d.id && x.agendaId === d.agendaId && (x.status === "candidate" || x.status === "accepted"));
   const [target, setTarget] = useState("");
   const [tried, setTried] = useState(false);
   const action = useAction();
@@ -203,7 +227,7 @@ export function MergeForm({ view, send, d, onDone, onCancel }: FormBase) {
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-labelledby={`${id}-title`}>
       <p id={`${id}-title`} className={styles.formTitle}>병합</p>
-      {targets.length === 0 ? <p className={styles.muted}>합칠 수 있는 후보나 수락 항목이 없습니다.</p> : (
+      {targets.length === 0 ? <p className={styles.muted}>같은 안건에 합칠 수 있는 후보나 수락 항목이 없습니다.</p> : (
         <Select ref={first} id={`${id}-target`} label="합칠 대상" required placeholder="고르세요" value={target} error={error} onValueChange={(nextValue) => setTarget(nextValue)}
           hint="이 항목의 인용·관련 참석자·사례가 대상에 더해지고, 이 항목은 '병합'으로 처리됩니다."
           options={targets.map((x) => ({ value: x.id, label: `[${DIVERGENCE_STATUS_LABEL[x.status]}] ${CATEGORY_LABEL[x.category]} · ${x.summary.length > 60 ? `${x.summary.slice(0, 60)}…` : x.summary}` }))} />

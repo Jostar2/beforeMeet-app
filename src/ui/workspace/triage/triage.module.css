@@ -1,17 +1,22 @@
-/* 분류함(E4 2차): 진행 한 줄(+ 직접 추가) → 탭(후보 n / 처리됨 n) → 고른 항목의 갈린 지점 카드(위) → 목록(아래).
-   카드가 화면 폭을 다 써서 근거 인용이 나란히 놓인다. 좁으면 같은 순서로 쌓인다. 글자 12·14·16·20, 굵기 400·600·700. */
+/* 분류함(E4 2차): 탭 머리(StageLead, 큰 문장 + 처리 결과가 드는 한 줄 설명 + 다음 행동) → 탭(후보 n / 처리됨 n)
+   → 고른 항목의 갈린 지점 카드(위) → 목록(아래). 카드가 화면 폭을 다 써서 근거 인용이 나란히 놓인다. 좁으면 같은 순서로 쌓인다.
+   글자 12·14·16·20, 굵기 400·600·700. */
 .tab { display: grid; gap: var(--space-3); min-width: 0; container-type: inline-size; }
 .layout { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 1fr); align-items: start; }
 .listCol { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
 .pane { display: grid; gap: var(--space-4); align-content: start; min-width: 0; }
 .muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 
-/* 맨 위 진행 한 줄 */
-.progress { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); min-width: 0; }
-.progressText { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
-.progressCount { font-weight: var(--weight-strong); }
+/* 탭 머리 한 줄 설명: 처리 결과(성공 아이콘 + 문장)가 같은 자리에 바뀌어 든다 */
+/* vertical-align: top — 아이콘이 들어와도 줄 높이(설명 줄 22)가 늘지 않게 기준선 정렬을 쓰지 않는다 */
+.leadStatus { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; vertical-align: top; }
+.noticeIcon { flex: none; color: var(--success-text); }
 .runLine { display: grid; gap: var(--space-2); justify-items: start; min-width: 0; }
 .runLine > :first-child { justify-self: stretch; }
+/* 후보를 다 처리한 뒤 후보 탭의 완료 한 줄(포커스를 받는 자리) */
+.queueDone { min-width: 0; border-radius: var(--radius-sm); }
+.queueDone:focus { outline: none; }
+.queueDone:focus-visible { outline: var(--focus); outline-offset: 4px; }
 
 /* 목록 행 */
 .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }

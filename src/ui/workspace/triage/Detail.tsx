@@ -82,7 +82,8 @@ export function Detail({ view, token, send, navigate, d, mode, setMode, onSnooze
   const snoozed = d.status === "snoozed";
   const footer = (
     <div className={styles.decide} role="group" aria-label="이 항목 처리">
-      <p className={styles.human}>{TRIAGE_TEXT.humanDecides}</p>
+      {/* 체험에서는 안내(4/5)가 "수락한 것만 브리프에 들어가고"를 이미 말해 뒤 절을 뺀다(같은 말을 한 화면에 두 번 쓰지 않는다). */}
+      <p className={styles.human}>{view.demo ? TRIAGE_TEXT.humanDecides : `${TRIAGE_TEXT.humanDecides} ${TRIAGE_TEXT.notInBrief}`}</p>
       {mode === "decline" ? <DeclineForm key={`d-${d.id}`} view={view} send={send} d={d} onDone={onDone} onCancel={() => setMode(null)} /> : null}
       {mode === "merge" ? <MergeForm key={`m-${d.id}`} view={view} send={send} d={d} onDone={onDone} onCancel={() => setMode(null)} /> : null}
       {mode === null ? (
@@ -134,7 +135,7 @@ export function DoneDetail({ view, token, send, navigate, d, onDone }: Pick<Deta
     <section id={d.id} tabIndex={-1} className={styles.detail} aria-labelledby={headingId}>
       <DivergenceCard view={view} d={d} size="lg" level={2} headingId={headingId} titleAction={titleAction}
         status={<Label tone={d.status === "accepted" ? "success" : "neutral"}>{DIVERGENCE_STATUS_LABEL[d.status]}</Label>}
-        meta={by ? [`${by.role} 확정 · ${by.name}${by.at ? ` · ${by.at}` : ""}`] : []}
+        meta={by ? [`${by.role} 확정 · ${by.name}`, by.at && d.triagedAt ? <time key="at" dateTime={d.triagedAt}>{by.at}</time> : null] : []}
         footer={editing ? (
           <div className={styles.decide}>
             <AcceptForm mode="edit" view={view} send={send} d={d} onCancel={() => setEditing(false)} onDone={(m) => { setEditing(false); onDone(m); }} />

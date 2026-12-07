@@ -9,11 +9,12 @@
 .meta { min-width: 0; }
 .status { margin-left: auto; display: inline-flex; }
 
-.titleRow { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; }
-.sentence { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--ink); overflow-wrap: anywhere; word-break: keep-all; }
+/* 문장과 오른쪽 동작(처리됨의 고치기·⋯). 문장 폭이 260px보다 좁아지면(390) 동작은 문장 아래 줄로 내려간다(문장 폭을 지킨다). */
+.titleRow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.sentence { flex: 1 1 260px; min-width: 0; margin: 0; color: var(--ink); overflow-wrap: anywhere; word-break: keep-all; }
 .lg .sentence { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
-.md .sentence { font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); }
-.titleAction { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
+.md .sentence { font-size: var(--text-md); line-height: 1.5; font-weight: var(--weight-strong); }
+.titleAction { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; margin-left: auto; }
 
 .warn { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
 
@@ -25,7 +26,8 @@
 .flag { color: var(--attention-text); }
 .confirmed { color: var(--muted); }
 .moreToggle {
-  justify-self: start; min-height: 32px; padding: 0 var(--space-1); margin: 0 calc(-1 * var(--space-1)); border: 0; border-radius: var(--radius-sm);
+  --toggle-h: 32px;
+  justify-self: start; min-height: var(--toggle-h); padding: 0 var(--space-1); margin: 0 calc(-1 * var(--space-1)); border: 0; border-radius: var(--radius-sm);
   background: transparent; color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); text-align: left;
   transition: color var(--duration-hover) var(--ease-out);
 }
@@ -36,7 +38,8 @@
 .under { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-1) var(--space-4); min-width: 0; }
 .underMain { flex: 1 1 320px; min-width: 0; }
 .underSide { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); flex: 0 1 auto; margin-left: auto; }
-.underSide .moreToggle { margin: -7px 0 0; }
+/* 누름 영역(32)은 지키고 글자 줄을 사실 줄 첫 줄(12/18)에 맞춘다: 위로 (32 - 18) / 2 */
+.underSide .moreToggle { margin: calc((var(--lh-meta) - var(--toggle-h)) / 2) 0 0; }
 
 /* 바닥: 사람이 하는 일. lg는 구분선 위 */
 .footer { display: grid; gap: var(--space-3); min-width: 0; }

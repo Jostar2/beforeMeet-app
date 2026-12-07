@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Divergence } from "@/domain/types";
 import type { AiRunView, RefView } from "@/domain/view-types";
-import { compareRunState, progressText, quoteSource, splitMarkOf, splitQuotes, triageProgress } from "@/ui/workspace/triage/model";
+import { allClassified, briefNextOf, compareRunState, progressText, quoteSource, splitMarkOf, splitQuotes, triageProgress } from "@/ui/workspace/triage/model";
 
 const div = (over: Partial<Divergence>): Divergence => ({
   id: "div_1", meetingId: "m", agendaId: "agd_1", caseIds: ["case_1"], category: "constraint", summary: "요지", participantIds: ["p_pm", "p_be"],
@@ -25,8 +25,22 @@ const ref = (over: Partial<RefView> & Pick<RefView, "ref">): RefView => ({
 test("triageProgress: 처리함은 수락·기각·병합, 남은 것은 후보와 보류", () => {
   const p = triageProgress([div({ status: "accepted" }), div({ status: "declined" }), div({ status: "merged" }), div({ status: "candidate" }), div({ status: "snoozed" })]);
   assert.deepEqual(p, { total: 5, classified: 3, left: 2, snoozed: 1 });
-  assert.equal(progressText(p), "갈린 지점 5개 중 3개 분류함");
-  assert.equal(progressText(triageProgress([div({ status: "accepted" })])), "갈린 지점 1개 모두 분류함");
+  assert.equal(progressText(p), "후보 5개 중 3개 분류함");
+  assert.equal(allClassified(p), false);
+  const done = triageProgress([div({ status: "accepted" })]);
+  assert.equal(progressText(done), "모두 분류했습니다");
+  assert.equal(allClassified(done), true);
+  // 갈린 지점이 0개(바꿔 말하기 거절 신호만 있거나 직접 추가를 연 때): 진행도 "모두 분류"도 지어내지 않는다
+  const none = triageProgress([]);
+  assert.equal(allClassified(none), false);
+  assert.equal(progressText(none), "갈린 지점 후보가 없습니다");
+});
+
+test("briefNextOf: 모두 분류한 뒤 브리프 쪽 다음 행동은 서버의 브리프 상태로만 정한다", () => {
+  const published = { id: "bv_1", version: 1, content: {} as never, organizerNote: null, publishedBy: "p_pm", publishedAt: "2026-12-01T00:00:00Z" };
+  assert.equal(briefNextOf({ brief: { published: null, draft: null, draftDiffersFromPublished: false } }), "publish");
+  assert.equal(briefNextOf({ brief: { published, draft: null, draftDiffersFromPublished: true } }), "republish");
+  assert.equal(briefNextOf({ brief: { published, draft: null, draftDiffersFromPublished: false } }), "current", "게시본 그대로면 브리프로 보내지 않는다");
 });
 
 test("compareRunState: 안건마다 최신 실행만 본다. 실행 중이면 active, 최신이 실패했고 그 안건의 갈린 지점이 없으면 failed", () => {

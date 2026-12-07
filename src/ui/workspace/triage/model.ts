@@ -4,6 +4,7 @@ import { refKey } from "@/domain/ids";
 import type { Divergence, Ref } from "@/domain/types";
 import type { AiRunView, MeetingView, RefView } from "@/domain/view-types";
 import { latestRun } from "../../format";
+import { TRIAGE_TEXT } from "../../labels";
 import { splitLabel } from "../cases/model";
 
 const CLASSIFIED = new Set<Divergence["status"]>(["accepted", "declined", "merged"]);
@@ -24,9 +25,27 @@ export function triageProgress(divergences: readonly Pick<Divergence, "status">[
   return { total: divergences.length, classified, left: divergences.length - classified, snoozed };
 }
 
-/** 진행 한 줄: "갈린 지점 3개 중 1개 분류함". 모두 처리했으면 "갈린 지점 3개 모두 분류함". */
+/**
+ * 탭 머리 큰 문장: "후보 3개 중 1개 분류함", 모두 처리했으면 "모두 분류했습니다", 갈린 지점이 하나도 없으면 "갈린 지점 후보가 없습니다".
+ * 진행을 지어내지 않는다: 갈린 지점이 0개면(신호만 있거나 직접 추가를 연 때) 진행 수도 "모두 분류"도 쓰지 않는다.
+ */
 export function progressText(p: TriageProgress): string {
-  return p.left === 0 ? `갈린 지점 ${p.total}개 모두 분류함` : `갈린 지점 ${p.total}개 중 ${p.classified}개 분류함`;
+  if (p.total === 0) return TRIAGE_TEXT.leadNone;
+  return p.left === 0 ? TRIAGE_TEXT.leadAllDone : TRIAGE_TEXT.leadProgress(p.total, p.classified);
+}
+
+/** 모두 분류함: 갈린 지점이 1개 이상이고 남은 후보(보류 포함)가 없다. */
+export const allClassified = (p: TriageProgress): boolean => p.total > 0 && p.left === 0;
+
+export type BriefNext = "publish" | "republish" | "current";
+
+/**
+ * 모두 분류한 뒤 브리프 쪽 다음 행동. 게시본이 없으면 게시, 게시 뒤 분류가 바뀌었으면 다시 게시, 그대로면 할 일이 없다(current).
+ * 서버가 준 brief 상태만 본다(끝난 단계를 다음 행동으로 안내하지 않는다).
+ */
+export function briefNextOf(view: Pick<MeetingView, "brief">): BriefNext {
+  if (!view.brief.published) return "publish";
+  return view.brief.draftDiffersFromPublished ? "republish" : "current";
 }
 
 export interface CompareRunState {

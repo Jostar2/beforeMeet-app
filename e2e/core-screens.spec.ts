@@ -1,8 +1,8 @@
 // 핵심 화면 단언(docs/spec/screens.md 개요 "공개 전 현황", 사례 "갈린 지점").
 // - 공개 전: 누가 냈는지와 수만 보이고, 남의 답 내용은 화면(DOM)에 없다. 공개 조건 문장은 안건마다 한 번.
 // - 공개 뒤: 갈린 지점이 근거로 인용한 답 칸에만 "갈림"이 붙는다(고정 응답 1번 후보 = 첫 답 PM, 세 번째 답 백엔드).
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { cmd, getView, seedMeeting } from "./helpers";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { chooseByKeyboard, cmd, expectAcceptInFirstScreen, getView, seedMeeting, type SeededPerson } from "./helpers";
 
 const CONDITION = "답할 사람이 모두 내거나 여는 사람이 먼저 공개하면 한꺼번에 열립니다.";
 
@@ -51,6 +51,7 @@ test("공개 전 현황과 잠긴 사례: 수·이름만 있고 답 내용은 DO
 });
 
 test("공개 뒤 갈린 지점: 근거로 인용된 답 칸에만 '갈림'이 붙는다", async ({ page, request }) => {
+  test.setTimeout(240_000);
   const seeded = await seedMeeting(request, "triaged");
   const [pm, design, backend, infra] = seeded.participants;
   const header = (p: Page | Locator, who: { roleLabel: string; name: string }) => p.getByRole("columnheader", { name: new RegExp(`^${who.roleLabel} · ${who.name}`) });
@@ -99,4 +100,158 @@ test("공개 뒤 갈린 지점: 근거로 인용된 답 칸에만 '갈림'이 �
   await expect(detailToggle).toHaveAttribute("aria-expanded", "false");
   await detailToggle.click();
   await expect(cardQuotes.filter({ hasText: "본인 확정" })).toHaveCount(2);
+
+  // 같은 씨앗 회의로 분류함 흐름을 이어서 본다(e2e 서버의 회의 만들기 한도 때문에 회의를 새로 만들지 않는다).
+  await triageFlows(page, request, pm);
 });
+
+type TriageItem = { id: string; status: string; summary: string; mergedInto: string | null; inform: { what: string } | null };
+const NO_ARGS = { category: null, route: null, summary: null, inform: null, reason: null, mergeInto: null } as const;
+
+/**
+ * 분류함(여는 사람): 연속 수락이 첫 화면 안에서 끊기지 않고, 끝나면 완료 상태, ⋯ 동작은 키보드로 닿으며, 상태 4종이 보인다.
+ * 처리된 항목을 되돌려 가며 본다. 고정 응답의 갈린 지점은 3개: 한 참석자만 아는 제약(정보 공유), 무엇을 앞에 둘지(회의에서 정함), 회의 목적(목적 확인).
+ */
+async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPerson) {
+  const items = async () => (await getView(request, pm.token)).divergences as unknown as TriageItem[];
+  const reopenAll = async () => {
+    for (const d of (await items()).filter((x) => x.status !== "candidate" && x.status !== "merged")) {
+      await cmd(request, pm.token, { type: "triage-divergence", divergenceId: d.id, ...NO_ARGS, action: "reopen" });
+    }
+  };
+  const lead = page.locator("#triage-lead");
+  const tabRow = page.locator("#triage-tab-queue");
+
+  await test.step("1440×900에서 후보 3개를 잇달아 수락: 수락 버튼은 매번 첫 화면 안(여백 40px 이상), 처리 결과가 머리를 늘리지 않는다", async () => {
+    await reopenAll();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${pm.link}?tab=triage`);
+    await expect(lead).toContainText("후보 3개 중 0개 분류함");
+    const tabY = (await tabRow.boundingBox())?.y ?? -1;
+    for (let n = 1; n <= 3; n += 1) {
+      await expectAcceptInFirstScreen(page, `일반 회의 수락 ${n}`);
+      await page.locator("#triage-accept-submit").click();
+      await expect(lead.getByRole("status")).toHaveText("수락했습니다. 브리프에 들어갑니다.");
+      await expect(lead.getByRole("heading", { level: 2 })).toHaveText(n < 3 ? `후보 3개 중 ${n}개 분류함` : "모두 분류했습니다");
+      expect((await tabRow.boundingBox())?.y, `수락 ${n} 뒤 탭 줄이 밀리지 않는다`).toBe(tabY);
+      // 누른 수락 버튼이 사라지면 포커스는 다음 카드(마지막이면 완료 한 줄)로
+      if (n < 3) await expect(page.locator("section:focus")).toHaveCount(1);
+    }
+    // 마지막 후보를 처리한 직후: 빈 패널이 아니라 완료 한 줄 + 처리됨으로 가는 버튼, 머리의 다음 행동은 브리프(게시 전)
+    const queueDone = page.locator("#triage-queue-done");
+    await expect(queueDone).toContainText("남은 후보가 없습니다.");
+    await expect(queueDone).toBeFocused();
+    await expect(lead.getByRole("button", { name: "브리프 탭으로 가기" })).toBeVisible();
+    await queueDone.getByRole("button", { name: "처리됨 3개 보기" }).click();
+    await expect(page.getByRole("tab", { name: /^처리됨/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("section:focus")).toHaveCount(1);
+  });
+
+  await test.step("브리프를 게시한 뒤에는 끝난 단계를 다음 행동으로 안내하지 않는다", async () => {
+    const draft = (await getView(request, pm.token)).brief.draft;
+    await cmd(request, pm.token, { type: "publish-brief", organizerNote: "회의 첫 10분은 브리프를 읽습니다.", expectedInputHash: draft?.inputHash ?? "" });
+    await page.reload();
+    await expect(lead.getByRole("heading", { level: 2 })).toHaveText("모두 분류했습니다");
+    await expect(lead).toContainText("게시한 브리프 v1에 반영되어 있습니다.");
+    await expect(lead.getByRole("button", { name: "브리프 탭으로 가기" })).toHaveCount(0);
+  });
+
+  await test.step("목록에서 고르면 카드로 포커스, ⋯ 뒤 동작(요지 고치기·전달 내용 고치기·보류·병합)은 키보드로 닿고 같은 명령을 보낸다", async () => {
+    await reopenAll();
+    await page.goto(`${pm.link}?tab=triage`);
+    const all = await items();
+    const constraint = all.find((d) => d.summary.includes("한 참석자만 아는 제약"))!;
+    const priority = all.find((d) => d.summary.includes("무엇을 앞에 둘지"))!;
+    const goal = all.find((d) => d.summary.includes("회의 목적"))!;
+    const pick = async (d: TriageItem) => {
+      await page.getByRole("region", { name: "분류할 항목" }).getByRole("button").filter({ hasText: d.summary.slice(8, 24) }).click();
+      const card = page.locator(`section[id="${d.id}"]`);
+      await expect(card, "목록에서 고르면 그 카드로 포커스").toBeFocused();
+      expect((await card.boundingBox())?.y ?? -1, "카드 머리가 화면 안").toBeGreaterThanOrEqual(0);
+      return card;
+    };
+    const more = (card: Locator) => card.getByRole("button", { name: "이 항목 다른 동작" });
+
+    // 요지 고치기: 요지 칸이 열리고 포커스, 칸 다음 Tab이 곧 수락(입력 → 수락 순서)
+    let card = await pick(priority);
+    await chooseByKeyboard(page, more(card), /요지 고치기/, "요지 고치기");
+    const summaryBox = card.getByLabel("요지");
+    await expect(summaryBox).toBeFocused();
+    await summaryBox.fill("결제 확인 중 화면과 다시 결제 막기 중 무엇을 먼저 둘지가 갈린다.");
+    await page.keyboard.press("Tab");
+    await expect(card.getByRole("button", { name: "수락", exact: true })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await items()).find((d) => d.id === priority.id)).toMatchObject({ status: "accepted", summary: "결제 확인 중 화면과 다시 결제 막기 중 무엇을 먼저 둘지가 갈린다." });
+
+    // 전달 내용 고치기: 전달 내용 입력이 열리고 그 안으로 포커스, 고친 내용으로 수락
+    card = await pick(constraint);
+    await chooseByKeyboard(page, more(card), /전달 내용 고치기/, "전달 내용 고치기");
+    const informFields = card.getByRole("group", { name: /정보 공유/ });
+    await expect(informFields.locator(":focus")).toHaveCount(1);
+    await informFields.getByLabel("무엇을").fill("결제사 응답은 최대 30초까지 늦을 수 있다는 한도");
+    await card.getByRole("button", { name: "수락", exact: true }).click();
+    await expect.poll(async () => (await items()).find((d) => d.id === constraint.id)).toMatchObject({ status: "accepted", inform: { what: "결제사 응답은 최대 30초까지 늦을 수 있다는 한도" } });
+
+    // 보류 → 보류 풀기 → 수락
+    card = await pick(goal);
+    await chooseByKeyboard(page, more(card), /^보류/, "보류");
+    await expect.poll(async () => (await items()).find((d) => d.id === goal.id)?.status).toBe("snoozed");
+    card = page.locator(`section[id="${goal.id}"]`);
+    await chooseByKeyboard(page, more(card), /보류 풀기/, "보류 풀기");
+    await expect.poll(async () => (await items()).find((d) => d.id === goal.id)?.status).toBe("candidate");
+    await card.getByRole("button", { name: "수락", exact: true }).click();
+    await expect(page.locator("#triage-queue-done")).toContainText("남은 후보가 없습니다.");
+
+    // 병합: 같은 안건의 수락 항목만 대상으로 보이고, 고르면 이 항목은 병합으로 처리된다(정보 공유 항목을 다시 후보로 돌려서)
+    await cmd(request, pm.token, { type: "triage-divergence", divergenceId: constraint.id, ...NO_ARGS, action: "reopen" });
+    await page.reload();
+    card = page.locator(`section[id="${constraint.id}"]`);
+    await expect(card).toBeVisible();
+    await card.focus();
+    await chooseByKeyboard(page, more(card), /^병합/, "병합");
+    await card.getByLabel("합칠 대상").click();
+    await expect(page.getByRole("option", { name: /회의 목적/ }), "다른 안건(회의 목적)의 항목은 대상에 없다").toHaveCount(0);
+    await page.getByRole("option", { name: /무엇을 먼저 둘지/ }).click();
+    await card.getByRole("button", { name: "병합", exact: true }).click();
+    await expect.poll(async () => (await items()).find((d) => d.id === constraint.id)).toMatchObject({ status: "merged", mergedInto: priority.id });
+    await expect(page.locator("#triage-queue-done")).toContainText("남은 후보가 없습니다.");
+  });
+
+  await test.step("상태: 찾았는데 0개(빈 상태), 찾기 실패(다시 찾기 / 운영자 조치), 찾는 중(자리 표시)", async () => {
+    type RunJson = { id: string; stage: string; targetId: string | null; status: string; error: string | null; retryable: boolean; finishedAt: string | null };
+    const shape = async (mutate: (v: { divergences: unknown[]; paraphrases: unknown[]; runs: RunJson[] }) => void) => {
+      await page.unroute("**/api/view");
+      await page.route("**/api/view", async (route) => {
+        const res = await route.fetch();
+        const json = (await res.json()) as { view?: { divergences: unknown[]; paraphrases: unknown[]; runs: RunJson[] } };
+        if (json.view) mutate(json.view);
+        await route.fulfill({ response: res, json });
+      });
+      await page.goto(`${pm.link}?tab=triage`);
+    };
+    const withRun = (over: Partial<RunJson>) => (v: { divergences: unknown[]; paraphrases: unknown[]; runs: RunJson[] }) => {
+      const base = v.runs.find((r) => r.stage === "compare" && r.targetId !== null)!;
+      v.divergences = [];
+      v.paraphrases = [];
+      v.runs = [...v.runs.filter((r) => r.stage !== "compare"), { ...base, id: "run_e2e_state", ...over }];
+    };
+
+    await shape((v) => { v.divergences = []; v.paraphrases = []; });
+    await expect(page.getByText("찾은 갈린 지점이 없습니다")).toBeVisible();
+    await expect(page.getByRole("button", { name: "사례 탭으로 가기" })).toBeVisible();
+
+    await shape(withRun({ status: "failed", error: "갈린 지점을 찾지 못했습니다. 잠시 뒤 다시 시도하세요.", retryable: true }));
+    const failure = page.getByRole("alert").filter({ hasText: "갈린 지점을 찾지 못했습니다" });
+    await expect(failure).toContainText("잠시 뒤 다시 시도하세요.");
+    await expect(failure.getByRole("button", { name: "사례 탭에서 다시 찾기" })).toBeVisible();
+
+    await shape(withRun({ status: "failed", error: "운영자가 AI 설정을 확인해야 합니다.", retryable: false }));
+    await expect(failure).toContainText("운영자가 AI 설정을 확인해야 합니다.");
+    await expect(failure.getByRole("button", { name: "사례 탭에서 다시 찾기" })).toHaveCount(0);
+    await expect(failure.getByRole("button", { name: "사례 탭으로 가기" })).toBeVisible();
+
+    await shape(withRun({ status: "running", error: null, finishedAt: null }));
+    await expect(page.getByRole("status").filter({ hasText: "갈린 지점을 찾는 중입니다." })).toBeVisible();
+    await page.unroute("**/api/view");
+  });
+}
