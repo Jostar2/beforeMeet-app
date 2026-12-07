@@ -24,6 +24,7 @@ import { caseLockEntries, clip } from "./cases/model";
 import { LockBoard } from "./cases/LockBoard";
 import { OwnLinkNotice } from "./OwnLink";
 import { useFocusTarget } from "./overview/hooks";
+import { SyntheticMark } from "../demo/SyntheticMark";
 import { INTENT_ADD_AGENDA, INTENT_ADD_PERSON, INTENT_EDIT_MEETING, isOverviewIntent } from "./overview/intents";
 import { timelineLines } from "./overview/timeline";
 import type { TabProps } from "./types";
@@ -39,12 +40,14 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
 
   return (
     <div className={styles.overview}>
-      {view.me.isOrganizer ? <SendLinks view={view} send={send} /> : <OwnLinkNotice view={view} token={token} send={send} />}
+      {/* 체험 회의: 합성 참석자에게는 링크가 없고(발급·재발급은 서버가 거부한다) 방문자 혼자 진행하므로 링크 보내기를 두지 않는다. */}
+      {view.demo ? null : view.me.isOrganizer ? <SendLinks view={view} send={send} /> : <OwnLinkNotice view={view} token={token} send={send} />}
       <div className={styles.cols}>
         <div className={styles.main}>
           <TodoSection view={view} navigate={navigate} />
           <LockSection view={view} />
-          <CollectionSection view={view} send={send} navigate={navigate} />
+          {/* 직접 답변 수집·정렬·Slack 알림은 체험 회의에서 쓰지 않는다(체험은 입장 카드와 사례로 진행). */}
+          {view.demo ? null : <CollectionSection view={view} send={send} navigate={navigate} />}
           <AgendaSection view={view} send={send} adding={addingAgenda} onAddingChange={setAddingAgenda} />
           <ParticipantsSection view={view} send={send} adding={addingPerson} onAddingChange={setAddingPerson} />
         </div>
@@ -189,7 +192,7 @@ function TimelineSection({ view }: Pick<TabProps, "view">) {
   const older = groups.slice(TIMELINE_FIRST);
   const olderCount = older.reduce((n, g) => n + g.count, 0);
   const item = (l: (typeof groups)[number]) => (
-    <TimelineItem key={l.id} actor={l.actor} time={<TooltipText title={formatDateTime(l.at)}>{formatRelative(l.at, now)}{l.private ? " · 나만 보임" : ""}</TooltipText>} dateTime={l.at}>
+    <TimelineItem key={l.id} actor={l.synthetic ? <>{l.actor}<SyntheticMark /></> : l.actor} time={<TooltipText title={formatDateTime(l.at)}>{formatRelative(l.at, now)}{l.private ? " · 나만 보임" : ""}</TooltipText>} dateTime={l.at}>
       {l.text}{l.count > 1 ? <span className={styles.repeat}> ×{l.count}</span> : null}
     </TimelineItem>
   );

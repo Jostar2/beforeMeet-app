@@ -26,6 +26,7 @@ import { WorkspaceHeader } from "./WorkspaceHeader";
 import { useAiEstimateGate } from "./AiEstimateGate";
 import { resolveFocusId } from "./lock";
 import { OwnLinkRotated } from "./OwnLink";
+import { DemoGuide } from "../demo/DemoGuide";
 import type { TabProps } from "./types";
 import styles from "./Workspace.module.css";
 
@@ -47,12 +48,14 @@ export function Workspace({ token }: { token: string }) {
   const { view, error, send, reload, loadedAt } = state;
 
   // 뷰가 오면 이 브라우저의 "내 회의"에 저장(처음 연 참석자 링크도 저장된다). 제목·역할이 바뀌면 메타를 고친다.
+  // 체험 회의면 보관 기한도 함께 저장한다(홈의 "이어서 하기"와 목록의 "체험" 표시).
   const meetingId = view?.meeting.id;
   const title = view?.meeting.title;
   const roleLabel = view?.me.roleLabel;
+  const demoExpiresAt = view?.demo?.expiresAt;
   useEffect(() => {
-    if (meetingId && title !== undefined && roleLabel !== undefined) saveLink({ token, meetingId, title, roleLabel });
-  }, [token, meetingId, title, roleLabel]);
+    if (meetingId && title !== undefined && roleLabel !== undefined) saveLink({ token, meetingId, title, roleLabel, ...(demoExpiresAt ? { demoExpiresAt } : {}) });
+  }, [token, meetingId, title, roleLabel, demoExpiresAt]);
 
   useEffect(() => {
     if (title) document.title = `${title} — beforeMeet`;
@@ -68,7 +71,7 @@ export function Workspace({ token }: { token: string }) {
   }
 
   return (
-    <AppShell testMode={view.testMode}>
+    <AppShell testMode={view.testMode} demo={view.demo}>
       <LoadedWorkspace view={view} token={token} send={send} reload={reload} error={error} loadedAt={loadedAt} />
     </AppShell>
   );
@@ -77,14 +80,15 @@ export function Workspace({ token }: { token: string }) {
 function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }: {
   view: MeetingView; token: string; send: TabProps["send"]; reload: () => Promise<void>; error: ApiError | null; loadedAt: number | null;
 }) {
-  // AI 명령은 처리량 예상을 보여 주고 확인을 받은 뒤 보낸다.
-  const { send, dialog: estimateDialog } = useAiEstimateGate(token, rawSend);
+  // AI 명령은 처리량 예상을 보여 주고 확인을 받은 뒤 보낸다. 체험 회의는 AI를 부르지 않고 계량하지 않으므로(재생) 확인 창 없이 보낸다.
+  const { send, dialog: estimateDialog } = useAiEstimateGate(token, rawSend, { skip: !!view.demo });
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const urlTab = searchParams.get("tab");
 
-  const allowed = TAB_ORDER.filter((t) => t !== "triage" || view.me.isOrganizer);
+  // 분류함은 여는 사람만. 체험 회의에는 정렬 탭이 없다(직접 답변 정렬은 재생할 결과가 없어 서버가 거부한다).
+  const allowed = TAB_ORDER.filter((t) => (t !== "triage" || view.me.isOrganizer) && (t !== "align" || !view.demo));
   const fromUrl: WorkspaceTab = isTab(urlTab) && allowed.includes(urlTab) ? urlTab : "overview";
 
   // 화면 상태는 바로 바꾸고 URL은 뒤따라 맞춘다. 뒤로 가기 등으로 URL이 바뀌면 그 값을 따른다.
@@ -130,6 +134,7 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
       ) : null}
       <div className={styles.tabs}>
         <Tabs items={items} value={tab} onChange={(v) => changeTab(v)} label="회의 작업공간" idPrefix="ws">
+          {view.demo ? <DemoGuide view={view} tab={tab} navigate={navigate} /> : null}
           <Content key={`${tab}:${focus.seq}`} view={view} token={token} send={send} navigate={navigate} focusId={focus.id} />
         </Tabs>
       </div>

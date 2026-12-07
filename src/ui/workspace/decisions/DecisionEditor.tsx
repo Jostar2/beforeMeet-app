@@ -357,7 +357,7 @@ function ApprovePanel({ decision, reasons, busy, confirming, setConfirming, onAp
   const locked = reasons.length > 0;
 
   return (
-    <div className={styles.approve}>
+    <div className={styles.approve} id={`decision-approve-${decision.id}`}>
       <div className={styles.actionsRow}>
         <Button variant="primary" icon={<Stamp size={14} aria-hidden="true" />} disabled={locked} aria-describedby={locked ? reasonId : undefined} onClick={() => setConfirming(true)}>
           {`판 ${decision.revision} 승인`}

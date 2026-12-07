@@ -121,7 +121,7 @@ function SubmitBar({ view, send, onSubmitted }: Pick<TabProps, "view" | "send"> 
   const lockId = useId();
 
   return (
-    <div className={styles.submitBar}>
+    <div className={styles.submitBar} id="stance-submit">
       {locked ? (
         <div id={lockId}>
           <p className={styles.humanText}>아직 제출할 수 없습니다</p>

@@ -37,8 +37,12 @@ export function EstimateBody({ estimate }: { estimate: UsageEstimate }) {
   );
 }
 
-/** send를 감싼다. AI 명령이면 예상 → 확인 → 보내기. 다른 명령은 그대로. */
-export function useAiEstimateGate(token: string, send: TabProps["send"]): { send: TabProps["send"]; dialog: ReactNode } {
+/**
+ * send를 감싼다. AI 명령이면 예상 → 확인 → 보내기. 다른 명령은 그대로.
+ * skip: 확인 창 없이 그대로 보낸다(체험 회의: AI를 부르지 않고 미리 준비한 결과를 재생하며 처리량을 계량하지 않는다).
+ */
+export function useAiEstimateGate(token: string, send: TabProps["send"], options: { skip?: boolean } = {}): { send: TabProps["send"]; dialog: ReactNode } {
+  const skip = !!options.skip;
   const [state, setState] = useState<{ estimate: UsageEstimate } | null>(null);
   const resolver = useRef<((ok: boolean) => void) | null>(null);
 
@@ -49,7 +53,7 @@ export function useAiEstimateGate(token: string, send: TabProps["send"]): { send
   };
 
   const gated = useCallback(async <R,>(command: Command): Promise<R> => {
-    if (!isAiCommand(command)) return send<R>(command);
+    if (skip || !isAiCommand(command)) return send<R>(command);
     const estimate = await estimateCommand(token, command);
     // 한도에 막히면 확인 창 없이 실행할 때와 같은 문장으로 거부한다(탭이 Alert로 보인다).
     if (estimate.blocked) throw new ApiError(estimate.blocked.code, estimate.blocked.message, estimate.blocked.code === "invalid" ? 422 : 429);
@@ -59,7 +63,7 @@ export function useAiEstimateGate(token: string, send: TabProps["send"]): { send
     });
     if (!ok) throw cancelled();
     return send<R>(command);
-  }, [token, send]) as TabProps["send"];
+  }, [token, send, skip]) as TabProps["send"];
 
   const dialog = (
     <Dialog open={state !== null} title="AI 실행 전 확인" confirmLabel="실행" onConfirm={() => close(true)} onCancel={() => close(false)}>
