@@ -33,6 +33,7 @@
 @media (min-width: 1280px) { .workspace .goal { display: none; } }
 /* 좁은 화면: 제목 24 → 상태·"회의 정보" 줄 32 → AI 안내 한 줄 18 */
 @media (max-width: 540px) {
+  .workspace { margin-top: -20px; }
   .wsHead { display: grid; gap: 0; }
   .workspace .title { height: 24px; }
   .workspace .label { height: 32px; line-height: 32px; }
