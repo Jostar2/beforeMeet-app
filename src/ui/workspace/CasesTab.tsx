@@ -1,5 +1,5 @@
 "use client";
-// 담당: B2. 명세: docs/spec/screens.md "사례" (Example Mapping 보드, FigJam 봉인 투표, Polis 참여 화면)
+// 담당: B2. 명세: docs/spec/screens.md "사례" (Example Mapping 보드, FigJam 비공개 투표, Polis 참여 화면)
 // 화면 규칙(ui-rules 1·6절): 탭 맨 위에 "지금 상태 한 줄 + 다음 행동 1개"(진한 주 버튼은 이것 하나), 아래에 안건별 섹션.
 // 다른 안건의 할 일은 그 안건 안에 상자 없는 한 줄과 보조 버튼으로. 참고 자료(입장 카드, 회의 목적 비교)는 접는다.
 import { Sparkles, Search, Target } from "lucide-react";
@@ -12,12 +12,13 @@ import { EmptyState } from "../kit/EmptyState";
 import { NextAction } from "../kit/NextAction";
 import { RunStatus } from "../kit/RunStatus";
 import { latestRun } from "../format";
+import { LOCK_TEXT } from "../labels";
 import { answerFieldId } from "./cases/AnswerPanel";
 import { AgendaBoard, isBusy, TriageLink } from "./cases/AgendaBoard";
 import { CaseDialogs, type CaseDialog } from "./cases/CaseCard";
 import styles from "./cases/cases.module.css";
 import { useAction, useFocusTarget } from "./cases/hooks";
-import { agendaStepOf, clip, needsMyAnswer, tabStep, visibleSharedCards, type AgendaStep } from "./cases/model";
+import { agendaStepOf, caseSplits, clip, needsMyAnswer, tabStep, visibleSharedCards, type AgendaStep } from "./cases/model";
 import { useAgendaRuns, type AgendaRuns } from "./cases/runs";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
@@ -104,7 +105,7 @@ function topAction({ view, top, runs, token, navigate, onAnswer, onOpenDraft, on
   const start = (stage: "cases" | "compare") => { if (agendaId) { onRun(); runs.start(stage, agendaId); } };
   switch (step.kind) {
     case "answer":
-      return { status: `답할 사례 ${step.count}개`, detail: "답은 봉인됩니다. 답할 사람이 모두 내면 한꺼번에 공개됩니다.", tone: "human",
+      return { status: `답할 사례 ${step.count}개`, detail: LOCK_TEXT.peerNote, tone: "human",
         action: <Button variant="primary" size="sm" onClick={onAnswer}>답하기</Button> };
     case "generate":
       return { status: `${where}사례 없음 · 다음: AI로 사례 만들기`, detail: `${question} · 이 안건의 공유된 입장 카드만 씁니다.`, tone: "default",
@@ -118,9 +119,13 @@ function topAction({ view, top, runs, token, navigate, onAnswer, onOpenDraft, on
     case "triage":
       return { status: `${where}갈린 지점 후보 ${step.candidates}개 · 다음: 분류`, detail: question, tone: "default", action: <TriageLink token={token} navigate={navigate} /> };
     case "wait":
-      return { status: `봉인된 사례 ${step.open}개 · 답을 기다리는 중`, detail: "답할 사람이 모두 내면 자동으로 공개됩니다.", tone: "done" };
-    case "done":
-      return { status: "지금 할 일 없음", detail: "사례를 펼치면 역할별 답을 나란히 봅니다.", tone: "done" };
+      // 공개 조건 문장은 잠긴 사례가 있는 안건 위에 한 번 둔다(AgendaBoard).
+      return { status: LOCK_TEXT.waiting(step.open), tone: "done" };
+    case "done": {
+      // 갈린 사례 수(서버·AI가 준 갈린 지점이 걸린 사례)
+      const diverged = view.cases.filter((c) => c.status === "revealed" && caseSplits(view, c.id).length > 0).length;
+      return { status: "지금 할 일 없음", detail: diverged > 0 ? `갈린 사례 ${diverged}개 · 사례를 펼치면 역할별 답을 나란히 봅니다.` : "사례를 펼치면 역할별 답을 나란히 봅니다.", tone: "done" };
+    }
     case "empty":
       return { status: "열린 사례 없음", detail: view.me.isOrganizer ? "안건 ⋯ 메뉴에서 사례를 만들거나 직접 추가하세요." : "여는 사람이 사례를 열면 안건 아래에 보입니다.", tone: "done" };
   }

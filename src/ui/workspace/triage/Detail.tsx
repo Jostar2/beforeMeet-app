@@ -87,7 +87,7 @@ function Body({ view, token, navigate, d, headingId, meta, status, titleAction, 
       {relatedCases.map((c) => (
         <div key={c.id} className={styles.caseBlock}>
           <p className={styles.caseQ}>{c.question}</p>
-          {c.status === "revealed" ? <RevealedAnswers view={view} c={c} title="관련 사례의 답" /> : <p className={styles.muted}>아직 공개되지 않은 사례입니다.</p>}
+          {c.status === "revealed" ? <RevealedAnswers view={view} c={c} title="관련 사례의 답" only={d} showSplits={false} /> : <p className={styles.muted}>아직 공개되지 않은 사례입니다.</p>}
           <p className={styles.muted}>
             <a href={meetingPath(token, "cases")} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); navigate("cases", c.id); }}>
               사례 탭에서 보기

@@ -1,5 +1,5 @@
 /* Independent objects have a quiet edge; document sections stay on their parent surface. */
-.card { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel, 20px); padding: var(--space-5); box-shadow: var(--shadow-card); }
+.card { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel, 20px); padding: var(--space-5); }
 .compact { padding: 16px; border-radius: var(--radius-layer, 16px); }
 .flush { padding: 0; }
 .ai { border-style: solid; }

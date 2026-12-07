@@ -13,23 +13,24 @@ import { Meta } from "../../kit/Meta";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { OriginTag } from "../../kit/OriginTag";
 import { formatRatio } from "../../format";
-import { CASE_OUTCOME_LABEL, CASE_STATUS_LABEL } from "../../labels";
+import { CASE_OUTCOME_LABEL, CASE_STATUS_LABEL, LOCK_TEXT } from "../../labels";
 import type { TabProps } from "../types";
 import { AnswerPanel } from "./AnswerPanel";
 import { CaseEditor } from "./CaseEditor";
 import styles from "./cases.module.css";
 import { useAction } from "./hooks";
-import { clip, personLabel, personOf, submittedCount } from "./model";
+import { caseLockEntries, caseSplits, clip, personLabel, personOf, splitSummaryLine, submittedCount } from "./model";
 import { Note } from "./Note";
 import { RevealedAnswers } from "./RevealedAnswers";
+import { LockBoard, LockDots } from "./LockBoard";
 import { notTargetReason, unsubmittedParticipants } from "../lock";
 
 export type CaseDialog = "open" | "reveal" | "delete";
 
-/** 사례 상태 Label 1개(초안 / 봉인됨 / 공개됨). 제출 수는 메타 줄에 글자로 쓴다. */
+/** 사례 상태 Label 1개(초안 / 잠김 / 공개됨). 제출 수는 메타 줄에 글자로 쓴다. */
 export function CaseStatusBadge({ c }: { c: CaseView }) {
   if (c.status === "draft") return <Label>{CASE_STATUS_LABEL.draft}</Label>;
-  if (c.status === "open") return <Label tone="accent" title="답은 공개 전까지 본인만 봅니다">{CASE_STATUS_LABEL.open}</Label>;
+  if (c.status === "open") return <Label tone="accent" title={LOCK_TEXT.stateTitle}>{CASE_STATUS_LABEL.open}</Label>;
   return <Label tone="success">{CASE_STATUS_LABEL.revealed}</Label>;
 }
 
@@ -64,16 +65,19 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
     if (ok) setNotice(outcome ? "'이미 맞음'으로 표시했습니다. 브리프의 '이미 맞는 것'에 들어갑니다." : "'이미 맞음' 표시를 해제했습니다.");
   }
 
+  const lock = c.status === "open" ? caseLockEntries(view, c) : [];
+  const splits = c.status === "revealed" ? caseSplits(view, c.id) : [];
+  const splitLine = splitSummaryLine(splits);
   const meta = [
     clip(c.scenario, 32),
-    c.status === "open" ? `제출 ${formatRatio(progress.done, progress.total)}` : null,
+    c.status === "open" ? <span key="lock"><LockDots entries={lock} />제출 {formatRatio(progress.done, progress.total)}</span> : null,
     c.status === "revealed" && c.missingAtReveal.length > 0 ? `미제출 ${c.missingAtReveal.length}명` : null,
     c.status === "draft" ? <OriginTag key="origin" origin={c.origin} /> : null,
     !c.discriminating ? "판별력 낮음" : null,
     showStatus && c.outcome ? CASE_OUTCOME_LABEL[c.outcome] : null,
   ];
   const right = showStatus ? <CaseStatusBadge c={c} />
-    : c.outcome ? <Label tone={c.outcome === "aligned" ? "success" : "neutral"}>{CASE_OUTCOME_LABEL[c.outcome]}</Label> : null;
+    : c.outcome ? <Label tone={c.outcome === "aligned" ? "success" : "accent"}>{CASE_OUTCOME_LABEL[c.outcome]}</Label> : null;
 
   const tools: OverflowItem[] = [];
   if (org && c.status === "draft") {
@@ -90,12 +94,14 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   }
 
   return (
-    <li id={c.id} tabIndex={-1} className={styles.row} aria-labelledby={headingId}>
+    <li id={c.id} tabIndex={-1} className={[styles.row, splits.length > 0 && !open ? styles.rowSplit : ""].filter(Boolean).join(" ")} aria-labelledby={headingId}>
       <Collapsible level={3} open={open} onOpenChange={onOpenChange} className={styles.collapse}
         title={
           <span className={styles.rowTitle} id={headingId}>
             <span className={styles.rowQuestion}><span className="sr-only">사례 {index + 1}. </span>{c.question}</span>
             <Meta as="span" items={meta} className={styles.rowMeta} />
+            {/* 접힌 행에서도 무엇이 갈렸는지 먼저 읽히게: 갈린 지점 수와 첫 요지 한 줄(서버·AI가 준 값) */}
+            {splitLine ? <span className={styles.rowSplitLine}>{splitLine}</span> : null}
           </span>
         }
         actions={right ?? undefined}>
@@ -120,7 +126,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
 
           {c.status === "open" ? (
             <>
-              <Meta items={[`제출 ${formatRatio(progress.done, progress.total)}`, waitingNames(view, c), "남의 답은 공개 전까지 봉인됩니다"]} />
+              <LockBoard entries={lock} noun="답" />
               {isTarget ? (
                 <AnswerPanel view={view} send={send} c={c} primary={false} onRevealed={(message) => {
                   setNotice(message);
@@ -144,11 +150,6 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
       </Collapsible>
     </li>
   );
-}
-
-function waitingNames(view: MeetingView, c: CaseView): string | null {
-  const waiting = c.answerTargets.filter((id) => !c.answeredIds.includes(id));
-  return waiting.length ? `아직: ${waiting.map((id) => personOf(view, id).name).join(", ")}` : null;
 }
 
 function Predicted({ view, c }: { view: MeetingView; c: CaseView }) {

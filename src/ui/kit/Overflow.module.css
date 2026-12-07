@@ -14,7 +14,7 @@
   font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-regular);
 }
 .item:hover:not(:disabled), .item:focus-visible { background: var(--sunken); outline: none; }
-.item:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .item:disabled { color: var(--muted); opacity: .55; }
 .danger { color: var(--danger-text); }
 .icon { display: inline-flex; align-items: center; height: 21px; color: var(--muted); }

@@ -1,6 +1,6 @@
 // 사례·분류함 탭이 함께 쓰는 순수 도우미. 뷰(MeetingView)에서 화면에 필요한 값을 꺼낸다.
 import { refKey } from "@/domain/ids";
-import type { CaseAnswer, Ref, StanceCard } from "@/domain/types";
+import type { CaseAnswer, Divergence, Ref, StanceCard } from "@/domain/types";
 import type { CaseView, MeetingView, RefView } from "@/domain/view-types";
 import { latestRun } from "../../format";
 
@@ -11,7 +11,7 @@ export interface Person {
 }
 
 /** 참석자 id → 이름·역할. 회의에서 빠진 사람은 "알 수 없음". */
-export function personOf(view: MeetingView, id: string): Person {
+export function personOf(view: Pick<MeetingView, "participants">, id: string): Person {
   const p = view.participants.find((x) => x.id === id);
   return p ? { id, name: p.name, roleLabel: p.roleLabel } : { id, name: "알 수 없음", roleLabel: "" };
 }
@@ -61,6 +61,59 @@ export const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, 
 /** 열린 사례의 제출 수(답할 사람 중 낸 사람). */
 export function submittedCount(c: Pick<CaseView, "answerTargets" | "answeredIds">): { done: number; total: number } {
   return { done: c.answeredIds.filter((id) => c.answerTargets.includes(id)).length, total: c.answerTargets.length };
+}
+
+// ── 공개 전 상태판(LockBoard)의 값 ──
+
+export interface LockEntry {
+  id: string;
+  name: string;
+  roleLabel: string;
+  done: boolean;
+}
+
+/** 머리글자: 역할 첫 글자(이름은 성이 겹치기 쉽다). 역할이 없으면 이름 첫 글자. */
+export const initialOf = (e: Pick<LockEntry, "name" | "roleLabel">) => Array.from((e.roleLabel || e.name).trim())[0] ?? "?";
+
+/**
+ * 잠긴 사례의 답할 사람과 낸 사람(답 내용 없음). 분모는 답할 사람(answerTargets)만이다(일부만 답하는 사례도 맞게).
+ * "내 소관 아님"도 낸 답이라 answeredIds에 들어 있고 낸 사람으로 센다(서버의 자동 공개 조건과 같다).
+ * 순서는 낸 사람 먼저, 그다음 아직(각각 답할 사람 순서).
+ */
+export function caseLockEntries(view: Pick<MeetingView, "participants">, c: Pick<CaseView, "answerTargets" | "answeredIds">): LockEntry[] {
+  const all = c.answerTargets.map((id) => ({ ...personOf(view, id), done: c.answeredIds.includes(id) }));
+  return [...all.filter((e) => e.done), ...all.filter((e) => !e.done)];
+}
+
+/**
+ * 이 사례에 걸린 갈린 지점(서버·AI가 준 값만). 참석자의 뷰에는 수락된 것만 있고, 여는 사람의 뷰에는 후보·보류도 있다.
+ * 기각·병합된 것은 갈림으로 보이지 않는다. 화면이 갈림을 지어내지 않는다.
+ */
+export function caseSplits(view: Pick<MeetingView, "divergences">, caseId: string): Divergence[] {
+  return view.divergences.filter((d) => d.caseIds.includes(caseId) && (d.status === "accepted" || d.status === "candidate" || d.status === "snoozed"));
+}
+
+/** 갈린 지점 라벨: 수락됐으면 "갈림", 아직 분류 전(후보·보류)이면 "갈림 후보". 출처(AI·직접)는 origin으로 따로 쓴다. */
+export const splitLabel = (d: Pick<Divergence, "status">) => (d.status === "accepted" ? "갈림" : "갈림 후보");
+
+/**
+ * 답 칸의 "갈림" 표시: 그 답이 갈린 지점의 근거로 실제 인용됐을 때만(서버가 준 citations). 관련 참석자라는 것만으로는 칠하지 않는다.
+ * 카드만 인용한 갈린 지점, 답이 없는 칸(미제출)에는 붙지 않는다. "내 소관 아님" 답도 인용됐을 때만 붙는다.
+ * 수락된 것이 하나라도 인용했으면 "갈림", 분류 전 후보만 인용했으면 "갈림 후보".
+ */
+export function answerSplitMark(splits: readonly Pick<Divergence, "status" | "citations">[], answer: Pick<CaseAnswer, "id"> | null): string | null {
+  if (!answer) return null;
+  const citing = splits.filter((d) => d.citations.some((r) => r.type === "answer" && r.id === answer.id));
+  if (citing.length === 0) return null;
+  return citing.some((d) => d.status === "accepted") ? "갈림" : "갈림 후보";
+}
+
+/** 접힌 사례 행의 갈린 지점 한 줄: "갈린 지점 2 · 첫 요지"(수락된 것 우선). 분류 전 후보만 있으면 "갈림 후보 n · 요지". 없으면 null. */
+export function splitSummaryLine(splits: readonly Pick<Divergence, "status" | "summary">[], max = 72): string | null {
+  if (splits.length === 0) return null;
+  const accepted = splits.filter((d) => d.status === "accepted");
+  const first = accepted[0] ?? splits[0];
+  return `${accepted.length > 0 ? `갈린 지점 ${accepted.length}` : `갈림 후보 ${splits.length}`} · ${clip(first.summary, max)}`;
 }
 
 /** 내가 답해야 하는데 아직 안 낸 열린 사례 */

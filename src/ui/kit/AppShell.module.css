@@ -10,7 +10,7 @@
 .navGroups { display: flex; flex: 1 1 auto; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .navLabel { display: none; }
 .navList { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.navLink { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 14px; border-radius: var(--radius-control); color: var(--muted); font-size: var(--text-body); text-decoration: none; white-space: nowrap; transition: background-color .15s, color .15s; }
+.navLink { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 14px; border-radius: var(--radius-control); color: var(--muted); font-size: var(--text-body); text-decoration: none; white-space: nowrap; transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out); }
 .navLink svg { color: currentColor; }
 .navLink:hover { background: var(--surface-hover); color: var(--ink); }
 .navLink[aria-current="page"] { background: var(--coral-wash); color: var(--accent-text); font-weight: var(--weight-strong); }

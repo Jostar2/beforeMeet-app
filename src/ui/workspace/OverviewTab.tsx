@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { MeetingView, Todo } from "@/domain/view-types";
 import { formatDateTime, formatRatio, formatRelative } from "../format";
 import { ApiError, sendNowNotify } from "../api";
-import { TAB_LABEL } from "../labels";
+import { LOCK_TEXT, TAB_LABEL } from "../labels";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
@@ -20,6 +20,8 @@ import { MeetingInfo } from "./overview/MeetingInfo";
 import { ParticipantsSection } from "./overview/ParticipantsSection";
 import { SendLinks } from "./overview/SendLinks";
 import { useAction } from "./cases/hooks";
+import { caseLockEntries, clip } from "./cases/model";
+import { LockBoard } from "./cases/LockBoard";
 import { OwnLinkNotice } from "./OwnLink";
 import { useFocusTarget } from "./overview/hooks";
 import { INTENT_ADD_AGENDA, INTENT_ADD_PERSON, INTENT_EDIT_MEETING, isOverviewIntent } from "./overview/intents";
@@ -41,6 +43,7 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
       <div className={styles.cols}>
         <div className={styles.main}>
           <TodoSection view={view} navigate={navigate} />
+          <LockSection view={view} />
           <CollectionSection view={view} send={send} navigate={navigate} />
           <AgendaSection view={view} send={send} adding={addingAgenda} onAddingChange={setAddingAgenda} />
           <ParticipantsSection view={view} send={send} adding={addingPerson} onAddingChange={setAddingPerson} />
@@ -132,6 +135,35 @@ function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
         </Collapsible>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * 공개 전 현황(공개 전 상태판): 잠긴 사례마다 한 행(수 · 머리글자 원 · 질문, 아래 "아직" 이름). 공개 조건은 섹션에 한 번.
+ * 서버 뷰가 주는 답할 사람·낸 사람 id(answerTargets, answeredIds)만 쓴다. 답 내용은 그리지 않는다. 잠긴 사례가 없으면 그리지 않는다.
+ * 입장은 한꺼번에 열리지 않으므로(제출한 사람은 그때 남의 입장을 본다) 이 섹션에 넣지 않는다.
+ */
+const LOCK_ROWS_FIRST = 3;
+
+function LockSection({ view }: Pick<TabProps, "view">) {
+  const rows = view.agenda.flatMap((a) => view.cases.filter((x) => x.agendaId === a.id && x.status === "open"));
+  if (rows.length === 0) return null;
+  const row = (c: (typeof rows)[number]) => (
+    <li key={c.id} className={styles.lockRow}>
+      <LockBoard variant="row" entries={caseLockEntries(view, c)} noun="답" title={clip(c.question, 60)} />
+    </li>
+  );
+  const first = rows.slice(0, LOCK_ROWS_FIRST);
+  const rest = rows.slice(LOCK_ROWS_FIRST);
+  return (
+    <Section id="overview-lock" title={LOCK_TEXT.overviewTitle} description={LOCK_TEXT.caseCondition}>
+      <ul className={styles.lockList} aria-label="잠긴 사례">{first.map(row)}</ul>
+      {rest.length > 0 ? (
+        <Collapsible title={LOCK_TEXT.more(rest.length)}>
+          <ul className={styles.lockList} aria-label="나머지 잠긴 사례">{rest.map(row)}</ul>
+        </Collapsible>
+      ) : null}
+    </Section>
   );
 }
 

@@ -13,6 +13,6 @@
 .error { background: var(--danger-wash); color: var(--danger-text); border-color: var(--danger-line); }
 .warn { background: var(--attention-wash); color: var(--attention-text); border-color: var(--attention-line); }
 .info { background: var(--accent-wash); color: var(--accent-text); border-color: var(--accent-line); }
-.close { display: inline-flex; grid-column: 3; grid-row: 1; align-items: center; justify-content: center; width: 32px; min-height: 32px; padding: 6px; margin: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; transition: background .16s; }
+.close { display: inline-flex; grid-column: 3; grid-row: 1; align-items: center; justify-content: center; width: 32px; min-height: 32px; padding: 6px; margin: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; transition: background var(--duration-hover) var(--ease-out); }
 .close:hover { background: rgb(0 0 0 / 6%); }
 .live:empty { display: none; }

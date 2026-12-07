@@ -14,7 +14,7 @@ import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { RunStatus } from "../../kit/RunStatus";
 import { cardConfirmedBy } from "../confirm";
 import { latestRun, meetingPath } from "../../format";
-import { CARD_KIND_LABEL, CASE_STATUS_LABEL, REVERSIBILITY_LABEL } from "../../labels";
+import { CARD_KIND_LABEL, CASE_STATUS_LABEL, REVERSIBILITY_LABEL, LOCK_TEXT } from "../../labels";
 import type { TabProps } from "../types";
 import { CaseRow, type CaseDialog } from "./CaseCard";
 import { CaseEditor } from "./CaseEditor";
@@ -107,6 +107,8 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
         </div>
       ) : null}
 
+      {/* 공개 조건은 잠긴 사례가 있는 안건마다 한 번(사례 행마다 반복하지 않는다) */}
+      {cases.some((c) => c.status === "open") ? <p className={styles.lockCondition}>{LOCK_TEXT.caseCondition}</p> : null}
       {cases.length > 0 ? (
         <List label={`안건 ${no}의 사례`} head={<span>사례 {cases.length}개{uniform ? <span className={styles.count}> · 모두 {CASE_STATUS_LABEL[uniform]}</span> : null}</span>}>
           {cases.map((c, i) => (
@@ -138,7 +140,7 @@ function inlineStep({ step, busy, start, openFirst, token, navigate }: {
     case "answer":
       return { text: `답할 사례 ${step.count}개` };
     case "wait":
-      return { text: `봉인된 사례 ${step.open}개 · 답을 기다리는 중` };
+      return { text: LOCK_TEXT.waiting(step.open) };
     case "empty":
     case "done":
       return null;

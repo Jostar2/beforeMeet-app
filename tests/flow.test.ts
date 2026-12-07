@@ -505,8 +505,9 @@ test("흐름 전체(dispatch): 등록부터 판례 대체까지, 매 단계 모�
   assert.ok([c1, c2, g1, c3, c4].every((d) => d.status === "candidate" && d.origin === "ai"), "AI는 candidate까지만");
   {
     const ans = (r: Role) => get(ctx.db, "answers", { caseId: case1, participantId: pidOf(r) })!;
-    assert.deepEqual(c1.citations, [{ type: "answer", id: ans("PM").id, revision: 2 }, { type: "answer", id: ans("디자인").id, revision: 1 }]);
-    assert.deepEqual(c1.inform, { fromId: pidOf("디자인"), toIds: [pidOf("PM")], what: "[고정 응답] 이 제약의 내용과 한도를 공유합니다." });
+    // 고정 응답 1번 후보: 첫 답(PM)과 세 번째 답(백엔드, 제출 순서)을 인용한다.
+    assert.deepEqual(c1.citations, [{ type: "answer", id: ans("PM").id, revision: 2 }, { type: "answer", id: ans("백엔드").id, revision: 1 }]);
+    assert.deepEqual(c1.inform, { fromId: pidOf("백엔드"), toIds: [pidOf("PM")], what: "[고정 응답] 이 제약의 내용과 한도를 공유합니다." });
     assert.deepEqual(c2.citations, [{ type: "card", id: cardOf.PM.keep, revision: 1 }, { type: "card", id: cardOf.디자인.keep, revision: 1 }]);
     assert.deepEqual(g1.citations, [{ type: "card", id: cardOf.PM.goal, revision: 1 }, { type: "card", id: cardOf.디자인.goal, revision: 1 }]);
     assert.equal(g1.agendaId, null);

@@ -119,12 +119,12 @@
 
 /* 준비 화면: 직접 작성과 자료 추출 중 한 경로에 집중한다. */
 .preparationHead { display: grid; gap: 8px; padding: 0; }
-.preparationHead h2 { font-size: var(--text-section); line-height: var(--lh-section); letter-spacing: var(--tracking-title); font-weight: var(--weight-strong); }
+.preparationHead h2 { font-size: var(--text-section); line-height: var(--lh-section); letter-spacing: var(--tracking-title); font-weight: var(--weight-bold); }
 .preparationHead p { max-width: 580px; color: var(--muted); line-height: var(--lh-body); }
 .eyebrow { color: var(--coral-text); font-size: 12px; font-weight: 600; letter-spacing: .05em; }
 .methodChoices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--radius-layer); background: var(--sunken); }
 .methodChoices > button { display: flex; align-items: center; min-width: 0; text-align: left; gap: 12px; min-height: 56px; padding: 8px 12px; border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--muted); cursor: pointer; }
-.methodChoices > button[aria-pressed="true"] { border-color: var(--line); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); }
+.methodChoices > button[aria-pressed="true"] { border-color: var(--line); background: var(--surface); color: var(--ink); }
 .methodChoices > button[aria-pressed="true"] > svg { color: var(--coral-text); }
 .methodChoices > button:hover { color: var(--ink); }
 .methodChoices > button:focus-visible { outline-offset: 0; }
@@ -136,16 +136,16 @@
 .preparationAside h3 span { color: var(--muted); font-size: 14px; font-weight: 400; }
 .preparationAside > p { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 .completionCount { display: flex; align-items: baseline; gap: 8px; }
-.completionCount strong { font-size: var(--text-title); font-weight: var(--weight-strong); line-height: var(--lh-title); letter-spacing: var(--tracking-title); }
+.completionCount strong { font-size: var(--text-title); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; line-height: var(--lh-title); letter-spacing: var(--tracking-title); }
 .completionCount span { color: var(--muted); font-size: 14px; }
 .completionTrack { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
-.completionTrack span { display: block; height: 100%; border-radius: inherit; background: var(--coral-text); transition: width .25s ease; }
+.completionTrack span { display: block; height: 100%; border-radius: inherit; background: var(--coral-text); transition: width var(--duration-hover) var(--ease-out); }
 .privacyNote { display: flex; align-items: flex-start; gap: 10px; border-top: 1px solid var(--line-subtle); padding-top: 16px; }
 .privacyNote svg { flex: none; margin-top: 3px; color: var(--muted); }
 .privacyNote p { color: var(--muted); font-size: 12px; line-height: 1.7; }
 .responseList { display: grid; gap: 12px; }
 .responseCard { display: grid; gap: 16px; min-width: 0; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); }
-.responseCard:has(.responseToggle[aria-expanded="true"]) { border-color: var(--accent-line); box-shadow: var(--shadow-card); }
+.responseCard:has(.responseToggle[aria-expanded="true"]) { border-color: var(--accent-line); }
 .responseCard:focus-visible { outline: var(--focus); outline-offset: 4px; }
 .responseHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; min-width: 0; }
 .responseHead > div { min-width: 0; }

@@ -127,9 +127,9 @@ async function main() {
   const goal = await cmd(orgToken, { type: "run-comparison", agendaId: null });
   await waitRun(orgToken, goal.result.runId as string);
   const ov = await view(orgToken);
-  const [p0, p1] = ov.participants;
+  const [p0, , p2] = ov.participants;
   for (const d of ov.divergences.filter((x) => x.status === "candidate")) {
-    const inform = d.route === "inform" ? { fromId: p1.id, toIds: [p0.id], what: "결제사 응답은 최대 10초까지 기다린다는 제약" } : null;
+    const inform = d.route === "inform" ? { fromId: p2.id, toIds: [p0.id], what: "결제사 응답은 최대 10초까지 기다린다는 제약" } : null;
     await cmd(orgToken, { type: "triage-divergence", divergenceId: d.id, action: "accept", category: null, route: null, summary: null, inform, reason: null, mergeInto: null });
   }
   if (!reached("published")) return out();

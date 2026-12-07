@@ -23,7 +23,7 @@ const SECRET = {
   candidate: "SECRET_CANDIDATE_후보_4d2e",
   quote: "SECRET_QUOTE_인용_8a6f",
   draftCard: "SECRET_DRAFTCARD_초안_1c9d",
-  sealedAnswer: "SECRET_SEALED_봉인답_5e7b",
+  sealedAnswer: "SECRET_SEALED_잠긴답_5e7b",
 };
 
 class Scripted implements AiTransport {
@@ -154,7 +154,7 @@ test("extract: 120,000자를 넘으면 invalid, 뺄 작업물 이름을 알려 �
   });
 });
 
-test("권한 경계: cases·compare·decision-draft 입력과 프롬프트에 작업물·후보·근거·draft 카드·봉인 답이 없다", () => {
+test("권한 경계: cases·compare·decision-draft 입력과 프롬프트에 작업물·후보·근거·draft 카드·잠긴(공개 전) 답이 없다", () => {
   const { ctx } = setup(() => null);
   const requests: RunRequest[] = [
     { stage: "cases", agendaId: "agd_1" },
@@ -226,7 +226,7 @@ test("compare 흐름: Divergence candidate, evidenceChanged false, Ref는 현재
   // par_org는 이 항목의 인용(card_be1, ans_be)에 자기 카드·답이 없어 빠진다.
   assert.deepEqual(divs[0].participantIds, ["par_be"]);
   assert.deepEqual(divs[0].inform, { fromId: "par_be", toIds: ["par_org"], what: "이중 결제 위험" });
-  assert.equal(r.dropped, 3, "봉인된 답, 열린 사례, 근거 없는 참석자");
+  assert.equal(r.dropped, 3, "잠긴(공개 전) 답, 열린 사례, 근거 없는 참석자");
   const input = transport.calls[0].input as { cases: { id: string }[]; rejectedParaphrases: { id: string }[] };
   assert.deepEqual(input.cases.map((c) => c.id), ["case_rev"]);
   assert.deepEqual(input.rejectedParaphrases.map((p) => p.id), ["para_1"]);
