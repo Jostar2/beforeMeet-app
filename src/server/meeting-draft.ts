@@ -8,6 +8,8 @@ import { toStrictJsonSchema } from "@/ai/schemas";
 import { AiStageError, callValidated } from "@/ai/stages/shared";
 import { cutQuote } from "@/ai/stages/extract";
 import { createDefaultTransport, type AiTransport, type AiUsage } from "@/ai/transport";
+import { describeAiFailure, failureLogTag } from "@/ai/failure";
+import { assertServerCapacity } from "@/ai/jobs";
 import type { Ctx } from "./context";
 import { transaction } from "./db";
 import { checkArtifact, splitLines } from "./limits";
@@ -92,6 +94,7 @@ export async function generateMeetingDraft(ctx: Ctx, input: MeetingDraftInput, a
     const active = ctx.db.prepare("SELECT inputHash FROM meetingDraftRuns WHERE status = 'running'").all() as { inputHash: string }[];
     if (active.some((r) => r.inputHash === p.inputHash)) throw conflict("같은 자료의 초안을 만들고 있습니다. 잠시 기다려 주세요.");
     if (active.length >= 2) throw new DomainError("rate_limited", "동시에 만들 수 있는 회의 초안은 2개입니다. 실행이 끝난 뒤 다시 시도해 주세요.");
+    assertServerCapacity(ctx, now);
     const since = new Date(Date.parse(now) - 60 * 60 * 1000).toISOString();
     const count = (table: "aiRuns" | "meetingDraftRuns") => (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE startedAt > ?`).get(since) as { n: number }).n;
     const drafts = count("meetingDraftRuns");
@@ -128,9 +131,14 @@ export async function generateMeetingDraft(ctx: Ctx, input: MeetingDraftInput, a
     return { draft, run: { id: approval.requestId, inputChars: sentChars } };
   } catch (error) {
     if (error instanceof AiStageError) usage = error.usage;
-    // 제공자 본문·자료·잘못된 모델 출력은 API 오류나 DB에 남기지 않는다.
+    // 제공자 본문·자료·잘못된 모델 출력은 API 오류나 DB에 남기지 않는다. 화면에는 AI 단계 실행과 같은 분류 문장을 돌려준다.
     if (error instanceof DomainError && !(error instanceof AiStageError)) throw error;
-    throw new DomainError("ai_failed", "회의 초안을 만들지 못했습니다. 자료나 연결 상태를 확인하고 다시 시도해 주세요.");
+    if (!(error instanceof AiStageError)) {
+      console.error(`[meeting-draft] 내부 오류: ${error instanceof Error ? error.name : typeof error}`);
+      throw new DomainError("ai_failed", "회의 초안을 만들지 못했습니다. 다시 시도해도 계속되면 운영자에게 알려 주세요.");
+    }
+    console.error(`[meeting-draft] 실패(${failureLogTag(error)}), 호출 ${error.calls}회`);
+    throw new DomainError("ai_failed", `회의 초안을 만들지 못했습니다. ${describeAiFailure(error).message}`);
   } finally {
     ctx.db.prepare("UPDATE meetingDraftRuns SET status = ?, inputChars = ?, usage = ?, finishedAt = ? WHERE id = ?")
       .run(succeeded ? "succeeded" : "failed", sentChars, usage ? JSON.stringify(usage) : null, ctx.now(), approval.requestId);

@@ -3,11 +3,12 @@
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
-import { openDb } from "./db";
+import { openDb, type Db } from "./db";
 import { update } from "./repo";
 import { makeIdFactory, type AiRunner, type Ctx } from "./context";
 import { isTestMode } from "./settings";
 import { createAiRunner } from "@/ai/jobs";
+import { AI_FAILURE_MESSAGES } from "@/ai/failure";
 import { cleanupExpiredDemos } from "./demo/lifecycle";
 import type { Id } from "@/domain/types";
 
@@ -82,7 +83,7 @@ export function lazyAiRunner(create: () => AiRunner, getCtx: () => Ctx): AiRunne
   const markFailed = (runId: Id) => {
     try {
       const ctx = getCtx();
-      update(ctx.db, "aiRuns", { id: runId }, { status: "failed", error: "AI 실행기를 시작하지 못했습니다. 서버 로그를 확인하세요.", finishedAt: ctx.now() });
+      update(ctx.db, "aiRuns", { id: runId }, { status: "failed", error: AI_FAILURE_MESSAGES.internal, finishedAt: ctx.now() });
     } catch (error) {
       console.error(error instanceof Error ? error.stack : "AI 실행 실패 기록 중 오류");
     }
@@ -103,14 +104,20 @@ export function lazyAiRunner(create: () => AiRunner, getCtx: () => Ctx): AiRunne
   };
 }
 
+/**
+ * 지난 프로세스에서 끝나지 못한 실행은 다시 이어 갈 수 없다. 실패로 닫아 동시 실행 한도(회의당·서버 전체)에 잡히지 않게 한다.
+ * 문장은 다시 시도할 실패의 분류 문장(src/ai/failure.ts)이다.
+ */
+export function closeInterruptedRuns(db: Db, now: string): void {
+  db.prepare("UPDATE aiRuns SET status = 'failed', error = ?, finishedAt = ? WHERE status IN ('queued', 'running')").run(AI_FAILURE_MESSAGES.restart, now);
+  db.prepare("UPDATE meetingDraftRuns SET status = 'failed', finishedAt = ? WHERE status = 'running'").run(now);
+}
+
 function createRuntime(): Ctx {
   const dir = dataDir();
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const db = openDb(join(dir, "beforemeet.sqlite"));
-  // 지난 프로세스에서 끝나지 못한 실행은 다시 이어 갈 수 없다. 실패로 닫아 동시 실행 한도에 잡히지 않게 한다.
-  db.prepare("UPDATE aiRuns SET status = 'failed', error = ?, finishedAt = ? WHERE status IN ('queued', 'running')")
-    .run("서버가 다시 시작되어 실행이 중단되었습니다. 다시 실행하세요.", new Date().toISOString());
-  db.prepare("UPDATE meetingDraftRuns SET status = 'failed', finishedAt = ? WHERE status = 'running'").run(new Date().toISOString());
+  closeInterruptedRuns(db, new Date().toISOString());
   const secret = loadOrCreateSecret(join(dir, "secret"));
   const tokenPath = adminTokenPath(dir);
   (globalThis as RuntimeGlobal)[adminKey] = loadOrCreateAdminToken(tokenPath);

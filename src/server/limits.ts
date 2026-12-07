@@ -17,11 +17,18 @@ export const ARTIFACT_LIMITS = {
 
 const mib = (n: number) => `${n / MiB} MiB`;
 
-/** AI 호출 한도(src/ai/jobs.ts의 createRun이 검사). */
+/** AI 호출 한도(src/ai/jobs.ts의 createRun, 회의 초안은 src/server/meeting-draft.ts가 검사). */
 export const AI_LIMITS = {
   extractMaxChars: 120_000,
   callsPerParticipantPerHour: 30,
   concurrentPerMeeting: 4,
+  /** 서버 전체 동시 실행(체험이 아닌 회의의 queued/running 실행 + 진행 중인 회의 초안). 체험 회의의 재생은 세지 않는다. */
+  concurrentPerServer: 6,
+  /**
+   * 동시 실행·중복 실행으로 세는 queued/running 행의 최대 나이. 실행 하나는 형식 재시도까지 길어야 2 × 호출 제한 9분이라
+   * 이보다 오래 남은 행은 끝나지 못한 행으로 보고 세지 않는다(실패 기록이 안 된 행이 자리를 영구히 차지하지 않게).
+   */
+  activeRunMaxAgeMs: 20 * 60 * 1000,
 } as const;
 
 export { isSensitiveName, scanSensitiveContent } from "@/domain/sensitive";
