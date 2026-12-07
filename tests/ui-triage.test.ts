@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Divergence } from "@/domain/types";
 import type { AiRunView, RefView } from "@/domain/view-types";
-import { allClassified, briefNextOf, compareRunState, doneSummary, noticeStage, progressText, quoteSource, splitMarkOf, splitQuotes, triageProgress } from "@/ui/workspace/triage/model";
+import { noticeStage } from "@/ui/workspace/stageNotice";
+import { allClassified, briefNextOf, compareRunState, doneSummary, progressText, quoteSource, splitMarkOf, splitQuotes, triageProgress } from "@/ui/workspace/triage/model";
 
 const div = (over: Partial<Divergence>): Divergence => ({
   id: "div_1", meetingId: "m", agendaId: "agd_1", caseIds: ["case_1"], category: "constraint", summary: "요지", participantIds: ["p_pm", "p_be"],
@@ -96,10 +97,8 @@ test("doneSummary: 다 분류한 화면의 요약은 서버 값으로 센 수만
   assert.equal(doneSummary([]), "");
 });
 
-test("noticeStage: 처리 결과 문장을 둔 단계(체험이면 n/5, 아니면 서버의 회의 단계). 단계가 바뀌면 다른 값이 된다", () => {
-  const view = (phase: "triage" | "briefed") => ({ readiness: { phase } }) as never;
-  assert.equal(noticeStage(view("triage"), 4), "demo:4");
-  assert.notEqual(noticeStage(view("triage"), 4), noticeStage(view("triage"), 5));
-  assert.equal(noticeStage(view("triage"), null), "phase:triage");
-  assert.notEqual(noticeStage(view("triage"), null), noticeStage(view("briefed"), null));
+test("noticeStage: 성공 알림을 둔 단계는 체험이 아니면 서버의 회의 단계. 단계가 바뀌면 다른 값이 된다", () => {
+  const view = (phase: "triage" | "briefed") => ({ readiness: { phase }, demo: null }) as never;
+  assert.equal(noticeStage(view("triage")), "phase:triage");
+  assert.notEqual(noticeStage(view("triage")), noticeStage(view("briefed")));
 });

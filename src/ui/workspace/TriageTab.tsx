@@ -23,11 +23,12 @@ import { CreateDivergence } from "./triage/CreateDivergence";
 import { Detail, DoneDetail, type Mode } from "./triage/Detail";
 import { DoneList } from "./triage/DoneList";
 import { acceptFieldId } from "./triage/forms";
-import { allClassified, briefNextOf, compareRunState, doneSummary, noticeStage, progressText, triageProgress, type TriageProgress } from "./triage/model";
+import { allClassified, briefNextOf, compareRunState, doneSummary, progressText, triageProgress, type TriageProgress } from "./triage/model";
 import { buildQueue, Queue, SignalDetail } from "./triage/Queue";
 import type { DivergencePrefill } from "./triage/prefill";
 import { switchPanelId, switchTabId, ViewSwitch, type TriageView } from "./triage/ViewSwitch";
 import styles from "./triage/triage.module.css";
+import { noticeStage, useStageNotice } from "./stageNotice";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
 
@@ -35,8 +36,6 @@ const DONE = new Set<Divergence["status"]>(["accepted", "declined", "merged"]);
 type View = TriageView;
 /** 후보를 다 처리한 뒤의 처리됨 목록 묶음(마지막 처리로 포커스를 잃으면 여기로) */
 const QUEUE_DONE_ID = "triage-queue-done";
-/** 처리 결과 문장과 그때의 회의 단계(단계가 바뀌면 그리지 않는다) */
-interface Notice { text: string; stage: string }
 
 /** 단축키를 받지 않을 곳: 입력칸, 양식 안, 대화상자 안, 열린 ⋯ 메뉴. */
 function ignoreKey(e: KeyboardEvent): boolean {
@@ -126,7 +125,6 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
   const [mode, setMode] = useState<Mode>(null);
   const [creating, setCreating] = useState(false);
   const [prefill, setPrefill] = useState<DivergencePrefill | null>(null);
-  const [notice, setNoticeState] = useState<Notice | null>(null);
   // 수락·기각 뒤 들어온 다음 카드(한 번 떠오른다). 목록 선택·J/K·탭 전환에서는 비운다.
   const [entering, setEntering] = useState<string | null>(null);
   const [seenFocus, setSeenFocus] = useState(focusId);
@@ -134,9 +132,7 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
   const focusAfter = useFocusAfterCommit();
   // 체험 안내(n/5)가 지금 보내는 탭(진행 중일 때만). 처리 결과 문장은 둔 때의 단계(체험 n/5, 아니면 회의 단계)가 지금과 같을 때만 그린다.
   const guide = view.demo ? demoProgress(view) : null;
-  const stage = noticeStage(view, guide ? guide.step : null);
-  const setNotice = (text: string | null) => setNoticeState(text ? { text, stage } : null);
-  const shownNotice = notice && notice.stage === stage ? notice.text : null;
+  const [shownNotice, setNotice] = useStageNotice(noticeStage(view));
 
   // navigate로 다른 항목이 들어오면 그 항목의 탭으로 가서 고른다(렌더 중 상태 조정).
   if (focusId !== seenFocus) {

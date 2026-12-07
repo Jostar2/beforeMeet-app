@@ -52,13 +52,6 @@ export function doneSummary(done: readonly Pick<Divergence, "status" | "route">[
   return parts.filter(([, n]) => n > 0).map(([label, n]) => `${label} ${n}`).join(" · ");
 }
 
-/**
- * 분류함의 처리 결과 문장(수락·기각 등)을 둘 때 기억하는 회의 단계. 체험이면 안내 단계(n/5), 아니면 서버의 회의 단계.
- * 단계가 달라지면 그 결과 문장은 그리지 않는다(ui-rules 11절 성공 알림 규칙).
- */
-export function noticeStage(view: Pick<MeetingView, "readiness">, demoStep: number | null): string {
-  return demoStep !== null ? `demo:${demoStep}` : `phase:${view.readiness.phase}`;
-}
 
 export type BriefNext = "publish" | "republish" | "current";
 
