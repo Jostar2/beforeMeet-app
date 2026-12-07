@@ -232,7 +232,12 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
       expect(t.x + t.width, `${width}px: 제목이 ⋯ 메뉴와 겹치지 않는다`).toBeLessThanOrEqual(menu.x + 1);
       const tabs = (await rail.boundingBox())!;
       const law = (await page.locator("main header").first().getByText("생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다", { exact: true }).filter({ visible: true }).boundingBox())!;
-      expect(law.y, `${width}px: 메타 줄은 제목 아래`).toBeGreaterThanOrEqual(t.y + t.height - 1);
+      // AI 기본법 안내: 넓으면 제목 줄 오른쪽(제목과 ⋯ 사이), 좁으면 제목 아래. 어느 쪽이든 제목과 겹치지 않는다.
+      const beside = law.x >= t.x + t.width - 1 && law.x + law.width <= menu.x + 1;
+      const below = law.y >= t.y + t.height - 1;
+      expect(beside || below, `${width}px: AI 안내가 제목과 겹치지 않는다(오른쪽 또는 아래)`).toBe(true);
+      if (width === 1440) expect(beside, "1440px: AI 안내는 제목 줄 오른쪽").toBe(true);
+      else expect(below, `${width}px: AI 안내는 제목 아래`).toBe(true);
       expect(tabs.y, `${width}px: 탭 줄은 머리 아래`).toBeGreaterThanOrEqual(law.y + law.height - 1);
       await expectNoHorizontalOverflow(page, `${width}px 두 줄 제목`);
     }
