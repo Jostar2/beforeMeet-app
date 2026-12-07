@@ -12,7 +12,7 @@ export function DemoBanner({ expiresAt, title = DEMO_TEXT.bannerTitle, detail }:
       <Info size={15} aria-hidden="true" className={styles.icon} />
       <p className={styles.text}>
         <strong>{title}</strong>{" "}
-        <span>{detail}</span>
+        <span className={styles.detail}>{detail}</span>
         {until ? <span className={styles.until}>{" "}{DEMO_TEXT.keepUntil(until)}</span> : null}
       </p>
     </div>
