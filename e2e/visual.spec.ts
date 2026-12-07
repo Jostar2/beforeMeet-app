@@ -53,7 +53,7 @@ const SCREENS: Screen[] = [
   },
   { tab: "triage", file: "triage", name: "분류함", ready: (p: Page) => expect(p.getByRole("heading", { level: 2 }).first()).toBeVisible() },
   { tab: "brief", file: "brief", name: "브리프", ready: (p: Page) => expect(p.getByText("게시본 v1").first()).toBeVisible() },
-  { tab: "decisions", file: "decisions", name: "결정", ready: (p: Page) => expect(p.getByRole("heading", { level: 2, name: "안건별 결정" })).toBeVisible() },
+  { tab: "decisions", file: "decisions", name: "결정", ready: (p: Page) => expect(p.locator("#decisions-lead").getByRole("heading", { level: 2 })).toBeVisible() },
 ];
 
 /** 시각·판례 코드·실행 시간처럼 바뀔 수 있는 글자. */

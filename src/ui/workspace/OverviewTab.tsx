@@ -12,7 +12,7 @@ import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
 import { Collapsible } from "../kit/Collapsible";
 import { List, ListRow } from "../kit/List";
-import { NextAction } from "../kit/NextAction";
+import { StageLead } from "../kit/StageLead";
 import { Timeline, TimelineItem } from "../kit/Timeline";
 import { TooltipText } from "../kit/Tooltip";
 import { AgendaSection } from "./overview/AgendaSection";
@@ -60,23 +60,26 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
   );
 }
 
-/** "지금" 한 줄: 회의 단계의 진행 정도. 단계 이름은 머리의 주 상태가 말하므로 수만 쓴다. */
+/**
+ * "지금" 한 줄: 회의가 어디쯤이고 누구 차례인지. 수(입장 n/m, 브리프 vN, 승인 n/m)는 틀의 단계 줄이 말하므로
+ * 여기서는 거듭 말하지 않는다(ui-rules 11절). 단계 이름은 머리의 주 상태가 말한다.
+ */
 function progressText(view: MeetingView): string {
   const r = view.readiness;
-  const decided = r.agendas.filter((a) => a.decision === "approved").length;
   switch (r.phase) {
     case "setup":
     case "collecting":
-      return `입장 ${formatRatio(r.submitted, r.participants)} 제출`;
+      return !view.me.submitted ? "내 입장을 낼 차례입니다" : r.submitted >= r.participants ? "입장이 모두 모였습니다" : "다른 사람의 입장을 기다리는 중";
     case "comparing":
       return "사례 답 비교 중";
     case "triage":
       return "갈린 지점 분류 중";
     case "briefed":
-      return view.brief.published ? `브리프 v${view.brief.published.version} 게시됨` : "브리프 게시됨";
+      return "회의에서 정할 것이 정리됐습니다";
     case "deciding":
+      return "안건별 결정을 승인하는 중";
     case "done":
-      return `결정 ${formatRatio(decided, r.agendas.length)} 승인`;
+      return "모든 안건을 결정했습니다";
   }
 }
 
@@ -111,18 +114,22 @@ function todoTarget(t: Todo): string | null {
   return i >= 0 ? t.label.slice(i + 1).trim() || null : null;
 }
 
+/**
+ * 탭 머리(StageLead): 큰 문장 = 지금 진행 정도, 한 줄 설명 = 다음 할 일, 주 버튼 1개. 나머지 할 일은 "다른 할 일 n개"로 접는다.
+ * 체험 안내(n/5)는 작업공간 틀이 이 바로 위에 붙인다(개요의 다음 행동이 같은 탭으로 보내면 안내에는 버튼을 두지 않는다).
+ */
 function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
   const [first, ...rest] = view.todos;
   const progress = progressText(view);
   const go = (t: Todo) => navigate(t.tab, t.targetId);
   const action = first ? shortAction(first) : null;
+  const target = first ? todoTarget(first) : null;
   return (
-    <section id="overview-todos" aria-labelledby="overview-todos-title" className={styles.todos}>
-      <h2 id="overview-todos-title" className="sr-only">내 할 일</h2>
-      <NextAction
-        tone={first ? "default" : "done"}
-        status={first && action ? <>지금: {progress} · 다음: {action.text}</> : <>지금: {progress}</>}
-        detail={first ? todoTarget(first)
+    <section id="overview-todos" aria-label="내 할 일" className={styles.todos}>
+      <StageLead
+        eyebrow="지금"
+        title={progress}
+        description={first && action ? `다음: ${target ? `${action.text} · ${target}` : first.label}`
           : view.me.submitted && !view.demo ? "지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다." : "지금 할 일이 없습니다."}
         action={first && action ? (
           <Button variant="primary" onClick={() => go(first)} aria-label={action.ariaLabel} icon={<ArrowRight size={16} aria-hidden="true" />}>{action.text}</Button>

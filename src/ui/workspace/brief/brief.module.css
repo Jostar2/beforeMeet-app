@@ -1,13 +1,16 @@
 /* 브리프: 본문 한 열(DocColumn 720) + 오른쪽 속성 열(ui-rules 8절). 섹션은 h2 + 목록, 상자 없음 */
-.tab { display: grid; gap: var(--space-4); min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.tab { display: grid; gap: var(--ws-block-gap); min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .doc { gap: var(--space-5); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--space-2); margin-bottom: calc(-1 * var(--space-3)); }
 .toolbar > * { width: auto; }
 .aside { min-width: 0; }
 @media (min-width: 1200px) {
   .tab { grid-template-columns: minmax(0, 1fr) 260px; gap: var(--space-6); }
+  /* 탭 머리(StageLead)가 있으면 두 열 위에 걸치고 본문·속성 열은 그 아래 줄 */
+  .withLead > :first-child { grid-column: 1 / -1; grid-row: 1; }
   .doc { grid-column: 1; grid-row: 1; }
   .aside { grid-column: 2; grid-row: 1; position: sticky; top: calc(var(--sticky-top, 0px) + var(--space-4)); }
+  .withLead > .doc, .withLead > .aside { grid-row: 2; }
 }
 
 .muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }

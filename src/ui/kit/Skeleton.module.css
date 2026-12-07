@@ -1,0 +1,35 @@
+/* 불러오는 중: 고정 모양 회색 면(움직임 없음). 받은 뒤의 화면과 같은 자리·높이를 잡는다. */
+.skeleton { display: grid; gap: var(--space-4); min-width: 0; }
+.label { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.shape { display: grid; gap: var(--ws-section-gap, 32px); min-width: 0; }
+.group { display: grid; gap: var(--space-2); min-width: 0; }
+.bar { display: block; max-width: 100%; border-radius: var(--radius-sm); background: var(--skeleton, var(--sunken)); }
+.title { height: 25px; }
+.lead { height: 34px; }
+.line { height: 14px; margin-block: 4px; }
+.meta { height: 12px; margin-block: 3px; }
+.goal { height: 14px; margin-block: 4px; }
+.tab { height: 20px; }
+.tabs { display: flex; flex-wrap: nowrap; gap: var(--space-4); min-width: 0; overflow: hidden; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.rows { display: grid; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-layer); background: var(--surface); }
+.row { display: grid; gap: var(--space-1); min-height: 64px; align-content: center; padding: var(--space-3) var(--space-4); }
+.row + .row { border-top: 1px solid var(--line-subtle); }
+
+/*
+ * 작업공간: 받은 뒤 머리(Workspace.module.css .head·.tabs)와 같은 자리.
+ * 머리 위 당김 -16 → 제목 25 · 메타 줄 20(여기 상태 문장) · 목적 22(사이 2) → 12 → 단계 줄 32 · 탭 줄 44+1 → 탭 본문 24.
+ */
+.workspace { gap: 0; min-height: 320px; align-content: start; margin-top: -16px; }
+.wsHead { display: grid; gap: 2px; min-width: 0; }
+.workspace .label { height: 20px; line-height: 20px; overflow: hidden; }
+.wsRail { display: grid; min-width: 0; margin-top: var(--space-3); }
+.wsStages { display: flex; align-items: flex-end; gap: var(--space-6); min-height: 32px; padding: 0 0 6px 12px; }
+.workspace .tabs { min-height: 45px; align-items: center; padding: 0 0 0 16px; gap: var(--space-6); }
+.workspace .group { margin-top: var(--space-5); }
+/* 좁은 화면: 제목·상태·접힌 "회의 정보" 줄 → AI 안내 두 줄 */
+@media (max-width: 540px) {
+  .workspace { margin-top: -16px; }
+  .workspace .title { height: 24px; }
+  .workspace .label { height: 16px; line-height: 16px; }
+  .workspace .goal { height: 28px; margin-block: 4px; } /* AI 안내 두 줄 자리 */
+}

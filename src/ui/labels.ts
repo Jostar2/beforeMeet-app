@@ -344,6 +344,41 @@ export const TAB_ORDER: readonly Todo["tab"][] = ["overview", "stance", "cases",
 /** /new 역할 제안 칩. 역할 목록은 고정이 아니며 자유 입력이다. */
 export const ROLE_SUGGESTIONS: readonly string[] = ["디자인", "퍼블리셔", "기획", "백엔드", "프론트", "PM", "PO", "PL", "인프라", "QA"];
 
+/** 작업공간 틀(E4 2차): 머리 안내와 상태 4종(빈·불러오는 중·실패·완료)의 공통 문구. ui-rules 11절. */
+export const FRAME_TEXT = {
+  /** AI 기본법 제31조 안내(머리 메타 한 줄) */
+  aiLaw: "생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다",
+  loadingMeeting: "회의를 불러오는 중…",
+  /**
+   * 뷰 실패. 링크·권한·회의 없음은 다시 시도로 풀리지 않는다(다시 시도 없음, 원인은 정해진 문장 + 서버 문장은 회색 줄).
+   * 그 밖에는 종류별 제목 + 서버(또는 연결 단계)가 준 문장을 원인으로 그대로 쓰고 다시 시도를 둔다.
+   */
+  fatal: {
+    unauthorized: { title: "이 링크로는 열 수 없습니다", cause: "링크가 잘못됐거나, 재발급되어 더 이상 쓰이지 않거나, 참석자에서 빠졌습니다. 여는 사람에게 새 링크를 받으세요." },
+    forbidden: { title: "이 회의를 볼 권한이 없습니다", cause: "여는 사람에게 링크를 다시 받으세요." },
+    not_found: { title: "회의를 찾을 수 없습니다", cause: "회의가 지워졌거나 다른 서버의 링크입니다." },
+  },
+  /** 다시 시도할 수 있는 뷰 실패의 제목(원인은 서버·연결 단계의 문장) */
+  fatalTitle: {
+    network: "서버에 연결하지 못했습니다",
+    rate_limited: "요청이 많아 잠시 받지 못했습니다",
+    server: "서버에서 회의를 불러오지 못했습니다",
+  },
+  fatalDetail: (message: string) => `서버 응답: ${message}`,
+  goHome: "내 회의로 가기",
+  removeLink: "이 링크를 내 회의에서 지우기",
+  removedLink: "목록에서 지웠습니다",
+  staleTitle: "최신 상태를 불러오지 못했습니다",
+  staleBody: (message: string) => `${message} 화면은 마지막으로 받은 상태입니다.`,
+  reload: "다시 불러오기",
+  /** 좁은 화면에서 메타·목적을 접은 한 줄 */
+  headDetails: "회의 정보",
+  /** 단계 옆 진행 사실 */
+  stagePrepare: (submitted: number, total: number) => `입장 ${submitted}/${total}`,
+  stageCompare: (version: number | null) => (version ? `브리프 v${version}` : "갈린 지점 확인"),
+  stageDecide: (approved: number, total: number) => `승인 ${approved}/${total}`,
+} as const;
+
 /**
  * 역할 카드·인용 카드(src/ui/kit/RoleCard·QuoteCard)의 상태 문구. 공개 전 낱말은 LOCK_TEXT와 같은 용어("잠김", "비공개로 낸다")다.
  * 카드는 서버가 준 상태만 그린다: 낸 사람은 locked, 안 낸 사람은 pending, 공개된 뒤에만 revealed.
@@ -372,10 +407,6 @@ export const ROLE_TEXT = {
  * 수는 뷰의 answerTargets·answeredIds에서 센 값만 넣는다.
  */
 export const CASE_CARD_TEXT = {
-  /** 공개 전 줄 머리: "잠김" + 수 */
-  lockedKey: "잠김",
-  lockedCount: (done: number, total: number) => `${done}/${total}`,
-  lockedCountLabel: (done: number, total: number) => `답 제출 ${done}/${total}`,
   /** 카드 줄 이름(보조기기용) */
   openRow: "답할 사람",
   revealedRow: "역할별 답",
@@ -384,6 +415,10 @@ export const CASE_CARD_TEXT = {
   /** 공개 뒤 답이 없는 칸 */
   missing: "미제출(공개 때 기록)",
   noAnswer: "답 없음",
+  /** 공개된 답 카드 접기(8줄): 보이는 글자와 접근 가능한 이름("백엔드 · 다온 답 더 보기") */
+  answerMore: "더 보기",
+  answerLess: "접기",
+  answerToggle: (who: string, open: boolean) => `${who} 답 ${open ? "접기" : "더 보기"}`,
 } as const;
 
 /**
@@ -391,12 +426,19 @@ export const CASE_CARD_TEXT = {
  * 문장은 실제 상태(내 제출 여부, 모두 냈는지)에 맞춰 고른다.
  */
 export const STANCE_CARD_TEXT = {
+  /** 탭 머리 큰 문장(StageLead). 제출 수는 단계 줄("입장 n/m")이 말한다. 낸 뒤에는 위에 "준비를 마쳤습니다"(done)가 붙는다. */
   headBefore: "각자 입장을 비공개로 냅니다",
-  headMine: "내 입장을 냈습니다. 낸 사람의 입장이 보입니다",
+  headMine: "낸 사람의 입장이 보입니다",
+  /** 나만 냈을 때(보일 입장이 아직 없다) */
+  headMineAlone: "아직 나만 냈습니다",
+  subMineAlone: "다른 사람이 내면 그 입장이 여기에 보입니다.",
   headAll: "모두 냈습니다. 역할별 입장을 나란히 봅니다",
   subBefore: "내 입장을 제출하면 그때 먼저 낸 사람의 입장이 보입니다. 먼저 보면 내 생각이 그쪽으로 끌려가서 막아 둡니다.",
   subMine: "아직 안 낸 사람의 입장은 그 사람이 낼 때까지 비어 있습니다.",
-  count: (done: number, total: number) => `${done}/${total}명 제출`,
+  done: "준비를 마쳤습니다",
+  /** 낸 뒤 설명 줄: 서버 할 일이 있으면 그 문장, 브리프가 게시됐으면 브리프 안내 */
+  nextTodo: (label: string) => `다음: ${label}`,
+  nextBrief: "게시된 브리프에서 회의에서 정할 것과 비교 결과를 확인하세요.",
   row: "역할별 입장",
   /** 내 카드: 제출 전 작성 중인 카드 수 / 제출 뒤 공유한 카드 수 */
   mineDraft: (n: number) => (n > 0 ? `입장 카드 ${n}장 준비 중 · 아래에서 고치고 제출합니다` : "아래에서 입장을 씁니다"),
@@ -404,6 +446,11 @@ export const STANCE_CARD_TEXT = {
   /** 카드 바닥: 공유한 카드 수. 카드 안에는 앞의 몇 장만(넓으면 2장, 좁으면 1장) 보이고 전부는 아래 목록에 있다. */
   mineShared: (n: number) => `제출함 · 카드 ${n}장`,
   othersCount: (n: number) => `카드 ${n}장 · 전부는 아래`,
+  /** 낸 사람이 공유 카드를 모두 철회해 남은 카드가 없을 때(내가 낸 뒤라 숨긴 것이 없다) */
+  othersNone: "제출함 · 공유한 카드 없음",
+  /** 제출로 가는 다음 행동(제출 전, 탭 머리). 직접 작성이면 열린 안건의 답 칸, 자료에서 추출이면 제출 단계로 옮긴다. */
+  goSubmit: "제출하러 가기",
+  goWrite: "입장 쓰러 가기",
   /** 쓰는 곳 제목 */
   writeTitle: "내 입장 쓰기",
   writeMark: "나만 보임",

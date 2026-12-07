@@ -7,6 +7,7 @@ import type { TabProps } from "../types";
 import { CARD_KIND_LABEL, PARAPHRASE_STATUS_LABEL } from "../../labels";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
+import { EmptyState } from "../../kit/EmptyState";
 import { TextArea } from "../../kit/Field";
 import { List, ListRow } from "../../kit/List";
 import { Meta } from "../../kit/Meta";
@@ -48,11 +49,11 @@ export function OthersCards({ view, send, expandSignal }: Pick<TabProps, "view" 
     <section ref={sectionRef} id="stance-others" tabIndex={-1} className={styles.section} aria-labelledby="stance-others-title">
       <div className={styles.sectionHead}>
         <h2 id="stance-others-title" className={styles.sectionTitle}>다른 사람의 입장</h2>
-        {/* 제출 수는 맨 위 역할 카드 줄의 문장 옆에 한 번만(StanceRoles). */}
+        {/* 제출 수는 틀의 단계 줄이 한 번 말한다. */}
         <Meta as="p" items={[people.length > 0 ? "카드를 골라 내 말로 바꿔 말하면 카드 주인이 확인합니다" : null]} />
       </div>
       {people.length === 0 ? (
-        <p className={styles.help}>아직 공유된 다른 사람의 카드가 없습니다.</p>
+        <EmptyState message="아직 공유된 다른 사람의 카드가 없습니다." />
       ) : (
         people.map(({ p, cards }) => {
           const mineCount = cards.filter((c) => view.paraphrases.some((x) => x.cardId === c.id && x.authorId === view.me.participantId)).length;

@@ -27,7 +27,8 @@ a.title:hover, button.title:hover { color: var(--accent-text); }
 .title.stretch::after { content: ""; position: absolute; inset: 0; }
 .title:focus-visible { outline: none; }
 .title:focus-visible::after { outline: var(--focus); outline-offset: -2px; border-radius: var(--radius-sm); }
-.meta { min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 메타 배열이면 Meta 부품(.meta, 줄 높이 20)과 같은 요소에 붙는다. .main > .meta로 써서 CSS 순서와 무관하게 이 값(18)이 이긴다. */
+.main > .meta { min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 상태 1칸과 행 동작은 늘린 제목 위에 둔다 */
 .status, .actions { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
 .status { color: var(--muted); font-size: var(--text-meta); }

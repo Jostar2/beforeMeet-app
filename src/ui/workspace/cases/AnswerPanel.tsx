@@ -42,7 +42,7 @@ export function AnswerPanel({ view, send, c, onRevealed, primary, editing, onEdi
     <RoleCard state="mine" wide={editing} tone={who.tone} initial={who.initial} roleLabel={who.roleLabel} name={who.name} synthetic={who.synthetic}
       footer={!editing && mine ? CASE_CARD_TEXT.mineSent : undefined}>
       <div className={styles.cardBody}>
-        <div aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
+        <div className={styles.liveSlot} aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
         {editing ? (
           <AnswerForm view={view} send={send} c={c} primary={primary}
             onDone={(revealed) => {
