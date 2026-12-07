@@ -637,7 +637,11 @@ describe("공유 카드·요지의 확정 표시(#35)", () => {
     for (const f of ["src/ui/workspace/stance/OthersCards.tsx", "src/ui/workspace/brief/BriefItemView.tsx", "src/ui/workspace/CardCitation.tsx", "src/ui/workspace/cases/AgendaBoard.tsx"]) {
       assert.match(readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), /confirmedBy=\{(cardConfirmedBy|divergenceConfirmedBy|card\.participantId)/, f);
     }
-    assert.match(readFileSync(new URL("../src/ui/workspace/triage/Detail.tsx", import.meta.url), "utf8"), /<CardCitation /);
+    // 분류함의 근거 인용(갈린 지점 카드의 인용 카드)은 인용한 공유 카드의 본인 확정과 시각을 함께 그린다.
+    const divergenceCard = readFileSync(new URL("../src/ui/workspace/triage/DivergenceCard.tsx", import.meta.url), "utf8");
+    assert.match(divergenceCard, /cardConfirmedBy\(view, card\)/);
+    assert.match(divergenceCard, /\{confirmed\.role\} 확정 · \{confirmed\.at\}/);
+    assert.match(readFileSync(new URL("../src/ui/workspace/triage/Detail.tsx", import.meta.url), "utf8"), /<DivergenceCard /);
   });
 });
 
