@@ -30,9 +30,13 @@ const isApi = (url: string | URL) => new URL(url).pathname.startsWith("/api/");
  * 응답 이벤트에서 본문을 나중에 읽으면 탭 이동(page.goto)과 겨룬다: 이동 직전에 이전 문서가 보낸 폴링 응답은
  * 문서가 바뀌면 브라우저가 본문을 버려 읽기가 끝나지 않았다(main CI 47630502453). 이 방식은 문서 수명과 상관없이 본문을 갖는다.
  * 엄격함은 그대로다: 본문을 받지 못한 요청이 있으면, 또는 페이지가 받은 /api 응답 중 기록되지 않은 것이 있으면 drain이 실패한다.
+ * 본문 받기 1건에 상한(BODY_LIMIT_MS)을 둔다: 멈춘 응답이 테스트 제한 시간까지 끌지 않고, 그 주소와 원인과 함께 바로 실패한다.
  */
+const BODY_LIMIT_MS = 20_000;
+type Captured = { url: string; body: string } | { url: string; error: string };
+
 class Watch {
-  private pending: Promise<{ url: string; body: string } | null>[] = [];
+  private pending: Promise<Captured>[] = [];
   private recorded = new WeakSet<Request>();
   private unrecorded: string[] = [];
 
@@ -46,33 +50,41 @@ class Watch {
     return watch;
   }
 
-  private async record(route: Route): Promise<{ url: string; body: string } | null> {
+  private async record(route: Route): Promise<Captured> {
     const req = route.request();
     this.recorded.add(req);
+    const url = req.url();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`본문 받기가 ${BODY_LIMIT_MS / 1000}초를 넘었다`)), BODY_LIMIT_MS);
+    });
     let response;
     let body: string;
     try {
-      response = await route.fetch();
-      body = await response.text();
-    } catch {
-      // 본문을 받지 못했다: 기록은 null(drain이 실패한다). 페이지 요청은 실패로 끝낸다.
-      await route.abort().catch(() => undefined);
-      return null;
+      response = await Promise.race([route.fetch({ timeout: BODY_LIMIT_MS }), limit]);
+      body = await Promise.race([response.text(), limit]);
+    } catch (error) {
+      // 본문을 받지 못했다: 원인과 함께 기록한다(drain이 실패한다). 페이지 요청은 실패로 끝낸다.
+      void route.abort().catch(() => undefined);
+      return { url, error: error instanceof Error ? error.message.split("\n")[0] : String(error) };
+    } finally {
+      clearTimeout(timer);
     }
-    // 본문은 이미 기록 대상이다. 그 사이 페이지가 다른 문서로 옮겨 요청이 취소됐으면 넘길 곳이 없을 뿐이다.
-    await route.fulfill({ response }).catch(() => undefined);
-    return { url: req.url(), body };
+    // 본문은 이미 기록했다. 그 사이 페이지가 다른 문서로 옮겨 요청이 취소됐으면 넘길 곳이 없을 뿐이다(기록을 기다리게 하지 않는다).
+    void route.fulfill({ response }).catch(() => undefined);
+    return { url, body };
   }
 
   async drain(): Promise<{ url: string; body: string }[]> {
     const list = this.pending;
     this.pending = [];
     const got = await Promise.all(list);
-    expect(got.filter((x) => x === null), "읽지 못한 /api 응답").toEqual([]);
+    const unread = got.flatMap((x) => ("error" in x ? [`${new URL(x.url).pathname}: ${x.error}`] : []));
+    expect(unread, "읽지 못한 /api 응답").toEqual([]);
     const unrecorded = this.unrecorded;
     this.unrecorded = [];
     expect(unrecorded, "가로채기 없이 받은 /api 응답").toEqual([]);
-    return got as { url: string; body: string }[];
+    return got.flatMap((x) => ("body" in x ? [x] : []));
   }
 }
 
@@ -132,6 +144,9 @@ const artifactForbidden = (p: Person) => [mark("FILE", p.key)];
 const artifactRequired = (p: Person) => [mark("FILE", p.key)];
 
 test("다른 참석자 화면에 작업물·제출 전 카드·공개 전 답이 새지 않는다", async ({ browser, request }) => {
+  // 모든 /api 응답 본문을 가로채 받아 기록하므로(Watch) 느린 CI에서 길어진다(가로채기 전 CI 43~60초, 뒤 84초).
+  // 이 테스트에만 둔다. 읽지 못한 응답은 여전히 실패이고, 멈춘 응답은 1건당 BODY_LIMIT_MS에서 바로 드러난다.
+  test.setTimeout(240_000);
   const created = await call(request, "/api/meetings", {
     body: {
       title: "[합성] 누출 검사 회의",
