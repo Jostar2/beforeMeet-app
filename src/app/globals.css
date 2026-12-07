@@ -230,3 +230,9 @@ svg { display: block; flex-shrink: 0; }
 
 /* E4 3차(2026-12-08): 불러오는 중 자리 표시 면은 바탕(--bg)과 구별되게 --line(바탕 대비 1.19:1)으로. 위 --skeleton 줄을 덮는다. */
 :root { --skeleton: var(--line); }
+
+/* E4 3차(2026-12-08): 입력 칸 포커스는 바깥 2px coral 윤곽선만(테두리는 그대로). 오류(aria-invalid)는 테두리까지 위험색이라 포커스와 구별된다.
+   위 132줄의 border-color: var(--accent)를 덮는다. 체크박스·라디오는 자기 규칙 그대로. */
+input:not([type="checkbox"]):not([type="radio"]):focus-visible:not([aria-invalid="true"]),
+select:focus-visible:not([aria-invalid="true"]),
+textarea:focus-visible:not([aria-invalid="true"]) { border-color: var(--line-strong); }

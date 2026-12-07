@@ -374,6 +374,8 @@ export const FRAME_TEXT = {
   },
   fatalDetail: (message: string) => `서버 응답: ${message}`,
   goHome: "내 회의로 가기",
+  /** 없는 주소(앱 전체의 not-found) */
+  notFound: { title: "찾는 화면이 없습니다", cause: "주소가 바뀌었거나 없는 화면입니다. 내 회의에서 다시 찾아 주세요." },
   removeLink: "이 링크를 내 회의에서 지우기",
   removedLink: "목록에서 지웠습니다",
   staleTitle: "최신 상태를 불러오지 못했습니다",
