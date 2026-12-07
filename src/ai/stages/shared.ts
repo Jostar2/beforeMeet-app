@@ -14,7 +14,7 @@ export interface StageResult<T> {
   dropped: number; // 근거 검증에서 버린 수
   usage: AiUsage | null; // 두 번 불렀으면 합계
   model: string;
-  calls: number; // 게이트웨이 호출 수(재시도 포함)
+  calls: number; // 단계가 전송을 부른 횟수(형식 재시도 포함, 전송 안의 429·5xx 재시도는 넣지 않음)
   /** 결과 전체에 한 번 붙는 문장(예: 정렬이 부분적인 이유). 항목마다 붙이면 중복되므로 여기 둔다. */
   note?: string | null;
 }
@@ -26,7 +26,8 @@ export interface StageOptions {
 
 /**
  * 최종 실패. 실패한 호출의 사용량도 AiRun에 남기려고 들고 다닌다.
- * message는 자세한 문장(원응답 조각이 들어갈 수 있다). 공유 실행에는 kind·status로 만든 분류 문장만 보인다(jobs.ts).
+ * message는 자세한 문장(원응답 조각이 들어갈 수 있다). 화면에는 kind·status·providerCode로 만든 분류 문장만 보인다
+ * (src/ai/failure.ts describeAiFailure). kind "app"은 앱이 만든 문장이라 message를 그대로 보인다.
  */
 export class AiStageError extends DomainError {
   constructor(
@@ -34,7 +35,8 @@ export class AiStageError extends DomainError {
     public readonly usage: AiUsage | null,
     public readonly kind: AiFailureKind = "format",
     public readonly status: number | null = null,
-    public readonly calls: number = 0, // 실제로 게이트웨이를 부른 횟수(재시도 포함)
+    public readonly calls: number = 0, // 실제로 전송을 부른 횟수(형식 재시도 포함)
+    public readonly providerCode: string | null = null,
   ) {
     super("ai_failed", message);
     this.name = "AiStageError";
@@ -109,9 +111,10 @@ export async function callValidated<T>(
       }
       if (error instanceof AiCallError) {
         usage = addUsage(usage, error.usage); // 거절처럼 과금됐지만 실패한 호출도 계량에 넣는다
-        throw new AiStageError(error.message, usage, error.kind, error.status, calls);
+        throw new AiStageError(error.message, usage, error.kind, error.status, calls, error.providerCode);
       }
-      if (error instanceof DomainError) throw new AiStageError(error.message, usage, "config", null, calls);
+      // 전송 밖에서 앱이 던진 문장(처리량 재검사 등). 원응답이 없으므로 화면에 그대로 보인다.
+      if (error instanceof DomainError) throw new AiStageError(error.message, usage, "app", null, calls);
       throw error;
     }
     lastKind = "format";
