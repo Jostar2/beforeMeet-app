@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { WorkspaceTab } from "@/ui/format";
-import { searchWithTab, shouldFallbackFocus, shouldFocusTarget, shouldFollowUrlTab, tabOfSearch, targetScroll } from "@/ui/workspace/navFocus";
+import { anchoredScrollDelta, searchWithTab, shouldFallbackFocus, shouldFocusTarget, shouldFollowUrlTab, tabOfSearch, targetScroll } from "@/ui/workspace/navFocus";
 
 const ALL: WorkspaceTab[] = ["overview", "stance", "cases", "triage", "align", "brief", "decisions"];
 const PARTICIPANT: WorkspaceTab[] = ALL.filter((t) => t !== "triage");
@@ -53,4 +53,12 @@ test("searchWithTab: 다른 검색어는 그대로, 개요는 tab을 지운다",
   assert.equal(searchWithTab("?tab=cases", "overview"), "");
   assert.equal(searchWithTab("?x=1&tab=cases", "brief"), "?x=1&tab=brief");
   assert.equal(searchWithTab("?x=1", "overview"), "?x=1");
+});
+
+test("anchoredScrollDelta: 대상 위 탭 머리(앵커)가 화면 안이면 스크롤하지 않고, 아니면 앵커 위끝을 띠 바로 아래에", () => {
+  assert.equal(anchoredScrollDelta(194, 254, 61, 900), 0, "탭 머리가 띠 아래 화면 안: 그대로(안건이 길어도 안건 위끝에 맞추지 않는다)");
+  assert.equal(anchoredScrollDelta(61, 121, 61, 900), 0, "경계(띠 바로 아래)는 안");
+  assert.equal(anchoredScrollDelta(-200, -140, 61, 900), -261, "탭 머리가 화면 위로 나가 있으면 띠 아래로 내린다");
+  assert.equal(anchoredScrollDelta(40, 100, 61, 900), -21, "탭 머리 위끝이 띠에 가렸으면 그만큼");
+  assert.equal(anchoredScrollDelta(880, 940, 61, 900), 819, "탭 머리가 화면 아래로 걸쳤으면 위끝을 띠 아래로");
 });

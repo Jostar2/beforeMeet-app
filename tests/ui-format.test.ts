@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import {
   casebookPath, elapsedBetween, formatDate, formatDateTime, formatElapsed, formatLatency, formatLineRange, formatRefreshedAgo, formatRelative,
   formatTime, formatUsd, isValidCalendarDate, isoToLocalInput, latestRun, localInputToIso, meetingPath, participantIdFromToken, readinessLabel,
-  runFailureControls, runResultSummary, shortenPath, tokenFromLink, truncatedEvidenceNote,
+  runFailureControls, runResultParts, runResultSummary, shortenPath, tokenFromLink, truncatedEvidenceNote,
 } from "@/ui/format";
 import {
   ACTION_STATUS_LABEL, CARD_KIND_LABEL, CARD_ORIGIN_LABEL, CATEGORY_LABEL, DECISION_ORIGIN_LABEL, ROUTE_LABEL, TAB_LABEL, TAB_ORDER,
@@ -718,6 +718,8 @@ describe("AI 실행 결과·근거 표시(#28·#29)", () => {
     assert.equal(runResultSummary({ created: 3, dropped: 1, skipped: 0 }), "만든 3개 · 근거 검증에서 버린 1개");
     assert.equal(runResultSummary({ created: 0, dropped: 0, skipped: 2 }), "만든 0개 · 이미 있는 것과 같아 건너뜀 2개", "버린 0개는 쓰지 않는다");
     assert.equal(runResultSummary({ created: 2, dropped: 0 }), "만든 2개");
+    assert.deepEqual(runResultParts({ created: 3, dropped: 1, skipped: 2 }), { created: "만든 3개", extra: ["근거 검증에서 버린 1개", "이미 있는 것과 같아 건너뜀 2개"] }, "조각: 만든 수와 덧붙는 수");
+    assert.deepEqual(runResultParts({ created: 2, dropped: 0 }), { created: "만든 2개", extra: [] });
   });
   test("실패 한 줄의 버튼: 다시 시도 불가(retryable false)면 다시 시도 없이 닫기만, 아니면 넘긴 대로", () => {
     const both = { retry: true, dismiss: true };

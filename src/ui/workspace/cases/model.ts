@@ -125,10 +125,16 @@ export function answerSplitMark(splits: readonly Pick<Divergence, "status" | "ci
 
 /** 접힌 사례 행의 갈린 지점 한 줄: "갈린 지점 2 · 첫 요지"(수락된 것 우선). 분류 전 후보만 있으면 "갈림 후보 n · 요지". 없으면 null. */
 export function splitSummaryLine(splits: readonly Pick<Divergence, "status" | "summary">[], max = 72): string | null {
+  const parts = splitSummaryParts(splits, max);
+  return parts ? `${parts.count} · ${parts.summary}` : null;
+}
+
+/** splitSummaryLine의 조각: 수("갈린 지점 2"·"갈림 후보 3")와 첫 요지. 접힌 행의 코랄 줄은 수만 쓴다(E4 3차 진단 4번). */
+export function splitSummaryParts(splits: readonly Pick<Divergence, "status" | "summary">[], max = 72): { count: string; summary: string } | null {
   if (splits.length === 0) return null;
   const accepted = splits.filter((d) => d.status === "accepted");
   const first = accepted[0] ?? splits[0];
-  return `${accepted.length > 0 ? `갈린 지점 ${accepted.length}` : `갈림 후보 ${splits.length}`} · ${clip(first.summary, max)}`;
+  return { count: accepted.length > 0 ? `갈린 지점 ${accepted.length}` : `갈림 후보 ${splits.length}`, summary: clip(first.summary, max) };
 }
 
 /** 내가 답해야 하는데 아직 안 낸 열린 사례 */

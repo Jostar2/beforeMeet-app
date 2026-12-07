@@ -41,6 +41,15 @@ export function targetScroll(top: number, bottom: number, inset: number, viewpor
   return bottom - top > viewportHeight - inset ? "top" : "into";
 }
 
+/**
+ * 대상 바로 위에 함께 보여야 할 것(앵커, 예: 사례 탭 머리의 다음 행동)이 있는 이동의 스크롤 양. 앵커가 이미 화면 안(띠 아래부터
+ * 화면 아래끝까지)이면 0(스크롤하지 않는다. 대상은 앵커 바로 아래에서 시작한다). 아니면 앵커 위끝을 띠 바로 아래에 맞추는 양.
+ * 대상 위끝을 띠에 맞추면 앵커(다음 행동)가 띠 밑으로 밀려 가려지므로 대상 대신 앵커로 잰다.
+ */
+export function anchoredScrollDelta(anchorTop: number, anchorBottom: number, inset: number, viewportHeight: number): number {
+  return anchorTop >= inset && anchorBottom <= viewportHeight ? 0 : anchorTop - inset;
+}
+
 /** 주소의 tab 값을 허용 탭으로(없거나 허용되지 않으면 개요). */
 export function tabOfSearch(search: string, allowed: readonly WorkspaceTab[]): WorkspaceTab {
   const v = new URLSearchParams(search).get("tab");
@@ -65,9 +74,11 @@ export interface NavigationFocusOptions {
   block?: ScrollLogicalPosition;
   /** 스크롤만 한다(양식처럼 안의 첫 칸이 스스로 포커스를 가져가는 경우) */
   skipFocus?: boolean;
+  /** 스크롤을 잴 앵커의 id(anchoredScrollDelta). 포커스는 대상으로 간다. 없거나 그려지지 않았으면 대상으로 잰다. */
+  anchorId?: string | null;
 }
 
-export function useNavigationFocus(focusId: string | null, { ready = true, block = "center", skipFocus = false }: NavigationFocusOptions = {}): void {
+export function useNavigationFocus(focusId: string | null, { ready = true, block = "center", skipFocus = false, anchorId = null }: NavigationFocusOptions = {}): void {
   const seen = useRef<string | null>(null);
   const done = useRef<string | null>(null);
   useEffect(() => {
@@ -80,10 +91,17 @@ export function useNavigationFocus(focusId: string | null, { ready = true, block
     done.current = focusId;
     if (!shouldFocusTarget(entering, activeIsBody())) return;
     const inset = Number.parseFloat(getComputedStyle(el).getPropertyValue("--sticky-top")) || 0;
-    const r = el.getBoundingClientRect();
-    const how = targetScroll(r.top, r.bottom, inset, window.innerHeight);
-    if (how === "top") window.scrollBy({ top: r.top - inset });
-    else if (how === "into") el.scrollIntoView({ block });
+    const anchor = anchorId ? document.getElementById(anchorId) : null;
+    if (anchor) {
+      const a = anchor.getBoundingClientRect();
+      const delta = anchoredScrollDelta(a.top, a.bottom, inset, window.innerHeight);
+      if (delta !== 0) window.scrollBy({ top: delta });
+    } else {
+      const r = el.getBoundingClientRect();
+      const how = targetScroll(r.top, r.bottom, inset, window.innerHeight);
+      if (how === "top") window.scrollBy({ top: r.top - inset });
+      else if (how === "into") el.scrollIntoView({ block });
+    }
     if (skipFocus) return;
     if (!el.hasAttribute("tabindex") && el.tabIndex < 0) el.setAttribute("tabindex", "-1");
     el.focus({ preventScroll: true });

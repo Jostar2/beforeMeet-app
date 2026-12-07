@@ -32,7 +32,11 @@ export function CasesTab(props: TabProps) {
   // 안내·할 일이 내가 답할 사례로 보내면 그 행이 펼쳐져 답 양식이 보이고 탭 머리 "답하기"가 숨는다. 그때 대상은 그 답 칸이다(다음 행동).
   // 이 탭을 그린 처음(들어온 때) 한 번 정한다: 답한 뒤 대상이 사례 행으로 바뀌어 포커스를 다시 옮기지 않게.
   const [target] = useState(() => (focusId && view.me.submitted && firstCaseNeedingMe(view, view.me.participantId)?.id === focusId ? answerFieldId(focusId) : focusId));
-  useFocusTarget(target, view.me.submitted, target === focusId ? "start" : "nearest");
+  // 대상이 탭 머리(다음 행동)가 가리키는 안건이면 스크롤은 탭 머리로 잰다: 안건 위끝을 띠에 맞추면 바로 위 탭 머리의 주 버튼이 띠에 가려진다.
+  // 포커스는 그대로 안건으로 간다. 들어온 때 한 번 정한다(대상과 같다).
+  const [anchor] = useState(() => (target && view.agenda.some((a) => a.id === target)
+    && tabStep(view.agenda.map((a) => ({ agendaId: a.id, step: agendaStepOf(view, a.id) })), focusId).agendaId === target ? "cases-lead" : null));
+  useFocusTarget(target, view.me.submitted, target === focusId ? "start" : "nearest", anchor);
   if (!view.me.submitted) {
     return (
       <div className={styles.tab}>
@@ -167,10 +171,12 @@ function topAction({ view, top, runs, token, navigate, answering, onAnswer, onOp
       // 갈린 사례 수(서버·AI가 준 갈린 지점이 걸린 사례)
       const diverged = view.cases.filter((c) => c.status === "revealed" && caseSplits(view, c.id).length > 0).length;
       // 머리 문장은 결과 문장: 찾은 갈린 지점 수(기각·병합 제외, 서버 값). 비교를 한 번도 하지 않았으면 할 일이 없다는 문장.
+      // 참석자 뷰에는 수락된 갈린 지점만 오고 분류 전 후보는 오지 않는다. 비교 실행 기록은 참석자에게도 오므로, 여는 사람이 아니면
+      // 실행 기록으로 "갈린 지점 없이 마쳤다"고 말하지 않는다(분류를 기다리는 후보가 있을 수 있다).
       const agendaIds = new Set(view.agenda.map((a) => a.id));
       const found = view.divergences.filter((d) => d.status !== "declined" && d.status !== "merged" && (d.agendaId === null || agendaIds.has(d.agendaId))).length;
-      const compared = found > 0 || view.runs.some((r) => r.stage === "compare" && r.status === "succeeded");
-      const status = found > 0 ? CASES_LEAD_TEXT.doneFound(found) : compared ? CASES_LEAD_TEXT.doneNone : CASES_LEAD_TEXT.doneIdle;
+      const compared = view.runs.some((r) => r.stage === "compare" && r.status === "succeeded");
+      const status = found > 0 ? CASES_LEAD_TEXT.doneFound(found) : view.me.isOrganizer && compared ? CASES_LEAD_TEXT.doneNone : CASES_LEAD_TEXT.doneIdle;
       return { status, detail: diverged > 0 ? `갈린 사례 ${diverged}개 · 사례를 펼치면 역할별 답을 나란히 봅니다.` : "사례를 펼치면 역할별 답을 나란히 봅니다.", tone: "done" };
     }
     case "empty":

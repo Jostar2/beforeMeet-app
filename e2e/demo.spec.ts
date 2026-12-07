@@ -221,6 +221,9 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect.poll(() => page.evaluate(() => (window as unknown as { __reveal: string[] }).__reveal)).toEqual(["playing:3:true", "done:0:true"]);
   await expectRevealAnchored(page, "체험 1280×720");
   await expect(page.getByRole("button", { name: "AI로 갈린 지점 찾기" }), "공개 뒤 다음 행동이 화면 안").toBeInViewport({ ratio: 1 });
+  // 2/5에 둔 "사례를 열었습니다" 알림은 단계가 바뀌면(3/5) 지운다. 사례 탭의 성공 알림은 닫기 달린 상자가 아니다(E4 3차).
+  await expect(page.getByText(/^사례를 열었습니다/)).toHaveCount(0);
+  await expect(page.getByRole("tabpanel").getByRole("button", { name: "알림 닫기" })).toHaveCount(0);
   // 포커스는 공개된 답 묶음으로(스크롤 없이)
   await expect(page.locator(":focus")).toHaveAccessibleName(/^공개된 답 \d명$/);
   for (const answer of SYNTHETIC_ANSWERS) await expect(page.getByText(answer, { exact: true }).first()).toBeVisible();
@@ -249,6 +252,31 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expectStep(page, 3);
   await expect(page.getByRole("list", { name: "역할별 답" }).first()).toBeVisible();
   await expect(page.locator("[data-first-reveal]")).toHaveCount(0);
+  // 안건이 하나면 안건 질문은 사례 목록 상자의 머리 줄(h2 "안건 1 · 질문")과 메타 한 줄(결정권자·되돌림)이다. 따로 큰 안건 제목은 없다.
+  const agendaSection = page.locator("section").filter({ has: page.getByRole("list", { name: "안건 1의 사례" }) });
+  await expect(agendaSection.getByRole("heading", { level: 2 })).toHaveCount(1);
+  await expect(agendaSection.getByRole("heading", { level: 2 })).toHaveText(/^안건 1 · \S/);
+  await expect(agendaSection.getByText(/^결정권자 /)).toBeVisible();
+  // 다른 탭에서 사례 탭으로 오면(개요의 다음 행동 "갈린 지점 찾기", 분류함의 체험 안내 "사례 탭으로 가기". 대상은 안건 1)
+  // 탭 머리의 주 버튼 전체가 맨 위 띠 아래 화면 안에 있다(안건 위끝을 띠에 맞추면 바로 위 주 버튼이 띠에 가려진다).
+  for (const [from, go] of [["개요", /^갈린 지점 찾기: /], ["분류함", /^사례 탭으로 가기$/]] as const) {
+    await page.getByRole("tab", { name: new RegExp(`^${from}`) }).click();
+    await page.getByRole("button", { name: go }).first().click();
+    const findButton = page.locator("#cases-lead").getByRole("button", { name: "AI로 갈린 지점 찾기" });
+    await expect(agendaSection, `${from}에서 온 사례 탭: 포커스는 안건`).toBeFocused();
+    // 도착 스크롤(부드러운 스크롤)이 멈춘 뒤에 잰다: 스크롤 위치가 연속 10프레임 같을 때.
+    await page.evaluate(() => new Promise<void>((done) => {
+      let y = window.scrollY, still = 0;
+      const tick = () => { if (window.scrollY === y) still += 1; else { y = window.scrollY; still = 0; } if (still >= 10) done(); else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    }));
+    const box = await findButton.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, inset: Number.parseFloat(getComputedStyle(el).getPropertyValue("--sticky-top")) || 0, vh: window.innerHeight };
+    });
+    expect(box.top, `${from}에서 온 사례 탭: 주 버튼 위끝(${Math.round(box.top)})이 띠(${box.inset}) 아래`).toBeGreaterThanOrEqual(box.inset - 0.5);
+    expect(box.bottom, `${from}에서 온 사례 탭: 주 버튼 아래끝이 화면 안`).toBeLessThanOrEqual(box.vh + 0.5);
+  }
 
   // ③ 갈린 지점 찾기(재생): 실패하면 서버 문장, 보내는 동안 "찾는 중" → ④ 분류함에서 후보 3개 수락 → 브리프 게시
   await failCommand(page, "run-comparison", 502, "ai_failed", "갈린 지점을 찾지 못했습니다. 잠시 뒤 다시 시도하세요.");

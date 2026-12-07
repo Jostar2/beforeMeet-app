@@ -21,7 +21,7 @@ import { CaseEditor } from "./CaseEditor";
 import { caseCardsId, OpenRoles } from "./CaseRoles";
 import styles from "./cases.module.css";
 import { useAction } from "./hooks";
-import { answerColumns, caseLockEntries, caseSplits, clip, firstCaseNeedingMe, personLabel, personOf, splitSummaryLine, submittedCount } from "./model";
+import { answerColumns, caseLockEntries, caseSplits, clip, firstCaseNeedingMe, personLabel, personOf, splitSummaryParts, submittedCount } from "./model";
 import { settleUnveil, startUnveil, type Unveil } from "./unveil";
 import { Note } from "./Note";
 import { noticeStage, useStageNotice } from "../stageNotice";
@@ -181,7 +181,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
 
   const lock = c.status === "open" ? caseLockEntries(view, c) : [];
   const splits = c.status === "revealed" ? caseSplits(view, c.id) : [];
-  const splitLine = splitSummaryLine(splits);
+  const split = splitSummaryParts(splits);
   const meta = [
     open ? null : clip(c.scenario, 32), // 펼치면 상황 전문이 본문에 있다
     c.status === "open" ? <span key="lock"><LockDots entries={lock} />제출 {formatRatio(progress.done, progress.total)}</span> : null,
@@ -216,8 +216,8 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
             <Meta as="span" items={meta} className={styles.rowMeta} />
             {/* 접힌 행의 코랄 요약은 수만("갈림 후보 3", E4 3차 진단 4번). 첫 요지 문장까지 든 한 줄은 행 이름(보조기기)에만 두어
                 접힘·펼침에서 같게 둔다. 펼치면 요지 목록이 바로 아래에 있어 수도 숨긴다. */}
-            {splitLine && !open ? <span className={styles.rowSplitLine} aria-hidden="true">{splitLine.split(" · ")[0]}</span> : null}
-            {splitLine ? <span className="sr-only">{splitLine}</span> : null}
+            {split && !open ? <span className={styles.rowSplitLine} aria-hidden="true">{split.count}</span> : null}
+            {split ? <span className="sr-only">{split.count} · {split.summary}</span> : null}
           </span>
         }
         actions={right ?? undefined}>

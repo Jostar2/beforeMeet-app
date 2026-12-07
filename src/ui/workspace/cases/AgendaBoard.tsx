@@ -13,7 +13,7 @@ import { OriginTag } from "../../kit/OriginTag";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { RunStatus } from "../../kit/RunStatus";
 import { cardConfirmedBy } from "../confirm";
-import { latestRun, meetingPath, runResultSummary } from "../../format";
+import { latestRun, meetingPath, runResultParts, runResultSummary } from "../../format";
 import { dismissRun, useRunDismissed } from "../../store";
 import { CARD_KIND_LABEL, CASE_STATUS_LABEL, DEMO_TEXT, REVERSIBILITY_LABEL, LOCK_TEXT, STAGE_LABEL } from "../../labels";
 import type { TabProps } from "../types";
@@ -23,7 +23,7 @@ import { isReplayedRun, isSynthetic } from "../../demo/model";
 import { SyntheticMark } from "../../demo/SyntheticMark";
 import styles from "./cases.module.css";
 import { cardLabel, casesOfAgenda, personLabel, personOf, visibleSharedCards, type AgendaStep } from "./model";
-import { runDismissible, runVisible, type AgendaRuns, type RunStage } from "./runs";
+import { runDismissible, runFoldsIntoHead, runVisible, type AgendaRuns, type RunStage } from "./runs";
 import { useRefocusWhenLost } from "./hooks";
 
 export interface AgendaBoardProps {
@@ -77,14 +77,20 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
   const uniform = cases.length > 0 && cases.every((c) => c.status === cases[0].status) ? cases[0].status : null;
   const casesSummary = `사례 ${cases.length}개${uniform ? ` · 모두 ${CASE_STATUS_LABEL[uniform]}` : ""}`;
   const single = view.agenda.length === 1;
-  // AI 실행 완료 줄은 따로 두지 않고 사례 목록 머리 줄에 합친다(E4 3차 진단 3번의 3). 합성 표시(미리 준비한 AI 결과)는 남기고,
-  // 이 화면에서 돌린 실행의 버린 근거·건너뛴 수(0이 아니면)도 붙인다. 끝났다는 낭독은 보조기기용 한 줄이 한다.
-  const done = (stage: RunStage) => { const r = run(stage); return r && r.status === "succeeded" && !r.staleInput ? r : null; };
-  const casesRun = done("cases");
+  // AI 실행 완료 줄은 결과가 화면에 실제로 보일 때만 따로 두지 않고 사례 목록 머리 줄에 합친다(E4 3차 진단 3번의 3, runFoldsIntoHead).
+  // 만든 0개·실행 중 입력이 바뀐 결과·비교에서 버린·건너뛴 것이 있으면 완료 줄(RunStatus)을 그대로 둔다. 합친 실행의 합성 표시
+  // (미리 준비한 AI 결과)와 이 화면에서 돌린 사례 실행의 버린 근거·건너뛴 수(0이 아니면)는 머리 줄에 붙는다.
+  // 끝났다는 낭독은 안건마다 늘 있는 낭독 자리(아래 aria-live)가 한다.
+  const folded = (stage: RunStage) => { const r = run(stage); return r && runFoldsIntoHead(r, cases.length) ? r : null; };
+  const casesRun = folded("cases");
   const runNote = casesRun ? [
-    ...(runs.watched("cases", agenda.id) ? runResultSummary(casesRun).split(" · ").slice(1) : []),
+    ...(runs.watched("cases", agenda.id) ? runResultParts(casesRun).extra : []),
     isReplayedRun(casesRun) ? DEMO_TEXT.replayedRun : null,
   ].filter(Boolean).join(" · ") : "";
+  const announce = (["cases", "compare"] as const).map((stage) => {
+    const r = folded(stage);
+    return r && showRun(stage) ? [`${STAGE_LABEL[r.stage]} 완료`, runResultSummary(r), isReplayedRun(r) ? DEMO_TEXT.replayedRun : null].filter(Boolean).join(" · ") : null;
+  }).filter(Boolean).join(". ");
   const headSummary = [casesSummary, runNote].filter(Boolean).join(" · ");
   const inline = isTop ? null : inlineStep({ step, busy, start, openFirst: () => { const c = step.kind === "open" ? cases.find((x) => x.id === step.firstDraftId) : null; if (c) onDialog("open", c); }, token, navigate });
 
@@ -92,10 +98,18 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
     owner ? `결정권자 ${personLabel(owner)}` : <span key="owner" className={styles.human}>결정권자 없음</span>,
     REVERSIBILITY_LABEL[agenda.reversibility],
   ];
-  const toolsMenu = org ? <Overflow label={`안건 ${no} 사례 도구`} items={tools} /> : null;
+  const toolsId = `${agenda.id}-tools`;
+  const toolsMenu = org ? <Overflow id={toolsId} label={`안건 ${no} 사례 도구`} items={tools} /> : null;
   // 안건이 하나이고 사례가 있으면 안건 질문을 사례 목록 상자의 머리 줄(16/600, "안건 1 · 질문" + 오른쪽 "사례 n개")로 옮긴다
   // (머리 문장 바로 아래 20/700 안건 질문이 한 단 더 있으면 주인공이 둘로 읽힌다. E4 3차 진단 8번의 2).
   const inBox = single && cases.length > 0;
+  // 머리가 옮겨 가면(사례가 생기거나 없어짐) ⋯ 버튼이 새 자리에 새로 그려진다. 그 버튼(예: ⋯ "AI로 사례 만들기" 뒤)에 있던 포커스는
+  // body로 떨어지므로, 옮긴 커밋의 효과에서 한 번, 포커스를 잃었을 때만 새 ⋯ 버튼으로 돌린다(useRefocusWhenLost).
+  const [headInBox, setHeadInBox] = useState(inBox);
+  if (headInBox !== inBox) {
+    setHeadInBox(inBox);
+    if (org) refocus(toolsId);
+  }
 
   return (
     <section id={agenda.id} tabIndex={-1} className={styles.agenda} aria-labelledby={headingId}>
@@ -115,11 +129,11 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
           {inline.action}
         </div>
       ) : null}
+      {/* 늘 있는 낭독 자리: 목록 머리 줄에 합친 실행이 끝나면 "사례 만들기 완료 · 만든 2개 · 합성 예시 · …"를 읽는다(화면에는 보이지 않는다). */}
+      <div className="sr-only" aria-live="polite" aria-atomic="true">{announce}</div>
       {(["cases", "compare"] as const).map((stage) => {
         const r = run(stage);
-        if (!showRun(stage) || !r) return null;
-        // 끝난 실행: 화면 줄 대신 보조기기 낭독 한 줄(결과는 목록 머리 줄·탭 머리가 말한다). 실행 중·실패·입력이 바뀐 결과는 그대로.
-        if (done(stage)) return <p key={stage} className="sr-only" role="status">{STAGE_LABEL[r.stage]} 완료 · {runResultSummary(r)}</p>;
+        if (!showRun(stage) || !r || folded(stage)) return null;
         return (
           <RunStatus key={stage} run={r} onRetry={org ? () => start(stage) : undefined} retrying={runs.pending(stage, agenda.id)}
             onDismiss={runDismissible(r, isNext(stage)) ? () => dismissRun(r.id) : undefined} />
@@ -145,12 +159,12 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
       {cases.some((c) => c.status === "open") ? <p className={styles.lockCondition}>{LOCK_TEXT.caseCondition}</p> : null}
       {cases.length > 0 ? (
         <List label={`안건 ${no}의 사례`} head={inBox ? (
-          <div className={styles.boxHead}>
+          <div className={[styles.boxHead, toolsMenu ? styles.boxHeadTools : ""].filter(Boolean).join(" ")}>
             <div className={styles.boxTitle}>
               <h2 id={headingId} className={styles.boxQuestion}><span className={styles.boxNo}>안건 {no} · </span>{agenda.question}</h2>
-              <Meta items={agendaMeta} />
+              <Meta items={agendaMeta} className={styles.boxMeta} />
             </div>
-            <span className={styles.boxSide}><span className={styles.count}>{headSummary}</span>{toolsMenu}</span>
+            <span className={styles.boxSide}><span className={styles.count}>{headSummary}</span>{toolsMenu ? <span className={styles.boxTools}>{toolsMenu}</span> : null}</span>
           </div>
         ) : <span>사례 {cases.length}개<span className={styles.count}>{[uniform ? ` · 모두 ${CASE_STATUS_LABEL[uniform]}` : "", runNote ? ` · ${runNote}` : ""].join("")}</span></span>}>
           {cases.map((c, i) => (

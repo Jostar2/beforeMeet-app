@@ -13,6 +13,7 @@
 
 /* 글자 */
 /* 안내 문장은 14px(12px은 메타·칸 이름만, E4 3차 진단 8번) */
+/* 안내 문장 14px(E4 3차 진단 8번의 1). 목적 이해 카드 제목(14) 옆 "(필수)"도 이 클래스라 제목과 같은 크기, 색만 muted(의도). */
 .help { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 .stepLead { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .stepLeadStatus { display: block; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
