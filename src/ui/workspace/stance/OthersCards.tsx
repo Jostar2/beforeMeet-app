@@ -25,7 +25,6 @@ export function OthersCards({ view, send, expandSignal }: Pick<TabProps, "view" 
   expandSignal: number;
 }) {
   const others = view.participants.filter((p) => p.id !== view.me.participantId);
-  const submittedOthers = others.filter((p) => p.submittedAt).length;
   const people = others
     .map((p) => ({ p, cards: sortCards(view.sharedCards.filter((c) => c.participantId === p.id), view.agenda) }))
     .filter((x) => x.cards.length > 0);
@@ -49,7 +48,8 @@ export function OthersCards({ view, send, expandSignal }: Pick<TabProps, "view" 
     <section ref={sectionRef} id="stance-others" tabIndex={-1} className={styles.section} aria-labelledby="stance-others-title">
       <div className={styles.sectionHead}>
         <h2 id="stance-others-title" className={styles.sectionTitle}>다른 사람의 입장</h2>
-        <Meta as="p" items={[`${submittedOthers}/${others.length}명 제출`, people.length > 0 ? "카드를 골라 내 말로 바꿔 말하면 카드 주인이 확인합니다" : null]} />
+        {/* 제출 수는 맨 위 역할 카드 줄의 문장 옆에 한 번만(StanceRoles). */}
+        <Meta as="p" items={[people.length > 0 ? "카드를 골라 내 말로 바꿔 말하면 카드 주인이 확인합니다" : null]} />
       </div>
       {people.length === 0 ? (
         <p className={styles.help}>아직 공유된 다른 사람의 카드가 없습니다.</p>
