@@ -11,8 +11,8 @@
 .description { color: var(--muted); font-size: var(--text-md); line-height: 24px; overflow-wrap: anywhere; }
 .section .description { font-size: var(--text-body); line-height: var(--lh-body); }
 .action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
+/* 좁은 화면에서도 큰 문장은 28(섹션 제목 20보다 크게). 결정 탭처럼 본문 문장이 더 커야 하는 section은 16. */
 @media (max-width: 540px) {
-  .title { font-size: var(--text-section); line-height: var(--lh-section); }
   .section .title { font-size: var(--text-md); line-height: 24px; }
   .description { font-size: var(--text-body); line-height: var(--lh-body); }
   .action { flex: 1 1 100%; }
