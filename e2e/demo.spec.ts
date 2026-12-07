@@ -4,7 +4,7 @@
 // e2e 서버는 BM_ADMIN=1로 뜬다: 체험 버튼은 관리자 여부와 무관하게 보인다(서버의 POST /api/demo는 관리자 검사를 하지 않는다).
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { PAYMENT_DELAY_SCENARIO as SCENARIO } from "../src/server/demo/scenario";
-import { advanceDemo, cmd, expectAcceptInFirstScreen, expectTriageLeadOnScreen, getView, seedDemo, tabTo, type DemoStage } from "./helpers";
+import { advanceDemo, cmd, expectAcceptInFirstScreen, expectRevealAnchored, expectTriageLeadOnScreen, getView, recordRevealAnchor, seedDemo, tabTo, type DemoStage } from "./helpers";
 
 const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" });
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
@@ -211,23 +211,16 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
       if (w.__reveal[w.__reveal.length - 1] !== rec) w.__reveal.push(rec);
     }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-first-reveal"] });
   });
-  // 공개 순간 카드 줄은 제출 직전과 같은 화면 y에 있다(전환은 카드가 같은 자리에 있을 때만 보인다). 누르기 직전 잠긴 줄 위끝을 잰다.
-  // 1280×720에서는 답 양식이 길어 "답 제출"까지 내리면 잠긴 줄 위끝이 화면 위로 나간다. 그때 기준은 맨 위 띠 바로 아래다(전환이 화면 안에서 돈다).
-  // 줄 위끝이 화면 안인 경우(같은 y)는 아래 움직임 줄이기 테스트가 1440×900에서 본다.
-  const cardRowTop = () => page.evaluate(() => {
-    const row = document.querySelector("li[id] ul[id$='-cards']");
-    return row ? { top: row.getBoundingClientRect().top, inset: Number.parseFloat(getComputedStyle(row).getPropertyValue("--sticky-top")) || 0 } : null;
-  });
-  await page.getByRole("button", { name: "답 제출" }).scrollIntoViewIfNeeded();
-  const locked = await cardRowTop();
-  expect(locked, "잠긴 카드 줄").not.toBeNull();
-  const lockedTop = Math.max(locked!.top, locked!.inset);
+  // 공개 순간 카드 줄 자리(전환은 카드가 같은 자리에 있을 때만 보인다): 누르는 순간 잠긴 줄 위끝을 페이지 안에서 기록한다.
+  // 1280×720에서는 답 양식이 길어 "답 제출"까지 내리면 잠긴 줄 위끝이 화면 위로 나가므로, 탭 머리(다음 행동)를 띠 바로 아래에 둔다.
+  // 줄 위끝이 화면 안인 경우(같은 y)는 flow.spec(체험이 아닌 회의)과 아래 움직임 줄이기 테스트가 본다.
+  await recordRevealAnchor(page);
   await click(page.getByRole("button", { name: "답 제출" }));
   await expectStep(page, 3);
   // 가림 3장(남의 답 카드, 내 카드는 이미 보이던 것)이 같은 순간에 붙어 걷히는 동안에도 답 글자는 DOM에 있고, 끝나면 가림이 빠진다
   await expect.poll(() => page.evaluate(() => (window as unknown as { __reveal: string[] }).__reveal)).toEqual(["playing:3:true", "done:0:true"]);
-  const revealedTop = (await cardRowTop())!.top;
-  expect(Math.abs(revealedTop - lockedTop), `공개 전후 카드 줄 위끝(${locked!.top}, 띠 ${locked!.inset} → ${revealedTop})`).toBeLessThanOrEqual(4);
+  await expectRevealAnchored(page, "체험 1280×720");
+  await expect(page.getByRole("button", { name: "AI로 갈린 지점 찾기" }), "공개 뒤 다음 행동이 화면 안").toBeInViewport({ ratio: 1 });
   // 포커스는 공개된 답 묶음으로(스크롤 없이)
   await expect(page.locator(":focus")).toHaveAccessibleName(/^공개된 답 \d명$/);
   for (const answer of SYNTHETIC_ANSWERS) await expect(page.getByText(answer, { exact: true }).first()).toBeVisible();
@@ -709,17 +702,11 @@ test("움직임 줄이기: 공개 순간에도 가림·전환 표시가 붙지 �
   await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
   expect(await page.evaluate(() => scrollY), "공개 전 문서는 창보다 길다(내려 둔 자리가 있다)").toBeGreaterThan(0);
   await expect(form.getByRole("button", { name: "답 제출" }), "누르려고 스크롤하지 않는다").toBeInViewport({ ratio: 1 });
-  const rowTop = () => page.evaluate(() => {
-    const row = document.querySelector("li[id] ul[id$='-cards']");
-    return row ? { top: row.getBoundingClientRect().top, inset: Number.parseFloat(getComputedStyle(row).getPropertyValue("--sticky-top")) || 0 } : null;
-  });
-  const before = (await rowTop())!;
-  const goal = Math.max(before.top, before.inset); // 화면 안이면 그 y, 화면 위로 나가 있었으면 띠 바로 아래
+  await recordRevealAnchor(page);
   await form.getByRole("button", { name: "답 제출" }).click();
   await expectStep(page, 3);
   await expect(page.locator(":focus")).toHaveAccessibleName(/^공개된 답 \d명$/);
-  const after = (await rowTop())!;
-  expect(Math.abs(after.top - goal), `공개 전후 카드 줄 위끝(${before.top}, 띠 ${before.inset} → ${after.top})`).toBeLessThanOrEqual(4);
+  await expectRevealAnchored(page, "체험 1440×1300(공개 뒤 문서가 창보다 짧음)");
   // 모자란 만큼 탭 끝에 빈 자리(여백, 요소가 아님)를 둔다. 공개 뒤 내용이 창보다 짧아 빈 자리가 화면 아래로 벗어날 수 없으므로
   // 맨 위까지 올린 순간(없애도 창 높이 최소값 안이라 화면이 움직이지 않는 때) 없어진다. 그 전에는 그대로.
   const tabRoom = () => page.evaluate(() => Number.parseFloat(document.querySelector<HTMLElement>("[data-cases-tab]")!.style.paddingBottom) || 0);

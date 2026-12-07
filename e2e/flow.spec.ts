@@ -2,7 +2,7 @@
 // 브라우저 컨텍스트 4개: 여는 사람(PM) + 디자인·백엔드·인프라. API를 직접 부르지 않는다.
 // 합성 자료만 쓴다.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { confirmAiRun, expectTestModeBanner, openFold, openTab } from "./helpers";
+import { confirmAiRun, expectRevealAnchored, expectTestModeBanner, openFold, openTab, recordRevealAnchor } from "./helpers";
 import { chooseOption } from "./controls";
 
 interface Person { name: string; role: string; artifact: string; page: Page }
@@ -340,21 +340,20 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
       for (let i = 0; i < 2; i++) {
         const answer = `${p.role} 답 ${i + 1}: ${p.role === "백엔드" ? "재시도 중이라고 보여 준다" : "실패로 보여 주고 다시 시도 버튼을 둔다"}`;
         if (p === infra && i === 1) {
-          // 체험이 아닌 회의의 참석자가 마지막 답으로 공개할 때도 카드 줄은 누른 때 자리(1440×900, ±4px. 화면 위로 나가 있었으면 띠 바로 아래)
+          // 체험이 아닌 회의의 참석자가 마지막 답으로 공개할 때도 카드 줄은 누른 때와 같은 화면 y(1440×900, ±4px).
+          // "답 제출"이 보일 만큼만 내린 자리(버튼 아래끝이 화면 아래 16px 위)에서 누른다: 잠긴 줄 위끝이 화면 안이다.
           await p.page.setViewportSize({ width: 1440, height: 900 });
           const form = p.page.getByRole("form", { name: "내 답 내기" }).first();
           await form.getByRole("textbox", { name: "답", exact: true }).fill(answer);
           await form.getByRole("textbox", { name: "이유", exact: true }).fill(`${p.role}의 기준 때문이다.`);
-          await form.getByRole("button", { name: "답 제출" }).scrollIntoViewIfNeeded();
-          const locked = await p.page.evaluate(() => {
-            const row = document.querySelector("li[id]:has(form[aria-label='내 답 내기']) ul[id$='-cards']")!;
-            return { id: row.id, top: row.getBoundingClientRect().top, inset: Number.parseFloat(getComputedStyle(row).getPropertyValue("--sticky-top")) || 0 };
-          });
-          await form.getByRole("button", { name: "답 제출" }).click();
+          const send = form.getByRole("button", { name: "답 제출" });
+          await send.evaluate((b) => { window.scrollTo({ top: 0, behavior: "instant" }); window.scrollBy({ top: Math.max(0, b.getBoundingClientRect().bottom - (window.innerHeight - 16)), behavior: "instant" }); });
+          await recordRevealAnchor(p.page);
+          await send.click();
           await expect(board.getByText(/^답을 냈습니다/)).toHaveCount(i + 1);
-          await expect(p.page.locator(`[id="${locked.id}"]`)).toHaveAttribute("aria-label", "역할별 답");
-          const top = await p.page.evaluate((id) => document.getElementById(id)!.getBoundingClientRect().top, locked.id);
-          expect(Math.abs(top - Math.max(locked.top, locked.inset)), `참석자 공개 전후 카드 줄 위끝(${locked.top}, 띠 ${locked.inset} → ${top})`).toBeLessThanOrEqual(4);
+          await expect(p.page.locator("li[id] ul[id$='-cards'][aria-label='역할별 답']").last()).toBeVisible();
+          const at = await expectRevealAnchored(p.page, "체험이 아닌 회의 참석자 1440×900");
+          expect(at.before, "잠긴 줄 위끝이 화면 안(같은 y 경로)").toBeGreaterThanOrEqual(at.inset);
           await p.page.setViewportSize({ width: 1280, height: 720 });
           continue;
         }

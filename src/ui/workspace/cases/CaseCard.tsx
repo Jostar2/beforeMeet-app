@@ -149,10 +149,15 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
     const row = document.getElementById(cardsId);
     // 누른 뒤 응답을 기다리는 동안 사용자가 스크롤했으면 그 자리를 빼앗지 않는다(보정하지 않는다).
     if (row && !moved) {
-      // 잠긴 줄 위끝이 화면 안이었으면 그 y 그대로. 답 양식이 길어 줄 위끝이 화면 위(또는 맨 위 띠 아래)로 나가 있었으면
-      // 같은 y에 두면 전환이 화면 밖에서 돌므로 줄 위끝을 띠 바로 아래에 둔다.
+      // 잠긴 줄 위끝이 화면 안이었으면 그 y 그대로(전환이 제자리에서 보인다). 답 양식이 길어 줄 위끝이 화면 위(또는 맨 위 띠 아래)로
+      // 나가 있었으면 이어 볼 자리가 없으므로 다음 행동이 보이게 둔다: 탭 머리(다음 행동)부터 카드 줄까지가 화면 위 절반 안에 들면
+      // 탭 머리를 띠 바로 아래에, 아니면(좁은 화면) 카드 줄을 띠 바로 아래에.
       const inset = Number.parseFloat(getComputedStyle(row).getPropertyValue("--sticky-top")) || 0;
-      const delta = row.getBoundingClientRect().top - Math.max(before, inset);
+      const top = row.getBoundingClientRect().top;
+      const lead = document.getElementById("cases-lead");
+      const leadGap = lead ? top - lead.getBoundingClientRect().top : Infinity;
+      const goal = before >= inset ? before : leadGap >= 0 && leadGap <= (window.innerHeight - inset) / 2 ? inset + leadGap : inset;
+      const delta = top - goal;
       // 답 양식이 빠져 문서가 짧아지면 그 자리까지 스크롤할 수 없다(맨 아래에서 멈춰 줄이 내려간다). 모자란 만큼 탭 끝에 빈 자리를 둔다(addRoom).
       // 문서가 창보다 짧으면 더한 여백 일부가 창 높이 최소값(AppShell min-height 100vh)에 먹히므로 더한 뒤 한 번 더 재서 보탠다.
       const short = () => window.scrollY + delta - (document.documentElement.scrollHeight - window.innerHeight);
