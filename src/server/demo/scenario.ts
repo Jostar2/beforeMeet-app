@@ -85,7 +85,8 @@ export interface DemoScenario {
 export const PAYMENT_DELAY_SCENARIO: DemoScenario = {
   id: "payment-delay-v1",
   meeting: {
-    title: "[합성 예시] 결제 지연·실패 화면 사전 조율",
+    // 가운뎃점을 쓰지 않는다: 좁은 화면에서 줄이 "·실패"로 시작한다(keep-all이어도 문장부호 앞은 끊길 수 있다).
+    title: "[합성 예시] 결제 지연과 실패 화면 사전 조율",
     goal: "결제 응답이 늦거나 실패했을 때 사용자에게 보이는 화면과 다시 결제 동작을 출시 전에 하나로 맞춘다.",
     nonGoals: "결제사 교체와 수수료 정책은 다루지 않는다.",
     successCriteria: "같은 결제 지연 상황에서 기획·디자인·백엔드·CS가 같은 화면과 같은 다시 결제 동작을 기대한다.",
