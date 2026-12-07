@@ -192,3 +192,23 @@ svg { display: block; flex-shrink: 0; }
 
 :target { scroll-margin-top: 80px; }
 @media (max-width: 767px) { input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; } }
+
+/* 역할 톤(ui-rules 10절 "역할 톤과 역할 카드", 2026-12-07). 참석자 순서대로 1~6을 배정하고 7명째부터 되풀이한다(src/ui/role.ts roleTone).
+   붉은·코랄 계열은 쓰지 않는다(코랄은 주 행동·"갈림" 전용). 색만으로 구분하지 않는다: 머리글자·역할·이름을 항상 함께 쓴다.
+   --role-N: 토큰 원 바탕·카드 강조선·인용 강조선(흰 글자 4.5:1 이상). --role-N-soft: 옅은 면. --role-N-text: 흰 바탕·옅은 면 위 글자(4.5:1 이상).
+   1 남색 · 2 녹색 · 3 호박색 · 4 자주 · 5 청록 · 6 청회색 */
+:root {
+  --role-1: #34478c; --role-1-soft: #eef1fa; --role-1-text: #34478c;
+  --role-2: #2b7a50; --role-2-soft: #eaf4ee; --role-2-text: #226440;
+  --role-3: #946100; --role-3-soft: #fbf3e1; --role-3-text: #744c00;
+  --role-4: #764391; --role-4-soft: #f5eef8; --role-4-text: #6a3a82;
+  --role-5: #137a85; --role-5-soft: #e5f3f4; --role-5-text: #0f5f68;
+  --role-6: #4f6175; --role-6-soft: #eef1f4; --role-6-text: #44566a;
+}
+/* data-role-tone="N"을 단 요소 안에서는 --tone·--tone-soft·--tone-text로 그 역할 색을 쓴다(RoleToken·RoleCard·QuoteCard). */
+[data-role-tone="1"] { --tone: var(--role-1); --tone-soft: var(--role-1-soft); --tone-text: var(--role-1-text); }
+[data-role-tone="2"] { --tone: var(--role-2); --tone-soft: var(--role-2-soft); --tone-text: var(--role-2-text); }
+[data-role-tone="3"] { --tone: var(--role-3); --tone-soft: var(--role-3-soft); --tone-text: var(--role-3-text); }
+[data-role-tone="4"] { --tone: var(--role-4); --tone-soft: var(--role-4-soft); --tone-text: var(--role-4-text); }
+[data-role-tone="5"] { --tone: var(--role-5); --tone-soft: var(--role-5-soft); --tone-text: var(--role-5-text); }
+[data-role-tone="6"] { --tone: var(--role-6); --tone-soft: var(--role-6-soft); --tone-text: var(--role-6-text); }

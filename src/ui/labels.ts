@@ -343,3 +343,26 @@ export const TAB_ORDER: readonly Todo["tab"][] = ["overview", "stance", "cases",
 
 /** /new 역할 제안 칩. 역할 목록은 고정이 아니며 자유 입력이다. */
 export const ROLE_SUGGESTIONS: readonly string[] = ["디자인", "퍼블리셔", "기획", "백엔드", "프론트", "PM", "PO", "PL", "인프라", "QA"];
+
+/**
+ * 역할 카드·인용 카드(src/ui/kit/RoleCard·QuoteCard)의 상태 문구. 공개 전 낱말은 LOCK_TEXT와 같은 용어("잠김", "비공개로 낸다")다.
+ * 카드는 서버가 준 상태만 그린다: 낸 사람은 locked, 안 낸 사람은 pending, 공개된 뒤에만 revealed.
+ */
+export const ROLE_TEXT = {
+  /** locked 카드 바닥(냈지만 내용은 공개 전까지 비공개) */
+  locked: "비공개로 냈음",
+  /** pending 카드 바닥(아직 내지 않음) */
+  pending: "아직",
+  /** mine 카드 이름 옆 */
+  me: "나",
+  /** 회의에서 빠진 사람(뷰의 참석자 목록에 없음) */
+  unknownPerson: "알 수 없음",
+  /** 역할 토큰의 보조기기용 이름("역할 · 이름", 역할이 없으면 이름만) */
+  tokenLabel: (roleLabel: string, name: string) => (roleLabel ? `${roleLabel} · ${name}` : name),
+  /** 인용 카드 윗줄의 출처 종류 */
+  quoteSource: { card: "입장 카드", answer: "공개된 답" } as const,
+  quoteExpand: "펼치기",
+  quoteCollapse: "접기",
+  /** 접기·펼치기 버튼의 접근 가능한 이름(카드마다 다르게, 보이는 글자를 포함): "백엔드 · 다온 인용 펼치기" */
+  quoteToggle: (who: string, open: boolean) => `${who} 인용 ${open ? "접기" : "펼치기"}`,
+} as const;
