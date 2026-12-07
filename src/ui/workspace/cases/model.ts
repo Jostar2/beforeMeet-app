@@ -3,6 +3,7 @@ import { refKey } from "@/domain/ids";
 import type { CaseAnswer, Divergence, Ref, StanceCard } from "@/domain/types";
 import type { CaseView, MeetingView, RefView } from "@/domain/view-types";
 import { latestRun, roleInitial } from "../../format";
+import { roleTone, type RoleTone } from "../../role";
 
 export interface Person {
   id: string;
@@ -72,6 +73,8 @@ export interface LockEntry {
   done: boolean;
   /** 체험 회의의 합성 참석자(이름 옆에 "합성 예시"). 없으면 false. */
   synthetic?: boolean;
+  /** 역할 톤(role.ts roleTone, 회의 참석자 순서). 없으면 6. */
+  tone?: RoleTone;
 }
 
 /** 머리글자: 역할 이름의 첫 한글 글자(이름은 성이 겹치기 쉽다). 규칙은 format.ts roleInitial 한 곳. */
@@ -84,8 +87,17 @@ export const initialOf = (e: Pick<LockEntry, "name" | "roleLabel">) => roleIniti
  */
 export function caseLockEntries(view: Pick<MeetingView, "participants"> & Partial<Pick<MeetingView, "demo">>, c: Pick<CaseView, "answerTargets" | "answeredIds">): LockEntry[] {
   const synthetic = new Set(view.demo?.syntheticParticipantIds ?? []);
-  const all = c.answerTargets.map((id) => ({ ...personOf(view, id), done: c.answeredIds.includes(id), ...(synthetic.has(id) ? { synthetic: true } : {}) }));
+  const all = c.answerTargets.map((id) => ({ ...personOf(view, id), done: c.answeredIds.includes(id), tone: roleTone(view.participants, id), ...(synthetic.has(id) ? { synthetic: true } : {}) }));
   return [...all.filter((e) => e.done), ...all.filter((e) => !e.done)];
+}
+
+/**
+ * 역할 카드 줄의 자리 순서: 회의 참석자 순서, 나는 맨 뒤. 공개 전(답할 사람)과 공개 뒤(답 칸)가 같은 순서라
+ * 공개되는 순간 카드가 제자리에서 바뀐다. 목록에 없는 id(회의에서 빠진 사람)는 원래 순서대로 그 뒤에 둔다.
+ */
+export function roleOrder(view: Pick<MeetingView, "participants">, ids: readonly string[], me: string): string[] {
+  const rank = (id: string) => { const i = view.participants.findIndex((p) => p.id === id); return i < 0 ? view.participants.length + ids.indexOf(id) : i; };
+  return [...ids].sort((a, b) => (a === me ? 1 : 0) - (b === me ? 1 : 0) || rank(a) - rank(b));
 }
 
 /**

@@ -1,13 +1,14 @@
 "use client";
-// 열린 사례의 내 답(answer-case). 공개 전에는 몇 번이든 고쳐 다시 낼 수 있다. 남의 답은 서버가 내려주지 않는다.
-import { Lock } from "lucide-react";
+// 열린 사례의 내 카드(answer-case). 역할 카드 줄 안의 "내 카드" 자리에서 답을 쓰고, 낸 뒤에는 같은 자리에 내 답이 남는다.
+// 공개 전에는 몇 번이든 고쳐 다시 낼 수 있다. 남의 답은 서버가 내려주지 않는다(남의 카드에는 칸이 없다).
 import { useId, useState, type FormEvent } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Button } from "../../kit/Button";
 import { CitationChip, CitationList } from "../../kit/CitationChip";
 import { Checkbox, TextArea } from "../../kit/Field";
-import { Meta } from "../../kit/Meta";
-import { ANSWER_STANCE_LABEL, CARD_KIND_LABEL, LOCK_TEXT } from "../../labels";
+import { RoleCard } from "../../kit/RoleCard";
+import { ANSWER_STANCE_LABEL, CARD_KIND_LABEL, CASE_CARD_TEXT, LOCK_TEXT } from "../../labels";
+import { rolePerson } from "../../role";
 import type { TabProps } from "../types";
 import styles from "./cases.module.css";
 import { useAction } from "./hooks";
@@ -23,46 +24,49 @@ export interface AnswerPanelProps {
 export const answerFieldId = (caseId: string) => `${caseId}-answer`;
 
 /**
- * onRevealed: 내 답으로 모두 답해 사례가 공개되면 부른다. 공개되면 이 패널은 사라지므로(사례가 open이 아님)
+ * 내 카드(mine). editing이면 줄의 폭 전체를 쓰는 답 양식, 아니면 낸 답과 "답 고치기".
+ * onRevealed: 내 답으로 모두 답해 사례가 공개되면 부른다. 공개되면 이 카드는 공개된 답 카드로 바뀌므로(사례가 open이 아님)
  * 알림과 포커스는 사례 행이 맡는다. primary: 화면의 주 버튼(답 제출)을 이 양식에 둘지.
  */
-export function AnswerPanel({ view, send, c, onRevealed, primary }: AnswerPanelProps & { onRevealed: (message: string) => void; primary: boolean }) {
+export function AnswerPanel({ view, send, c, onRevealed, primary, editing, onEditingChange }: AnswerPanelProps & {
+  onRevealed: (message: string) => void;
+  primary: boolean;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+}) {
   const mine = c.myAnswer;
-  const [editing, setEditing] = useState(!mine);
   const [notice, setNotice] = useState<string | null>(null);
+  const who = rolePerson(view, view.me.participantId);
 
   return (
-    <div className={styles.section}>
-      <h4 className={styles.sectionTitle}>내 답</h4>
-      <div aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
-      {editing ? (
-        <AnswerForm view={view} send={send} c={c} primary={primary}
-          onDone={(revealed) => {
-            if (revealed) { onRevealed(LOCK_TEXT.answeredAndOpened); return; }
-            setEditing(false);
-            setNotice(LOCK_TEXT.answered);
-          }}
-          onCancel={mine ? () => setEditing(false) : undefined} />
-      ) : mine ? (
-        <div className={styles.myAnswer}>
-          <Meta items={[
-            "제출함",
-            mine.stance === "not-mine" ? ANSWER_STANCE_LABEL["not-mine"] : null,
-            <span key="lock" className={styles.lockNote}><Lock size={12} aria-hidden="true" />{LOCK_TEXT.mineOnly}</span>,
-          ]} />
-          {mine.stance === "answer" ? <p className={styles.answerText}>{mine.answer}</p> : null}
-          {mine.reason ? <p className={styles.reason}>이유: {mine.reason}</p> : null}
-          {mine.cardIds.length > 0 ? (
-            <CitationList label="내 답의 근거 카드">
-              {mine.cardIds.map((id) => <CitationChip key={id} citation={answerCardCitation(view, id)} />)}
-            </CitationList>
-          ) : null}
-          <div className={styles.actions}>
-            <Button size="sm" onClick={() => { setNotice(null); setEditing(true); }}>답 고치기</Button>
-          </div>
-        </div>
-      ) : null}
-    </div>
+    <RoleCard state="mine" wide={editing} tone={who.tone} initial={who.initial} roleLabel={who.roleLabel} name={who.name} synthetic={who.synthetic}
+      footer={!editing && mine ? CASE_CARD_TEXT.mineSent : undefined}>
+      <div className={styles.cardBody}>
+        <div aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
+        {editing ? (
+          <AnswerForm view={view} send={send} c={c} primary={primary}
+            onDone={(revealed) => {
+              if (revealed) { onRevealed(LOCK_TEXT.answeredAndOpened); return; }
+              onEditingChange(false);
+              setNotice(LOCK_TEXT.answered);
+            }}
+            onCancel={mine ? () => onEditingChange(false) : undefined} />
+        ) : mine ? (
+          <>
+            {mine.stance === "answer" ? <p className={styles.answerText}>{mine.answer}</p> : <p className={styles.notMine}>{ANSWER_STANCE_LABEL["not-mine"]}</p>}
+            {mine.reason ? <p className={styles.reason}>이유 · {mine.reason}</p> : null}
+            {mine.cardIds.length > 0 ? (
+              <CitationList label="내 답의 근거 카드">
+                {mine.cardIds.map((id) => <CitationChip key={id} citation={answerCardCitation(view, id)} />)}
+              </CitationList>
+            ) : null}
+            <div className={styles.actions}>
+              <Button size="sm" onClick={() => { setNotice(null); onEditingChange(true); }}>답 고치기</Button>
+            </div>
+          </>
+        ) : null}
+      </div>
+    </RoleCard>
   );
 }
 

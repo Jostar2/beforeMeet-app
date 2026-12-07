@@ -13,7 +13,7 @@ test("두 안건의 답변을 확인 후 각각 제출하고 준비를 마친다
   const people = created.participants as { token: string }[];
   const token = people[1].token;
   await page.goto(`/p/${token}?tab=stance`);
-  await expect(page.getByRole("heading", { name: "회의 전에, 내 생각부터." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "각자 입장을 비공개로 냅니다" })).toBeVisible();
   const first = page.getByRole("article", { name: "안건 1: 결제를 포함할까요?" });
   await first.getByLabel("현재 생각").fill("결제 안정화가 먼저입니다.");
   await first.getByLabel("결정 필요한 것").fill("범위를 정해 주세요.");

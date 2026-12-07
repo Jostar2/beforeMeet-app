@@ -243,9 +243,14 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
   await test.step("제출 전에는 남의 입장 대신 '제출하면 볼 수 있습니다'", async () => {
     await submitStance(pm);
     await refresh(design.page);
-    const others = design.page.locator("#stance-others");
-    await expect(others.getByText("1명 제출함, 제출하면 볼 수 있습니다.", { exact: false })).toBeVisible();
-    await expect(others.getByText(`${pm.role}가 보기에`, { exact: false })).toHaveCount(0);
+    // 맨 위 역할 카드 줄: PM은 비공개로 냈고(잠김), 나머지는 아직. PM의 카드 내용은 화면 어디에도 없다.
+    const roles = design.page.getByRole("list", { name: "역할별 입장" });
+    await expect(design.page.locator("#stance-roles")).toContainText("1/4명 제출");
+    await expect(roles.locator('[data-state="locked"]')).toHaveCount(1);
+    await expect(roles.locator('[data-state="locked"]')).toContainText(pm.name);
+    await expect(roles.locator('[data-state="locked"]')).toContainText("비공개로 냈음");
+    await expect(roles.locator('[data-state="pending"]')).toHaveCount(2);
+    await expect(design.page.getByText(`${pm.role}가 보기에`, { exact: false })).toHaveCount(0);
     // 사례 탭도 잠겨 있다.
     await openTab(design.page, "사례");
     await expect(design.page.getByText("남의 입장을 먼저 보면 내 답이 그쪽으로 끌려갈 수 있어, 내 입장을 제출한 뒤에 보입니다.")).toBeVisible();

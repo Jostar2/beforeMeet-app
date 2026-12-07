@@ -1,0 +1,73 @@
+"use client";
+// 사례 하나의 역할 카드 줄(화면 2, ui-rules 10절). 공개 전과 공개 뒤가 같은 자리 순서(roleOrder: 참석자 순서, 나는 맨 뒤)라
+// 공개되는 순간 같은 줄의 카드가 제자리에서 내용 카드로 바뀐다.
+// - 공개 전(OpenRoles): 답할 사람마다 낸 사람 locked("비공개로 냈음"), 아직 pending("아직"), 나는 내 카드(답 쓰기·낸 답).
+//   남의 답은 서버 뷰에 없고 카드에도 칸이 없다(answerTargets·answeredIds만 쓴다).
+// - 공개 뒤(RevealedRoles): 역할별 답·이유·근거 카드. "갈림" 표시는 갈린 지점이 그 답을 인용했을 때만(answerSplitMark).
+import { useState } from "react";
+import type { Divergence } from "@/domain/types";
+import type { CaseView, MeetingView } from "@/domain/view-types";
+import { CitationChip, CitationList } from "../../kit/CitationChip";
+import { RoleCard, RoleCardRow } from "../../kit/RoleCard";
+import { ANSWER_STANCE_LABEL, CASE_CARD_TEXT } from "../../labels";
+import { rolePerson } from "../../role";
+import type { TabProps } from "../types";
+import { AnswerPanel } from "./AnswerPanel";
+import styles from "./cases.module.css";
+import { answerCardCitation, answerColumns, answerSplitMark, roleOrder } from "./model";
+
+export function OpenRoles({ view, send, c, onRevealed }: { view: MeetingView; send: TabProps["send"]; c: CaseView; onRevealed: (message: string) => void }) {
+  const me = view.me.participantId;
+  const isTarget = c.answerTargets.includes(me);
+  // 내 카드에서 답을 쓰는 동안은 줄의 폭 전체(넓은 줄에서는 남의 카드 줄 아래 한 줄)를 쓴다.
+  const [editing, setEditing] = useState(!c.myAnswer);
+  const ids = roleOrder(view, c.answerTargets, me);
+  const wideMine = isTarget && editing;
+  return (
+    <RoleCardRow label={CASE_CARD_TEXT.openRow} columns={wideMine ? ids.length - 1 : ids.length}>
+      {ids.map((id) => {
+        if (id === me && isTarget) {
+          return <AnswerPanel key={id} view={view} send={send} c={c} primary={false} onRevealed={onRevealed} editing={editing} onEditingChange={setEditing} />;
+        }
+        const who = rolePerson(view, id);
+        return (
+          <RoleCard key={id} state={c.answeredIds.includes(id) ? "locked" : "pending"}
+            tone={who.tone} initial={who.initial} roleLabel={who.roleLabel} name={who.name} synthetic={who.synthetic} />
+        );
+      })}
+    </RoleCardRow>
+  );
+}
+
+export function RevealedRoles({ view, c, splits }: { view: MeetingView; c: CaseView; splits: readonly Divergence[] }) {
+  const me = view.me.participantId;
+  const columns = answerColumns(c);
+  const ids = roleOrder(view, columns.map((x) => x.participantId), me);
+  return (
+    <RoleCardRow label={CASE_CARD_TEXT.revealedRow} columns={ids.length}>
+      {ids.map((id) => {
+        const { answer, missing } = columns.find((x) => x.participantId === id)!;
+        const who = rolePerson(view, id);
+        const base = { tone: who.tone, initial: who.initial, roleLabel: who.roleLabel, name: who.name, synthetic: who.synthetic };
+        if (!answer) return <RoleCard key={id} {...base} state="pending" footer={missing ? CASE_CARD_TEXT.missing : CASE_CARD_TEXT.noAnswer} />;
+        const mark = answerSplitMark(splits, answer);
+        return (
+          <RoleCard key={id} {...base} state={id === me ? "mine" : "revealed"} className={mark ? styles.splitCard : undefined}
+            mark={mark ? <em className={styles.splitMark} data-split-mark="">{mark}</em> : undefined}>
+            <div className={styles.cardBody}>
+              {answer.stance === "answer"
+                ? <p className={[styles.answerText, mark ? styles.splitAnswer : ""].filter(Boolean).join(" ")}>{answer.answer}</p>
+                : <p className={styles.notMine}>{ANSWER_STANCE_LABEL["not-mine"]}</p>}
+              {answer.reason ? <p className={styles.reason}>이유 · {answer.reason}</p> : null}
+              {answer.cardIds.length > 0 ? (
+                <CitationList label={`${who.name}의 근거 카드`}>
+                  {answer.cardIds.map((cardId) => <CitationChip key={cardId} citation={answerCardCitation(view, cardId)} />)}
+                </CitationList>
+              ) : null}
+            </div>
+          </RoleCard>
+        );
+      })}
+    </RoleCardRow>
+  );
+}

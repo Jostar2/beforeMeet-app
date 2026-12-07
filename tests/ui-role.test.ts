@@ -109,6 +109,17 @@ test("RoleCardRow: 목록(ul)과 이름, 줄 전체 클래스", async () => {
   assert.match(html, /<ul class="row enter-rise" aria-label="역할별 답"><li /);
 });
 
+test("RoleToken hollow·RoleCard wide·RoleCardRow columns(2~4, 기본 4는 변수 없음)", async () => {
+  const { RoleToken, RoleCard, RoleCardRow } = await kit();
+  assert.match(renderToStaticMarkup(h(RoleToken, { tone: 2, initial: "디", size: "sm", hollow: true })), /class="token sm hollow"/);
+  assert.match(renderToStaticMarkup(h(RoleCard, { ...base, state: "mine", wide: true })), /class="card wide"/);
+  const row = (columns?: number) => renderToStaticMarkup(h(RoleCardRow, { columns, children: h(RoleCard, { ...base, state: "pending" }) }));
+  assert.doesNotMatch(row(), /--role-cols/);
+  assert.match(row(3), /style="--role-cols:3"/);
+  assert.match(row(1), /--role-cols:2/, "1장이어도 2열(한 장이 줄 전체로 늘어나지 않게)");
+  assert.doesNotMatch(row(7), /--role-cols/, "4를 넘으면 4열");
+});
+
 test("QuoteCard: 윗줄 메타(역할 · 이름 · 출처 종류)와 인용문", async () => {
   const { QuoteCard } = await kit();
   const html = renderToStaticMarkup(h(QuoteCard, { tone: 3, roleLabel: "백엔드", name: "다온", source: "card", children: "승인 응답은 30초까지" }));

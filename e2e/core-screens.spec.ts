@@ -34,11 +34,21 @@ test("공개 전 현황과 잠긴 사례: 수·이름만 있고 답 내용은 DO
   const overviewHtml = await page.content();
   for (const m of marks) expect(overviewHtml, "공개 전 개요에 남의 답 내용이 없다").not.toContain(m);
 
-  // 여는 사람의 사례 탭: 행 메타 "제출 2/4", 펼친 상태판에 낸 사람·아직 이름, 공개 조건은 안건마다 한 번
+  // 여는 사람의 사례 탭: 행 메타 "제출 2/4", 펼친 역할 카드 줄에서 낸 사람은 잠김("비공개로 냈음"), 아직은 "아직", 나는 내 카드.
+  // 공개 조건은 안건마다 한 번
   await page.goto(`${pm.link}?tab=cases`);
-  const caseRow = caseList(page).getByRole("listitem").filter({ hasText: question });
+  const caseRow = caseList(page).getByRole("listitem").filter({ hasText: question }).first();
   await expect(caseRow).toContainText("제출 2/4");
-  await expect(caseRow).toContainText(`낸 사람${design.roleLabel} ${design.name} · ${backend.roleLabel} ${backend.name}`);
+  const roles = caseRow.getByRole("list", { name: "답할 사람" }).getByRole("listitem");
+  await expect(roles).toHaveCount(4);
+  for (const p of [design, backend]) {
+    await expect(roles.filter({ hasText: p.name }), `${p.roleLabel}: 낸 사람은 잠김`).toHaveAttribute("data-state", "locked");
+    await expect(roles.filter({ hasText: p.name })).toContainText("비공개로 냈음");
+  }
+  await expect(roles.filter({ hasText: infra.name }), "아직 안 낸 사람").toHaveAttribute("data-state", "pending");
+  await expect(roles.filter({ hasText: infra.name })).toContainText("아직");
+  await expect(roles.filter({ hasText: pm.name }), "나는 내 카드(답 쓰기)").toHaveAttribute("data-state", "mine");
+  await expect(roles.filter({ hasText: pm.name }).getByRole("form", { name: "내 답 내기" })).toBeVisible();
   await expect(page.getByText(CONDITION, { exact: false })).toHaveCount(1);
   const casesHtml = await page.content();
   for (const m of marks) expect(casesHtml, "공개 전 사례 탭에 남의 답 내용이 없다").not.toContain(m);
@@ -53,7 +63,9 @@ test("공개 전 현황과 잠긴 사례: 수·이름만 있고 답 내용은 DO
 test("공개 뒤 갈린 지점: 근거로 인용된 답 칸에만 '갈림'이 붙는다", async ({ page, request }) => {
   const seeded = await seedMeeting(request, "triaged");
   const [pm, design, backend, infra] = seeded.participants;
-  const header = (p: Page | Locator, who: { roleLabel: string; name: string }) => p.getByRole("columnheader", { name: new RegExp(`^${who.roleLabel} · ${who.name}`) });
+  // 역할별 답 카드의 머리 표시("갈림"). 카드는 이름으로 찾는다(씨앗 답 문장에는 참석자 이름이 없다).
+  const header = (p: Page | Locator, who: { roleLabel: string; name: string }) =>
+    p.getByRole("list", { name: "역할별 답" }).getByRole("listitem").filter({ hasText: who.name }).locator("[data-split-mark]");
 
   for (const viewer of [pm, design]) {
     await page.goto(`${viewer.link}?tab=cases`);
@@ -67,10 +79,12 @@ test("공개 뒤 갈린 지점: 근거로 인용된 답 칸에만 '갈림'이 �
     if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
     await expect(split.getByRole("list", { name: "이 사례의 갈린 지점" }).getByRole("listitem")).toHaveCount(2);
     // 1번 후보는 PM(첫 답)과 백엔드(세 번째 답)의 답을 인용했다. 2번 후보는 카드만 인용해 답 칸에는 붙지 않는다.
-    await expect(header(split, pm)).toContainText("갈림");
-    await expect(header(split, backend)).toContainText("갈림");
-    await expect(header(split, design)).not.toContainText("갈림");
-    await expect(header(split, infra)).not.toContainText("갈림");
+    await expect(header(split, pm)).toHaveText(/^갈림/);
+    await expect(header(split, backend)).toHaveText(/^갈림/);
+    await expect(header(split, design), "인용되지 않은 답에는 표시가 없다").toHaveCount(0);
+    await expect(header(split, infra), "인용되지 않은 답에는 표시가 없다").toHaveCount(0);
+    // 그 카드들은 공개된 답 카드로 그려져 있다(표시가 없는 것이 카드가 없어서가 아니다)
+    await expect(split.getByRole("list", { name: "역할별 답" }).getByRole("listitem")).toHaveCount(4);
   }
 
   // 분류함 상세(여는 사람): 처리된 1번 항목의 관련 사례 답에서도 같은 칸만
@@ -84,7 +98,8 @@ test("공개 뒤 갈린 지점: 근거로 인용된 답 칸에만 '갈림'이 �
   await expect(quotes.filter({ hasText: `${pm.roleLabel} · ${pm.name} · 공개된 답` })).toHaveCount(1);
   await expect(quotes.filter({ hasText: `${backend.roleLabel} · ${backend.name} · 공개된 답` })).toHaveCount(1);
   await detail.getByRole("button", { name: /관련 사례의 답/ }).click();
-  await expect(header(detail, pm)).toContainText("갈림");
-  await expect(header(detail, backend)).toContainText("갈림");
-  await expect(header(detail, design)).not.toContainText("갈림");
+  await expect(header(detail, pm)).toHaveText(/^갈림/);
+  await expect(header(detail, backend)).toHaveText(/^갈림/);
+  await expect(header(detail, design), "인용되지 않은 답에는 표시가 없다").toHaveCount(0);
+  await expect(detail.getByRole("list", { name: "역할별 답" }).getByRole("listitem").filter({ hasText: design.name })).toHaveCount(1);
 });
