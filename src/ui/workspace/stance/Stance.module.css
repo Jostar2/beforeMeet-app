@@ -182,3 +182,5 @@
 /* 쓰는 곳 머리(직접 작성일 때): h2 + 나만 보임 */
 .writeHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
 .writeHead h2 { font-size: var(--text-section); line-height: var(--lh-section); }
+/* 제출 직후 코드로 포커스를 받는 탭 머리 묶음(tabIndex -1, 비대화형): 테두리를 그리지 않는다(.section·사례 .answers와 같다. E4 3차) */
+.roles.roles:focus { outline: none; }

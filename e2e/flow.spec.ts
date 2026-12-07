@@ -2,7 +2,7 @@
 // 브라우저 컨텍스트 4개: 여는 사람(PM) + 디자인·백엔드·인프라. API를 직접 부르지 않는다.
 // 합성 자료만 쓴다.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { confirmAiRun, expectTestModeBanner, openFold, openTab } from "./helpers";
+import { confirmAiRun, expectRevealAnchored, expectTestModeBanner, openFold, openTab, recordRevealAnchor } from "./helpers";
 import { chooseOption } from "./controls";
 
 interface Person { name: string; role: string; artifact: string; page: Page }
@@ -338,7 +338,26 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
       await openTab(p.page, "사례");
       const board = agendaBoard(p.page, AGENDA_OWNED);
       for (let i = 0; i < 2; i++) {
-        await answerFirstOpenCase(p.page, `${p.role} 답 ${i + 1}: ${p.role === "백엔드" ? "재시도 중이라고 보여 준다" : "실패로 보여 주고 다시 시도 버튼을 둔다"}`, `${p.role}의 기준 때문이다.`);
+        const answer = `${p.role} 답 ${i + 1}: ${p.role === "백엔드" ? "재시도 중이라고 보여 준다" : "실패로 보여 주고 다시 시도 버튼을 둔다"}`;
+        if (p === infra && i === 1) {
+          // 체험이 아닌 회의의 참석자가 마지막 답으로 공개할 때도 카드 줄은 누른 때와 같은 화면 y(1440×900, ±4px).
+          // "답 제출"이 보일 만큼만 내린 자리(버튼 아래끝이 화면 아래 16px 위)에서 누른다: 잠긴 줄 위끝이 화면 안이다.
+          await p.page.setViewportSize({ width: 1440, height: 900 });
+          const form = p.page.getByRole("form", { name: "내 답 내기" }).first();
+          await form.getByRole("textbox", { name: "답", exact: true }).fill(answer);
+          await form.getByRole("textbox", { name: "이유", exact: true }).fill(`${p.role}의 기준 때문이다.`);
+          const send = form.getByRole("button", { name: "답 제출" });
+          await send.evaluate((b) => { window.scrollTo({ top: 0, behavior: "instant" }); window.scrollBy({ top: Math.max(0, b.getBoundingClientRect().bottom - (window.innerHeight - 16)), behavior: "instant" }); });
+          await recordRevealAnchor(p.page);
+          await send.click();
+          await expect(board.getByText(/^답을 냈습니다/)).toHaveCount(i + 1);
+          await expect(p.page.locator("li[id] ul[id$='-cards'][aria-label='역할별 답']").last()).toBeVisible();
+          const at = await expectRevealAnchored(p.page, "체험이 아닌 회의 참석자 1440×900");
+          expect(at.before, "잠긴 줄 위끝이 화면 안(같은 y 경로)").toBeGreaterThanOrEqual(at.inset);
+          await p.page.setViewportSize({ width: 1280, height: 720 });
+          continue;
+        }
+        await answerFirstOpenCase(p.page, answer, `${p.role}의 기준 때문이다.`);
         await expect(board.getByText(/^답을 냈습니다/)).toHaveCount(i + 1);
       }
       if (p === design) {
@@ -346,11 +365,13 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
         await expect(p.page.getByText(`${pm.role} 답 1:`, { exact: false })).toHaveCount(0);
       }
     }
-    // 마지막 답으로 자동 공개되면 답 양식은 사라지고, 알림은 사례 카드에 남고 포커스는 카드로 간다.
+    // 마지막 답으로 자동 공개되면 답 양식은 사라지고, 알림은 사례 카드(카드 줄 아래)에 남고 포커스는 그 사례의 공개된 답 묶음으로 간다
+    // (카드 줄이 제출 직전과 같은 화면 y에 있어 스크롤하지 않는다).
     const infraBoard = agendaBoard(infra.page, AGENDA_OWNED);
     await expect(infraBoard.getByText("사례 2개 · 모두 공개됨", { exact: true })).toBeVisible();
     await expect(infraBoard.getByText("답을 냈습니다. 모두 답해 사례가 공개되었습니다.")).toHaveCount(2);
-    await expect(infra.page.locator("li:focus")).toContainText("사례 2");
+    await expect(infra.page.locator(":focus")).toHaveAccessibleName(/^공개된 답 \d명$/);
+    await expect(infra.page.locator("li[id]:has(:focus)")).toContainText("사례 2");
     await refresh(pm.page);
     const board = agendaBoard(pm.page, AGENDA_OWNED);
     await expect(board.getByText("사례 2개 · 모두 공개됨", { exact: true })).toBeVisible();

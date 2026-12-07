@@ -22,3 +22,11 @@
 .chevron { color: var(--muted); transition: transform var(--duration-hover) var(--ease-out); }
 .chip[aria-expanded="true"] .chevron { transform: rotate(180deg); }
 .list { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 2px 12px; min-width: 0; }
+/* 카드 주인 자신의 카드 인용(OwnCitations, E4 3차): 펼치기 글자(muted 12/600 + 밑줄 + 화살표, hover ink), 누름 높이 32px. 코랄은 행동·갈림에만 */
+.chip.own { min-height: 32px; color: var(--muted); font-weight: 600; }
+.ownText { white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+.chip.own:hover:not(:disabled) { color: var(--ink); }
+.chip.own:hover:not(:disabled) .ownText { text-decoration-color: currentColor; }
+.ownPanels { display: grid; gap: var(--space-2); width: min(100%, 560px); }
+.ownPanels > .panel { width: 100%; }
+.ownLabel { display: inline-flex; align-items: baseline; gap: 4px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
