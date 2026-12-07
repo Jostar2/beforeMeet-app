@@ -198,7 +198,7 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
       {runLines}
 
       {nothing && !creating ? (
-        runs.active.length > 0 ? <p className={styles.muted}>{TRIAGE_TEXT.waiting}</p> : runs.failed.length > 0 ? null : (
+        runs.active.length > 0 ? <p className={styles.muted}>{TRIAGE_TEXT.waiting}</p> : runs.failed.length > 0 ? (addButton ? <div>{addButton}</div> : null) : (
           <EmptyState message={runs.compared ? TRIAGE_TEXT.emptyAfterCompare : TRIAGE_TEXT.emptyBeforeCompare}
             action={<span className={styles.actions}><Button variant="primary" size="sm" onClick={() => navigate("cases")}>사례 탭으로 가기</Button>{addButton}</span>} />
         )
@@ -206,7 +206,8 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
         <>
           <div className={styles.progress}>
             <p className={styles.progressText}>
-              <span className={styles.progressCount}>{progressText(progress)}</span>
+              {/* 갈린 지점이 아직 없는데 직접 추가를 연 때는 진행 수를 쓰지 않는다("0개 모두 분류함"이 되지 않게). */}
+              {progress.total > 0 ? <span className={styles.progressCount}>{progressText(progress)}</span> : null}
               {allDone ? <span className={styles.muted}>{TRIAGE_TEXT.allDone}</span> : null}
             </p>
             <span className={styles.actions}>
