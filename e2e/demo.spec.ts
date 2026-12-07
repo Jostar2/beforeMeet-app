@@ -145,7 +145,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect(page.getByRole("button", { name: "사례 만드는 중" }).first()).toBeDisabled();
   await page.unroute("**/api/command");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
-  await expect(page.getByText("초안 2개 · 다음: 열어서 답 받기")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("사례 초안 2개가 아직 열리지 않았습니다", { exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("합성 예시 · 미리 준비한 AI 결과").first()).toBeVisible();
   const caseTools = page.getByRole("button", { name: "안건 1 사례 도구" });
   await caseTools.click();
@@ -453,7 +453,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   await go(guide(page).getByRole("button", { name: "사례 탭으로 가기" }), "사례 탭으로 가기");
   await expectFocusKept(page, "사례 탭");
   await go(page.getByRole("button", { name: "AI로 사례 만들기" }), "AI로 사례 만들기");
-  await expect(page.getByText("초안 2개 · 다음: 열어서 답 받기")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("사례 초안 2개가 아직 열리지 않았습니다", { exact: true })).toBeVisible({ timeout: 20_000 });
   await go(page.getByRole("button", { name: "열기", exact: true }).first(), "사례 열기");
   await go(page.locator("dialog[open]").getByRole("button", { name: "열기", exact: true }), "열기 확인");
   await expect(guide(page)).toContainText("내 답만 남았습니다");

@@ -83,6 +83,44 @@ export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLi
 }
 
 /**
+ * 사례 탭의 갈린 지점 요지 한 줄(E4 2차, 답 카드 줄 위): "갈림"/"갈림 후보" + 요지 문장(14/600, 사례 질문 16/600보다 작게) + "근거 n개 보기".
+ * 사례 탭은 답을 나란히 보는 곳이라 인용은 접어 두고(분류함 카드는 근거를 보고 판단하는 곳이라 펼쳐 둔다), 펼치면 분류 · 출처 · 관련 사람과
+ * 분류함 카드와 같은 인용 카드(역할 톤, 출처·본인 확정·시각까지)가 나온다. 인용은 서버가 준 citations 중 뷰에 있는 것만, 순서 그대로.
+ */
+export function DivergenceLine({ view, d, status, meta = [] }: { view: MeetingView; d: Divergence; status?: ReactNode; meta?: ReactNode[] }) {
+  const mark = splitMarkOf(d);
+  const quotes = splitQuotes(view, d.citations, Number.POSITIVE_INFINITY);
+  const [open, setOpen] = useState(false);
+  const detailId = useId();
+  const count = quotes.shown.length;
+  return (
+    <div className={styles.line} data-divergence={d.id}>
+      <div className={styles.lineHead}>
+        {mark ? <Label tone="accent">{mark}</Label> : null}
+        <p className={styles.lineSentence} data-divergence-summary="">{d.summary}</p>
+        {status ? <span className={styles.lineStatus}>{status}</span> : null}
+        <button type="button" className={[styles.moreToggle, styles.lineToggle].join(" ")} aria-expanded={open} aria-controls={detailId} onClick={() => setOpen((v) => !v)}>
+          {open ? TRIAGE_TEXT.lineClose : TRIAGE_TEXT.lineOpen(count)}<span className="sr-only">: {d.summary.slice(0, 24)}</span>
+        </button>
+      </div>
+      <div id={detailId} className={styles.lineDetail} hidden={!open}>
+        {open ? (
+          <>
+            <Meta items={[CATEGORY_LABEL[d.category], ORIGIN_LABEL[d.origin], d.evidenceChanged ? "근거 변경됨" : null, ...meta]} />
+            {count > 0 ? (
+              <ul className={styles.quotes} aria-label="갈렸다고 본 근거">
+                {quotes.shown.map((q) => <Quote key={q.key} view={view} q={q} detail />)}
+              </ul>
+            ) : null}
+            {quotes.unavailable > 0 ? <p className={styles.unavailable}>{TRIAGE_TEXT.unavailable(quotes.unavailable)}</p> : null}
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
  * 근거 인용 묶음. 접힌 상태: 앞 quoteLimit개, 윗줄은 "역할 · 이름 · 입장 카드/공개된 답"까지만(수락 버튼이 첫 화면에 들어오게).
  * 펼치면(open) 나머지 인용과 카드 인용의 출처·본인 확정·시각이 함께 보인다. 경고(내용 바뀜·바꿔 말하기)는 접혀 있어도 늘 보인다.
  */

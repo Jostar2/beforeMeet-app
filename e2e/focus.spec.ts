@@ -58,7 +58,7 @@ test("키보드 포커스 자리(CPU 4배 감속): 탭을 옮긴 그 자리에�
     await page.keyboard.press("Shift+Tab");
     await expect(page.getByRole("button", { name: "AI로 사례 만들기" })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByText("초안 2개 · 다음: 열어서 답 받기")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("사례 초안 2개가 아직 열리지 않았습니다", { exact: true })).toBeVisible({ timeout: 20_000 });
     expect((await getView(request, demo.token)).cases.filter((c) => c.status === "draft")).toHaveLength(2);
 
     // ① 맨 위 다음 행동 "열기" → 확인 창 "열기": 연 버튼 자리로 돌아온다(그 자리가 "답하기"가 된다).

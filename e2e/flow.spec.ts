@@ -148,6 +148,32 @@ async function casebookTotal(page: Page): Promise<number> {
 
 const agendaBoard = (page: Page, question: string): Locator => page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: question, exact: true }) });
 
+/**
+ * 사례 탭 갈린 지점 요지(여는 사람 화면)의 표시를 1440·390에서 본다: 항목마다 표시 글자가 정확히 mark 하나이고(수락 전 "갈림 후보",
+ * 수락 뒤 "갈림") 다른 쪽 글자는 없으며, 표시가 잘리지 않는다. 요지 항목은 목록 이름("이 사례의 갈린 지점")으로 찾는다.
+ */
+async function expectSplitMarks(page: Page, mark: "갈림 후보" | "갈림") {
+  const other = mark === "갈림" ? "갈림 후보" : "갈림";
+  const before = page.viewportSize();
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    const cases = agendaBoard(page, AGENDA_OWNED).getByRole("list", { name: "안건 1의 사례" });
+    const row = cases.getByRole("listitem").filter({ hasText: /갈림 후보 \d+ · |갈린 지점 \d+ · / }).first();
+    const toggle = row.locator("button[aria-expanded]").first();
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    const items = row.getByRole("list", { name: "이 사례의 갈린 지점" }).getByRole("listitem");
+    await expect(items.first()).toBeVisible();
+    for (const item of await items.all()) {
+      const label = item.getByText(mark, { exact: true });
+      await expect(label, `${width}: 요지 표시 "${mark}"`).toBeVisible();
+      await expect(item.getByText(other, { exact: true }), `${width}: "${other}" 없음`).toHaveCount(0);
+      expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth), `${width}: "${mark}" 표시가 잘리지 않는다`).toBe(true);
+      await expect(item.getByRole("button", { name: /^근거 \d+개 보기\s*: / })).toHaveAttribute("aria-expanded", "false");
+    }
+  }
+  if (before) await page.setViewportSize(before);
+}
+
 test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 → 이의 → 결정 → 판례", async ({ browser, baseURL }) => {
   // e2e 서버 주소(playwright.config.ts, 포트는 BM_E2E_PORT). 발급 링크가 이 서버(127.0.0.1)를 가리키는지 본다.
   const linkPattern = new RegExp(`^${(baseURL ?? "").replace(/[.]/g, "\\.")}/p/[^/]+$`);
@@ -274,7 +300,7 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(board).toBeFocused();
     // 이 안건의 다음 행동은 탭 맨 위 한 줄(안건 안에 같은 버튼을 다시 두지 않는다).
     const panel = pm.page.getByRole("tabpanel");
-    await expect(panel.getByText(/^안건 1 · 사례 없음 · 다음: AI로 사례 만들기/)).toBeVisible();
+    await expect(panel.getByText("안건 1 · 아직 사례가 없습니다", { exact: true })).toBeVisible();
     await panel.getByRole("button", { name: "AI로 사례 만들기" }).first().click();
     await confirmAiRun(pm.page);
     await expect(board.getByText("사례 만들기 완료")).toBeVisible({ timeout: 20_000 });
@@ -285,7 +311,7 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     for (let i = 0; i < 2; i++) {
       if (i === 0) {
         // 첫 초안은 탭 맨 위 다음 행동으로 연다.
-        await expect(panel.getByText(/^안건 1 · 초안 2개 · 다음: 열어서 답 받기/)).toBeVisible();
+        await expect(panel.getByText("안건 1 · 사례 초안 2개가 아직 열리지 않았습니다", { exact: true })).toBeVisible();
         await panel.getByRole("button", { name: "열기", exact: true }).first().click();
       } else {
         // 하나를 열면 맨 위는 '답할 사례'가 된다. 남은 초안은 그 행을 펼쳐 연다.
@@ -334,10 +360,22 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
   await test.step("갈린 지점 찾기 → 분류함에서 키보드 A로 수락", async () => {
     const board = agendaBoard(pm.page, AGENDA_OWNED);
     const panel = pm.page.getByRole("tabpanel");
-    await expect(panel.getByText(/^안건 1 · 공개된 사례 2개 · 다음: AI로 갈린 지점 찾기/)).toBeVisible();
+    // 탭 머리: 큰 문장은 상태(답이 열림), 다음 행동은 그 옆 주 버튼 "AI로 갈린 지점 찾기"
+    const lead = pm.page.locator("#cases-lead");
+    await expect(lead.getByRole("heading", { level: 2 })).toHaveText("안건 1 · 사례 2개의 답이 한꺼번에 열렸습니다");
+    await expect(lead.getByRole("button", { name: "AI로 갈린 지점 찾기" })).toBeVisible();
+    // 머리가 가리키는 안건 1이 바로 아래 첫 섹션이라 설명 줄은 그 질문을 되풀이하지 않는다(설명만)
+    await expect(lead.getByText("공개된 답과 입장 카드를 비교해 분류함에 후보를 넣습니다.", { exact: true })).toBeVisible();
+    await expect(lead).not.toContainText(AGENDA_OWNED);
     await panel.getByRole("button", { name: "AI로 갈린 지점 찾기" }).first().click();
     await confirmAiRun(pm.page);
     await expect(board.getByText("갈린 지점 찾기 완료")).toBeVisible({ timeout: 20_000 });
+    // 수락 전: 여는 사람의 사례 탭 요지는 모두 "갈림 후보"(1440·390). 참석자에게는 후보가 오지 않는다(요지·"갈림 후보" 없음).
+    await expectSplitMarks(pm.page, "갈림 후보");
+    await refresh(design.page);
+    await openTab(design.page, "사례");
+    await expect(agendaBoard(design.page, AGENDA_OWNED).getByText("사례 2개 · 모두 공개됨", { exact: true })).toBeVisible();
+    await expect(design.page.getByText(/갈림 후보|갈린 지점 \d+ · /)).toHaveCount(0);
     await panel.getByRole("link", { name: "분류함으로 가기" }).first().click();
     await expect(pm.page.getByRole("tab", { name: /^분류함/ })).toHaveAttribute("aria-selected", "true");
     await expect(pm.page.getByText("남은 후보 2")).toBeVisible();
@@ -352,6 +390,9 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
       await expect(pm.page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
       await expect(pm.page.getByText(`남은 후보 ${left - 1}`)).toBeVisible();
     }
+    // 수락 뒤: 같은 요지가 "갈림"으로(1440·390)
+    await openTab(pm.page, "사례");
+    await expectSplitMarks(pm.page, "갈림");
   });
 
   await test.step("브리프를 게시한다", async () => {

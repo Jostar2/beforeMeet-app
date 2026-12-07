@@ -78,7 +78,20 @@ test("공개 뒤 갈린 지점: 근거로 인용된 답 칸에만 '갈림'이 �
 
     const toggle = split.locator("button[aria-expanded]").first();
     if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    await expect(split.getByRole("list", { name: "이 사례의 갈린 지점" }).getByRole("listitem")).toHaveCount(2);
+    // 요지 항목(바로 아래 li)은 2개. 인용 카드는 접혀 있고 "근거 n개 보기"로 펼친다(이름에 어느 요지인지 들어 있다).
+    // 펼치면 그 갈린 지점이 근거로 인용한 것만 인용 카드로 있다(1번: PM·백엔드의 공개된 답).
+    const splitItems = split.getByRole("list", { name: "이 사례의 갈린 지점" }).locator(":scope > li");
+    await expect(splitItems).toHaveCount(2);
+    const firstItem = splitItems.filter({ hasText: "한 참석자만 아는 제약" });
+    const firstQuotes = firstItem.getByRole("list", { name: "갈렸다고 본 근거" }).getByRole("listitem");
+    await expect(firstQuotes, "접힌 요지에는 인용 카드가 보이지 않는다").toHaveCount(0);
+    const quoteToggle = firstItem.getByRole("button", { name: /^근거 2개 보기\s*: \[고정 응답\] 한 참석자만/ });
+    await expect(quoteToggle).toHaveAttribute("aria-expanded", "false");
+    await quoteToggle.click();
+    await expect(firstItem.getByRole("button", { name: /^접기\s*: / })).toHaveAttribute("aria-expanded", "true");
+    await expect(firstQuotes).toHaveCount(2);
+    await expect(firstQuotes.filter({ hasText: `${pm.roleLabel} · ${pm.name} · 공개된 답` })).toHaveCount(1);
+    await expect(firstQuotes.filter({ hasText: `${backend.roleLabel} · ${backend.name} · 공개된 답` })).toHaveCount(1);
     // 1번 후보는 PM(첫 답)과 백엔드(세 번째 답)의 답을 인용했다. 2번 후보는 카드만 인용해 답 칸에는 붙지 않는다.
     await expect(header(split, pm)).toHaveText(/^갈림/);
     await expect(header(split, backend)).toHaveText(/^갈림/);
@@ -86,6 +99,25 @@ test("공개 뒤 갈린 지점: 근거로 인용된 답 칸에만 '갈림'이 �
     await expect(header(split, infra), "인용되지 않은 답에는 표시가 없다").toHaveCount(0);
     // 그 카드들은 공개된 답 카드로 그려져 있다(표시가 없는 것이 카드가 없어서가 아니다)
     await expect(split.getByRole("list", { name: "역할별 답" }).getByRole("listitem")).toHaveCount(4);
+
+    // 요지의 인용 카드와 아래 답 카드는 같은 사람을 같은 역할 톤으로 가리키고, "갈림" 표시는 요지가 인용한 답의 카드에만 있다.
+    const toneOf = (l: Locator) => l.first().evaluate((el) => (el.matches("[data-role-tone]") ? el : el.querySelector("[data-role-tone]"))?.getAttribute("data-role-tone") ?? null);
+    const answerCard = (who: { name: string }) => split.getByRole("list", { name: "역할별 답" }).getByRole("listitem").filter({ hasText: who.name });
+    for (const who of [pm, backend]) {
+      const quote = firstQuotes.filter({ hasText: `${who.roleLabel} · ${who.name} · 공개된 답` });
+      const tone = await toneOf(quote);
+      expect(tone, `${who.roleLabel}: 인용 카드 톤`).not.toBeNull();
+      expect(await toneOf(answerCard(who)), `${who.roleLabel}: 인용 카드와 답 카드의 역할 톤이 같다`).toBe(tone);
+    }
+    const quotedAnswers = await firstQuotes.filter({ hasText: "공개된 답" }).count();
+    const markedCards = await split.getByRole("list", { name: "역할별 답" }).locator("[data-split-mark]").count();
+    expect(markedCards, "답 카드의 '갈림' 수 = 요지가 인용한 공개된 답 수(카드만 인용한 2번 요지는 답 카드에 표시를 더하지 않는다)").toBe(quotedAnswers);
+    // 사례 탭의 큰 문장은 사례 질문: 답 카드 줄 위의 요지 문장은 질문보다 작다
+    const questionSize = await split.getByRole("heading", { level: 3 }).first()
+      .evaluate((el) => Math.max(...[el, ...el.querySelectorAll("*")].map((n) => Number.parseFloat(getComputedStyle(n).fontSize))));
+    const summarySize = await splitItems.first().locator("[data-divergence-summary]")
+      .evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+    expect(summarySize, `요지 ${summarySize}px < 사례 질문 ${questionSize}px`).toBeLessThan(questionSize);
   }
 
   // 분류함 상세(여는 사람): 처리된 1번 항목의 관련 사례 답에서도 같은 칸만
