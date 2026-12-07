@@ -35,7 +35,7 @@ function collectionNotice(p: CollectionAgendaProgress): string | null {
 }
 
 export function AlignTab(props: TabProps) {
-  if (!props.view.me.submitted) return <SubmitLock navigate={props.navigate} />;
+  if (!props.view.me.submitted) return <SubmitLock view={props.view} tab="align" navigate={props.navigate} />;
   return <Align {...props} />;
 }
 
