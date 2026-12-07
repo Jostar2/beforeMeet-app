@@ -11,6 +11,8 @@ import { casebookPath, formatDate } from "../format";
 import { Alert } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { EmptyState } from "../kit/EmptyState";
+import { FailureNote } from "../kit/FailureNote";
+import { Skeleton } from "../kit/Skeleton";
 import { Label } from "../kit/Label";
 import { List, ListRow } from "../kit/List";
 import { PageHeader } from "../kit/PageHeader";
@@ -151,14 +153,13 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
         <Header actions={importAction} />
         <div className={styles.body}>
           {importNotice ? <Alert tone={importNotice.tone} onDismiss={() => setImportNotice(null)}>{importNotice.text}</Alert> : null}
-          <div className={styles.empty}>
-            <BookOpen size={32} aria-hidden="true" />
-            <h2>팀의 결정, 다음 회의의 출발점</h2>
-            <EmptyState
-              message="회의 링크가 있어야 판례집을 볼 수 있습니다. 받은 개인 링크로 회의를 한 번 열면 이 브라우저에 저장됩니다."
-              action={<Link href="/" className={secondaryLink}>내 회의로</Link>}
-            />
-          </div>
+          <EmptyState
+            titleLevel={2}
+            icon={<BookOpen size={20} />}
+            title="팀의 결정, 다음 회의의 출발점"
+            message="회의 링크가 있어야 판례집을 볼 수 있습니다. 받은 개인 링크로 회의를 한 번 열면 이 브라우저에 저장됩니다."
+            action={<Link href="/" className={secondaryLink}>내 회의로</Link>}
+          />
         </div>
       </>
     );
@@ -195,28 +196,32 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
           </div>
         </form>
 
-        {refreshing ? <p className={styles.muted} role="status">판례를 불러오는 중입니다.</p> : null}
+        {/* 불러오는 중: 목록 자리를 같은 모양으로 잡는다(지난 조건의 결과는 숨긴다). */}
+        {refreshing ? <Skeleton shape="list" label="판례를 불러오는 중입니다." /> : null}
         {!refreshing && load.state === "error" ? (
-          <Alert
-            tone="error"
+          <FailureNote
             title={load.noLink ? "판례집을 열 수 있는 링크가 없습니다" : "판례를 불러오지 못했습니다"}
-            action={load.noLink ? undefined : <Button size="sm" onClick={() => { searchRef.current?.focus(); setRetry((n) => n + 1); }}>다시 불러오기</Button>}
-          >
-            {load.message}
-          </Alert>
+            cause={load.message}
+            retryable={!load.noLink}
+            retryLabel="다시 불러오기"
+            onRetry={() => { searchRef.current?.focus(); setRetry((n) => n + 1); }}
+            action={load.noLink ? <Link href="/" className={secondaryLink}>내 회의로</Link> : undefined}
+          />
         ) : null}
         {!refreshing && load.state === "ready" ? (
           <section aria-labelledby={`${id}-count`} className={styles.results}>
             <p id={`${id}-count`} className={styles.count} role="status">
-              {items.length > 0 ? `판례 ${items.length}건` : filtered ? "조건에 맞는 판례가 없습니다. 거르기를 넓혀 보세요." : "결정권자가 결정을 승인하면 여기에 판례가 쌓입니다."}
+              {/* 수만 말한다. 비었을 때의 설명은 아래 빈 상태 하나가 맡는다(같은 말을 세 번 하지 않는다). */}
+              {`판례 ${items.length}건`}
             </p>
             {items.length > 0 ? <PrecedentList items={items} demo={load.demo} /> : (
-              <div className={styles.empty}>
-                {filtered ? <Search size={32} aria-hidden="true" /> : <BookOpen size={32} aria-hidden="true" />}
-                <h2>{filtered ? "검색 범위를 넓혀 보세요" : "다시 꺼내 볼 첫 결정을 기다립니다"}</h2>
-                <p>{filtered ? "다른 문장을 검색하거나 선택한 필터를 초기화할 수 있습니다." : "결정의 이유와 역할별 답이 함께 남아, 다음에 같은 질문을 만나도 처음부터 논의하지 않아도 됩니다."}</p>
-                {filtered ? <Button onClick={resetFilters}>전체 유효 판례 보기</Button> : <Link href="/" className={secondaryLink}>내 회의로</Link>}
-              </div>
+              <EmptyState
+                titleLevel={2}
+                icon={filtered ? <Search size={20} /> : <BookOpen size={20} />}
+                title={filtered ? "검색 범위를 넓혀 보세요" : "다시 꺼내 볼 첫 결정을 기다립니다"}
+                message={filtered ? "다른 문장을 검색하거나 선택한 필터를 초기화할 수 있습니다." : "결정의 이유와 역할별 답이 함께 남아, 다음에 같은 질문을 만나도 처음부터 논의하지 않아도 됩니다."}
+                action={filtered ? <Button onClick={resetFilters}>전체 유효 판례 보기</Button> : <Link href="/" className={secondaryLink}>내 회의로</Link>}
+              />
             )}
           </section>
         ) : null}
@@ -248,11 +253,12 @@ function PrecedentList({ items, demo }: { items: PrecedentListItem[]; demo: bool
           href={casebookPath(p.code)}
           title={<><span className={styles.code}>{p.code}</span> <span className={styles.statement}>{p.statement}</span></>}
           meta={[
+            // 훑어보기 순서: 날짜 · (합성) · 결정권자 · 분류 · 작업반영
+            <span key="date" className={styles.date}>{formatDate(p.createdAt, now)}</span>,
             demo ? <SyntheticMark key="demo" bare /> : null,
-            p.categories.length > 0 ? p.categories.map((c) => CATEGORY_LABEL[c]).join("·") : null,
             `결정권자 ${p.owner.name} · ${p.owner.roleLabel}`,
+            p.categories.length > 0 ? p.categories.map((c) => CATEGORY_LABEL[c]).join("·") : null,
             p.actionsTotal > 0 ? `작업반영 ${p.actionsReflected}/${p.actionsTotal}` : null,
-            formatDate(p.createdAt, now),
             p.evidenceChanged ? <TooltipText key="ev" className={styles.changed} title="승인 뒤 인용한 입장 카드가 바뀌었습니다. 판례 내용은 그대로입니다.">근거 변경됨</TooltipText> : null,
           ]}
           status={statusOf(p)}

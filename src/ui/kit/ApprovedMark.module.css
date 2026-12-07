@@ -1,0 +1,7 @@
+/* 승인 표시: 선형 체크 + 글자(성공색). 상자·채운 면 없음. */
+.mark { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; min-width: 0; color: var(--success-text); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
+.icon { flex: none; }
+.sep { color: var(--success-text); font-weight: var(--weight-regular); }
+.code { font-family: var(--font-mono); font-size: var(--text-body); color: inherit; text-underline-offset: 3px; }
+a.code:hover { color: var(--ink); }
+.extra { color: var(--attention-text); font-weight: var(--weight-regular); }
