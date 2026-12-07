@@ -1,4 +1,4 @@
-// 화면 스크린샷 기준선(docs/spec/ui-rules.md). 여는 사람이 보는 approved 회의의 주요 탭 6개를 1280px에서 찍어
+// 화면 스크린샷 기준선(docs/spec/ui-rules.md). 여는 사람이 보는 approved 회의의 주요 탭(분류함은 후보가 남은 장면도)을 1280px에서 찍어
 // 기준 이미지와 비교한다. 화면 배치가 뜻하지 않게 바뀌면 여기서 걸린다.
 // 결정적으로 만드는 장치:
 // - 고정 AI 응답(테스트 모드) + helpers.seedMeeting의 같은 합성 회의.
@@ -9,8 +9,8 @@
 // 기준 이미지 갱신: BM_DIST_DIR 등 평소대로 빌드한 뒤 `npx playwright test e2e/visual.spec.ts --update-snapshots`.
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type Page, type Route } from "@playwright/test";
-import { seedMeeting, type SeedOptions } from "./helpers";
+import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { cmd, getView, seedMeeting, waitRun, type Seeded, type SeedOptions, type Stage } from "./helpers";
 
 const BASE = Date.parse("2026-11-01T00:00:00Z"); // 서울 오전 9시
 const CLOCK = new Date("2026-11-01T09:00:00Z"); // 서울 오후 6시(바꾼 시각들보다 뒤)
@@ -35,7 +35,19 @@ async function pinApi(route: Route) {
 const ONE_REVEALED: SeedOptions = { revealOnlyFirstCase: true };
 const caseRows = (p: Page) => p.getByRole("list", { name: "안건 1의 사례" }).getByRole("listitem");
 
-type Screen = { tab: string; file: string; name: string; seed?: SeedOptions; ready: (p: Page) => Promise<void> };
+type Screen = {
+  tab: string; file: string; name: string; seed?: SeedOptions; ready: (p: Page) => Promise<void>;
+  /** 씨앗 단계(기본 approved)와 찍기 전 준비(명령) */
+  stage?: Stage; prepare?: (api: APIRequestContext, seeded: Seeded) => Promise<void>;
+};
+
+/** 공개된 사례(첫 사례만)로 안건의 갈린 지점 찾기를 돌려 후보를 남긴다(고정 응답, 분류하지 않는다). */
+async function compareFirstAgenda(api: APIRequestContext, seeded: Seeded) {
+  const token = seeded.organizer.token;
+  const agendaId = (await getView(api, token)).agenda[0].id;
+  const run = await cmd(api, token, { type: "run-comparison", agendaId });
+  await waitRun(api, token, run.result.runId as string);
+}
 const SCREENS: Screen[] = [
   { tab: "overview", file: "overview", name: "개요", ready: (p: Page) => expect(p.getByRole("region", { name: "안건" })).toBeVisible() },
   { tab: "stance", file: "stance", name: "내 입장", ready: (p: Page) => expect(p.locator("#stance-share")).toBeVisible() },
@@ -52,6 +64,10 @@ const SCREENS: Screen[] = [
     },
   },
   { tab: "triage", file: "triage", name: "분류함", ready: (p: Page) => expect(p.getByRole("heading", { level: 2 }).first()).toBeVisible() },
+  {
+    tab: "triage", file: "triage-candidates", name: "분류함(후보 남음: 갈린 지점 카드·인용·수락)", stage: "revealed", seed: ONE_REVEALED, prepare: compareFirstAgenda,
+    ready: async (p: Page) => { await expect(p.locator("#triage-accept-submit")).toBeVisible(); await expect(p.getByRole("list", { name: "갈렸다고 본 근거" })).toBeVisible(); },
+  },
   { tab: "brief", file: "brief", name: "브리프", ready: (p: Page) => expect(p.getByText("게시본 v1").first()).toBeVisible() },
   { tab: "decisions", file: "decisions", name: "결정", ready: (p: Page) => expect(p.locator("#decisions-lead").getByRole("heading", { level: 2 })).toBeVisible() },
 ];
@@ -70,7 +86,8 @@ test.describe("화면 기준선: 여는 사람 · approved · 1280px", () => {
     test(`${s.name}`, async ({ page, request }, info) => {
       const file = `${s.file}.png`;
       test.skip(!!process.env.CI && !fs.existsSync(info.snapshotPath(file)), `${process.platform} 기준 이미지가 없습니다(${path.relative(process.cwd(), info.snapshotPath(file))}).`);
-      const seeded = await seedMeeting(request, "approved", s.seed);
+      const seeded = await seedMeeting(request, s.stage ?? "approved", s.seed);
+      if (s.prepare) await s.prepare(request, seeded);
       await page.clock.setFixedTime(CLOCK);
       await page.route("**/api/**", pinApi);
       await page.goto(`${seeded.organizer.link}?tab=${s.tab}`);

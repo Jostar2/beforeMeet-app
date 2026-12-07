@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Divergence } from "@/domain/types";
 import type { AiRunView, RefView } from "@/domain/view-types";
-import { noticeStage } from "@/ui/workspace/stageNotice";
+import { noticeStage, reconcileNotice } from "@/ui/workspace/stageNotice";
 import { allClassified, briefNextOf, compareRunState, doneSummary, progressText, quoteSource, splitMarkOf, splitQuotes, triageProgress } from "@/ui/workspace/triage/model";
 
 const div = (over: Partial<Divergence>): Divergence => ({
@@ -101,4 +101,14 @@ test("noticeStage: 성공 알림을 둔 단계는 체험이 아니면 서버의 
   const view = (phase: "triage" | "briefed") => ({ readiness: { phase }, demo: null }) as never;
   assert.equal(noticeStage(view("triage")), "phase:triage");
   assert.notEqual(noticeStage(view("triage")), noticeStage(view("briefed")));
+});
+
+test("reconcileNotice: 둔 직후 단계를 기억하고, 단계가 바뀌면 지우며, 돌아와도 되살아나지 않는다", () => {
+  const set = { value: "수락했습니다.", stage: null };
+  const kept = reconcileNotice(set, "phase:triage");
+  assert.deepEqual(kept, { value: "수락했습니다.", stage: "phase:triage" });
+  assert.equal(reconcileNotice(kept, "phase:triage"), kept, "같은 단계면 같은 값(다시 그리지 않는다)");
+  const gone = reconcileNotice(kept, "phase:briefed");
+  assert.equal(gone, null, "단계가 바뀌면 지운다");
+  assert.equal(reconcileNotice(gone, "phase:triage"), null, "처음 단계로 돌아와도 되살아나지 않는다");
 });

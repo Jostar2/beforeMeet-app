@@ -149,6 +149,8 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
   // 후보와 처리됨이 둘 다 있을 때만 전환이 있다. 후보가 0개면(다 분류함) 처리됨 목록, 처리됨이 0개면 후보뿐이다.
   const showSwitch = queue.length > 0 && done.length > 0;
   const allDone = queue.length === 0 && done.length > 0;
+  // 머리(28/700 + 요약)는 갈린 지점이 모두 분류됐는지로: 큐에 바꿔 말하기 거절 신호가 남아 있어도 분류는 끝났다.
+  const finished = allClassified(progress);
   const current: View = allDone ? "done" : showSwitch ? tab : "queue";
   const ids = current === "queue" ? queue.map((q) => q.id) : done.map((d) => d.id);
   const pickedIndex = ids.indexOf(picked[current] ?? "");
@@ -200,7 +202,8 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
     const key = e.code;
     if (key === "KeyJ" || key === "KeyK") {
       e.preventDefault();
-      const next = ids[Math.min(ids.length - 1, Math.max(0, index + (key === "KeyJ" ? 1 : -1)))];
+      // 고른 항목이 없으면(다 분류한 화면의 처리됨 목록) J·K 모두 첫 행부터
+      const next = pickedIndex < 0 ? ids[0] : ids[Math.min(ids.length - 1, Math.max(0, index + (key === "KeyJ" ? 1 : -1)))];
       if (next) select(next);
       return;
     }
@@ -222,7 +225,7 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
   // 안내가 같은 이동 버튼을 들고 있으면 탭 머리·빈 상태에는 두지 않는다(ui-rules 11절, 사례 탭과 같은 규칙).
   // 안내가 이 탭을 가리키면(되돌리기·경로 고치기) 다음 행동은 이 탭 안에 있다.
   const guideTab = guide && !guide.done ? guide.tab : null;
-  const startCreate = () => { setNotice(null); setPrefill(null); setCreating(true); };
+  const startCreate = () => { setNotice(null); setPrefill(null); setEntering(null); setCreating(true); };
   // 체험 회의에서는 갈린 지점을 직접 만들 수 없다(서버가 거부한다). 버튼을 두지 않는다.
   const addButton = view.demo ? null : (
     <Button size="sm" variant="ghost" icon={<Plus size={14} aria-hidden="true" />} aria-expanded={creating && !prefill} onClick={() => (creating && !prefill ? setCreating(false) : startCreate())}>직접 추가</Button>
@@ -307,13 +310,14 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
     <div className={styles.tab} onKeyDown={onKeyDown}>
       {srProgress}
       {/* 다 분류한 화면은 기본 크기(28/700) 큰 문장 + 서버 값 요약. 분류하는 동안은 16/24(갈림 문장 20/700이 화면에서 가장 크다). */}
-      <StageLead id="triage-lead" size={allDone ? "lead" : "section"} title={progressText(progress)}
+      {/* 머리 크기·설명은 갈린 지점이 모두 분류됐는지로 가른다(바꿔 말하기 거절 신호가 큐에 남아 있어도 다 분류한 화면). 아래 목록은 큐로 가른다. */}
+      <StageLead id="triage-lead" size={finished ? "lead" : "section"} title={progressText(progress)}
         // 처리 결과 문장은 이 한 줄 설명 자리에 바뀌어 든다(한 줄이라 높이가 늘지 않아 카드·수락 버튼이 밀리지 않는다).
         // 결과 문장은 성공색·600, 낭독은 role="status"(ui-rules 11절 성공 알림). 둔 때의 단계가 지나면 그리지 않는다.
         description={(
           <span role="status" className={styles.leadStatus}>
             {shownNotice ? <><CircleCheck size={14} className={styles.noticeIcon} aria-hidden="true" /><span className={styles.noticeText}>{shownNotice}</span></>
-              : allDone ? completedSummary(view, done) : leadDescription(progress, queue.length > 0)}
+              : finished ? completedSummary(view, done) : leadDescription(progress, queue.length > 0)}
           </span>
         )}
         action={switcher || goBrief || addButton ? <>{switcher}{goBrief}{addButton}</> : undefined}>
@@ -326,8 +330,8 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
           <div className={styles.listCol}>
             {allDone ? (
               // 다 분류한 화면: 빈 패널 대신 처리됨 목록을 바로(마지막 처리로 포커스를 잃으면 이 묶음으로)
-              <div id={QUEUE_DONE_ID} tabIndex={-1} className={styles.queueDone}>
-                <h3 className={styles.listTitle}>{TRIAGE_TEXT.doneListTitle(done.length)}</h3>
+              <div id={QUEUE_DONE_ID} tabIndex={-1} className={styles.queueDone} role="group" aria-labelledby={`${QUEUE_DONE_ID}-title`}>
+                <h3 id={`${QUEUE_DONE_ID}-title`} className={styles.listTitle}>{TRIAGE_TEXT.doneListTitle(done.length)}</h3>
                 <DoneList view={view} items={done} selectedId={selectedId} onSelect={select} />
               </div>
             ) : current === "done" ? <DoneList view={view} items={done} selectedId={selectedId} onSelect={select} />

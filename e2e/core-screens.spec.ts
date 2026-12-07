@@ -221,6 +221,30 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
         await expect(page.locator("[data-enter]")).toHaveCount(0);
         await page.keyboard.press("KeyK");
         await expect(page.locator("section:focus")).toHaveAttribute("id", nextId ?? "");
+        // 전환은 탭이다: 누르면 그 탭이 열리고(aria-selected, 패널 이름), ←/→·Home/End로 옮기며 바로 연다. 옮겨도 카드 등장 전환은 없다
+        const queueTab = switcher.getByRole("tab", { name: "후보 2개" });
+        await doneTab.click();
+        await expect(doneTab).toHaveAttribute("aria-selected", "true");
+        await expect(doneTab).toBeFocused();
+        await expect(page.locator("#triage-panel-done")).toHaveAttribute("aria-labelledby", "triage-tab-done");
+        await expect(page.locator("#triage-panel-done").getByRole("list", { name: "처리한 갈린 지점" })).toBeVisible();
+        await page.keyboard.press("ArrowLeft");
+        await expect(queueTab).toHaveAttribute("aria-selected", "true");
+        await expect(queueTab).toBeFocused();
+        await expect(page.locator("#triage-panel-queue")).toHaveAttribute("aria-labelledby", "triage-tab-queue");
+        await page.keyboard.press("End");
+        await expect(doneTab).toHaveAttribute("aria-selected", "true");
+        await expect(doneTab).toBeFocused();
+        await page.keyboard.press("Home");
+        await expect(queueTab).toHaveAttribute("aria-selected", "true");
+        await expect(queueTab).toBeFocused();
+        await page.keyboard.press("ArrowRight");
+        await expect(doneTab).toHaveAttribute("aria-selected", "true");
+        await page.keyboard.press("ArrowRight");
+        await expect(queueTab).toHaveAttribute("aria-selected", "true");
+        await expect(page.locator(`section[id="${nextId}"]`), "후보 탭으로 돌아오면 고르던 카드 그대로").toBeVisible();
+        await twoFrames();
+        expect(await entered(), "후보/처리됨 전환에는 카드 등장 전환이 없다").toEqual([]);
       }
     }
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -328,6 +352,20 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
       v.paraphrases = [];
       v.runs = [...v.runs.filter((r) => r.stage !== "compare"), { ...base, id: "run_e2e_state", ...over }];
     };
+
+    // 갈린 지점은 모두 분류했고 바꿔 말하기 거절 신호 1건이 큐에 남은 때: 머리는 다 분류한 화면(28/700 + 서버 값 요약)이고
+    // "남은 후보는 보류한 것뿐" 같은 틀린 설명을 쓰지 않는다. 신호는 큐(분류할 항목)에 그대로 남는다.
+    await shape((v) => {
+      const people = (v as unknown as { participants: { id: string }[] }).participants;
+      v.paraphrases = [{ id: "para_e2e_signal", cardId: "card_e2e_none", cardRevision: 1, authorId: people[1].id, text: "바꿔 말한 문장", status: "rejected",
+        reason: "뜻이 다릅니다", createdAt: "2026-11-01T00:00:00Z", respondedAt: "2026-11-01T00:01:00Z" }];
+    });
+    const leadTitle = lead.getByRole("heading", { level: 2 });
+    await expect(leadTitle).toHaveText("모두 분류했습니다");
+    await expect(leadTitle).toHaveCSS("font-size", "28px");
+    await expect(lead.getByRole("status")).not.toContainText("보류");
+    await expect(lead.getByRole("status")).toContainText("회의에서 정함");
+    await expect(page.getByRole("region", { name: "분류할 항목" })).toContainText("바꿔 말하기 거절");
 
     await shape((v) => { v.divergences = []; v.paraphrases = []; });
     await expect(page.getByText("찾은 갈린 지점이 없습니다")).toBeVisible();

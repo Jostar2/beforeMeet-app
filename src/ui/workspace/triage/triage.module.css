@@ -10,10 +10,12 @@
 .body[role="tabpanel"]:focus { outline: none; }
 .body[role="tabpanel"]:focus-visible { outline: var(--focus); outline-offset: 4px; border-radius: var(--radius-control); }
 
-/* 탭 머리 오른쪽의 조용한 전환(처리됨이 생긴 뒤만): 12/600 글자, 밑선·면 없음. 고른 쪽만 코랄 글자(선택된 탭). 누름 높이 32 */
-.switch { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 0; }
-.switchTab {
-  display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm);
+/* 탭 머리 오른쪽의 조용한 전환(처리됨이 생긴 뒤만): 12/600 글자, 밑선·면 없음. 고른 쪽만 코랄 글자(선택된 탭).
+   누름 높이 44(작업공간 탭과 같은 닿는 크기). 좁은 화면에서 탭 머리의 동작 칸이 자식을 늘려도(StageLead .action > *) 전환은 늘어나지 않고
+   왼쪽에 붙는다(.switch.switch로 특정도를 이겨 CSS 순서에 기대지 않는다). */
+.switch.switch { display: inline-flex; flex: 0 0 auto; align-items: center; min-width: 0; }
+.switchTab.switchTab {
+  display: inline-flex; align-items: center; min-height: var(--control-h, 44px); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm);
   background: transparent; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong);
   white-space: nowrap; transition: color var(--duration-hover) var(--ease-out);
 }
