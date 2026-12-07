@@ -16,6 +16,7 @@ import { Collapsible } from "../kit/Collapsible";
 import { Counter } from "../kit/Counter";
 import { DocColumn } from "../kit/DocColumn";
 import { EmptyState } from "../kit/EmptyState";
+import { StageLead } from "../kit/StageLead";
 import { Checkbox, TextArea } from "../kit/Field";
 import { Meta } from "../kit/Meta";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
@@ -85,7 +86,8 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   ].filter(Boolean).join(" · ");
 
   return (
-    <div className={styles.tab}>
+    <div className={[styles.tab, content ? styles.withLead : ""].filter(Boolean).join(" ")}>
+      {content ? <BriefLead content={content} showing={showing!} /> : null}
       <aside className={styles.aside} aria-label="브리프 정보">
         {wide ? panel : (
           // 체험 회의에서 아직 게시 전이면 게시가 다음 행동이라 좁은 화면에서도 펼쳐 둔다.
@@ -97,7 +99,7 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
 
       <DocColumn className={styles.doc} as="div">
         {!content ? (
-          <EmptyState message="아직 게시된 브리프가 없습니다. 여는 사람이 갈린 지점을 분류하고 게시하면 여기에 나옵니다." />
+          <EmptyState title="아직 게시된 브리프가 없습니다" message="여는 사람이 갈린 지점을 분류하고 게시하면 여기에 나옵니다." />
         ) : (
           <>
             <div className={styles.toolbar}>
@@ -108,6 +110,28 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
         )}
       </DocColumn>
     </div>
+  );
+}
+
+/**
+ * 탭 머리(StageLead): 큰 문장 = 회의에서 정할 것의 수(브리프의 한 메시지), 한 줄 설명 = 나머지 섹션의 수(0은 쓰지 않는다).
+ * 수는 보고 있는 판(초안·게시본)의 내용 그대로다. 게시는 속성 열의 양식에서 한다(머리에 같은 버튼을 두지 않는다).
+ */
+function BriefLead({ content, showing }: { content: BriefContent; showing: "draft" | "published" }) {
+  const n = (section: BriefSection) => content.sections[section]?.length ?? 0;
+  const decide = n("decide");
+  const rest = [
+    n("inform") > 0 ? `${BRIEF_SECTION_LABEL.inform} ${n("inform")}` : null,
+    n("pending") > 0 ? `${BRIEF_SECTION_LABEL.pending} ${n("pending")}` : null,
+    n("aligned") > 0 ? `${BRIEF_SECTION_LABEL.aligned} ${n("aligned")}` : null,
+  ].filter(Boolean).join(" · ");
+  return (
+    <StageLead
+      id="brief-lead"
+      eyebrow={showing === "draft" ? "사전 브리프 · 게시 전 초안" : "사전 브리프"}
+      title={decide > 0 ? `회의에서는 ${decide}개만 정하면 됩니다` : "회의에서 따로 정할 것이 없습니다"}
+      description={rest ? `나머지: ${rest}` : undefined}
+    />
   );
 }
 

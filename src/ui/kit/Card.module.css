@@ -1,5 +1,5 @@
 /* Independent objects have a quiet edge; document sections stay on their parent surface. */
-.card { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel, 20px); padding: var(--space-5); }
+.card { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel, 20px); padding: var(--card-pad, 24px); }
 .compact { padding: 16px; border-radius: var(--radius-layer, 16px); }
 .flush { padding: 0; }
 .ai { border-style: solid; }
@@ -10,4 +10,4 @@
 h3.sectionTitle, h4.sectionTitle { font-size: var(--text-body); line-height: var(--lh-body); letter-spacing: 0; }
 .sectionDesc { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); margin-top: 6px; max-width: 72ch; }
 .sectionActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-@media (max-width: 540px) { .card { padding: 20px; } .compact { padding: 14px; } .flush { padding: 0; } }
+@media (max-width: 540px) { .compact { padding: 14px; } .flush { padding: 0; } }

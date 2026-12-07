@@ -344,6 +344,41 @@ export const TAB_ORDER: readonly Todo["tab"][] = ["overview", "stance", "cases",
 /** /new 역할 제안 칩. 역할 목록은 고정이 아니며 자유 입력이다. */
 export const ROLE_SUGGESTIONS: readonly string[] = ["디자인", "퍼블리셔", "기획", "백엔드", "프론트", "PM", "PO", "PL", "인프라", "QA"];
 
+/** 작업공간 틀(E4 2차): 머리 안내와 상태 4종(빈·불러오는 중·실패·완료)의 공통 문구. ui-rules 11절. */
+export const FRAME_TEXT = {
+  /** AI 기본법 제31조 안내(머리 메타 한 줄) */
+  aiLaw: "생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다",
+  loadingMeeting: "회의를 불러오는 중…",
+  /**
+   * 뷰 실패. 링크·권한·회의 없음은 다시 시도로 풀리지 않는다(다시 시도 없음, 원인은 정해진 문장 + 서버 문장은 회색 줄).
+   * 그 밖에는 종류별 제목 + 서버(또는 연결 단계)가 준 문장을 원인으로 그대로 쓰고 다시 시도를 둔다.
+   */
+  fatal: {
+    unauthorized: { title: "이 링크로는 열 수 없습니다", cause: "링크가 잘못됐거나, 재발급되어 더 이상 쓰이지 않거나, 참석자에서 빠졌습니다. 여는 사람에게 새 링크를 받으세요." },
+    forbidden: { title: "이 회의를 볼 권한이 없습니다", cause: "여는 사람에게 링크를 다시 받으세요." },
+    not_found: { title: "회의를 찾을 수 없습니다", cause: "회의가 지워졌거나 다른 서버의 링크입니다." },
+  },
+  /** 다시 시도할 수 있는 뷰 실패의 제목(원인은 서버·연결 단계의 문장) */
+  fatalTitle: {
+    network: "서버에 연결하지 못했습니다",
+    rate_limited: "요청이 많아 잠시 받지 못했습니다",
+    server: "서버에서 회의를 불러오지 못했습니다",
+  },
+  fatalDetail: (message: string) => `서버 응답: ${message}`,
+  goHome: "내 회의로 가기",
+  removeLink: "이 링크를 내 회의에서 지우기",
+  removedLink: "목록에서 지웠습니다",
+  staleTitle: "최신 상태를 불러오지 못했습니다",
+  staleBody: (message: string) => `${message} 화면은 마지막으로 받은 상태입니다.`,
+  reload: "다시 불러오기",
+  /** 좁은 화면에서 메타·목적을 접은 한 줄 */
+  headDetails: "회의 정보",
+  /** 단계 옆 진행 사실 */
+  stagePrepare: (submitted: number, total: number) => `입장 ${submitted}/${total}`,
+  stageCompare: (version: number | null) => (version ? `브리프 v${version}` : "갈린 지점 확인"),
+  stageDecide: (approved: number, total: number) => `승인 ${approved}/${total}`,
+} as const;
+
 /**
  * 역할 카드·인용 카드(src/ui/kit/RoleCard·QuoteCard)의 상태 문구. 공개 전 낱말은 LOCK_TEXT와 같은 용어("잠김", "비공개로 낸다")다.
  * 카드는 서버가 준 상태만 그린다: 낸 사람은 locked, 안 낸 사람은 pending, 공개된 뒤에만 revealed.

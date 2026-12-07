@@ -98,8 +98,8 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
             </ul>
             <div className={styles.navBottom}>
               <div className={styles.sidebarNote}>
-                <span className={styles.noteMark} aria-hidden="true"><LockKeyhole size={16} /></span>
-                <p>생각을 나눌 때도,<br />공유는 내 손으로.</p>
+                <span className={styles.noteMark} aria-hidden="true"><LockKeyhole size={14} /></span>
+                <p>공유는 내 손으로.</p>
                 <span className={styles.noteDetail}>내 자료는 비공개로 보관해요.</span>
                 {showNewLink ? <Link href="/new" onNavigate={(event) => onNavigate?.("/new", event)}>회의 준비 시작하기 <ArrowUpRight size={14} aria-hidden="true" /></Link> : null}
               </div>
