@@ -2,7 +2,7 @@
 // - 공개 전: 누가 냈는지와 수만 보이고, 남의 답 내용은 화면(DOM)에 없다. 공개 조건 문장은 안건마다 한 번.
 // - 공개 뒤: 갈린 지점이 근거로 인용한 답 칸에만 "갈림"이 붙는다(고정 응답 1번 후보 = 첫 답 PM, 세 번째 답 백엔드).
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { chooseByKeyboard, cmd, expectAcceptInFirstScreen, getView, seedMeeting, type SeededPerson } from "./helpers";
+import { chooseByKeyboard, cmd, expectAcceptInFirstScreen, expectTriageLeadOnScreen, getView, seedMeeting, type SeededPerson } from "./helpers";
 
 const CONDITION = "답할 사람이 모두 내거나 여는 사람이 먼저 공개하면 한꺼번에 열립니다.";
 
@@ -153,7 +153,7 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
       await expectAcceptInFirstScreen(page, `일반 회의 수락 ${n}`);
       await page.locator("#triage-accept-submit").click();
       await expect(lead.getByRole("status")).toHaveText("수락했습니다. 브리프에 들어갑니다.");
-      await expect(lead.getByRole("heading", { level: 2 })).toHaveText(n < 3 ? `후보 3개 중 ${n}개 분류함` : "모두 분류했습니다");
+      await expectTriageLeadOnScreen(page, n < 3 ? `후보 3개 중 ${n}개 분류함` : "모두 분류했습니다", `일반 회의 수락 ${n} 뒤`);
       expect((await tabRow.boundingBox())?.y, `수락 ${n} 뒤 탭 줄이 밀리지 않는다`).toBe(tabY);
       // 누른 수락 버튼이 사라지면 포커스는 다음 카드(마지막이면 완료 한 줄)로
       if (n < 3) await expect(page.locator("section:focus")).toHaveCount(1);

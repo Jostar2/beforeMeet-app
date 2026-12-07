@@ -4,7 +4,7 @@
 // e2e 서버는 BM_ADMIN=1로 뜬다: 체험 버튼은 관리자 여부와 무관하게 보인다(서버의 POST /api/demo는 관리자 검사를 하지 않는다).
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { PAYMENT_DELAY_SCENARIO as SCENARIO } from "../src/server/demo/scenario";
-import { advanceDemo, cmd, expectAcceptInFirstScreen, getView, seedDemo, tabTo, type DemoStage } from "./helpers";
+import { advanceDemo, cmd, expectAcceptInFirstScreen, expectTriageLeadOnScreen, getView, seedDemo, tabTo, type DemoStage } from "./helpers";
 
 const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" });
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
@@ -229,6 +229,8 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   for (let left = 3; left > 0; left -= 1) {
     await expect(guide(page)).toContainText(`갈린 지점 후보 ${left}개`);
     await expectAcceptInFirstScreen(page, `체험 수락 ${4 - left}`);
+    // 안내 버튼은 수락 버튼이 이미 화면 안이면 스크롤하지 않는다: 진행 문장이 연속 수락 내내 화면 안에 남는다
+    await expectTriageLeadOnScreen(page, `후보 3개 중 ${3 - left}개 분류함`, `체험 수락 ${4 - left}`);
     // 처리 결과 문장은 머리의 한 줄 설명 자리에 든다: 머리 높이가 그대로다(카드를 밀지 않는다)
     const h = (await triageLead.boundingBox())?.height;
     if (leadHeight === undefined) leadHeight = h;
@@ -237,7 +239,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
     await expect(triageLead.getByRole("status")).toHaveText("수락했습니다. 브리프에 들어갑니다.");
   }
   // 마지막 후보를 처리한 직후: 빈 패널이 아니라 완료(큰 문장 + 완료 한 줄과 처리됨으로 가는 버튼)
-  await expect(triageLead.getByRole("heading", { level: 2 })).toHaveText("모두 분류했습니다");
+  await expectTriageLeadOnScreen(page, "모두 분류했습니다", "체험 수락 뒤 완료");
   await expect(page.locator("#triage-queue-done")).toContainText("남은 후보가 없습니다.");
   await expect(page.locator("#triage-queue-done").getByRole("button", { name: "처리됨 3개 보기" })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -263,7 +265,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await click(page.getByRole("button", { name: "AI 초안 받기" }));
   await expect(page.getByRole("button", { name: "AI 초안 만드는 중" })).toBeDisabled();
   await page.unroute("**/api/command");
-  await expect(page.getByText(/판 1 초안 · 다음: 아래에서 승인/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("AI 초안 · 아직 확정 아님", { exact: true })).toBeVisible({ timeout: 20_000 });
   await click(guide(page).getByRole("button", { name: "바로 가기" }));
   await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
   await click(page.getByRole("button", { name: "판 1 승인" }));
@@ -274,6 +276,11 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect(done).toContainText("'새 회의 만들기'"); // BM_ADMIN=1: 관리자라 새 회의 안내와 링크
   await expect(done.getByRole("button", { name: "처음부터 다시 체험" })).toBeVisible();
   await expectNoDevTrace(page, "결정 5/5");
+  // 결정 근거: 펼치면 입장 카드·공개된 답 인용이 역할 톤 인용(QuoteCard: 역할 · 이름 · 출처 종류)으로 보인다.
+  await click(page.getByRole("button", { name: /^근거 · 갈린 지점 \d/ }));
+  const quotes = page.getByRole("list", { name: / 근거$/ }).first().getByRole("listitem");
+  await expect(quotes.filter({ hasText: "입장 카드" }).first()).toHaveAttribute("data-role-tone", /^[1-6]$/);
+  await expect(quotes.filter({ hasText: "공개된 답" }).first()).toContainText("(합성 예시)");
   const precedentLink = done.getByRole("link", { name: /^판례 BM-\d+ 보기$/ });
   await expect(precedentLink).toHaveClass(/primary/); // 주 행동은 판례 보기
   const code = ((await precedentLink.textContent()) ?? "").match(/BM-\d+/)?.[0];
@@ -471,7 +478,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   await go(guide(page).getByRole("button", { name: "결정 탭으로 가기" }), "결정 탭으로 가기");
   await expectFocusKept(page, "결정 탭");
   await go(page.getByRole("button", { name: "AI 초안 받기" }), "AI 초안 받기");
-  await expect(page.getByText(/판 1 초안 · 다음: 아래에서 승인/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("AI 초안 · 아직 확정 아님", { exact: true })).toBeVisible({ timeout: 20_000 });
   await go(guide(page).getByRole("button", { name: "바로 가기" }), "5/5 바로 가기");
   await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
   await press("Enter");

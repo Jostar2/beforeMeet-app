@@ -7,11 +7,11 @@ import type { Divergence } from "@/domain/types";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { EmptyState } from "../../kit/EmptyState";
 import { Label } from "../../kit/Label";
-import { DIVERGENCE_STATUS_LABEL } from "../../labels";
-import { DivergenceCard } from "../triage/DivergenceCard";
+import { Meta } from "../../kit/Meta";
+import { CATEGORY_LABEL, DIVERGENCE_STATUS_LABEL, ORIGIN_LABEL } from "../../labels";
 import styles from "./cases.module.css";
 import { RevealedRoles } from "./CaseRoles";
-import { answerColumns, caseSplits, personOf } from "./model";
+import { answerColumns, caseSplits, personOf, splitLabel } from "./model";
 
 export interface RevealedAnswersProps {
   view: MeetingView;

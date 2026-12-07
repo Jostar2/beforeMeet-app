@@ -16,6 +16,7 @@ import { RunStatus } from "../kit/RunStatus";
 import { Skeleton } from "../kit/Skeleton";
 import { StageLead } from "../kit/StageLead";
 import { Tabs } from "../kit/Tabs";
+import { demoProgress } from "../demo/model";
 import { TRIAGE_TEXT } from "../labels";
 import { agendaLabel } from "./cases/model";
 import { useAction } from "./cases/hooks";
@@ -59,8 +60,10 @@ interface FocusRequest { id: string; onlyIfLost: boolean; reveal: boolean; seq: 
  */
 function revealAndFocus(el: HTMLElement, reveal = true) {
   if (reveal) {
+    // 맨 위에 붙은 띠(체험·테스트 모드, AppShell의 --sticky-top)에 가린 머리도 화면 밖으로 친다. 맞출 때는 .detail의 scroll-margin이 띠 아래로 둔다.
+    const inset = Number.parseFloat(getComputedStyle(el).getPropertyValue("--sticky-top")) || 0;
     const top = el.getBoundingClientRect().top;
-    if (top < 0 || top > window.innerHeight * 0.6) el.scrollIntoView({ block: "start" });
+    if (top < inset || top > window.innerHeight * 0.6) el.scrollIntoView({ block: "start" });
   }
   el.focus({ preventScroll: true });
 }
@@ -83,12 +86,12 @@ function useFocusAfterCommit(): (id: string, opts?: { onlyIfLost?: boolean; reve
 }
 
 /** 탭 머리 한 줄 설명(처리 결과 문장이 없을 때). 같은 말을 체험 안내와 두 번 하지 않는다. */
-function leadDescription(view: TabProps["view"], progress: TriageProgress, hasSignals: boolean): string {
+function leadDescription(view: TabProps["view"], progress: TriageProgress, hasSignals: boolean, guideActive: boolean): string {
   if (progress.total === 0) return hasSignals ? TRIAGE_TEXT.leadSignals : TRIAGE_TEXT.leadCreating;
   if (allClassified(progress)) {
     const next = briefNextOf(view);
     if (next === "current") return TRIAGE_TEXT.leadBriefCurrent(view.brief.published?.version ?? 1);
-    if (view.demo) return TRIAGE_TEXT.leadBriefNextDemo; // 안내가 "'게시'를 누르세요"·"다시 게시하세요"를 말한다
+    if (guideActive) return TRIAGE_TEXT.leadBriefNextDemo; // 체험 안내가 "'게시'를 누르세요"·"다시 게시하세요"를 말한다
     return next === "publish" ? TRIAGE_TEXT.leadBriefNext : TRIAGE_TEXT.leadRepublish;
   }
   return progress.left === progress.snoozed ? TRIAGE_TEXT.leadOnlySnoozed : TRIAGE_TEXT.leadNext;
@@ -200,6 +203,10 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
   }
 
   const nothing = queue.length === 0 && done.length === 0;
+  // 체험 안내(n/5)가 지금 보내는 탭(진행 중일 때만). 안내가 같은 이동 버튼을 들고 있으면 탭 머리·빈 상태에는 두지 않는다
+  // (ui-rules 11절, 사례 탭과 같은 규칙). 안내가 이 탭을 가리키면(되돌리기·경로 고치기) 다음 행동은 이 탭 안에 있다.
+  const guide = view.demo ? demoProgress(view) : null;
+  const guideTab = guide && !guide.done ? guide.tab : null;
   const startCreate = () => { setNotice(null); setPrefill(null); setCreating(true); };
   // 체험 회의에서는 갈린 지점을 직접 만들 수 없다(서버가 거부한다). 버튼을 두지 않는다.
   const addButton = view.demo ? null : (
@@ -252,8 +259,7 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
         {runs.active.length > 0 ? <Skeleton shape="doc" label={TRIAGE_TEXT.waiting} /> : runs.failed.length > 0 ? null : (
           <EmptyState title={runs.compared ? TRIAGE_TEXT.emptyAfterTitle : TRIAGE_TEXT.emptyBeforeTitle}
             message={runs.compared ? TRIAGE_TEXT.emptyAfterCompare : TRIAGE_TEXT.emptyBeforeCompare}
-            // 체험에서는 안내가 지금 단계의 탭으로 옮기는 버튼을 둔다(같은 이동을 두 번 두지 않는다).
-            action={view.demo ? undefined : <span className={styles.actions}><Button variant="primary" size="sm" onClick={() => navigate("cases")}>{TRIAGE_TEXT.goCases}</Button>{addButton}</span>} />
+            action={guideTab === "cases" ? undefined : <span className={styles.actions}><Button variant="primary" size="sm" onClick={() => navigate("cases")}>{TRIAGE_TEXT.goCases}</Button>{addButton}</span>} />
         )}
       </div>
     );
@@ -269,8 +275,8 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
     </div>
   ));
   const briefNext = allClassified(progress) ? briefNextOf(view) : null;
-  // 체험에서는 안내가 같은 버튼("브리프 탭으로 가기")을 이미 둔다(같은 이동을 두 번 두지 않는다). 끝난 단계(게시본 그대로)는 안내하지 않는다.
-  const goBrief = briefNext && briefNext !== "current" && !view.demo
+  // 끝난 단계(게시본 그대로)는 안내하지 않는다. 체험 안내가 브리프로 보내거나 이 탭의 할 일을 가리키면 두지 않는다.
+  const goBrief = briefNext && briefNext !== "current" && guideTab !== "brief" && guideTab !== "triage"
     ? <Button size="sm" variant="primary" icon={<ArrowRight size={14} aria-hidden="true" />} onClick={() => navigate("brief")}>{TRIAGE_TEXT.goBrief}</Button>
     : null;
 
@@ -281,7 +287,7 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
         // 처리 결과 문장은 이 한 줄 설명 자리에 바뀌어 든다(한 줄이라 높이가 늘지 않아 카드·수락 버튼이 밀리지 않는다).
         description={(
           <span role="status" className={styles.leadStatus}>
-            {notice ? <><CircleCheck size={14} className={styles.noticeIcon} aria-hidden="true" />{notice}</> : leadDescription(view, progress, queue.length > 0)}
+            {notice ? <><CircleCheck size={14} className={styles.noticeIcon} aria-hidden="true" />{notice}</> : leadDescription(view, progress, queue.length > 0, !!guideTab)}
           </span>
         )}
         action={goBrief || addButton ? <>{goBrief}{addButton}</> : undefined}>

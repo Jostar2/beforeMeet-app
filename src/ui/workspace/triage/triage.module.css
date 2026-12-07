@@ -27,7 +27,7 @@
 .person { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink); }
 
 /* 상세(카드 한 장) */
-.detail { display: grid; gap: var(--space-3); min-width: 0; scroll-margin-top: var(--space-4); }
+.detail { display: grid; gap: var(--space-3); min-width: 0; scroll-margin-top: calc(var(--sticky-top, 0px) + var(--space-4)); }
 .detail:focus { outline: none; }
 .detail:focus-visible { outline: var(--focus); outline-offset: 4px; border-radius: var(--radius-panel); }
 .head { display: grid; gap: var(--space-1); min-width: 0; }

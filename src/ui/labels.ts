@@ -402,6 +402,44 @@ export const ROLE_TEXT = {
   quoteToggle: (who: string, open: boolean) => `${who} 인용 ${open ? "접기" : "펼치기"}`,
 } as const;
 
+/** 분류함·갈린 지점 카드 문구(E4 2차). "분류와 확정은 사람이 한다"는 분류함 카드 바닥에 한 번만 쓴다. */
+export const TRIAGE_TEXT = {
+  humanDecides: "AI는 갈렸다고 본 지점과 근거를 제안할 뿐, 분류와 확정은 여는 사람이 합니다.",
+  /** 카드 바닥 문장의 뒤 절. 체험에서는 안내(4/5)가 같은 말("수락한 것만 브리프에 들어가고")을 해서 빼고 쓴다. */
+  notInBrief: "수락하기 전까지는 브리프에 들어가지 않습니다.",
+  /** 탭 머리(StageLead) 큰 문장 */
+  leadProgress: (total: number, classified: number) => `후보 ${total}개 중 ${classified}개 분류함`,
+  leadAllDone: "모두 분류했습니다",
+  leadNone: "갈린 지점 후보가 없습니다",
+  /** 탭 머리 한 줄 설명(처리 결과 문장이 오면 그 자리에 바뀌어 든다. 높이가 늘지 않게 한 줄) */
+  leadNext: "하나를 처리하면 다음 후보가 바로 열립니다.",
+  leadOnlySnoozed: "남은 후보는 보류한 것뿐입니다. 목록에서 골라 분류하세요.",
+  leadSignals: "바꿔 말하기 거절 신호를 보고 갈린 지점으로 직접 추가할 수 있습니다.",
+  leadCreating: "직접 만든 항목은 바로 수락되어 처리됨에 들어갑니다.",
+  leadBriefNext: "수락한 것만 브리프에 들어갑니다. 다음은 브리프 게시입니다.",
+  leadBriefNextDemo: "수락한 것만 브리프에 들어갑니다.",
+  leadRepublish: "게시한 뒤 분류가 바뀌었습니다. 브리프를 다시 게시하세요.",
+  leadBriefCurrent: (version: number) => `게시한 브리프 v${version}에 반영되어 있습니다.`,
+  goBrief: "브리프 탭으로 가기",
+  /** 후보 탭이 비었을 때(모두 처리함). 처리됨 목록으로 옮기는 버튼과 함께 */
+  queueEmpty: "남은 후보가 없습니다. 공개된 사례가 늘면 사례 탭에서 갈린 지점 찾기를 다시 돌리세요.",
+  showDone: (n: number) => `처리됨 ${n}개 보기`,
+  /** 상태 4종: 빈(찾기 전·찾았는데 0개), 불러오는 중, 실패 */
+  emptyBeforeTitle: "갈린 지점 후보가 없습니다",
+  emptyBeforeCompare: "사례 탭에서 공개된 사례로 'AI로 갈린 지점 찾기'를 돌리면 여기에 들어옵니다.",
+  emptyAfterTitle: "찾은 갈린 지점이 없습니다",
+  emptyAfterCompare: "갈린 지점 찾기에서 나온 것이 없었습니다. 공개된 사례가 늘면 사례 탭에서 다시 찾아 보세요.",
+  waiting: "갈린 지점을 찾는 중입니다. 끝나면 후보가 여기에 들어옵니다.",
+  failedTitle: "갈린 지점을 찾지 못했습니다",
+  failedNoMessage: "실패 원인 문장이 없습니다.",
+  retryInCases: "사례 탭에서 다시 찾기",
+  goCases: "사례 탭으로 가기",
+  unavailable: (n: number) => `근거 ${n}개를 볼 수 없음`,
+  /** 인용 묶음 펼치기: 접힌 나머지 인용과 카드 인용의 출처·본인 확정·시각 */
+  detail: (hidden: number) => (hidden > 0 ? `근거 ${hidden}개 더 · 출처 보기` : "근거 출처 보기"),
+  detailClose: "근거 접기",
+} as const;
+
 /**
  * 사례 탭의 역할 카드 줄(화면 2). 공개 전에는 답할 사람마다 잠김·아직·내 카드, 공개 뒤에는 같은 자리에 역할별 답.
  * 수는 뷰의 answerTargets·answeredIds에서 센 값만 넣는다.
@@ -456,40 +494,45 @@ export const STANCE_CARD_TEXT = {
   writeMark: "나만 보임",
 } as const;
 
-/** 분류함·갈린 지점 카드 문구(E4 2차). "분류와 확정은 사람이 한다"는 분류함 카드 바닥에 한 번만 쓴다. */
-export const TRIAGE_TEXT = {
-  humanDecides: "AI는 갈렸다고 본 지점과 근거를 제안할 뿐, 분류와 확정은 여는 사람이 합니다.",
-  /** 카드 바닥 문장의 뒤 절. 체험에서는 안내(4/5)가 같은 말("수락한 것만 브리프에 들어가고")을 해서 빼고 쓴다. */
-  notInBrief: "수락하기 전까지는 브리프에 들어가지 않습니다.",
-  /** 탭 머리(StageLead) 큰 문장 */
-  leadProgress: (total: number, classified: number) => `후보 ${total}개 중 ${classified}개 분류함`,
-  leadAllDone: "모두 분류했습니다",
-  leadNone: "갈린 지점 후보가 없습니다",
-  /** 탭 머리 한 줄 설명(처리 결과 문장이 오면 그 자리에 바뀌어 든다. 높이가 늘지 않게 한 줄) */
-  leadNext: "하나를 처리하면 다음 후보가 바로 열립니다.",
-  leadOnlySnoozed: "남은 후보는 보류한 것뿐입니다. 목록에서 골라 분류하세요.",
-  leadSignals: "바꿔 말하기 거절 신호를 보고 갈린 지점으로 직접 추가할 수 있습니다.",
-  leadCreating: "직접 만든 항목은 바로 수락되어 처리됨에 들어갑니다.",
-  leadBriefNext: "수락한 것만 브리프에 들어갑니다. 다음은 브리프 게시입니다.",
-  leadBriefNextDemo: "수락한 것만 브리프에 들어갑니다.",
-  leadRepublish: "게시한 뒤 분류가 바뀌었습니다. 브리프를 다시 게시하세요.",
-  leadBriefCurrent: (version: number) => `게시한 브리프 v${version}에 반영되어 있습니다.`,
-  goBrief: "브리프 탭으로 가기",
-  /** 후보 탭이 비었을 때(모두 처리함). 처리됨 목록으로 옮기는 버튼과 함께 */
-  queueEmpty: "남은 후보가 없습니다. 공개된 사례가 늘면 사례 탭에서 갈린 지점 찾기를 다시 돌리세요.",
-  showDone: (n: number) => `처리됨 ${n}개 보기`,
-  /** 상태 4종: 빈(찾기 전·찾았는데 0개), 불러오는 중, 실패 */
-  emptyBeforeTitle: "갈린 지점 후보가 없습니다",
-  emptyBeforeCompare: "사례 탭에서 공개된 사례로 'AI로 갈린 지점 찾기'를 돌리면 여기에 들어옵니다.",
-  emptyAfterTitle: "찾은 갈린 지점이 없습니다",
-  emptyAfterCompare: "갈린 지점 찾기에서 나온 것이 없었습니다. 공개된 사례가 늘면 사례 탭에서 다시 찾아 보세요.",
-  waiting: "갈린 지점을 찾는 중입니다. 끝나면 후보가 여기에 들어옵니다.",
-  failedTitle: "갈린 지점을 찾지 못했습니다",
-  failedNoMessage: "실패 원인 문장이 없습니다.",
-  retryInCases: "사례 탭에서 다시 찾기",
-  goCases: "사례 탭으로 가기",
-  unavailable: (n: number) => `근거 ${n}개를 볼 수 없음`,
-  /** 인용 묶음 펼치기: 접힌 나머지 인용과 카드 인용의 출처·본인 확정·시각 */
-  detail: (hidden: number) => (hidden > 0 ? `근거 ${hidden}개 더 · 출처 보기` : "근거 출처 보기"),
-  detailClose: "근거 접기",
+/** 결정·판례(E4 2차): 승인 전(초안 없음·초안 있음·고치는 중)과 승인 뒤를 나누는 문구. AI는 초안까지, 확정은 사람. */
+export const DECISION_TEXT = {
+  cardEyebrow: (agendaLabel: string) => `결정 · ${agendaLabel}`,
+  none: "결정문 없음",
+  /** 승인 전 결정의 Label: 출처 + 아직 확정 아님 */
+  notFinal: (origin: string) => `${origin} · 아직 확정 아님`,
+  editingStatus: (revision: number) => `판 ${revision} 초안 · 고치는 중`,
+  edit: "고쳐 쓰기",
+  cancelEdit: "고치기 취소",
+  approveHint: "승인하면 판례가 되어 판례집에 쌓입니다. 승인 뒤에는 고칠 수 없습니다.",
+  /** 승인 직후 완료 줄: "승인했습니다. 판례집에 올린 판례: BM-0001"(코드 뒤에 조사를 붙이지 않는다) */
+  approvedDone: "승인했습니다. 판례집에 올린 판례:",
+  /** 결정권자가 아닌 사람이 결정 없는 안건을 볼 때(이름 뒤에 조사를 붙이지 않는다) */
+  waitingOwner: (owner: string) => `결정권자가 쓰고 승인하면 여기에 결정문이 나옵니다. 결정권자: ${owner}`,
+  emptyStatement: "결정문이 비어 있습니다.",
+  /** 결정 경로 "작성" 칸(칸 이름과 같은 낱말을 되풀이하지 않는다) */
+  trailOrigin: { "ai-draft": "AI 초안", "ai-edited": "AI 초안 → 본인 수정", manual: "결정권자가 직접" } as const,
+  /** 결정 문장이 8줄을 넘을 때(버튼 이름은 "안건 1 결정 문장 더 보기"처럼 안건 구분을 앞에) */
+  statementMore: "더 보기",
+  statementLess: "접기",
+  statementToggle: (label: string, open: boolean) => `${label} ${open ? "접기" : "더 보기"}`,
+  /** 결정 탭 머리의 다음 행동(좁은 화면에서도 첫 화면에): 내가 결정권자인 안건으로 */
+  leadReview: "초안 읽고 승인하기",
+  leadWrite: "결정 쓰러 가기",
+  /** 결정이 아직 없는 안건의 갈린 지점(근거라고 부르지 않는다) */
+  divergencesTitle: "갈린 지점",
+  followUps: "후속 작업",
+  followUpsSummary: (reflected: number, total: number) => (total > 0 ? `반영 ${reflected}/${total}` : "결정대로 누가 무엇을 바꿀지 담당자와 함께 적습니다"),
+  /** 판례 상세: 대체된 판례는 승인 표시 옆에 */
+  superseded: "대체됨 →",
+  reason: "이유",
+  reasonExpand: "이유 펼치기",
+  reasonCollapse: "이유 접기",
+  reasonToggle: (label: string, open: boolean) => `${label} 이유 ${open ? "접기" : "펼치기"}`,
+  record: "결정 기록",
+  basisTitle: "근거",
+  basisDivergence: "갈린 지점",
+  basisCard: "입장 카드",
+  basisAnswer: "공개된 답",
+  /** 인용한 뒤 원문이 바뀐 근거(인용 칩의 "내용 바뀜"과 같은 말) */
+  quoteStale: "내용 바뀜",
 } as const;

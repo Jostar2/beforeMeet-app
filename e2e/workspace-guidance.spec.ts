@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { cmd, expectNoHorizontalOverflow, getView, openFold, openTab, seedMeeting, type Seeded } from "./helpers";
 
 test("좁은 작업공간에서도 직접 진입·화면 축소·다음 행동으로 고른 현재 탭이 온전히 보인다", async ({ page, request }) => {
@@ -144,8 +144,8 @@ test("Slack 수집 알림의 실패와 미전송·성공 결과를 구분한다"
   expect(calls).toBe(3);
 });
 
-// 머리 두 테스트는 회의를 읽기만 하므로 회의 하나를 같이 쓴다(e2e 서버의 회의 만들기 한도: 시간당 30개).
-test.describe("작업공간 머리", () => {
+// 아래 테스트는 씨앗 회의를 읽기만 하므로(뷰 응답만 바꿔 본다) 회의 하나를 같이 쓴다(e2e 서버의 회의 만들기 한도: 시간당 30개).
+test.describe("읽기 검사(씨앗 회의 하나)", () => {
   let meeting: Seeded;
   test.beforeAll(async ({ playwright }, info) => {
     const api = await playwright.request.newContext({ baseURL: info.project.use.baseURL });
@@ -236,5 +236,153 @@ test.describe("작업공간 머리", () => {
       expect(tabs.y, `${width}px: 탭 줄은 머리 아래`).toBeGreaterThanOrEqual(law.y + law.height - 1);
       await expectNoHorizontalOverflow(page, `${width}px 두 줄 제목`);
     }
+  });
+
+  // ── 결정 탭·판례(ui-rules 2절 "결정 문장", 12절). 같은 씨앗 회의를 뷰 응답만 바꿔 읽는다(서버 쓰기 없음).
+  const Q1 = "결제 응답이 10초 안에 오지 않으면 사용자에게 무엇을 보여 주나?";
+  const Q2 = "재시도는 몇 번, 어떤 간격으로 하나?";
+  interface DecisionJson { id: string; agendaId: string; ownerId: string; status: string; statement: string; rationale: string; dissent: string | null; consequences: string | null; confirmation: string | null; reviewAt: string | null; approvedAt: string | null; approvedRevision: number | null; precedentId: string | null }
+  interface ViewJson { agenda: { id: string; position: number; ownerId: string | null }[]; decisions: DecisionJson[] }
+  const byPosition = (v: ViewJson) => [...v.agenda].sort((a, b) => a.position - b.position);
+  async function routeView(page: Page, mutate: (view: ViewJson) => void) {
+    await page.route("**/api/view", async (route) => {
+      const res = await route.fetch();
+      const body = await res.json() as { view?: ViewJson };
+      if (body.view) mutate(body.view);
+      await route.fulfill({ response: res, json: body });
+    });
+  }
+  const agendaCard = (page: Page, question: string) => page.locator("article").filter({ has: page.getByRole("heading", { level: 3, name: question, exact: true }) });
+  // 결정 문장(h4, 포커스 자리). 카드 안의 다른 h4(결정 기록·후속 작업 접기 줄)와 구분한다.
+  const statementOf = (card: ReturnType<typeof agendaCard>) => card.locator("h4[tabindex='-1']");
+
+  test("결정: 승인 전 AI 초안은 이유·결정 기록을 모두 펼친 채 보이고 그 아래에 승인 버튼이 있다(머리 16 < 초안 20), 고쳐 쓰기·고치기 취소", async ({ page }) => {
+    const reason = "디자인은 10초가 지나면 결제 확인 중 화면으로 바꾸자고 했고, 백엔드는 실패로 끊으면 실제로 승인된 결제를 실패로 보여 주게 된다고 했다. ".repeat(3).trim();
+    const record: [string, string][] = [["반대 의견", "디자인: 확인 중 화면이 길면 사용자가 떠난다."], ["손해 보는 역할", "디자인 · 대기 애니메이션을 줄인다"], ["확인 방법", "출시 뒤 2주간 중복 결제 0건"], ["재검토일", "2027-01-15"]];
+    await routeView(page, (v) => {
+      const d = v.decisions.find((x) => x.agendaId === byPosition(v)[0].id)!;
+      Object.assign(d, { status: "draft", approvedAt: null, approvedRevision: null, precedentId: null, rationale: reason, dissent: record[0][1], consequences: record[1][1], confirmation: record[2][1], reviewAt: record[3][1] });
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${meeting.organizer.link}?tab=decisions`);
+    const card = agendaCard(page, Q1);
+    await expect(card.getByText("AI 초안 · 아직 확정 아님", { exact: true })).toBeVisible();
+    await expect(page.locator("#decisions-lead").getByRole("heading", { level: 2 })).toHaveCSS("font-size", "16px");
+    const statement = statementOf(card);
+    await expect(statement).toHaveCSS("font-size", "20px");
+    await expect(statement).toHaveCSS("font-weight", "600");
+    // 이유는 접지 않고(펼치기 버튼 없음), 결정 기록의 각 칸이 보이는 상태에서 그 아래에 승인 버튼이 있다.
+    await expect(card.getByText(reason)).toBeVisible();
+    await expect(card.getByRole("button", { name: /이유 펼치기$/ })).toHaveCount(0);
+    const shown: [string, string | RegExp][] = [record[0], record[1], record[2], ["재검토일", /^2027년 1월 15일/]];
+    for (const [key, value] of shown) {
+      await expect(card.getByText(key, { exact: true }), `결정 기록 ${key}`).toBeVisible();
+      await expect(card.getByText(value, { exact: typeof value === "string" ? true : undefined }), `결정 기록 ${key} 값`).toBeVisible();
+    }
+    const approve = card.getByRole("button", { name: /^판 \d+ 승인$/ });
+    await expect(approve).toBeVisible();
+    const lastRecord = (await card.getByText(/^2027년 1월 15일/).boundingBox())!;
+    expect((await approve.boundingBox())!.y, "승인 버튼은 결정 기록 아래").toBeGreaterThan(lastRecord.y + lastRecord.height);
+    // 고치는 중: 양식이 열리고, 고치기 취소면 읽기로 돌아가 결정 문장에 포커스
+    await card.getByRole("button", { name: "고쳐 쓰기", exact: true }).click();
+    await expect(card.getByRole("textbox", { name: "결정", exact: true })).toBeVisible();
+    await expect(card.getByText(/^판 \d+ 초안 · 고치는 중$/)).toBeVisible();
+    await card.getByRole("button", { name: "고치기 취소", exact: true }).click();
+    await expect(statementOf(card)).toBeFocused();
+    // 좁은 화면: 탭 머리의 다음 행동이 첫 화면에 있고, 누르면 그 안건 카드로 간다.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${meeting.organizer.link}?tab=decisions`);
+    const next = page.locator("#decisions-lead").getByRole("button", { name: "초안 읽고 승인하기", exact: true });
+    await expect(next).toBeInViewport();
+    await next.click();
+    await expect(agendaCard(page, Q1)).toBeFocused();
+    await expectNoHorizontalOverflow(page, "390px 결정 초안");
+  });
+
+  test("결정: 승인된 결정이 하나이고 80자 이하면 28/700, 둘 이상이거나 길면 20/700, 500자·4,000자는 8줄에서 접고 결정 경로가 첫 화면에 남는다", async ({ page }) => {
+    const card = agendaCard(page, Q1);
+    const statement = statementOf(card);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${meeting.organizer.link}?tab=decisions`);
+    await expect(card.getByText(/^승인됨/)).toBeVisible();
+    await expect(statement).toHaveCSS("font-size", "28px");
+    await expect(statement).toHaveCSS("font-weight", "700");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(statement).toHaveCSS("font-size", "20px");
+    await expect(page.locator("#decisions-lead").getByRole("heading", { level: 2 })).toHaveCSS("font-size", "16px");
+
+    // 승인된 결정이 둘이면 둘 다 20/700(한 화면에 28/700은 하나)
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await routeView(page, (v) => {
+      const [a1, a2] = byPosition(v);
+      const d = v.decisions.find((x) => x.agendaId === a1.id)!;
+      v.decisions.push({ ...d, id: `${d.id}-2`, agendaId: a2.id, ownerId: a2.ownerId!, precedentId: null, statement: "재시도는 3번, 2초·4초·8초 간격으로 한다." });
+    });
+    await page.goto(`${meeting.organizer.link}?tab=decisions`);
+    await expect(statement).toHaveCSS("font-size", "20px");
+    await expect(statementOf(agendaCard(page, Q2))).toHaveCSS("font-size", "20px");
+    await expect(statementOf(agendaCard(page, Q2))).toHaveCSS("font-weight", "700");
+    await page.unrouteAll({ behavior: "wait" });
+
+    for (const length of [500, 4000]) {
+      await routeView(page, (v) => {
+        const d = v.decisions.find((x) => x.agendaId === byPosition(v)[0].id)!;
+        d.statement = `${"결제 응답이 늦을 때의 화면과 다시 결제 동작을 하나로 맞춘다. ".repeat(Math.ceil(length / 33))}`.slice(0, length);
+      });
+      await page.goto(`${meeting.organizer.link}?tab=decisions`);
+      await expect(statement).toHaveCSS("font-size", "20px");
+      const more = card.getByRole("button", { name: "안건 1 결정 문장 더 보기", exact: true });
+      await expect(more, `${length}자: 8줄을 넘어 더 보기`).toBeVisible();
+      expect((await statement.boundingBox())!.height, `${length}자: 8줄(25px × 8)에서 접힌다`).toBeLessThanOrEqual(8 * 25 + 2);
+      await statement.scrollIntoViewIfNeeded();
+      await expect(card.getByRole("list", { name: "결정 경로" }), `${length}자: 결정 경로가 같은 화면에 남는다`).toBeInViewport();
+      await more.click();
+      await expect(card.getByRole("button", { name: "안건 1 결정 문장 접기", exact: true })).toHaveAttribute("aria-expanded", "true");
+      expect((await statement.boundingBox())!.height, `${length}자: 펼치면 전문`).toBeGreaterThan(8 * 25 + 2);
+      await page.unrouteAll({ behavior: "wait" });
+    }
+    await expectNoHorizontalOverflow(page, "긴 결정 문장");
+  });
+
+  test("결정: 결정이 없는 안건은 결정권자에게 초안 없음과 다음 행동을 보이고, 다른 사람에게는 근거가 아니라 갈린 지점으로 부른다", async ({ page }) => {
+    // 다온(백엔드)은 안건 2의 결정권자이고 결정이 아직 없다.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${meeting.participants[2].link}?tab=decisions`);
+    const next = page.locator("#decisions-lead").getByRole("button", { name: "결정 쓰러 가기", exact: true });
+    await expect(next).toBeInViewport();
+    const card = agendaCard(page, Q2);
+    await expect(card.getByText(/^결정문 없음 · 다음:/)).toBeVisible();
+    await next.click();
+    await expect(card).toBeFocused();
+    // 여는 사람(결정권자 아님)에게 안건 2는 "결정권자가 쓰고 승인하면…"이고, 접기 줄 이름은 "근거"가 아니다.
+    await page.goto(`${meeting.organizer.link}?tab=decisions`);
+    const other = agendaCard(page, Q2);
+    await expect(other.getByText(/^결정권자가 쓰고 승인하면 여기에 결정문이 나옵니다\. 결정권자: /)).toBeVisible();
+    await expect(other.getByRole("button", { name: /^근거/ })).toHaveCount(0);
+  });
+
+  test("판례: 대체된 판례는 승인 표시 옆에 \"대체됨 → 코드\", 긴 결정 문장은 20/700에서 8줄로 접는다", async ({ page }) => {
+    const code = meeting.precedentCode!;
+    await page.goto(meeting.organizer.link); // 이 브라우저에 링크를 저장한다(판례집 접근)
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.route(`**/api/casebook/${code}`, async (route) => {
+      const res = await route.fetch();
+      const body = await res.json() as { detail?: { status: string; supersededByCode: string | null; snapshot: { decision: { statement: string } } } };
+      if (body.detail) {
+        body.detail.status = "superseded";
+        body.detail.supersededByCode = "BM-0099";
+        body.detail.snapshot.decision.statement = "결제 응답이 늦을 때의 화면과 다시 결제 동작을 하나로 맞춘다. ".repeat(16);
+      }
+      await route.fulfill({ response: res, json: body });
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/casebook/${code}`);
+    const summary = page.getByRole("region", { name: "승인된 결정" });
+    await expect(summary.getByText(/^대체됨 →/)).toBeVisible();
+    await expect(summary.getByRole("link", { name: "BM-0099", exact: true })).toBeVisible();
+    const statement = summary.locator("p").filter({ hasText: /^결제 응답이 늦을 때/ }).first();
+    await expect(statement).toHaveCSS("font-size", "20px");
+    expect((await statement.boundingBox())!.height).toBeLessThanOrEqual(8 * 25 + 2);
+    await expect(summary.getByRole("button", { name: `${code} 결정 문장 더 보기`, exact: true })).toBeVisible();
   });
 });
