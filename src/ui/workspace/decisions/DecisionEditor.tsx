@@ -20,6 +20,7 @@ import { Collapsible } from "../../kit/Collapsible";
 import { Dialog } from "../../kit/Dialog";
 import { Select, TextArea } from "../../kit/Field";
 import { DateTimeField } from "../../kit/DateTimeField";
+import { DoneNote } from "../../kit/DoneNote";
 import { Meta } from "../../kit/Meta";
 import { NextAction } from "../../kit/NextAction";
 import { DecisionOriginTag } from "../../kit/OriginTag";
@@ -27,6 +28,7 @@ import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { RunStatus } from "../../kit/RunStatus";
 import { CATEGORY_LABEL, DECISION_STATUS_LABEL, DECISION_TEXT, ROUTE_LABEL } from "../../labels";
 import type { People } from "../brief/shared";
+import { noticeStage, useStageNotice } from "../stageNotice";
 import type { TabProps } from "../types";
 import { DecisionRead } from "./DecisionRead";
 import { blockingConcerns, isLive } from "./model";
@@ -124,7 +126,9 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   const [synced, setSynced] = useState<{ key: string; base: Form }>({ key: baseKey, base });
   const [remoteChanged, setRemoteChanged] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ tone: "success" | "error" | "warn"; text: string } | null>(null);
+  // 실패·주의는 닫을 수 있는 알림(Alert). 성공은 상자 없는 한 줄(DoneNote)이고, 둔 때의 단계가 지나면 사라진다(useStageNotice, ui-rules 11절).
+  const [message, setMessage] = useState<{ tone: "error" | "warn"; text: string } | null>(null);
+  const [notice, setNotice] = useStageNotice(noticeStage(view));
   const [confirming, setConfirming] = useState(false);
   const [reviewDateError, setReviewDateError] = useState<string | null>(null);
   const [optionalOpen, setOptionalOpen] = useState(() => OPTIONAL.some(({ key }) => (base[key] as string).trim()));
@@ -158,9 +162,11 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   async function act(key: string, fn: () => Promise<unknown>, done: string | null) {
     setBusy(key);
     setMessage(null);
+    setNotice(null);
     try {
       await fn();
-      if (done) setMessage({ tone: "success", text: done });
+      // 계약: 명령 응답 뷰가 반영된 뒤(await 뒤)에 둔다. 그래야 "그 행동의 결과 단계"를 기억한다.
+      if (done) setNotice(done);
       return true;
     } catch (e) {
       const conflict = isApiError(e) && e.code === "conflict";
@@ -297,6 +303,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
       onApprove={async () => {
         setBusy("approve");
         setMessage(null);
+        setNotice(null);
         try {
           const result = await send<{ code?: string; precedentId?: string }>({ type: "approve-decision", decisionId: decision.id, expectedRevision: decision.revision });
           setConfirming(false);
@@ -312,16 +319,22 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   ) : null;
   const liveMessage = (
     <LiveRegion>
-      {message ? <Alert tone={message.tone} announce={false} onDismiss={() => setMessage(null)}>{message.text}</Alert> : null}
+      {message ? <Alert tone={message.tone} announce={false} onDismiss={() => setMessage(null)}>{message.text}</Alert>
+        : notice ? <DoneNote>{notice}</DoneNote> : null}
     </LiveRegion>
   );
 
   // 초안 있음: 문서처럼 읽는 초안 → 승인 주 버튼 + 고쳐 쓰기
   if (preview && decision) {
+    // 실행 줄: 끝났으면(초안을 받음) 결정 문장 바로 아래로 내려 결정 문장이 위로 올라오게 한다. 진행 중·실패면 지금 상태라 결정 문장 위 그대로.
+    // "AI 초안 · 아직 확정 아님" 표시는 결정 문장 바로 위(DecisionRead) 그대로다.
+    const runLine = run ? <RunStatus run={run} onRetry={canAskDraft ? () => void requestDraft() : undefined} retrying={busy === "draft"} /> : null;
+    const runDone = run?.status === "succeeded";
     return (
       <div className={styles.editor}>
-        {run ? <RunStatus run={run} onRetry={canAskDraft ? () => void requestDraft() : undefined} retrying={busy === "draft"} /> : null}
-        <DecisionRead decision={decision} divergences={divergences} people={people} view={view} supersedesCode={supersedesCode} headingRef={previewHeading} approvedOnScreen={0} label={label} />
+        {runDone ? null : runLine}
+        <DecisionRead decision={decision} divergences={divergences} people={people} view={view} supersedesCode={supersedesCode} headingRef={previewHeading} approvedOnScreen={0} label={label}
+          afterStatement={runDone ? runLine : undefined} />
         {liveMessage}
         {approvePanel}
       </div>

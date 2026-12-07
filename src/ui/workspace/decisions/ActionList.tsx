@@ -10,12 +10,14 @@ import { errorMessage } from "../../api";
 import { Alert, LiveRegion } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
+import { DoneNote } from "../../kit/DoneNote";
 import { Select, TextField } from "../../kit/Field";
 import { List } from "../../kit/List";
 import { Meta } from "../../kit/Meta";
 import { Overflow } from "../../kit/Overflow";
 import { ReflectionStatus } from "../../kit/StatusLozenge";
 import { DECISION_TEXT } from "../../labels";
+import { noticeStage, useStageNotice } from "../stageNotice";
 import type { TabProps } from "../types";
 import { isWebLink, type People } from "../brief/shared";
 import { reflectLinkError } from "./model";
@@ -29,7 +31,9 @@ export function ActionList({ decision, view, send, people, isOwner, folded = fal
   const actions = view.actions.filter((a) => a.decisionId === decision.id);
   const reflected = actions.filter((a) => a.status === "reflected").length;
   const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  // 실패는 닫을 수 있는 알림(Alert), 성공은 상자 없는 한 줄(DoneNote)이고 둔 때의 단계가 지나면 사라진다(useStageNotice).
+  const [message, setMessage] = useState<{ tone: "error"; text: string } | null>(null);
+  const [notice, setNotice] = useStageNotice(noticeStage(view));
   const [assignee, setAssignee] = useState("");
   const [text, setText] = useState("");
   const titleId = `actions-${decision.id}-title`;
@@ -37,9 +41,10 @@ export function ActionList({ decision, view, send, people, isOwner, folded = fal
   async function act(key: string, command: Parameters<TabProps["send"]>[0], done: string) {
     setBusy(key);
     setMessage(null);
+    setNotice(null);
     try {
       await send(command);
-      setMessage({ tone: "success", text: done });
+      setNotice(done); // 응답 뷰가 반영된 뒤(계약)
       return true;
     } catch (e) {
       setMessage({ tone: "error", text: errorMessage(e) });
@@ -82,7 +87,8 @@ export function ActionList({ decision, view, send, people, isOwner, folded = fal
       ) : null}
 
       <LiveRegion>
-        {message ? <Alert tone={message.tone} announce={false} onDismiss={() => setMessage(null)}>{message.text}</Alert> : null}
+        {message ? <Alert tone={message.tone} announce={false} onDismiss={() => setMessage(null)}>{message.text}</Alert>
+          : notice ? <DoneNote>{notice}</DoneNote> : null}
       </LiveRegion>
     </>
   );
