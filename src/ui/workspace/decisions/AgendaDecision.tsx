@@ -3,7 +3,7 @@
 // 화면 규칙: 상자 없이 안건별 섹션(위 구분선). 결정권자에게는 NextAction → 결정 양식 → 승인, 승인된 결정은 문서처럼 읽기.
 import { Lock } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { refKey } from "@/domain/ids";
 import { coveredByLive, isContentDecision, uncoveredTargets } from "@/domain/decision-basis";
 import type { AgendaItem, Decision, Divergence } from "@/domain/types";
@@ -213,6 +213,14 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
     ? precedents?.find((p) => p.id === decision.supersedes)?.code ?? view.precedentLinks.find((l) => l.precedentId === decision.supersedes)?.code ?? null
     : null;
   const editable = isOwner && decision.status !== "approved";
+  // 승인 뒤 읽기 화면의 결정문 제목으로 포커스를 옮긴다(승인 버튼과 대화상자가 사라지므로). 읽기 화면이 실제로 붙은 커밋의 효과에서
+  // 옮긴다: 다음 프레임에 옮기면 뷰가 아직 바뀌지 않아 제목이 없을 때 포커스가 body로 떨어진다.
+  const focusReadPending = useRef(false);
+  useEffect(() => {
+    if (!focusReadPending.current || editable || !readHeading.current) return;
+    focusReadPending.current = false;
+    readHeading.current.focus();
+  });
   // 이 결정에 연결할 수 있는 항목: 이 결정의 항목 + 다른 결정에 연결되지 않은 항목
   const others = coveredByLive(decisions.filter((d) => d.id !== decision.id));
   const available = divergences.filter((d) => decision.divergenceIds.includes(d.id) || (!others.all && !others.ids.has(d.id)));
@@ -252,8 +260,8 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
           precedentsError={precedentsError}
           run={run}
           onApproved={(r) => {
+            focusReadPending.current = true;
             setApproved(r.code ?? "");
-            requestAnimationFrame(() => readHeading.current?.focus());
           }}
         />
       ) : (
