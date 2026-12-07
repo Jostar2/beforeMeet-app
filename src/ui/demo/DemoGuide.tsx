@@ -191,7 +191,7 @@ function DemoDone({ p, token, tab }: { p: DemoProgress; token: string; tab: Work
       </div>
       <div className={styles.action}>
         {first ? (
-          <Link href={casebookPath(first)} className={primaryLink} onClick={() => preferToken(token)}><BookOpen size={16} aria-hidden="true" />{DEMO_TEXT.donePrecedent}</Link>
+          <Link href={casebookPath(first)} className={primaryLink} onClick={() => preferToken(token)}><BookOpen size={16} aria-hidden="true" />{rest.length > 0 ? DEMO_TEXT.donePrecedentCode(first) : DEMO_TEXT.donePrecedent}</Link>
         ) : null}
         {rest.map((code) => (
           <Link key={code} href={casebookPath(code)} className={secondaryLink} onClick={() => preferToken(token)}><BookOpen size={14} aria-hidden="true" />{DEMO_TEXT.donePrecedentCode(code)}</Link>

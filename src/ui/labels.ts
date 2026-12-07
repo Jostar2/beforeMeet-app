@@ -158,8 +158,9 @@ export const DEMO_TEXT = {
   bannerLabel: "체험 모드",
   bannerTitle: "체험 모드 · 합성 예시 회의입니다.",
   bannerDetail: (n: number) => `다른 참석자 ${n}명과 AI 결과는 미리 준비한 예시입니다.`,
-  /** 뷰를 받기 전(불러오는 중)의 체험 띠: 참석자 수를 아직 모른다 */
-  bannerDetailPending: "다른 참석자와 AI 결과는 미리 준비한 예시입니다.",
+  /** 뷰를 받기 전(불러오는 중)의 체험 띠: 참석자 수를 아직 모른다. 받은 뒤 문장("다른 참석자 3명과 …")과 글자 폭을 맞춰(255 대 251px)
+   *  띠가 한 줄 ↔ 두 줄로 바뀌는 폭을 좁힌다(전에는 20px 차이로 617~636px에서 18px 튐). */
+  bannerDetailPending: "다른 참석자 모두와 AI 결과는 미리 준비한 예시입니다.",
   keepUntil: (date: string) => `${date}까지 다시 열 수 있습니다.`,
   precedentBannerTitle: "체험 모드 · 합성 예시 판례입니다.",
   precedentBannerDetail: "혼자 체험에서 만든 판례입니다. 다른 참석자의 답과 AI 결과는 미리 준비한 예시입니다.",
@@ -218,7 +219,7 @@ export const DEMO_TEXT = {
   doneDetail: "입장 제출 → 답을 비공개로 내기 → 한꺼번에 공개 → 갈린 지점 → 브리프 → 결정 → 판례까지 모두 거쳤습니다.",
   /** 띠 안 접힌 줄 이름(펼치면 doneDetail). 실제 회의 안내(doneNewMeeting·doneNeedsAdmin)는 접지 않는다. */
   doneStepsToggle: "지나온 단계",
-  /** 주 행동. 판례 코드는 승인 표시 한 곳에서만 보인다(같은 코드를 세 번 쓰지 않는다). 판례가 둘 이상이면 나머지는 코드로 구분. */
+  /** 주 행동. 판례 코드는 승인 표시 한 곳에서만 보인다(같은 코드를 세 번 쓰지 않는다). 판례가 둘 이상이면(한 안건에 결정 여러 건) 모든 버튼을 코드로 구분. */
   donePrecedent: "판례 보기",
   donePrecedentCode: (code: string) => `판례 ${code} 보기`,
   /** 관리자: 실제 회의 안내 한 줄. 가운데에 "새 회의 만들기"(newMeeting) 링크가 들어간다(따로 버튼을 두지 않는다). */
@@ -518,7 +519,6 @@ export const DECISION_TEXT = {
   edit: "고쳐 쓰기",
   cancelEdit: "고치기 취소",
   approveHint: "승인하면 판례가 되어 판례집에 쌓입니다. 승인 뒤에는 고칠 수 없습니다.",
-  /** 승인 직후 완료 줄: "승인했습니다. 판례집에 올린 판례: BM-0001"(코드 뒤에 조사를 붙이지 않는다) */
   /** 결정권자가 아닌 사람이 결정 없는 안건을 볼 때(이름 뒤에 조사를 붙이지 않는다) */
   waitingOwner: (owner: string) => `결정권자가 쓰고 승인하면 여기에 결정문이 나옵니다. 결정권자: ${owner}`,
   emptyStatement: "결정문이 비어 있습니다.",

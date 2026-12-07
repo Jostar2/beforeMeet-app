@@ -71,14 +71,14 @@ export function Workspace({ token }: { token: string }) {
     // 불러오는 중: 머리·단계·탭·탭 머리 자리를 같은 높이의 고정 모양으로 잡아 뷰가 온 뒤 배치가 튀지 않게 한다.
     // 저장된 체험 링크면 체험 띠도 먼저 그린다(참석자 수는 뷰를 받아야 알아 그 자리만 짧은 문장).
     return (
-      <AppShell demoBanner={savedDemo ? <DemoBanner expiresAt={savedDemo.demoExpiresAt ?? null} detail={DEMO_TEXT.bannerDetailPending} /> : null}>
+      <AppShell demoBanner={savedDemo ? <DemoBanner expiresAt={savedDemo.demoExpiresAt ?? null} detail={DEMO_TEXT.bannerDetailPending} compact /> : null}>
         <Skeleton shape="workspace" label={FRAME_TEXT.loadingMeeting} className={styles.loading} />
       </AppShell>
     );
   }
 
   return (
-    <AppShell testMode={view.testMode} demoBanner={view.demo ? <DemoBanner expiresAt={view.demo.expiresAt} detail={DEMO_TEXT.bannerDetail(view.demo.syntheticParticipantIds.length)} /> : null}>
+    <AppShell testMode={view.testMode} demoBanner={view.demo ? <DemoBanner expiresAt={view.demo.expiresAt} detail={DEMO_TEXT.bannerDetail(view.demo.syntheticParticipantIds.length)} compact /> : null}>
       <LoadedWorkspace view={view} token={token} send={send} reload={reload} error={error} loadedAt={loadedAt} />
     </AppShell>
   );
