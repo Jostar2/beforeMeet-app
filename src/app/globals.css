@@ -193,7 +193,7 @@ svg { display: block; flex-shrink: 0; }
 :target { scroll-margin-top: 80px; }
 @media (max-width: 767px) { input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; } }
 
-/* 역할 톤(ui-rules 3절 "역할 톤", 2026-12-07). 참석자 순서대로 1~6을 배정하고 7명째부터 되풀이한다(src/ui/role.ts roleTone).
+/* 역할 톤(ui-rules 10절 "역할 톤과 역할 카드", 2026-12-07). 참석자 순서대로 1~6을 배정하고 7명째부터 되풀이한다(src/ui/role.ts roleTone).
    붉은·코랄 계열은 쓰지 않는다(코랄은 주 행동·"갈림" 전용). 색만으로 구분하지 않는다: 머리글자·역할·이름을 항상 함께 쓴다.
    --role-N: 토큰 원 바탕·카드 강조선·인용 강조선(흰 글자 4.5:1 이상). --role-N-soft: 옅은 면. --role-N-text: 흰 바탕·옅은 면 위 글자(4.5:1 이상).
    1 남색 · 2 녹색 · 3 호박색 · 4 자주 · 5 청록 · 6 청회색 */

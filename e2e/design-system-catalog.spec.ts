@@ -129,8 +129,11 @@ test("역할 카드: 공개 전 남의 내용은 DOM에 없고 장식 줄은 고
   expect(await page.content(), "아직 안 낸 사람은 공개 뒤에도 내용이 없다").not.toContain(pendingText);
   await expectNoAxeViolations(page, "역할 카드 공개 뒤");
 
-  // 긴 인용: 4줄에서 접고 펼치기·접기.
-  const expand = page.getByRole("button", { name: "펼치기", exact: true });
+  // 긴 인용: 4줄에서 접고 펼치기·접기. 버튼 이름은 카드마다 다르다("역할 · 이름 인용 펼치기", 보이는 글자 포함). 짧은 인용에는 버튼이 없다.
+  await expect(page.getByRole("button", { name: /인용 펼치기$/ })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "백엔드 · 다온 인용 펼치기" })).toHaveCount(0);
+  const expand = page.getByRole("button", { name: "디자인 · 나래 인용 펼치기", exact: true });
+  await expect(expand).toHaveText("펼치기");
   await expect(expand).toHaveCount(1);
   await expect(expand).toHaveAttribute("aria-expanded", "false");
   const quoteId = await expand.getAttribute("aria-controls");
@@ -138,9 +141,10 @@ test("역할 카드: 공개 전 남의 내용은 DOM에 없고 장식 줄은 고
   const clampedHeight = await quote.evaluate((el) => el.getBoundingClientRect().height);
   expect(clampedHeight, "4줄(22px × 4) 이하").toBeLessThanOrEqual(22 * 4 + 1);
   await expand.click();
-  const collapse = page.getByRole("button", { name: "접기", exact: true });
+  const collapse = page.getByRole("button", { name: "디자인 · 나래 인용 접기", exact: true });
+  await expect(collapse).toHaveText("접기");
   await expect(collapse).toHaveAttribute("aria-expanded", "true");
   expect(await quote.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(clampedHeight);
   await collapse.click();
-  await expect(page.getByRole("button", { name: "펼치기", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "디자인 · 나래 인용 펼치기", exact: true })).toBeVisible();
 });

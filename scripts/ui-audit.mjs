@@ -39,7 +39,7 @@ function defaultPort() {
 }
 
 function parseArgs(argv) {
-  const o = { screens: null, build: true, port: defaultPort(), out: "ui-audit/results", rea: false, dist: ".next-audit" };
+  const o = { screens: null, build: true, port: null, out: "ui-audit/results", rea: false, dist: ".next-audit" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => {
@@ -57,6 +57,7 @@ function parseArgs(argv) {
     else throw new Error(`알 수 없는 옵션: ${a}`);
   }
   if (!/^\.next-[A-Za-z0-9_-]+$/.test(o.dist)) throw new Error("--dist는 .next-<이름> 꼴이어야 합니다(.next는 npm run start가 쓴다).");
+  if (o.port === null) o.port = defaultPort(); // --port가 있으면 BM_E2E_PORT는 보지 않는다
   if (!Number.isInteger(o.port) || o.port < 1024 || o.port > 65535) throw new Error("--port는 1024~65535 정수여야 합니다.");
   return o;
 }
@@ -143,7 +144,7 @@ const pick = (name, prefixes) => !prefixes || prefixes.some((p) => name === p ||
 // ── 브라우저 안 측정(재설계/50_REA_UI/r2_scripts/measure.js를 옮기고 기준 판정에 필요한 값을 더함) ──
 // 상자: 보이는 테두리 3변 이상, 그림자, 또는 부모와 다른 배경 + 모서리 4px 이상(button·input·a·span 제외, 40×24 미만 제외).
 // Label: Label 모듈(.label·.state), 옛 모듈 이름(Badge·StatusLozenge), 또는 생김새(높이 26 이하, 모서리 3 이상, 배경·테두리 있는 14자 이하 span).
-//   Counter(탭 숫자)는 Label이 아니라 뺀다. OriginTag·CitationChip은 이제 상자 없는 글자라 생김새에 걸리지 않으면 세지 않는다.
+//   Counter(탭 숫자)와 RoleToken(역할 머리글자 원)은 Label이 아니라 뺀다. OriginTag·CitationChip은 이제 상자 없는 글자라 생김새에 걸리지 않으면 세지 않는다.
 // 버튼(탭 제외): button·role=button·버튼 모양 링크. 탭, 열린 메뉴 항목, 글자 모양 트리거(List 행 제목, Collapsible 줄, CitationChip)는 뺀다.
 //   뺀 트리거 수는 textTriggersInFold로 따로 남긴다. 같은 이름 버튼 검사에는 탭만 빼고 모두 넣는다.
 function measurePage(clipH) {
@@ -219,7 +220,8 @@ function measurePage(clipH) {
 
   // Label
   const isLabelMod = (m) => /^(Label\.(label|state)|Badge\.badge|StatusLozenge\.)/.test(m) || /\.(badge|chip|tag|pill|lozenge)$/i.test(m);
-  const notLabel = (el) => mods(el).some((m) => /^(Counter\.|Tabs\.|List\.|Collapsible\.|CitationChip\.|OriginTag\.|KeyHint\.)/.test(m)) || el.classList.contains("sr-only");
+  // RoleToken(역할 머리글자 원)은 상태가 아니라 사람 표식이라 Label로 세지 않는다(ui-rules 10절).
+  const notLabel = (el) => mods(el).some((m) => /^(Counter\.|Tabs\.|List\.|Collapsible\.|CitationChip\.|OriginTag\.|KeyHint\.|RoleToken\.)/.test(m)) || el.classList.contains("sr-only");
   const labelsAll = all.filter((el) => {
     if (!isVis(el) || notLabel(el)) return false;
     if (mods(el).some(isLabelMod)) return true;
