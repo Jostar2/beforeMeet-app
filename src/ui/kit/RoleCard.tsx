@@ -1,0 +1,92 @@
+// 쓰임새: 한 사람의 입장·답 칸(ui-rules 3절 "역할 톤", 4절 상자). 역할 카드 줄(RoleCardRow) 안에 나란히 둔다.
+// 머리: 역할 토큰 + 역할 + 이름(합성 참석자면 "합성 예시", 내 카드면 "나"). 본문 슬롯, 바닥 상태 슬롯.
+// state는 서버가 준 상태만 그린다(화면이 공개·진행을 지어내지 않는다):
+//   revealed 내용 보임 · locked 냈지만 공개 전(장식 줄만, 실제 내용은 DOM에 없다) · pending 아직 안 냄 · mine 내 것(역할 톤 테두리).
+// locked·pending은 children을 받아도 그리지 않는다. 장식 줄은 언제나 같은 3줄이며 길이·개수가 내용에서 나오지 않는다.
+// 카드는 1px 테두리, 그림자 없음. 안에 상자를 더 두지 않는다(상태 줄도 글자와 선형 자물쇠만).
+import { Lock } from "lucide-react";
+import type { ReactNode } from "react";
+import { SyntheticMark } from "../demo/SyntheticMark";
+import { ROLE_TEXT } from "../labels";
+import type { RoleTone } from "../role";
+import { RoleToken } from "./RoleToken";
+import styles from "./RoleCard.module.css";
+
+export type RoleCardState = "revealed" | "locked" | "pending" | "mine";
+
+export interface RoleCardProps {
+  state: RoleCardState;
+  tone: RoleTone;
+  /** 머리글자(role.ts roleInitial) */
+  initial: string;
+  roleLabel: string;
+  name: string;
+  /** 체험 회의의 합성 참석자 */
+  synthetic?: boolean;
+  /** 머리 오른쪽 표시(예: 인용된 답의 "갈림"). 서버·AI가 준 값만 넣는다. */
+  mark?: ReactNode;
+  /** 본문. revealed·mine에서만 그린다. */
+  children?: ReactNode;
+  /** 바닥 상태 줄. 비우면 상태 기본값(locked: 자물쇠 + "비공개로 냈음", pending: "아직", 나머지: 없음). */
+  footer?: ReactNode;
+  /** RoleCardRow(ul) 안에서는 li(기본). 줄 밖에 혼자 두면 div·article. */
+  as?: "li" | "div" | "article";
+  id?: string;
+  className?: string;
+}
+
+function defaultFooter(state: RoleCardState): ReactNode {
+  if (state === "locked") return <><Lock size={14} aria-hidden="true" className={styles.lock} />{ROLE_TEXT.locked}</>;
+  if (state === "pending") return ROLE_TEXT.pending;
+  return null;
+}
+
+export function RoleCard({ state, tone, initial, roleLabel, name, synthetic = false, mark, children, footer, as: Tag = "li", id, className }: RoleCardProps) {
+  const showsContent = state === "revealed" || state === "mine";
+  const foot = footer ?? defaultFooter(state);
+  return (
+    <Tag id={id} className={[styles.card, className ?? ""].filter(Boolean).join(" ")} data-state={state} data-role-tone={tone}>
+      <div className={styles.head}>
+        <RoleToken tone={tone} initial={initial} />
+        <p className={styles.who}>
+          <span className={styles.role}>{roleLabel || name}</span>
+          <span className={styles.name}>
+            {roleLabel ? name : null}
+            {synthetic ? <SyntheticMark /> : null}
+            {state === "mine" ? <span className={styles.me}>{roleLabel ? " · " : ""}{ROLE_TEXT.me}</span> : null}
+          </span>
+        </p>
+        {mark ? <div className={styles.mark}>{mark}</div> : null}
+      </div>
+      {state === "locked" ? (
+        // 장식: 고정 3줄. 실제 내용 길이와 무관하다.
+        <div className={styles.lines} aria-hidden="true"><span /><span /><span /></div>
+      ) : showsContent && children != null ? (
+        <div className={styles.body}>{children}</div>
+      ) : null}
+      {foot ? <div className={styles.foot}>{foot}</div> : null}
+    </Tag>
+  );
+}
+
+export interface RoleCardRowProps {
+  /** RoleCard들(as="li") */
+  children: ReactNode;
+  /** 목록 이름(보조기기용, 예: "역할별 답") */
+  label?: string;
+  /** 줄 전체에 붙일 클래스(예: 공개 순간 1회 전환 "enter-rise") */
+  className?: string;
+  id?: string;
+}
+
+/**
+ * 같은 높이 격자. 줄 자신의 폭으로 열 수를 고른다(사이드바·속성 열이 있어도 칸이 좁아지지 않게):
+ * 720px 이상 4열, 420px 이상 2열, 그 아래 1열(잠김·아직 카드는 한 줄로 줄인다). 5명 이상이면 다음 줄로 넘긴다. 가로 넘침 없음.
+ */
+export function RoleCardRow({ children, label, className, id }: RoleCardRowProps) {
+  return (
+    <div className={styles.rowWrap}>
+      <ul id={id} className={[styles.row, className ?? ""].filter(Boolean).join(" ")} aria-label={label}>{children}</ul>
+    </div>
+  );
+}
