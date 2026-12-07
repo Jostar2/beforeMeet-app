@@ -37,8 +37,16 @@ test("키보드 포커스 자리(CPU 4배 감속): 탭을 옮긴 그 자리에�
     expect(await page.evaluate(() => document.activeElement?.hasAttribute("data-demo-step") ?? false), "누른 직후 이미 체험 안내에 포커스").toBe(true);
     await expectFocusSettled(page, guide(page), "내 입장 탭으로 옮긴 뒤 체험 안내");
 
+    // ⓨ 안내 "바로 가기" → 제출 → 확인 창 "제출": 제출 버튼과 확인 창이 사라진 뒤 '다른 사람의 입장'으로 간다(body로 떨어지지 않는다).
+    await press(page, guide(page).getByRole("button", { name: "바로 가기" }), "1/5 바로 가기");
+    await expect(page.locator("#stance-submit").getByRole("button", { name: "제출", exact: true })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await press(page, openDialog(page).getByRole("button", { name: "제출", exact: true }), "제출 확인");
+    await expect(openDialog(page)).toHaveCount(0);
+    await expectFocusSettled(page, page.locator("#stance-others"), "제출 뒤 다른 사람의 입장");
+    expect(((await getView(request, demo.token)).me as { submitted?: boolean }).submitted).toBe(true);
+
     // 입장 제출 뒤, 사례 없음.
-    await cmd(request, demo.token, { type: "submit-stance" });
     const agendaId = (await getView(request, demo.token)).agenda[0].id;
 
     // ⓪ 안내 "사례 탭으로 가기": 탭을 옮긴 그 커밋에서 안건으로 포커스가 끝난다(누른 직후 이미 그 자리, 다음 프레임에 늦게 옮기지 않는다).
