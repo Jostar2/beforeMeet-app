@@ -123,7 +123,9 @@ function topAction({ view, top, runs, token, navigate, onAnswer, onOpenDraft, on
   const i = agendaId ? view.agenda.findIndex((a) => a.id === agendaId) : -1;
   const agenda = i >= 0 ? view.agenda[i] : null;
   const where = agenda && view.agenda.length > 1 ? `안건 ${i + 1} · ` : "";
-  const question = agenda ? clip(agenda.question, 60) : undefined;
+  // 가리키는 안건이 바로 아래 첫 섹션이면 그 제목이 곧 질문이라 보조 문장에서 질문을 뺀다(같은 문장을 연달아 두 번 보이지 않는다).
+  const question = agenda && i > 0 ? clip(agenda.question, 60) : undefined;
+  const withQuestion = (text?: string) => [question, text].filter(Boolean).join(" · ") || undefined;
   const busy = (stage: "cases" | "compare") => !!agendaId && (runs.pending(stage, agendaId) || isBusy(latestRun(view.runs, stage, agendaId)));
   const start = (stage: "cases" | "compare") => { if (agendaId) { onRun(); runs.start(stage, agendaId); } };
   switch (step.kind) {
@@ -132,16 +134,16 @@ function topAction({ view, top, runs, token, navigate, onAnswer, onOpenDraft, on
         action: <Button variant="primary" onClick={onAnswer}>답하기</Button> };
     case "generate":
       // 큰 문장은 상태만, 행동은 옆 주 버튼이 말한다(같은 말을 두 번 하지 않는다). 아래 단계들도 같다.
-      return { status: CASES_LEAD_TEXT.noCases(where), detail: `${question} · 이 안건의 공유된 입장 카드만 씁니다.`, tone: "default",
+      return { status: CASES_LEAD_TEXT.noCases(where), detail: withQuestion("이 안건의 공유된 입장 카드만 씁니다."), tone: "default",
         action: <Button variant="primary" icon={<ListPlus size={16} aria-hidden="true" />} onClick={() => start("cases")} loading={busy("cases")} loadingLabel="사례 만드는 중">AI로 사례 만들기</Button> };
     case "open":
-      return { status: CASES_LEAD_TEXT.drafts(where, step.drafts), detail: `${question} · 열기 전에는 참석자에게 보이지 않고, 연 뒤에는 고칠 수 없습니다.`, tone: "default",
+      return { status: CASES_LEAD_TEXT.drafts(where, step.drafts), detail: withQuestion("열기 전에는 참석자에게 보이지 않고, 연 뒤에는 고칠 수 없습니다."), tone: "default",
         action: <Button variant="primary" onClick={() => onOpenDraft(step.firstDraftId)}>열기</Button> };
     case "compare":
-      return { status: CASES_LEAD_TEXT.revealed(where, step.revealed), detail: `${question} · 공개된 답과 입장 카드를 비교해 분류함에 후보를 넣습니다.`, tone: "default",
+      return { status: CASES_LEAD_TEXT.revealed(where, step.revealed), detail: withQuestion("공개된 답과 입장 카드를 비교해 분류함에 후보를 넣습니다."), tone: "default",
         action: <Button variant="primary" icon={<Search size={16} aria-hidden="true" />} onClick={() => start("compare")} loading={busy("compare")} loadingLabel="찾는 중">AI로 갈린 지점 찾기</Button> };
     case "triage":
-      return { status: CASES_LEAD_TEXT.candidates(where, step.candidates), detail: question, tone: "default", action: <TriageLink token={token} navigate={navigate} />, goes: "triage" };
+      return { status: CASES_LEAD_TEXT.candidates(where, step.candidates), detail: withQuestion(), tone: "default", action: <TriageLink token={token} navigate={navigate} />, goes: "triage" };
     case "wait":
       // 공개 조건 문장은 잠긴 사례가 있는 안건 위에 한 번 둔다(AgendaBoard).
       return { status: LOCK_TEXT.waiting(step.open), tone: "done" };

@@ -13,7 +13,7 @@ import { personShort, roleInitial } from "@/ui/format";
 import { ApiError } from "@/ui/api";
 import { firstAcceptedToken, preferToken, withSavedToken } from "@/ui/casebook/access";
 import { timelineLines } from "@/ui/workspace/overview/timeline";
-import { DEMO_TEXT, LOCK_TEXT } from "@/ui/labels";
+import { CASES_LEAD_TEXT, DEMO_TEXT, LOCK_TEXT } from "@/ui/labels";
 import { parseLinks } from "@/ui/store";
 
 const ME = "par_me";
@@ -94,6 +94,9 @@ describe("체험 단계 판정(view → n/5와 다음 행동)", () => {
   test("3/5: 공개된 사례가 있고 갈린 지점 찾기 전이면 비교(남은 초안이 있어도)", () => {
     const p = demoProgress(demoView({ me: { submitted: true }, cases: [revealedCase, draftCase] as never }))!;
     assert.deepEqual(pick(p), { step: 3, key: "compare", tab: "cases", targetId: AGENDA });
+    // 안내 줄은 무엇을 볼지만: 열렸다는 상태는 바로 아래 사례 탭 머리가 말한다(위아래로 같은 문장 금지)
+    const leadTail = CASES_LEAD_TEXT.revealed("", 1).replace(/^사례 1개의 /, ""); // "답이 한꺼번에 열렸습니다"
+    assert.ok(!DEMO_TEXT.detail.compare.includes(leadTail), "체험 3/5 안내가 사례 탭 머리 문장과 겹치지 않는다");
   });
 
   test("4/5: 후보가 있으면 첫 후보를 대상으로 분류함, 결정 항목을 수락했으면 브리프 게시", () => {
