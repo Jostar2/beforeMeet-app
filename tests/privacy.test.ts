@@ -12,6 +12,7 @@ import { getMeetingView } from "@/server/view";
 import { computeDraftBrief } from "@/server/brief-input";
 import { issueToken } from "@/server/auth";
 import { setDemoMarker } from "@/server/demo/marker";
+import { AI_FAILURE_MESSAGES } from "@/ai/failure";
 import type { DemoView } from "@/domain/view-types";
 
 type Who = "A" | "B" | "C";
@@ -21,11 +22,31 @@ const AGD = "agd_priv";
 const pid = (w: Who) => `par_${w.toLowerCase()}`;
 const actorOf = (w: Who): Actor => ({ participantId: pid(w), meetingId: MID, isOrganizer: w === "A" });
 
-/** 소유자만 봐야 하는 표식(작업물 내용·이름, 후보 문장, 근거 인용, 비공개 실행·이벤트). */
+/**
+ * 본인 전용 실행(입장 후보 뽑기·압축)의 실패. ai.failed 이벤트에 분류(retryable)가 남는다:
+ * 운영자 조치(false)와 다시 시도(true). 실행 id(존재)와 문장 모두 소유자만 보는 표식이다.
+ */
+const privateFailures = (w: Who) => [
+  { id: `run_${w.toLowerCase()}_failop`, error: `SECRET-FAILOP-${w}-f61`, retryable: false },
+  { id: `run_${w.toLowerCase()}_failrt`, error: `SECRET-FAILRT-${w}-f62`, retryable: true },
+];
+/** 소유자만 봐야 하는 표식(작업물 내용·이름, 후보 문장, 근거 인용, 비공개 실행·이벤트, 본인 전용 실행의 실패). */
 const privateMarkers = (w: Who) => [
   `SECRET-ART-${w}-7f3`, `SECRET-ARTNAME-${w}-1c9`, `SECRET-CAND-${w}-a01`, `SECRET-CANDEX-${w}-a02`,
   `SECRET-QUOTE-${w}-q55`, `SECRET-RUN-${w}-r12`, `SECRET-EVT-${w}-e34`,
+  ...privateFailures(w).flatMap((f) => [f.id, f.error]),
 ];
+/**
+ * 공유 실행(사례 만들기)의 운영자 조치 실패. 제출한 사람에게는 실행 기록의 분류 문장과 retryable만 보이고,
+ * 제출 전에는 실행도 이벤트도 보이지 않는다. 실행기 내부 요청 기록(request)은 누구에게도 나가지 않는다.
+ */
+const SHARED_FAILURE = { id: "run_shared_failop", error: AI_FAILURE_MESSAGES.operator(401), request: "SECRET-SHAREDREQ-s19" };
+/** 뷰 실행 기록의 필드: 실행 행(AiRun)에서 request를 뺀 것 + retryable. 필드가 늘면 여기서 걸린다(누출 검사 대상에 넣을지 판단). */
+const RUN_VIEW_KEYS = [
+  "actorId", "created", "dropped", "effort", "error", "finishedAt", "id", "inputChars", "inputHash", "meetingId", "model",
+  "privateTo", "retryable", "skipped", "stage", "staleInput", "startedAt", "status", "targetId", "usage",
+];
+const FAILED_EVENT_PAYLOAD_KEYS = ["calls", "error", "retryable", "stage"];
 /** 제출 뒤 shared가 되는 카드 문장. */
 const cardMarkers = (w: Who) => [`SECRET-CARD-${w}-c77`, `SECRET-GOAL-${w}-g88`];
 const answerMarkers = (w: Who) => [`SECRET-ANS-${w}-n41`, `SECRET-WHY-${w}-y42`];
@@ -66,11 +87,25 @@ function seed(ctx: Ctx) {
     insert(db, "candidates", { id: `cand_${l}1`, participantId: pid(w), agendaId: AGD, kind: "constraint", text: cand, evidence: [{ artifactId: `art_${l}`, startLine: 3, endLine: 3, quote }], needsConfirmation: false, status: "pending", aiRunId: `run_${l}`, createdAt: ctx.now() });
     insert(db, "candidates", { id: `cand_${l}2`, participantId: pid(w), agendaId: AGD, kind: "priority", text: candEx, evidence: [{ artifactId: `art_${l}`, startLine: 2, endLine: 2, quote: art }], needsConfirmation: false, status: "excluded", aiRunId: `run_${l}`, createdAt: ctx.now() });
     insert(db, "events", { id: `evt_${l}`, seq: nextSeq(db, "events"), meetingId: MID, actorId: null, type: "extraction.finished", targetType: "aiRun", targetId: `run_${l}`, revision: null, payload: { note: evt }, privateTo: pid(w), at: ctx.now() });
+    // 실패 기록은 src/ai/jobs.ts와 같은 모양: 실행 행의 error와 ai.failed 이벤트가 같은 문장·같은 privateTo.
+    for (const f of privateFailures(w)) {
+      insert(db, "aiRuns", {
+        id: f.id, meetingId: MID, stage: "compress", targetId: null, model: "gpt-6-sol", effort: "low", status: "failed", error: f.error,
+        actorId: pid(w), privateTo: pid(w), inputHash: `hash-${f.id}`, request: {}, staleInput: false, created: 0, dropped: 0, skipped: 0, inputChars: 0, usage: null, startedAt: ctx.now(), finishedAt: ctx.now(),
+      });
+      insert(db, "events", { id: `evt_${f.id}`, seq: nextSeq(db, "events"), meetingId: MID, actorId: null, type: "ai.failed", targetType: "aiRun", targetId: f.id, revision: null, payload: { stage: "compress", error: f.error, calls: 1, retryable: f.retryable }, privateTo: pid(w), at: ctx.now() });
+    }
     const [card, goal] = cardMarkers(w);
     insert(db, "cards", { id: `card_${l}1`, participantId: pid(w), meetingId: MID, agendaId: AGD, kind: "constraint", text: card, origin: "ai-edited", candidateId: `cand_${l}1`, revision: 1, status: "draft", createdAt: ctx.now(), updatedAt: ctx.now() });
     insert(db, "cards", { id: `card_${l}g`, participantId: pid(w), meetingId: MID, agendaId: null, kind: "goal", text: goal, origin: "manual", candidateId: null, revision: 1, status: "draft", createdAt: ctx.now(), updatedAt: ctx.now() });
   }
   insert(db, "cards", { id: "card_bw", participantId: pid("B"), meetingId: MID, agendaId: AGD, kind: "priority", text: WITHDRAWN_B, origin: "manual", candidateId: null, revision: 1, status: "draft", createdAt: ctx.now(), updatedAt: ctx.now() });
+  insert(db, "aiRuns", {
+    id: SHARED_FAILURE.id, meetingId: MID, stage: "cases", targetId: AGD, model: "gpt-6-sol", effort: "low", status: "failed", error: SHARED_FAILURE.error,
+    actorId: pid("A"), privateTo: null, inputHash: "hash-shared", request: { stage: "cases", agendaId: AGD, note: SHARED_FAILURE.request }, staleInput: false,
+    created: 0, dropped: 0, skipped: 0, inputChars: 0, usage: null, startedAt: ctx.now(), finishedAt: ctx.now(),
+  });
+  insert(db, "events", { id: `evt_${SHARED_FAILURE.id}`, seq: nextSeq(db, "events"), meetingId: MID, actorId: null, type: "ai.failed", targetType: "aiRun", targetId: SHARED_FAILURE.id, revision: null, payload: { stage: "cases", error: SHARED_FAILURE.error, calls: 1, retryable: false }, privateTo: null, at: ctx.now() });
 }
 
 function emitPublic(ctx: Ctx, type: string, targetType: string, targetId: string, actorId: string) {
@@ -106,6 +141,9 @@ function expectations(viewer: Who, s: State) {
   if (s.draftCase) (viewer === "A" && gate ? must : mustNot).push(DRAFT_CASE, PREDICTED);
   if (s.draftCase) (gate ? must : mustNot).push(OPEN_CASE);
   if (s.divergence !== "none") (gate && (viewer === "A" || s.divergence === "accepted") ? must : mustNot).push(DIV_SUMMARY);
+  // 공유 실행의 실패: 제출한 사람만 그 존재와 분류 문장을 본다. 내부 요청 기록은 실행한 사람(A)에게도 없다.
+  (gate ? must : mustNot).push(SHARED_FAILURE.id, SHARED_FAILURE.error);
+  mustNot.push(SHARED_FAILURE.request);
   return { must, mustNot };
 }
 
@@ -132,6 +170,29 @@ function checkAll(ctx: Ctx, s: State, stage: string) {
     assert.ok(view.candidates.every((c) => c.participantId === me), `[${stage}] ${viewer}: 남의 후보`);
     assert.ok(view.runs.every((r) => r.privateTo === null || r.privateTo === me), `[${stage}] ${viewer}: 남의 비공개 실행`);
     assert.ok(view.timeline.every((e) => e.privateTo === null || e.privateTo === me), `[${stage}] ${viewer}: 남의 비공개 이벤트`);
+    // 실패 실행과 다시 시도 여부(retryable): 본인 전용 실패는 본인 뷰에만, 공유 실패는 제출한 사람에게 분류 문장과 retryable만.
+    const gate = s.submitted.has(viewer);
+    for (const f of privateFailures(viewer)) {
+      assert.equal(view.runs.find((r) => r.id === f.id)?.retryable, f.retryable, `[${stage}] ${viewer}: 내 실패 ${f.id}의 retryable(검사 대조군)`);
+    }
+    const notRetryable = view.runs.filter((r) => r.retryable === false).map((r) => r.id).sort();
+    assert.deepEqual(notRetryable, [`run_${viewer.toLowerCase()}_failop`, ...(gate ? [SHARED_FAILURE.id] : [])].sort(), `[${stage}] ${viewer}: 다시 시도 불가 실행`);
+    const shared = view.runs.find((r) => r.id === SHARED_FAILURE.id);
+    if (gate) {
+      assert.ok(shared, `[${stage}] ${viewer}: 제출했는데 공유 실행의 실패가 없다(검사 대조군)`);
+      assert.deepEqual(Object.keys(shared).sort(), RUN_VIEW_KEYS, `[${stage}] ${viewer}: 공유 실패 실행의 필드`);
+      assert.equal(shared.error, SHARED_FAILURE.error, `[${stage}] ${viewer}: 공유 실패의 분류 문장`);
+      assert.equal(shared.retryable, false, `[${stage}] ${viewer}: 공유 실패의 retryable`);
+    } else {
+      assert.equal(shared, undefined, `[${stage}] ${viewer}: 제출 전인데 공유 실행의 실패`);
+    }
+    const failedEvents = view.timeline.filter((e) => e.type === "ai.failed");
+    assert.deepEqual(
+      failedEvents.map((e) => e.targetId).sort(),
+      [...privateFailures(viewer).map((f) => f.id), ...(gate ? [SHARED_FAILURE.id] : [])].sort(),
+      `[${stage}] ${viewer}: 보이는 ai.failed 이벤트`,
+    );
+    for (const e of failedEvents) assert.deepEqual(Object.keys(e.payload).sort(), FAILED_EVENT_PAYLOAD_KEYS, `[${stage}] ${viewer}: ai.failed payload 필드`);
     assert.ok(view.myCards.every((c) => c.participantId === me), `[${stage}] ${viewer}: myCards에 남의 카드`);
     assert.ok(view.sharedCards.every((c) => c.status === "shared" && c.participantId !== me), `[${stage}] ${viewer}: sharedCards에 shared 아닌 카드`);
     if (!s.submitted.has(viewer)) {
