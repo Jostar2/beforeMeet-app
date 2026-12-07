@@ -1,13 +1,16 @@
 "use client";
 // 결정의 근거 연결: 이 결정에 연결한 갈린 지점과 그 근거가 된 입장 카드·공개된 답. 접힌 한 줄("근거 · 갈린 지점 1 · 입장 카드 3")을
 // 펼치면 갈린 지점마다 요지와 인용이 나온다. 수는 서버가 준 인용(citations)에서만 센다(화면이 근거를 만들지 않는다).
+// 입장 카드·공개된 답 인용은 QuoteCard(역할 톤 강조선 + 역할 · 이름 · 출처 종류). 톤은 rolePerson(view, id)로만 얻는다.
 import { refKey } from "@/domain/ids";
 import type { Divergence } from "@/domain/types";
-import type { MeetingView } from "@/domain/view-types";
-import { CitationChip, CitationList } from "../../kit/CitationChip";
+import type { MeetingView, RefView } from "@/domain/view-types";
+import { CitationChip } from "../../kit/CitationChip";
 import { Collapsible } from "../../kit/Collapsible";
 import { Meta } from "../../kit/Meta";
+import { QuoteCard } from "../../kit/QuoteCard";
 import { CATEGORY_LABEL, DECISION_TEXT, ROUTE_LABEL } from "../../labels";
+import { rolePerson } from "../../role";
 import styles from "./decisions.module.css";
 
 /** 연결한 갈린 지점의 인용을 종류별로 센다(같은 인용은 한 번). */
@@ -46,12 +49,34 @@ export function DivergenceList({ divergences, view }: { divergences: Divergence[
           <Meta items={[CATEGORY_LABEL[d.category], ROUTE_LABEL[d.route], d.evidenceChanged ? "근거 변경됨" : null]} />
           <p className={styles.body}>{d.summary}</p>
           {d.citations.length > 0 ? (
-            <CitationList label={`${d.summary} 근거`}>
-              {d.citations.map((r) => <CitationChip key={refKey(r)} citation={view.refIndex[refKey(r)]} />)}
-            </CitationList>
+            <ul className={styles.quotes} aria-label={`${d.summary} 근거`}>
+              {d.citations.map((r) => <BasisQuote key={refKey(r)} citation={view.refIndex[refKey(r)]} view={view} />)}
+            </ul>
           ) : null}
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * 근거 인용 한 개. 입장 카드·공개된 답은 QuoteCard로 문장을 바로 보인다(서버가 준 공개된 문장만).
+ * 지워졌거나 볼 수 없는 인용, 바꿔 말하기는 예전 인용 칩 그대로 둔다(QuoteCard의 출처 종류는 입장 카드·공개된 답 둘뿐).
+ */
+function BasisQuote({ citation, view }: { citation: RefView | undefined; view: MeetingView }) {
+  if (!citation || citation.kind === "paraphrase") return <li className={styles.quoteChip}><CitationChip citation={citation} /></li>;
+  const who = rolePerson(view, citation.authorId);
+  return (
+    <QuoteCard
+      as="li"
+      tone={who.tone}
+      roleLabel={citation.roleLabel}
+      name={citation.authorName}
+      synthetic={who.synthetic}
+      source={citation.kind === "answer" ? "answer" : "card"}
+      extra={!citation.withdrawn && citation.stale ? <span className={styles.quoteStale}>{DECISION_TEXT.quoteStale}</span> : null}
+    >
+      {citation.text}
+    </QuoteCard>
   );
 }

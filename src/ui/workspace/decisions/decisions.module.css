@@ -30,8 +30,12 @@
 .divList { display: grid; margin: 0; padding: 0; list-style: none; }
 .divItem { display: grid; gap: 2px; padding: var(--space-2) 0; }
 .divItem + .divItem, .divPick + .divPick { border-top: 1px solid var(--line-subtle); }
+/* 근거 인용(QuoteCard, 상자로 세지 않음)을 요지 아래 세로로 */
+.quotes { display: grid; gap: var(--space-2); min-width: 0; margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.quoteChip { min-width: 0; }
+.quoteStale { color: var(--attention-text); white-space: nowrap; }
 
-/* 결정 읽기: 승인된 결정 문장 28/34·700(이 화면의 가장 큰 글자, 탭 머리 문장은 20), 승인 전 20/25·600 + "AI 초안 · 아직 확정 아님" Label.
+/* 결정 읽기: 승인된 결정 문장 28/34·700(이 화면의 가장 큰 글자, 탭 머리 문장은 16), 승인 전 20/25·600 + "AI 초안 · 아직 확정 아님" Label.
    이유는 16/24, 두 줄에서 접는다. 540px 이하에서 승인 문장은 20/25. */
 .read { display: grid; gap: var(--space-3); min-width: 0; padding-top: var(--space-1); }
 .kicker { margin-bottom: -4px; }

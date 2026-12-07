@@ -426,6 +426,8 @@ export const DECISION_TEXT = {
   basisDivergence: "갈린 지점",
   basisCard: "입장 카드",
   basisAnswer: "공개된 답",
+  /** 인용한 뒤 원문이 바뀐 근거(인용 칩의 "내용 바뀜"과 같은 말) */
+  quoteStale: "내용 바뀜",
   /** 판례 */
   precedentLoading: "판례를 불러오는 중…",
   casebookLoading: "판례집을 불러오는 중…",
