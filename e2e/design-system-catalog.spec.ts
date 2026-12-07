@@ -4,7 +4,7 @@ import { expectNoAxeViolations, expectNoHorizontalOverflow } from "./helpers";
 test("디자인 시스템은 두 화면 폭에서 접근 가능하고 비활성 선택을 적용하지 않는다", async ({ page }) => {
   await page.goto("/design-system");
   await expect(page.getByRole("heading", { level: 1, name: "디자인 시스템", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(4);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(5);
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await expectNoAxeViolations(page, `디자인 시스템 ${width}px`);
@@ -82,4 +82,65 @@ test("대화상자 안 선택과 달력은 상위 대화상자를 유지하고 �
   await page.keyboard.press("Escape");
   await expect(outer).toBeHidden();
   await expect(opener).toBeFocused();
+});
+
+test("역할 카드: 공개 전 남의 내용은 DOM에 없고 장식 줄은 고정 모양, 공개 뒤 한꺼번에 내용, 폭에 따라 4·2·1열", async ({ page }) => {
+  // 예시 문장(DesignSystemScreen ROLE_PEOPLE). 잠김(기획·디자인·CS 운영)과 아직(백엔드)의 내용은 공개 전 DOM에 없어야 한다.
+  const lockedText = ["10초가 지나면 '결제 실패'", "'결제 확인 중' 화면을 띄우고", "'실패' 대신 결과를 확인해"];
+  const pendingText = "실패로 끊지 않고 30초까지";
+  await page.goto("/design-system");
+  const row = page.getByRole("list", { name: "역할 카드 예시", exact: true });
+  const cards = row.locator(":scope > li");
+  await expect(cards).toHaveCount(5);
+  const html = await page.content();
+  for (const text of [...lockedText, pendingText]) expect(html, `공개 전 DOM에 "${text}"가 없어야 합니다`).not.toContain(text);
+  await expect(row.locator('[data-state="locked"]')).toHaveCount(3);
+  await expect(row.locator('[data-state="locked"]').filter({ hasText: "비공개로 냈음" })).toHaveCount(3);
+  await expect(row.locator('[data-state="pending"]')).toHaveText(/아직/);
+  await expect(row.locator('[data-state="mine"]')).toContainText("게이트웨이 재시도는 한 번만");
+
+  for (const [width, columns] of [[1280, 4], [700, 2], [320, 1]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await row.scrollIntoViewIfNeeded();
+    // 장식 줄: 잠긴 카드마다 같은 3줄(내용 길이와 무관). 여러 열에서는 폭 비율도 같다. 1열에서는 숨기지만 DOM 모양은 같다.
+    const shapes = await row.locator('[data-state="locked"]').evaluateAll((els) => els.map((el) => {
+      const lines = el.querySelector('div[aria-hidden="true"]');
+      const spans = Array.from(lines?.children ?? []);
+      const total = (lines as HTMLElement | null)?.getBoundingClientRect().width || 1;
+      return spans.map((s) => Math.round((s.getBoundingClientRect().width / total) * 100)).join(",") + `|${spans.length}`;
+    }));
+    expect(new Set(shapes).size, `${width}px: 장식 줄 모양은 한 가지`).toBe(1);
+    expect(shapes[0].endsWith("|3"), `${width}px: 장식 줄 3개`).toBe(true);
+    // 열 수: 첫 줄에 놓인 카드 수. 같은 줄의 카드는 같은 높이.
+    const boxes = await cards.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), height: Math.round(r.height) }; }));
+    const firstRow = boxes.filter((b) => b.top === boxes[0].top);
+    expect(firstRow.length, `${width}px 열 수`).toBe(columns);
+    if (columns > 1) expect(new Set(firstRow.map((b) => b.height)).size, `${width}px 같은 줄 같은 높이`).toBe(1);
+    await expectNoHorizontalOverflow(page, `역할 카드 ${width}px`);
+    await expectNoAxeViolations(page, `역할 카드 ${width}px`);
+  }
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: "공개 뒤로 보기", exact: true }).click();
+  await expect(page.getByRole("button", { name: "공개 전으로 보기", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(row).toHaveClass(/enter-rise/);
+  await expect(row.locator('[data-state="revealed"]')).toHaveCount(3);
+  for (const text of lockedText) await expect(row).toContainText(text);
+  expect(await page.content(), "아직 안 낸 사람은 공개 뒤에도 내용이 없다").not.toContain(pendingText);
+  await expectNoAxeViolations(page, "역할 카드 공개 뒤");
+
+  // 긴 인용: 4줄에서 접고 펼치기·접기.
+  const expand = page.getByRole("button", { name: "펼치기", exact: true });
+  await expect(expand).toHaveCount(1);
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  const quoteId = await expand.getAttribute("aria-controls");
+  const quote = page.locator(`[id="${quoteId}"]`);
+  const clampedHeight = await quote.evaluate((el) => el.getBoundingClientRect().height);
+  expect(clampedHeight, "4줄(22px × 4) 이하").toBeLessThanOrEqual(22 * 4 + 1);
+  await expand.click();
+  const collapse = page.getByRole("button", { name: "접기", exact: true });
+  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  expect(await quote.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(clampedHeight);
+  await collapse.click();
+  await expect(page.getByRole("button", { name: "펼치기", exact: true })).toBeVisible();
 });
