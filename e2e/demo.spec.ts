@@ -156,10 +156,16 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   const openDialog = page.locator("dialog[open]");
   await click(openDialog.getByRole("button", { name: "열기", exact: true }));
   await expect(guide(page)).toContainText("내 답만 남았습니다");
-  // 공개 전 상태판: 합성 참석자 3명이 냈고(이름 옆 합성 예시), 답 내용은 화면과 응답 어디에도 없다
+  // 공개 전 역할 카드: 합성 참석자 3명이 비공개로 냈고(이름 옆 합성 예시), 내 카드에서 답을 쓴다. 답 내용은 화면과 응답 어디에도 없다
   const board = page.getByRole("list", { name: "안건 1의 사례" }).getByRole("listitem").first();
   await expect(board).toContainText("3/4");
-  await expect(board).toContainText("(모두 합성 예시)"); // 낸 사람이 모두 합성이면 끝에 한 번
+  const lockedCards = board.getByRole("list", { name: "답할 사람" }).locator('[data-state="locked"]');
+  await expect(lockedCards).toHaveCount(3);
+  for (const card of await lockedCards.all()) {
+    await expect(card).toContainText("(합성 예시)");
+    await expect(card).toContainText("비공개로 냈음");
+  }
+  await expect(board.getByRole("list", { name: "답할 사람" }).locator('[data-state="mine"]')).not.toContainText("합성 예시");
   const lockedHtml = await page.content();
   for (const answer of SYNTHETIC_ANSWERS) {
     expect(lockedHtml, "공개 전 화면에 합성 참석자의 답이 없다").not.toContain(answer);
@@ -177,14 +183,30 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await click(page.getByRole("button", { name: "답 제출" }));
   await expectStep(page, 3);
   for (const answer of SYNTHETIC_ANSWERS) await expect(page.getByText(answer, { exact: true }).first()).toBeVisible();
-  const table = page.getByRole("table").first();
-  await expect(table.getByText("(합성 예시)")).not.toHaveCount(0);
-  // 공개 순간 전환: 이 사례를 처음 볼 때 한 번(답 표 전체), 다시 열면 재생하지 않는다
-  await expect(page.locator("[data-first-reveal]")).toHaveCount(1);
-  await expect(page.locator("[data-first-reveal]")).toHaveClass(/enter-rise/);
+  // 공개 뒤: 같은 카드 줄이 역할별 답으로(합성 참석자 3명은 "합성 예시", 내 카드는 그대로 내 것)
+  const answers = page.getByRole("list", { name: "역할별 답" }).first();
+  await expect(answers.locator('[data-state="revealed"]')).toHaveCount(3);
+  await expect(answers.getByText("(합성 예시)")).toHaveCount(3);
+  await expect(answers.locator('[data-state="mine"]')).toHaveCount(1);
+  // 공개 순간 전환: 이 사례를 처음 볼 때 한 번(카드 줄 전체), 다시 열면 재생하지 않는다
+  const moment = page.locator("[data-first-reveal]");
+  await expect(moment).toHaveCount(1);
+  await expect(moment.getByRole("list", { name: "역할별 답" })).toHaveCount(1);
+  // 한 번 돌고(animationend) 끝나면 전환 클래스를 뗀다. "done"은 전환이 실제로 돌았다는 뜻이다.
+  await expect(moment).toHaveAttribute("data-first-reveal", "done");
+  await expect(moment).not.toHaveClass(/enter-rise/);
+  // 사례 행을 접었다 펴도(패널이 display: none → 다시 그림) 다시 돌지 않는다
+  const caseToggle = page.getByRole("list", { name: "안건 1의 사례" }).getByRole("listitem").first().locator("button[aria-expanded]").first();
+  await caseToggle.click();
+  await expect(caseToggle).toHaveAttribute("aria-expanded", "false");
+  await caseToggle.click();
+  await expect(caseToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(moment).toBeVisible();
+  await expect(moment).not.toHaveClass(/enter-rise/);
+  expect(await moment.evaluate((el) => el.getAnimations().length), "접었다 펴면 공개 전환이 다시 돌지 않는다").toBe(0);
   await page.reload();
   await expectStep(page, 3);
-  await expect(page.getByRole("table").first()).toBeVisible();
+  await expect(page.getByRole("list", { name: "역할별 답" }).first()).toBeVisible();
   await expect(page.locator("[data-first-reveal]")).toHaveCount(0);
 
   // ③ 갈린 지점 찾기(재생): 실패하면 서버 문장, 보내는 동안 "찾는 중" → ④ 분류함에서 후보 3개 수락 → 브리프 게시

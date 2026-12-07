@@ -8,6 +8,7 @@ import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
 import { Dialog } from "../../kit/Dialog";
+import { EmptyState } from "../../kit/EmptyState";
 import { Label } from "../../kit/Label";
 import { Meta } from "../../kit/Meta";
 import { TextArea } from "../../kit/Field";
@@ -29,7 +30,7 @@ export function ResponsePanel({ view, send }: Pick<TabProps, "view" | "send">) {
 
       {error && <Alert tone="error" onDismiss={clearError}>{error}</Alert>}
 
-      {view.agenda.length === 0 && <p className={styles.help}>아직 안건이 없습니다. 회의를 연 사람이 안건을 추가하면 여기에 나타납니다.</p>}
+      {view.agenda.length === 0 && <EmptyState message="아직 안건이 없습니다. 회의를 연 사람이 안건을 추가하면 여기에 나타납니다." />}
 
       <div className={styles.responseList}>
         {view.agenda.map((agenda, i) => (

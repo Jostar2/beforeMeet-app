@@ -1,18 +1,19 @@
 "use client";
-import { ArrowRight, Eye, EyeOff, FileText, LockKeyhole, PenLine } from "lucide-react";
+import { ArrowDown, ArrowRight, Eye, EyeOff, FileText, LockKeyhole, PenLine } from "lucide-react";
 import { useState } from "react";
 import type { MeetingView, Todo } from "@/domain/view-types";
 import { Button } from "../kit/Button";
 import { Collapsible } from "../kit/Collapsible";
-import { NextAction } from "../kit/NextAction";
-import { DEMO_TEXT, LOCK_TEXT } from "../labels";
+import { demoProgress } from "../demo/model";
+import { DEMO_TEXT, LOCK_TEXT, STANCE_CARD_TEXT } from "../labels";
 import { useHidePrivate } from "../store";
 import { useFocusTarget } from "./overview/hooks";
 import { useExtraction } from "./stance/ArtifactPanel";
-import { OthersCards, OthersLocked } from "./stance/OthersCards";
+import { OthersCards } from "./stance/OthersCards";
 import { PrepSteps, PrivateWork } from "./stance/PrepSteps";
 import { ResponsePanel } from "./stance/ResponsePanel";
 import { SharedStance } from "./stance/SharedStance";
+import { StanceRoles } from "./stance/StanceRoles";
 import { currentStep } from "./stance/stance";
 import type { TabProps } from "./types";
 import styles from "./stance/Stance.module.css";
@@ -54,6 +55,29 @@ function isCurrentNextTodo(view: MeetingView, todo: Todo): boolean {
   }
 }
 
+/**
+ * 제출 전 탭 머리의 "제출로 가는 주 행동": 누르면 그 자리로 스크롤하고 포커스를 옮긴다(누른 사람의 행동이라 지연 없이 바로).
+ * 직접 작성: 열린 안건의 첫 입력칸(없으면 첫 안건). 자료에서 추출: 제출 단계의 제출 버튼(펼쳐져 있지 않으면 준비 단계 머리).
+ */
+function jumpToSubmit(method: "response" | "artifacts") {
+  const visible = (el: Element | null): el is HTMLElement => el instanceof HTMLElement && !el.closest("[hidden]");
+  let target: HTMLElement | null = null;
+  if (method === "response") {
+    const root = document.getElementById("stance-responses");
+    const field = root?.querySelector("[id^='response-body-']:not([hidden]) textarea") ?? null;
+    target = visible(field) ? field : root?.querySelector<HTMLElement>("article") ?? null;
+  } else {
+    const bar = document.getElementById("stance-submit");
+    const button = bar?.querySelector("button:not([disabled])") ?? null;
+    // 제출 단계가 접혀 있으면 그 단계의 펼침 버튼으로.
+    target = visible(button) ? button : visible(bar) ? bar : document.getElementById("stance-share")?.querySelector<HTMLElement>("button[aria-expanded]") ?? null;
+  }
+  if (!target) return;
+  target.scrollIntoView({ block: "center" });
+  if (!target.matches("button, a, input, textarea, [tabindex]")) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+}
+
 export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
   useFocusTarget(focusId);
   const ex = useExtraction(view, send);
@@ -74,15 +98,43 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
   const nextLabel = nextTodo ? NEXT_ACTION[nextTodo.kind] ?? nextTodo.label
     : nextTab === "brief" ? "게시된 브리프 보기"
     : nextTab === "cases" ? "사례 진행 보기" : "비교 진행 보기";
+  // 체험 안내(n/5)가 같은 행동을 들고 있으면(같은 탭으로 보내기, 제출 버튼으로 바로 가기) 탭 머리에는 두지 않는다(ui-rules 11절).
+  const guide = demo ? demoProgress(view) : null;
+  const guideActive = !!guide && !guide.done;
+  // 비공개 영역을 가렸으면 옮겨 갈 자리가 보이지 않으므로 두지 않는다.
+  const leadAction = !view.me.submitted
+    ? (demo || hidden ? undefined : (
+      <Button variant="primary" icon={<ArrowDown size={16} aria-hidden="true" />} onClick={() => jumpToSubmit(method)}>
+        {method === "response" ? STANCE_CARD_TEXT.goWrite : STANCE_CARD_TEXT.goSubmit}
+      </Button>
+    ))
+    : guideActive && guide.tab === nextTab ? undefined
+    : <Button variant="primary" icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate(nextTab, nextTodo?.targetId)}>{nextLabel}</Button>;
+  // 낸 뒤 설명 줄: 서버 할 일 문장(버튼 글자와 다를 때) → 게시된 브리프 안내 → 상태 기본 설명(아직 안 낸 사람이 있을 때).
+  const leadDescription = !view.me.submitted ? undefined
+    : nextTodo && nextTodo.label !== nextLabel ? STANCE_CARD_TEXT.nextTodo(nextTodo.label)
+    : view.brief.published ? STANCE_CARD_TEXT.nextBrief : undefined;
 
   return (
+    <div className={styles.page}>
+    {/* 탭 머리(StageLead) 큰 문장 하나 + 다음 행동 1개, 그 아래 역할 카드 줄(누가 냈는지, 남의 내용은 내가 낸 뒤에만).
+        낸 뒤에는 "준비를 마쳤습니다"가 큰 문장 위에 붙고 다음 행동 자리 id가 stance-share다. */}
+    <StanceRoles view={view} action={leadAction}
+      eyebrow={view.me.submitted ? STANCE_CARD_TEXT.done : undefined}
+      description={leadDescription}
+      leadId={view.me.submitted ? "stance-share" : undefined} />
     <div className={styles.layout}>
       <div className={styles.main}>
-        <header className={styles.preparationHead}>
-          <h2>{view.me.submitted ? "내 생각을 공유했습니다." : "회의 전에, 내 생각부터."}</h2>
-          {/* 체험 회의는 미리 채운 입장 카드로 진행한다(할 일은 위 체험 안내가 말한다). 안건별로 적으라는 문장은 두지 않는다. */}
-          {demo && !view.me.submitted ? null : <p>{view.me.submitted ? "제출한 답변을 확인하고 다른 역할의 생각을 살펴보세요." : "안건마다 현재 생각과 결정이 필요한 점을 적어 주세요."}</p>}
-        </header>
+        {/* 쓰는 곳: 직접 작성(기본)일 때 머리. 자료에서 추출·체험은 아래 '내 입장 준비'가 머리다. */}
+        {!view.me.submitted && !demo && method === "response" ? (
+          <header className={styles.preparationHead}>
+            <div className={styles.writeHead}>
+              <h2>{STANCE_CARD_TEXT.writeTitle}</h2>
+              <span className={styles.lockMark}><LockKeyhole size={12} aria-hidden="true" />{STANCE_CARD_TEXT.writeMark}</span>
+              <span className={styles.help}>안건마다 현재 생각과 결정이 필요한 점을 적습니다.</span>
+            </div>
+          </header>
+        ) : null}
 
         {!view.me.submitted && !demo ? (
           <div className={styles.methodChoices} role="group" aria-label="입장 준비 방법">
@@ -110,10 +162,6 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
 
         {view.me.submitted ? (
           <>
-            <div id="stance-share">
-              <NextAction tone="done" status="준비를 마쳤습니다" detail={nextTodo ? nextTodo.label : view.brief.published ? "게시된 브리프에서 회의에서 정할 것과 비교 결과를 확인하세요." : "입장을 제출했습니다. 비교가 어디까지 진행됐는지 확인하세요."}
-                action={<Button variant="primary" icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate(nextTab, nextTodo?.targetId)}>{nextLabel}</Button>} />
-            </div>
             <OthersCards view={view} send={send} expandSignal={justSubmitted} />
             {view.myCards.length > 0 ? <Collapsible title="공유한 입장 카드" summary={`${view.myCards.length}개`}><SharedStance view={view} send={send} onSubmitted={onSubmitted} /></Collapsible> : null}
             {demo ? null : <PrivateWork view={view} token={token} send={send} ex={ex} />}
@@ -130,11 +178,12 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
           <div className={styles.completionTrack} aria-hidden="true"><span style={{ width: `${view.me.submitted ? 100 : view.agenda.length ? done / view.agenda.length * 100 : 0}%` }} /></div>
           {/* 체험에서 제출 전: "제출하면 열린다"는 체험 안내와 아래 잠김 상자가 이미 말한다. 한 번만 쓴다. */}
           {demo && !view.me.submitted ? null : <p>{view.me.submitted ? LOCK_TEXT.stanceOpen : LOCK_TEXT.stanceRemaining(remaining)}</p>}
-          {!view.me.submitted ? <OthersLocked view={view} /> : null}
+          {/* 다른 사람의 제출 여부는 맨 위 역할 카드 줄이 말한다(한 곳). */}
           <div className={styles.privacyNote}><LockKeyhole size={18} aria-hidden="true" /><p>작업물 원문과 AI 후보는 나만 봅니다. 직접 제출한 답변과 카드만 공유됩니다.</p></div>
           <Button size="sm" variant="ghost" aria-pressed={hidden} icon={hidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />} onClick={() => setHidden(!hidden)}>비공개 영역 가리기</Button>
         </div>
       </aside>
+    </div>
     </div>
   );
 }
