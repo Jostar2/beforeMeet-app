@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeTestCtx } from "./helpers";
 import { AI_FAILURE_MESSAGES, describeAiFailure, isTransientHttp, providerErrorCode, type AiFailureFacts } from "@/ai/failure";
-import { AiCallError, AiOutputError, OPENAI_RETRY, OpenAiApiTransport, createDefaultTransport, retryAfterMs, type AiCallRequest, type AiTransport } from "@/ai/transport";
+import { AiCallError, AiOutputError, OPENAI_RETRY, OpenAiApiTransport, createDefaultTransport, fetchErrorCode, retryAfterMs, type AiCallRequest, type AiTransport } from "@/ai/transport";
 import { createAiRunner, createRun } from "@/ai/jobs";
 import { SCHEMAS } from "@/ai/schemas";
 import { estimateMeetingDraft, generateMeetingDraft } from "@/server/meeting-draft";
@@ -32,12 +32,19 @@ const RETRY = /다시 시도/;
 const OPERATOR = /운영자에게 알려 주세요/;
 
 test("실패 분류: 종류·상태 코드마다 사용자 문장과 다시 시도 가능 여부", () => {
-  const table: [string, AiFailureFacts, "retry" | "operator", RegExp][] = [
+  const table: [string, AiFailureFacts, "retry" | "input" | "operator", RegExp][] = [
     ["401", { kind: "http", status: 401, providerCode: "invalid_api_key" }, "operator", /AI 연결 설정에 문제가 있어 지금은 실행할 수 없습니다\(HTTP 401\)/],
     ["403", { kind: "http", status: 403 }, "operator", /\(HTTP 403\)/],
     ["404 모델 없음", { kind: "http", status: 404, providerCode: "model_not_found" }, "operator", /\(HTTP 404\)/],
-    ["400", { kind: "http", status: 400 }, "operator", /\(HTTP 400\)/],
+    ["코드 없는 400", { kind: "http", status: 400, providerCode: "invalid_request_error" }, "operator", /\(HTTP 400\)/],
+    ["코드 없는 422", { kind: "http", status: 422 }, "operator", /\(HTTP 422\)/],
     ["429 사용 한도 소진", { kind: "http", status: 429, providerCode: "insufficient_quota" }, "operator", /\(HTTP 429\)/],
+    ["429 결제·계정 비활성", { kind: "http", status: 429, providerCode: "billing_not_active" }, "operator", /\(HTTP 429\)/],
+    ["400 컨텍스트 길이 초과", { kind: "http", status: 400, providerCode: "context_length_exceeded" }, "input", /^입력이 너무 길거나 AI가 처리할 수 없는 내용이 있어 실행하지 못했습니다\. 자료를 줄이거나 나눠서 다시 시도해 주세요\.$/],
+    ["400 콘텐츠 정책", { kind: "http", status: 400, providerCode: "content_policy_violation" }, "input", /자료를 줄이거나 나눠서/],
+    ["413", { kind: "http", status: 413 }, "input", /자료를 줄이거나 나눠서/],
+    ["408", { kind: "http", status: 408 }, "retry", /일시적으로 요청을 처리하지 못했습니다\(HTTP 408\)/],
+    ["409", { kind: "http", status: 409 }, "retry", /\(HTTP 409\)/],
     ["429 일시 과부하", { kind: "http", status: 429, providerCode: "rate_limit_exceeded" }, "retry", /일시적으로 요청을 처리하지 못했습니다\(HTTP 429\)/],
     ["500", { kind: "http", status: 500 }, "retry", /\(HTTP 500\)/],
     ["503", { kind: "http", status: 503 }, "retry", /\(HTTP 503\)/],
@@ -54,8 +61,10 @@ test("실패 분류: 종류·상태 코드마다 사용자 문장과 다시 시�
     const n = describeAiFailure(facts);
     assert.equal(n.action, action, what);
     assert.match(n.message, pattern, what);
-    if (action === "retry") assert.match(n.message, RETRY, `${what}: 다시 시도 권유`);
-    else {
+    if (action === "retry" || action === "input") {
+      assert.match(n.message, RETRY, `${what}: 다시 시도 권유`);
+      if (action === "input") assert.doesNotMatch(n.message, OPERATOR, `${what}: 입력 문제는 운영자 조치가 아니다`);
+    } else {
       assert.match(n.message, OPERATOR, `${what}: 운영자 안내`);
       assert.doesNotMatch(n.message, RETRY, `${what}: 운영자 조치 실패에 다시 시도를 권하지 않는다`);
     }
@@ -71,6 +80,7 @@ test("실패 분류: 종류·상태 코드마다 사용자 문장과 다시 시�
 test("isTransientHttp·providerErrorCode·retryAfterMs", () => {
   assert.equal(isTransientHttp(429), true);
   assert.equal(isTransientHttp(429, "insufficient_quota"), false);
+  assert.equal(isTransientHttp(429, "billing_not_active"), false);
   for (const s of [500, 502, 503, 504, 529]) assert.equal(isTransientHttp(s), true, String(s));
   for (const s of [400, 401, 403, 404, 408, 409, 422]) assert.equal(isTransientHttp(s), false, String(s));
   assert.equal(providerErrorCode(JSON.stringify({ error: { message: `Incorrect API key ${FAKE_KEY}`, type: "invalid_request_error", code: "invalid_api_key" } })), "invalid_api_key");
@@ -82,6 +92,9 @@ test("isTransientHttp·providerErrorCode·retryAfterMs", () => {
   assert.equal(retryAfterMs(h({ "retry-after-ms": "1500", "retry-after": "9" })), 1500);
   assert.equal(retryAfterMs(h({ "retry-after": new Date(10_000).toUTCString() }), 4_000), 6_000);
   assert.equal(retryAfterMs(h({ "retry-after": "tomorrow" })), null);
+  assert.equal(fetchErrorCode(fetchFailed("ECONNREFUSED")), "ECONNREFUSED");
+  assert.equal(fetchErrorCode(Object.assign(new TypeError("fetch failed"), { cause: new AggregateError([Object.assign(new Error("x"), { code: "ENOTFOUND" })]) })), "ENOTFOUND");
+  assert.equal(fetchErrorCode(new TypeError("fetch failed")), null);
   assert.equal(retryAfterMs(h({})), null);
 });
 
@@ -129,6 +142,11 @@ async function quiet<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** 내장 fetch가 던지는 모양: TypeError("fetch failed")의 cause에 오류 코드. */
+function fetchFailed(code: string): TypeError {
+  return Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(`${code} 원인`), { code }) });
+}
+
 const rejectsWith = async (p: Promise<unknown>, kind: string, status: number | null = null) =>
   assert.rejects(p, (e: unknown) => {
     assert.ok(e instanceof AiCallError, String(e));
@@ -149,9 +167,48 @@ test("OpenAI 재시도: 429 → 성공(1초 대기), 500 → 500 → 성공(1초
   assert.equal(b.calls(), 3);
   assert.deepEqual(b.waits, [1_000, 3_000]);
 
-  const c = scripted([new TypeError("fetch failed"), okResponse()]);
-  assert.deepEqual((await quiet(() => c.t.callStructured(req()))).output, OUT);
-  assert.equal(c.calls(), 2);
+  // 연결 단계 오류(DNS·연결 거부·재설정·연결 시간 초과)만 다시 보낸다.
+  for (const code of ["ECONNREFUSED", "ENOTFOUND", "ECONNRESET", "UND_ERR_CONNECT_TIMEOUT"]) {
+    const c = scripted([fetchFailed(code), okResponse()]);
+    assert.deepEqual((await quiet(() => c.t.callStructured(req()))).output, OUT, code);
+    assert.equal(c.calls(), 2, code);
+  }
+});
+
+test("OpenAI 재시도: 응답 없이 끊긴 요청(헤더·본문 시간 초과)은 시간 초과로 끝내고, 원인 모를 fetch 실패도 다시 보내지 않는다", async () => {
+  for (const code of ["UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"]) {
+    const a = scripted([fetchFailed(code), okResponse()]);
+    await assert.rejects(quiet(() => a.t.callStructured(req())), (e: unknown) => {
+      assert.ok(e instanceof AiCallError);
+      assert.equal(e.kind, "timeout", code);
+      assert.equal(describeAiFailure(e).message, AI_FAILURE_MESSAGES.timeout);
+      return true;
+    });
+    assert.equal(a.calls(), 1, `${code}: 같은 큰 요청을 다시 보내지 않는다`);
+  }
+  const b = scripted([new TypeError("fetch failed"), okResponse()]);
+  await rejectsWith(quiet(() => b.t.callStructured(req())), "network");
+  assert.equal(b.calls(), 1);
+});
+
+test("OpenAI 재시도: 시도 1회 제한 시간을 넘기면 시간 초과로 끝내고 다시 보내지 않는다. 전체 제한 시간보다 길지 않다", async () => {
+  const hang = (signal: AbortSignal) => new Promise<Response>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+  const fetchImpl = (async (_u: string | URL | Request, init?: RequestInit) => { calls++; return hang(init!.signal!); }) as typeof fetch;
+  let calls = 0;
+  const t = new OpenAiApiTransport({ apiKey: () => FAKE_KEY, fetch: fetchImpl, maxRetries: 2, attemptTimeoutMs: 100, sleep: async () => {} });
+  const t0 = Date.now();
+  await rejectsWith(quiet(() => t.callStructured(req({ timeoutMs: 5_000 }))), "timeout");
+  const took = Date.now() - t0;
+  assert.equal(calls, 1);
+  assert.ok(took >= 90 && took < 1_000, `${took}ms`);
+  assert.equal(OPENAI_RETRY.attemptTimeoutMs, 4 * 60 * 1000);
+  // 시도 제한(4분)보다 남은 전체 시간이 짧으면 전체 시간에서 끊는다.
+  calls = 0;
+  const u = new OpenAiApiTransport({ apiKey: () => FAKE_KEY, fetch: fetchImpl, maxRetries: 2 });
+  const t1 = Date.now();
+  await rejectsWith(quiet(() => u.callStructured(req({ timeoutMs: 120 }))), "timeout");
+  assert.ok(Date.now() - t1 < 1_000);
+  assert.equal(calls, 1);
 });
 
 test("OpenAI 재시도: 500×3은 2회 재시도 뒤 http 실패, 연결 실패×3은 network 실패", async () => {
@@ -160,13 +217,13 @@ test("OpenAI 재시도: 500×3은 2회 재시도 뒤 http 실패, 연결 실패�
   assert.equal(a.calls(), 3);
   assert.deepEqual(a.waits, [1_000, 3_000]);
 
-  const b = scripted([new TypeError("fetch failed")]);
+  const b = scripted([fetchFailed("ECONNREFUSED")]);
   await rejectsWith(quiet(() => b.t.callStructured(req())), "network");
   assert.equal(b.calls(), 3);
 });
 
-test("OpenAI 재시도: 401·403·404·400·사용 한도 소진 429는 즉시 실패(재시도 0), 제공사 코드는 분류에만", async () => {
-  for (const [status, code] of [[401, "invalid_api_key"], [403, null], [404, "model_not_found"], [400, null], [429, "insufficient_quota"]] as const) {
+test("OpenAI 재시도: 401·403·404·400·사용 한도 소진·결제 비활성 429는 즉시 실패(재시도 0), 제공사 코드는 분류에만", async () => {
+  for (const [status, code] of [[401, "invalid_api_key"], [403, null], [404, "model_not_found"], [400, null], [429, "insufficient_quota"], [429, "billing_not_active"]] as const) {
     const a = scripted([errResponse(status, code), okResponse()]);
     await assert.rejects(quiet(() => a.t.callStructured(req())), (e: unknown) => {
       assert.ok(e instanceof AiCallError);
@@ -182,10 +239,15 @@ test("OpenAI 재시도: 401·403·404·400·사용 한도 소진 429는 즉시 �
   }
 });
 
-test("OpenAI 재시도: Retry-After는 10초 상한 안에서 따른다", async () => {
+test("OpenAI 재시도: Retry-After는 10초 상한 안에서 따르고, 기본 대기보다 짧으면(0·음수·지난 날짜) 기본 대기를 쓴다", async () => {
   const a = scripted([errResponse(429, null, { "retry-after": "7" }), errResponse(503, null, { "retry-after": "60" }), okResponse()]);
   await quiet(() => a.t.callStructured(req({ timeoutMs: 60_000 })));
   assert.deepEqual(a.waits, [7_000, OPENAI_RETRY.retryAfterCapMs]);
+  for (const hint of ["0", "-5", new Date(Date.UTC(2015, 0, 1)).toUTCString()]) {
+    const b = scripted([errResponse(429, null, { "retry-after": hint }), errResponse(503, null, { "retry-after": hint }), okResponse()]);
+    await quiet(() => b.t.callStructured(req({ timeoutMs: 60_000 })));
+    assert.deepEqual(b.waits, [1_000, 3_000], hint);
+  }
 });
 
 test("OpenAI 재시도: 기다리면 호출 제한 시간을 넘길 때는 다시 보내지 않고, 전체가 제한 시간 안에 끝난다", async () => {
@@ -228,6 +290,7 @@ test("OpenAI 재시도: 생성자 기본은 0회(평가 실행기 경로 그대�
   await rejectsWith(a.t.callStructured(req()), "http", 503);
   assert.equal(a.calls(), 1);
   assert.equal((new OpenAiApiTransport({ apiKey: () => FAKE_KEY }) as unknown as { maxRetries: number }).maxRetries, 0);
+  assert.equal((new OpenAiApiTransport({ apiKey: () => FAKE_KEY, maxRetries: Number.NaN }) as unknown as { maxRetries: number }).maxRetries, 0, "NaN은 0회");
 
   const saved = { provider: process.env.BM_AI_PROVIDER, mode: process.env.BM_TEST_MODE };
   try {

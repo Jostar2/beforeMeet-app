@@ -3,11 +3,13 @@
 import type { AiFailureKind } from "./transport";
 
 /**
- * retry: 다시 시도하면 될 수 있다(시간 초과, 일시 과부하 429·5xx, 연결 끊김, 형식 오류, 취소, 서버 재시작).
- * operator: 운영자 조치가 필요하다(인증 401·403, 키·설정 없음, 모델 없음 404, 사용 한도·결제, 그 밖의 4xx). 다시 시도를 권하지 않는다.
+ * retry: 다시 시도하면 될 수 있다(시간 초과, 408·409, 일시 과부하 429·5xx, 연결 실패, 형식 오류, 취소, 서버 재시작).
+ * input: 입력 때문에 실패했다(413, 컨텍스트 길이 초과·콘텐츠 정책 400). 자료를 줄이거나 나눠 다시 시도하게 한다.
+ * operator: 운영자 조치가 필요하다(인증 401·403, 키·설정 없음, 모델 없음 404, 사용 한도·결제·계정 비활성, 코드로 구분할 수 없는 그 밖의 4xx).
+ *   다시 시도를 권하지 않는다.
  * notice: 앱이 만든 안내 문장(체험 재생 불가, 처리량 재검사 등). 그대로 보인다.
  */
-export type AiFailureAction = "retry" | "operator" | "notice";
+export type AiFailureAction = "retry" | "input" | "operator" | "notice";
 
 export interface AiFailureNotice {
   action: AiFailureAction;
@@ -25,17 +27,21 @@ export const AI_FAILURE_MESSAGES = {
   format: "AI 응답 형식이 맞지 않아 결과를 저장하지 못했습니다. 다시 시도해 주세요.",
   model: "AI가 이 요청을 끝내지 못했습니다. 다시 시도해 주세요. 계속되면 운영자에게 알려 주세요.",
   cancel: "AI 실행이 취소되었습니다. 필요하면 다시 시도해 주세요.",
+  input: "입력이 너무 길거나 AI가 처리할 수 없는 내용이 있어 실행하지 못했습니다. 자료를 줄이거나 나눠서 다시 시도해 주세요.",
   operator: (status: number | null) => `AI 연결 설정에 문제가 있어 지금은 실행할 수 없습니다${status ? `(HTTP ${status})` : ""}. 운영자에게 알려 주세요.`,
   restart: "서버가 다시 시작되어 AI 실행이 중단되었습니다. 다시 시도해 주세요.",
   internal: "AI 실행 중 서버 내부 오류가 났습니다. 다시 시도해도 계속되면 운영자에게 알려 주세요.",
 } as const;
 
-/** 429지만 다시 보내도 풀리지 않는 제공사 오류 코드(사용 한도·결제). */
-const QUOTA_CODES = new Set(["insufficient_quota"]);
+/** 429로 오지만 다시 보내도 풀리지 않는 제공사 오류 코드(사용 한도·결제·계정 비활성). 운영자 조치로 분류한다. */
+const ACCOUNT_CODES = new Set(["insufficient_quota", "billing_not_active", "billing_hard_limit_reached", "account_deactivated"]);
 
-/** 다시 보내면 풀릴 수 있는 HTTP 상태: 429(사용 한도·결제 소진 제외)와 5xx. 그 밖의 4xx는 다시 보내지 않는다. */
+/** 입력 때문에 나는 400의 제공사 오류 코드(컨텍스트 길이 초과·콘텐츠 정책·요청 크기). */
+const INPUT_CODES = new Set(["context_length_exceeded", "string_above_max_length", "content_policy_violation", "content_filter", "request_too_large"]);
+
+/** 전송이 다시 보낼 HTTP 상태: 429(사용 한도·결제·계정 코드 제외)와 5xx. 그 밖의 4xx는 다시 보내지 않는다. */
 export function isTransientHttp(status: number, providerCode: string | null = null): boolean {
-  if (status === 429) return !QUOTA_CODES.has(providerCode ?? "");
+  if (status === 429) return !ACCOUNT_CODES.has(providerCode ?? "");
   return status >= 500 && status <= 599;
 }
 
@@ -78,11 +84,14 @@ export function describeAiFailure(f: AiFailureFacts): AiFailureNotice {
     case "cancel": return { action: "retry", message: AI_FAILURE_MESSAGES.cancel };
     case "config": return { action: "operator", message: AI_FAILURE_MESSAGES.operator(null) };
     case "app": return { action: "notice", message: f.message ?? AI_FAILURE_MESSAGES.internal };
-    case "http":
-      if (status !== null && status >= 400 && status <= 499 && !isTransientHttp(status, f.providerCode ?? null)) {
-        return { action: "operator", message: AI_FAILURE_MESSAGES.operator(status) };
+    case "http": {
+      const code = f.providerCode ?? null;
+      if (status === null || status < 400 || status > 499 || status === 408 || status === 409 || isTransientHttp(status, code)) {
+        return { action: "retry", message: AI_FAILURE_MESSAGES.busy(status) };
       }
-      return { action: "retry", message: AI_FAILURE_MESSAGES.busy(status) };
+      if (status === 413 || INPUT_CODES.has(code ?? "")) return { action: "input", message: AI_FAILURE_MESSAGES.input };
+      return { action: "operator", message: AI_FAILURE_MESSAGES.operator(status) };
+    }
   }
 }
 

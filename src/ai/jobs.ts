@@ -65,7 +65,11 @@ export type StageOutput =
   | { stage: "compress"; output: CompressedStance }
   | { stage: "align"; output: Alignment[] };
 
-const byCreated = <T extends { createdAt: string; id: string }>(a: T, b: T) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+/**
+ * 만든 순서. 한 AI 실행이 만든 행은 createdAt이 같고 id는 무작위라, 같은 시각끼리는 넣은 순서(rowid)로 정한다.
+ * 그래야 같은 DB에서 단계 입력 순서가 언제나 같고, 화면(view.ts, rowid 순)과도 맞는다.
+ */
+const CREATED_ORDER = `ORDER BY "createdAt", rowid`;
 
 // ── 입력 조립 ──────────────────────────────────────────────
 
@@ -77,23 +81,21 @@ export function loadSharedSnapshot(db: Db, meetingId: Id): SharedSnapshot {
   const meeting = get(db, "meetings", { id: meetingId });
   if (!meeting) throw notFound("회의");
   const agenda = list(db, "agenda", { meetingId }, "position");
-  const participants = list(db, "participants", { meetingId, removedAt: null }).sort(byCreated);
+  const participants = query(db, "participants", `"meetingId" = ? AND "removedAt" IS NULL`, [meetingId], CREATED_ORDER);
   const pids = new Set(participants.map((p) => p.id));
-  const cards = list(db, "cards", { meetingId, status: "shared" }).filter((c) => pids.has(c.participantId)).sort(byCreated);
+  const cards = query(db, "cards", `"meetingId" = ? AND "status" = 'shared'`, [meetingId], CREATED_ORDER).filter((c) => pids.has(c.participantId));
   const cardRevision = new Map(cards.map((c) => [c.id, c.revision]));
-  const cases = list(db, "cases", { meetingId, status: "revealed" }).sort(byCreated);
+  const cases = query(db, "cases", `"meetingId" = ? AND "status" = 'revealed'`, [meetingId], CREATED_ORDER);
+  // 답은 사례 순서대로, 한 사례 안에서는 낸 시각·넣은 순서대로.
   const answers = cases
-    .flatMap((c) => list(db, "answers", { caseId: c.id }))
-    .filter((a) => pids.has(a.participantId))
-    .sort((a, b) => a.caseId.localeCompare(b.caseId) || a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id));
+    .flatMap((c) => query(db, "answers", `"caseId" = ?`, [c.id], `ORDER BY "submittedAt", rowid`))
+    .filter((a) => pids.has(a.participantId));
   // 거절은 그때의 카드 판에 묶인다. 카드가 고쳐진 뒤의 옛 판 거절은 넣지 않는다(domain.md 바꿔 말하기).
-  const paraphrases = list(db, "paraphrases", { meetingId, status: "rejected" })
-    .filter((p) => pids.has(p.authorId) && cardRevision.get(p.cardId) === p.cardRevision)
-    .sort(byCreated);
-  const divergences = list(db, "divergences", { meetingId, status: "accepted" }).sort(byCreated);
-  const alignments = list(db, "alignments", { meetingId, status: "accepted" })
-    .filter((a) => !a.evidenceChanged)
-    .sort(byCreated);
+  const paraphrases = query(db, "paraphrases", `"meetingId" = ? AND "status" = 'rejected'`, [meetingId], CREATED_ORDER)
+    .filter((p) => pids.has(p.authorId) && cardRevision.get(p.cardId) === p.cardRevision);
+  const divergences = query(db, "divergences", `"meetingId" = ? AND "status" = 'accepted'`, [meetingId], CREATED_ORDER);
+  const alignments = query(db, "alignments", `"meetingId" = ? AND "status" = 'accepted'`, [meetingId], CREATED_ORDER)
+    .filter((a) => !a.evidenceChanged);
   return {
     purpose: { goal: meeting.goal, nonGoals: meeting.nonGoals, successCriteria: meeting.successCriteria },
     agenda: agenda.map((a) => ({ id: a.id, question: a.question, context: a.context, ownerId: a.ownerId })),
@@ -342,21 +344,63 @@ function checkRateLimit(ctx: Ctx, actor: Actor, now: string, demo = false): void
       throw new DomainError("rate_limited", `이 서버의 AI 실행은 1시간에 ${AI_COST_LIMITS.runsPerServerPerHour}회까지입니다. 잠시 뒤 다시 시도하세요.`);
     }
   }
-  const active = query(ctx.db, "aiRuns", `"meetingId" = ? AND "status" IN ('queued', 'running')`, [actor.meetingId]).length;
+  const active = query(ctx.db, "aiRuns", `"meetingId" = ? AND "status" IN ('queued', 'running') AND "startedAt" > ?`, [actor.meetingId, activeSince(now)]).length;
   if (active >= AI_LIMITS.concurrentPerMeeting) {
     throw new DomainError("rate_limited", `이 회의에서 동시에 돌릴 수 있는 AI 실행은 ${AI_LIMITS.concurrentPerMeeting}개입니다. 진행 중인 실행이 끝난 뒤 다시 시도하세요.`);
   }
-  if (!demo && serverActiveAiCalls(ctx) >= AI_LIMITS.concurrentPerServer) throw new DomainError("rate_limited", AI_BUSY_MESSAGE);
+  if (!demo) assertServerCapacity(ctx, now);
 }
 
 /**
- * 서버 전체에서 지금 실제 AI를 부르고 있거나 부를 실행 수: 체험이 아닌 회의의 queued/running 실행 + 진행 중인 회의 초안.
- * 같은 프로세스의 동기 트랜잭션 안에서 세고 바로 행을 넣으므로 동시에 몰린 요청도 상한을 넘지 않는다.
+ * 동시 실행으로 세는 행의 시작 시각 하한. 이보다 오래 queued/running으로 남은 행은 끝나지 못하고 남은 행으로 보고 세지 않는다
+ * (실행 하나는 형식 재시도까지 길어야 2 × 호출 제한 시간이다. AI_LIMITS.activeRunMaxAgeMs).
  */
-export function serverActiveAiCalls(ctx: Ctx): number {
-  const runs = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM aiRuns WHERE status IN ('queued', 'running') AND meetingId NOT IN (${DEMO_MEETING_IDS_SQL})`).get() as { n: number }).n;
-  const drafts = (ctx.db.prepare("SELECT COUNT(*) AS n FROM meetingDraftRuns WHERE status = 'running'").get() as { n: number }).n;
-  return runs + drafts;
+function activeSince(now: string): string {
+  return new Date(Date.parse(now) - AI_LIMITS.activeRunMaxAgeMs).toISOString();
+}
+
+/**
+ * 서버 전체에서 지금 실제 AI를 부르고 있거나 부를 실행: 체험이 아닌 회의의 queued/running 실행 + 진행 중인 회의 초안.
+ * 시작한 지 AI_LIMITS.activeRunMaxAgeMs가 넘은 행은 세지 않는다. 같은 프로세스의 동기 트랜잭션 안에서 세고 바로 행을 넣으므로
+ * 동시에 몰린 요청도 상한을 넘지 않는다.
+ */
+export function serverActiveSnapshot(ctx: Ctx, now: string = ctx.now()): { count: number; oldestStartedAt: string | null } {
+  const since = activeSince(now);
+  const runs = ctx.db.prepare(`SELECT COUNT(*) AS n, MIN(startedAt) AS oldest FROM aiRuns WHERE status IN ('queued', 'running') AND startedAt > ? AND meetingId NOT IN (${DEMO_MEETING_IDS_SQL})`)
+    .get(since) as { n: number; oldest: string | null };
+  const drafts = ctx.db.prepare("SELECT COUNT(*) AS n, MIN(startedAt) AS oldest FROM meetingDraftRuns WHERE status = 'running' AND startedAt > ?")
+    .get(since) as { n: number; oldest: string | null };
+  const oldest = [runs.oldest, drafts.oldest].filter((v): v is string => typeof v === "string").sort()[0] ?? null;
+  return { count: runs.n + drafts.n, oldestStartedAt: oldest };
+}
+
+export function serverActiveAiCalls(ctx: Ctx, now: string = ctx.now()): number {
+  return serverActiveSnapshot(ctx, now).count;
+}
+
+/**
+ * 서버 전체 동시 실행 상한(AI_LIMITS.concurrentPerServer) 검사. 거절할 때 서버 로그 한 줄을 남긴다:
+ * 점유 수와 가장 오래된 실행의 나이만(회의 내용·키 없음). 운영자가 남은 행 때문인지 알 수 있게 한다.
+ */
+export function assertServerCapacity(ctx: Ctx, now: string = ctx.now()): void {
+  const { count, oldestStartedAt } = serverActiveSnapshot(ctx, now);
+  if (count < AI_LIMITS.concurrentPerServer) return;
+  const ageSec = oldestStartedAt ? Math.max(0, Math.round((Date.parse(now) - Date.parse(oldestStartedAt)) / 1000)) : null;
+  console.warn(`[ai] 서버 동시 실행 상한 ${AI_LIMITS.concurrentPerServer}에 걸려 거절: 점유 ${count}, 가장 오래된 실행 ${ageSec === null ? "알 수 없음" : `${ageSec}초 전 시작`}`);
+  throw new DomainError("rate_limited", AI_BUSY_MESSAGE);
+}
+
+/**
+ * 이벤트 없이 실행 행만 failed로 닫는다(queued/running일 때만). 실행기 시작 실패·실패 기록 실패의 안전망이다.
+ * 닫지도 못하면 로그만 남긴다. 그 행은 AI_LIMITS.activeRunMaxAgeMs 뒤 동시 실행 수에서 빠진다.
+ */
+function closeAsFailed(getCtx: () => Ctx, runId: Id, message: string): void {
+  try {
+    const ctx = getCtx();
+    ctx.db.prepare("UPDATE aiRuns SET status = 'failed', error = ?, finishedAt = ? WHERE id = ? AND status IN ('queued', 'running')").run(message, ctx.now(), runId);
+  } catch {
+    console.error(`[ai] ${runId} 실행 행을 실패로 닫지 못함(${Math.round(AI_LIMITS.activeRunMaxAgeMs / 60000)}분 뒤 동시 실행 수에서 빠진다)`);
+  }
 }
 
 /**
@@ -364,19 +408,24 @@ export function serverActiveAiCalls(ctx: Ctx): number {
  * aiRuns 행(status "queued", inputHash)을 만든 뒤 runId를 돌려준다. 실패하면 DomainError를 던진다.
  * 처리기는 { result: { runId }, afterCommit: [() => ctx.ai.start(runId)] }를 돌려준다.
  */
-/** 같은 회의·단계·대상(extract·compress는 행위자)의 queued/running 실행이 있으면 새로 만들지 않는다. */
+/**
+ * 같은 회의·단계·대상(extract·compress는 행위자)의 queued/running 실행이 있으면 새로 만들지 않는다.
+ * 시작한 지 AI_LIMITS.activeRunMaxAgeMs가 넘은 행은 끝나지 못하고 남은 행이라 보지 않는다.
+ */
 function checkDuplicate(ctx: Ctx, actor: Actor, request: RunRequest): void {
+  const live = `"status" IN ('queued', 'running') AND "startedAt" > ?`;
+  const since = activeSince(ctx.now());
   let same: AiRun[];
   switch (request.stage) {
     case "extract":
-      same = query(ctx.db, "aiRuns", `"meetingId" = ? AND "stage" = ? AND "actorId" = ? AND "status" IN ('queued', 'running')`, [actor.meetingId, request.stage, actor.participantId]);
+      same = query(ctx.db, "aiRuns", `"meetingId" = ? AND "stage" = ? AND "actorId" = ? AND ${live}`, [actor.meetingId, request.stage, actor.participantId, since]);
       break;
     case "compress":
       // 본인 전용이면서 안건 하나씩이므로 행위자와 안건을 함께 본다.
-      same = query(ctx.db, "aiRuns", `"meetingId" = ? AND "stage" = ? AND "actorId" = ? AND "targetId" IS ? AND "status" IN ('queued', 'running')`, [actor.meetingId, request.stage, actor.participantId, request.agendaId]);
+      same = query(ctx.db, "aiRuns", `"meetingId" = ? AND "stage" = ? AND "actorId" = ? AND "targetId" IS ? AND ${live}`, [actor.meetingId, request.stage, actor.participantId, request.agendaId, since]);
       break;
     default:
-      same = query(ctx.db, "aiRuns", `"meetingId" = ? AND "stage" = ? AND "targetId" IS ? AND "status" IN ('queued', 'running')`, [actor.meetingId, request.stage, request.agendaId]);
+      same = query(ctx.db, "aiRuns", `"meetingId" = ? AND "stage" = ? AND "targetId" IS ? AND ${live}`, [actor.meetingId, request.stage, request.agendaId, since]);
       break;
   }
   if (same.length > 0) throw invalid("같은 실행이 진행 중입니다. 끝난 뒤 다시 시도하세요.");
@@ -687,7 +736,9 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
         });
       });
     } catch {
+      // 이벤트 없이 행만 닫는다. 안 닫히면 그 자리가 남아 동시 실행 상한을 계속 차지한다.
       console.error(`[ai] ${run.id} 실패 기록을 남기지 못함`);
+      closeAsFailed(() => ctx, run.id, message);
     }
   }
 }
@@ -714,7 +765,11 @@ export function createAiRunner(deps: { getCtx: () => Ctx; transport?: AiTranspor
           const ctx = deps.getCtx();
           return execute(ctx, runId, transportForRun(ctx, runId, deps.transport));
         })
-        .catch(() => console.error(`[ai] ${runId} 실행기를 시작하지 못함`))
+        .catch(() => {
+          // execute 바깥에서 던졌다(실행 맥락·전송을 얻지 못함, 시작 기록 실패). 행이 queued/running으로 남지 않게 닫는다.
+          console.error(`[ai] ${runId} 실행기를 시작하지 못함`);
+          closeAsFailed(deps.getCtx, runId, AI_FAILURE_MESSAGES.internal);
+        })
         .finally(() => pending.delete(p));
       pending.add(p);
     },

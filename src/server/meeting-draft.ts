@@ -8,11 +8,11 @@ import { toStrictJsonSchema } from "@/ai/schemas";
 import { AiStageError, callValidated } from "@/ai/stages/shared";
 import { cutQuote } from "@/ai/stages/extract";
 import { createDefaultTransport, type AiTransport, type AiUsage } from "@/ai/transport";
-import { AI_BUSY_MESSAGE, describeAiFailure, failureLogTag } from "@/ai/failure";
-import { serverActiveAiCalls } from "@/ai/jobs";
+import { describeAiFailure, failureLogTag } from "@/ai/failure";
+import { assertServerCapacity } from "@/ai/jobs";
 import type { Ctx } from "./context";
 import { transaction } from "./db";
-import { AI_LIMITS, checkArtifact, splitLines } from "./limits";
+import { checkArtifact, splitLines } from "./limits";
 import { getPlan, getStageSetting } from "./settings";
 import { monthChars } from "./usage";
 
@@ -94,7 +94,7 @@ export async function generateMeetingDraft(ctx: Ctx, input: MeetingDraftInput, a
     const active = ctx.db.prepare("SELECT inputHash FROM meetingDraftRuns WHERE status = 'running'").all() as { inputHash: string }[];
     if (active.some((r) => r.inputHash === p.inputHash)) throw conflict("같은 자료의 초안을 만들고 있습니다. 잠시 기다려 주세요.");
     if (active.length >= 2) throw new DomainError("rate_limited", "동시에 만들 수 있는 회의 초안은 2개입니다. 실행이 끝난 뒤 다시 시도해 주세요.");
-    if (serverActiveAiCalls(ctx) >= AI_LIMITS.concurrentPerServer) throw new DomainError("rate_limited", AI_BUSY_MESSAGE);
+    assertServerCapacity(ctx, now);
     const since = new Date(Date.parse(now) - 60 * 60 * 1000).toISOString();
     const count = (table: "aiRuns" | "meetingDraftRuns") => (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE startedAt > ?`).get(since) as { n: number }).n;
     const drafts = count("meetingDraftRuns");

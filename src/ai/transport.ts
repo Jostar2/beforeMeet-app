@@ -65,7 +65,7 @@ export class AiOutputError extends Error {
 /**
  * 단계가 재시도하지 않는 전송 실패. message는 자세한 문장(화면·로그에 내지 않는다), kind·status·providerCode로 화면 문장을 만든다.
  * usage: 실패했어도 과금된 호출(예: 거절된 API 응답)의 사용량. 계량에 합산한다.
- * providerCode: 제공사 오류 본문의 짧은 코드(예: invalid_api_key, insufficient_quota). 분류와 서버 로그에만 쓴다.
+ * providerCode: 제공사 오류 본문의 짧은 코드(예: invalid_api_key, insufficient_quota) 또는 연결 오류 코드(예: ECONNREFUSED). 분류와 서버 로그에만 쓴다.
  */
 export class AiCallError extends DomainError {
   constructor(
@@ -459,8 +459,28 @@ export class FixtureTransport implements AiTransport {
 
 // ── 선택형 OpenAI 직접 API transport (BM_AI_PROVIDER=openai 전환 시 사용) ──
 
-/** 서버 기본 전송(createDefaultTransport)의 OpenAI 재시도. 429(사용 한도·결제 소진 제외)·5xx·연결 실패만, 전체는 호출 제한 시간 안. */
-export const OPENAI_RETRY = { maxRetries: 2, delaysMs: [1_000, 3_000], retryAfterCapMs: 10_000 } as const;
+/**
+ * 서버 기본 전송(createDefaultTransport)의 OpenAI 재시도. 429(사용 한도·결제·계정 코드 제외)·5xx·연결 실패만, 전체는 호출 제한 시간 안.
+ * attemptTimeoutMs: 시도 1회의 제한 시간(응답 헤더·본문 수신 포함). 넘으면 시간 초과로 끝내고 다시 보내지 않는다.
+ */
+export const OPENAI_RETRY = { maxRetries: 2, delaysMs: [1_000, 3_000], retryAfterCapMs: 10_000, attemptTimeoutMs: 4 * 60 * 1000 } as const;
+
+/** 요청이 서버에 닿지 못한 연결 단계 오류(DNS, 연결 거부·재설정·연결 시간 초과). 이것만 다시 보낸다. */
+const CONNECT_ERROR_CODES = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT"]);
+/** 요청은 보냈는데 응답이 오지 않은 경우(내장 fetch의 약 300초 헤더·본문 시간 초과). 같은 큰 요청을 다시 보내지 않고 시간 초과로 끝낸다. */
+const NO_RESPONSE_ERROR_CODES = new Set(["UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"]);
+
+/** fetch 예외의 오류 코드(err.code, cause, AggregateError.errors[0]를 차례로 본다). 없으면 null. */
+export function fetchErrorCode(err: unknown): string | null {
+  let cur: unknown = err;
+  for (let depth = 0; depth < 5 && cur && typeof cur === "object"; depth++) {
+    const code = (cur as { code?: unknown }).code;
+    if (typeof code === "string" && code) return code;
+    const errors = (cur as { errors?: unknown }).errors;
+    cur = Array.isArray(errors) && errors.length > 0 ? errors[0] : (cur as { cause?: unknown }).cause;
+  }
+  return null;
+}
 
 export interface OpenAiApiOptions {
   apiKey?: () => string | null;
@@ -476,6 +496,8 @@ export interface OpenAiApiOptions {
   retryDelaysMs?: readonly number[];
   /** 대기 함수(테스트 주입용). signal이 끊기면 거절해야 한다. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** 시도 1회의 제한 시간(ms). 기본 OPENAI_RETRY.attemptTimeoutMs(4분). 전체는 호출의 timeoutMs를 넘지 않는다. */
+  attemptTimeoutMs?: number;
 }
 
 /** Claude 모델 ID가 단계 설정에 저장돼 있어도 BM_AI_PROVIDER=openai 전환 시 코드 수정 없이 바로 매핑한다. */
@@ -524,15 +546,19 @@ export class OpenAiApiTransport implements AiTransport {
   private readonly maxRetries: number;
   private readonly retryDelaysMs: readonly number[];
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
+  private readonly attemptTimeoutMs: number;
 
   constructor(options: OpenAiApiOptions = {}) {
     this.apiKey = options.apiKey ?? (() => process.env.OPENAI_API_KEY?.trim() || null);
     this.baseUrl = (options.baseUrl ?? process.env.BM_OPENAI_BASE_URL ?? "https://api.openai.com").replace(/\/+$/, "");
     this.defaultModel = options.defaultModel;
     this.fetchImpl = options.fetch ?? ((...args) => fetch(...args));
-    this.maxRetries = Math.max(0, Math.floor(options.maxRetries ?? 0));
+    const retries = Math.floor(options.maxRetries ?? 0);
+    this.maxRetries = Number.isFinite(retries) ? Math.max(0, retries) : 0;
     this.retryDelaysMs = options.retryDelaysMs?.length ? options.retryDelaysMs : OPENAI_RETRY.delaysMs;
     this.sleep = options.sleep ?? abortableSleep;
+    const attempt = options.attemptTimeoutMs ?? OPENAI_RETRY.attemptTimeoutMs;
+    this.attemptTimeoutMs = Number.isFinite(attempt) && attempt > 0 ? attempt : OPENAI_RETRY.attemptTimeoutMs;
   }
 
   async callStructured(req: AiCallRequest): Promise<AiCallResult> {
@@ -567,7 +593,9 @@ export class OpenAiApiTransport implements AiTransport {
     const backoff = async (attempt: number, why: string, headers: Headers | null): Promise<boolean> => {
       if (attempt >= this.maxRetries) return false;
       const hinted = headers ? retryAfterMs(headers) : null;
-      const waitMs = hinted !== null ? Math.min(hinted, OPENAI_RETRY.retryAfterCapMs) : this.retryDelaysMs[Math.min(attempt, this.retryDelaysMs.length - 1)];
+      const base = this.retryDelaysMs[Math.min(attempt, this.retryDelaysMs.length - 1)];
+      // 힌트가 기본 대기보다 짧으면(0, 음수, 지난 날짜) 기본 대기를 쓴다. 길면 상한 안에서 따른다.
+      const waitMs = hinted !== null ? Math.min(Math.max(hinted, base), Math.max(base, OPENAI_RETRY.retryAfterCapMs)) : base;
       if (Date.now() + waitMs >= deadline) return false;
       console.warn(`[ai] OpenAI ${why} → ${Math.round(waitMs / 100) / 10}초 뒤 다시 보냄(${attempt + 1}/${this.maxRetries})`);
       try {
@@ -579,6 +607,12 @@ export class OpenAiApiTransport implements AiTransport {
     };
 
     for (let attempt = 0; ; attempt++) {
+      // 시도 1회 제한 시간. 남은 전체 시간보다 길지 않게 둔다.
+      const attemptMs = Math.max(1, Math.min(this.attemptTimeoutMs, deadline - Date.now()));
+      const attemptTimer = AbortSignal.timeout(attemptMs);
+      const attemptSignal = AbortSignal.any([signal, attemptTimer]);
+      const attemptTimedOut = () => aiFailed(`OpenAI 응답이 시도 1회 제한 ${Math.max(1, Math.round(attemptMs / 1000))}초 안에 오지 않았습니다.`, "timeout");
+      const stopped = (): AiCallError | null => aborted() ?? (attemptTimer.aborted ? attemptTimedOut() : null);
       let res: Response;
       try {
         res = await this.fetchImpl(`${this.baseUrl}/v1/responses`, {
@@ -588,20 +622,23 @@ export class OpenAiApiTransport implements AiTransport {
             "content-type": "application/json",
           },
           body,
-          signal,
+          signal: attemptSignal,
         });
       } catch (err) {
-        const stop = aborted();
+        const stop = stopped();
         if (stop) throw stop;
         const name = err instanceof Error ? err.name : "";
         if (name === "TimeoutError") throw timedOut();
         if (name === "AbortError") throw cancelled();
-        if (await backoff(attempt, "연결 실패", null)) continue;
-        throw aiFailed("OpenAI API 서버에 연결하지 못했습니다.", "network");
+        const code = fetchErrorCode(err);
+        // 요청을 보낸 뒤 응답 없이 끊긴 것은 시간 초과로 보고 같은 요청을 다시 보내지 않는다.
+        if (code && NO_RESPONSE_ERROR_CODES.has(code)) throw new AiCallError(`OpenAI 응답이 오지 않아 연결이 끊겼습니다(${code}).`, "timeout", null, null, code);
+        if (code && CONNECT_ERROR_CODES.has(code) && await backoff(attempt, `연결 실패 ${code}`, null)) continue;
+        throw new AiCallError(`OpenAI API 서버에 연결하지 못했습니다${code ? `(${code})` : ""}.`, "network", null, null, code && /^[A-Z0-9_]{1,40}$/.test(code) ? code : null);
       }
 
       const raw = await res.text().catch(() => "");
-      const stop = aborted();
+      const stop = stopped();
       if (stop) throw stop;
       if (!res.ok) {
         const code = providerErrorCode(raw);

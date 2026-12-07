@@ -672,8 +672,8 @@ test("호출 한도: 참석자당 최근 1시간 30회, 회의당 queued/running
   for (let i = 0; i < 29; i++) insert(ctx.db, "aiRuns", { ...base, id: `run_o${i}`, actorId: "par_org", status: "succeeded", startedAt: "2026-10-31T22:00:00.000Z" });
   const ok = run(ctx, ORG, { stage: "extract", artifactIds: ["art_org"] });
   assert.ok(ok);
-  // 회의당 동시 4개(방금 만든 queued 1개 + 3개)
-  for (let i = 0; i < 3; i++) insert(ctx.db, "aiRuns", { ...base, id: `run_q${i}`, actorId: "par_po", status: i ? "queued" : "running", startedAt: "2026-10-31T20:00:00.000Z" });
+  // 회의당 동시 4개(방금 만든 queued 1개 + 3개). 동시 실행은 시작한 지 20분이 안 된 행만 센다.
+  for (let i = 0; i < 3; i++) insert(ctx.db, "aiRuns", { ...base, id: `run_q${i}`, actorId: "par_po", status: i ? "queued" : "running", startedAt: "2026-11-01T00:00:00.700Z" });
   assert.throws(() => run(ctx, ORG, { stage: "cases", agendaId: "agd_1" }), (e: unknown) => code("rate_limited")(e) && /동시에/.test((e as Error).message));
 });
 
