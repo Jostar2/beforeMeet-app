@@ -76,10 +76,11 @@ const SCREENS: Screen[] = [
   { tab: "decisions", file: "decisions", name: "결정", share: "approved", ready: (p: Page) => expect(p.locator("#decisions-lead").getByRole("heading", { level: 2 })).toBeVisible() },
 ];
 
-/** 시각·판례 코드·실행 시간처럼 바뀔 수 있는 글자. */
+/** 시각·판례 코드·실행 시간처럼 바뀔 수 있는 글자. 판례 코드는 서버 전체에서 차례로 붙어 실행 순서에 따라 달라진다(타임라인 글자 포함). */
 const masks = (p: Page) => [
   p.locator("time"),
   p.getByRole("link", { name: /^BM-\d{4}/ }),
+  p.locator("#overview-timeline li").filter({ hasText: /BM-\d{4}/ }),
   p.getByText(/\d+초 걸림/),
 ];
 

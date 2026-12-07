@@ -46,6 +46,8 @@ test("좁은 작업공간에서도 직접 진입·화면 축소·다음 행동�
     }).toBeLessThanOrEqual(1);
   }
 
+  // 단계 줄은 541px 이상에만 있다(540px 이하는 머리의 주 상태와 탭 줄이 같은 것을 말해 숨긴다). 가장 좁은 541px에서 본다.
+  await page.setViewportSize({ width: 541, height: 844 });
   await page.goto(meeting.organizer.link);
   const decisionStep = page.getByRole("navigation", { name: "회의 진행 단계", exact: true }).getByRole("button", { name: /결정/ });
   await decisionStep.scrollIntoViewIfNeeded();
@@ -215,6 +217,9 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     await expect(head.getByText(/^목적 \S/)).toBeVisible();
     await expectNoHorizontalOverflow(page, "390px 머리");
     await expect(rail.locator("#ws-tab-decisions")).toBeVisible();
+    // 540px 이하는 단계 줄이 없다: 머리의 주 상태와 탭 줄이 같은 것을 말한다(ui-rules 13절).
+    await expect(stages).toBeHidden();
+    await expect(head.getByText(/^(준비 중|입장 수집 중|비교 중|분류 중|브리프 게시|결정 중|완료)$/)).toBeVisible();
   });
 
   test("탭 숫자(1440): 없음과 한 자리는 탭 오른쪽 여백이 같아 탭이 움직이지 않고, 두 자리와 \"99+\"도 탭 이름과 겹치지 않는다", async ({ page }) => {

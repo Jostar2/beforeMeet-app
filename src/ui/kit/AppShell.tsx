@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, Inbox, Settings, ArrowUpRight, LockKeyhole } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { BrandSymbol } from "../brand/BrandSymbol";
 import { BrandWordmark } from "../brand/BrandWordmark";
 import { useServerSettings, useTestMode } from "../store";
 import { TestModeBanner } from "./TestModeBanner";
@@ -86,7 +87,9 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
       <div className={styles.frame}>
         <nav className={styles.sidebar} aria-label="주 메뉴">
           <Link href="/" className={styles.brand} onNavigate={(event) => onNavigate?.("/", event)}>
-            <BrandWordmark />
+            {/* 좁은 화면(540px 이하)은 로고 기호만 두어 메뉴 세 개와 한 줄에 든다(링크 이름은 그대로) */}
+            <BrandWordmark className={styles.wordmark} />
+            <BrandSymbol className={styles.symbol} />
             <span className="sr-only">beforeMeet 내 회의</span>
           </Link>
           <p className={styles.brandNote}>대화 전에, 생각을 나란히.</p>

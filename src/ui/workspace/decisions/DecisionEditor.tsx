@@ -12,7 +12,7 @@ import type { AgendaItem, Decision, Divergence } from "@/domain/types";
 import type { AiRunView, MeetingView, PrecedentListItem } from "@/domain/view-types";
 import { errorMessage, isApiError } from "../../api";
 import { guideMoveTarget } from "../../demo/DemoGuide";
-import { isValidCalendarDate } from "../../format";
+import { isValidCalendarDate, latestRun } from "../../format";
 import { Alert, LiveRegion } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
 import { CitationChip, CitationList } from "../../kit/CitationChip";
@@ -145,6 +145,8 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   const dirty = !sameForm(form, base);
   // 고쳐 쓰기를 눌렀는지. 저장에 성공하면 다시 읽기로 돌아간다.
   const [editing, setEditing] = useState(false);
+  // 체험 회의의 초안 없음: 다음 행동은 "AI 초안 받기" 하나라 직접 쓰는 양식은 "직접 쓰기" 뒤에 접는다(누르면 펼치고 결정 칸으로).
+  const [writeOpen, setWriteOpen] = useState(false);
   // 저장된 연결 중 지금 수락 상태가 아닌 갈린 지점이 있으면(기각·병합) 다시 저장해야 승인할 수 있다(서버 판정). 저장하면 그 연결은 빠진다.
   const staleBasis = !!decision && decision.divergenceIds.some((id) => !divergences.some((d) => d.id === id));
   // AI 초안 요청은 연결 항목을 고르는 것과 무관하게, 적던 글이 있을 때만 막는다.
@@ -229,6 +231,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const focusAfter = useRef<"edit" | "read" | null>(null);
   const openEdit = () => { focusAfter.current = "edit"; setEditing(true); };
+  const openWrite = () => { focusAfter.current = "edit"; setWriteOpen(true); };
   const cancelEdit = () => { focusAfter.current = "read"; setForm(base); setRemoteChanged(false); setEditing(false); };
   useEffect(() => {
     const want = focusAfter.current;
@@ -241,17 +244,28 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   });
 
   // 맨 위 한 줄: 지금 상태 + 다음 행동
+  // AI 초안 실행이 실패했으면(체험 안내가 "아래에 직접 쓰기"로 보낸다) 접지 않는다.
+  const draftFailed = latestRun(view.runs, "decision-draft", agenda.id)?.status === "failed";
+  const foldForm = !decision && canAskDraft && !!view.demo && !writeOpen && !draftFailed;
   let next: { status: string; detail: ReactNode; action?: ReactNode };
   if (!decision) {
+    // 체험 안내가 다른 탭으로 옮기는 주 버튼을 들고 있으면(브리프 게시 전 등) 보조로 둔다(첫 화면 주 버튼 하나)
+    const askDraft = canAskDraft ? (
+      <Button variant={guideMoveTarget(view, "decisions") ? "secondary" : "primary"} icon={<FilePen size={14} aria-hidden="true" />} onClick={() => void requestDraft()} loading={busy === "draft" || activeRun} loadingLabel="AI 초안 만드는 중" disabled={!!draftBlocked}>
+        AI 초안 받기
+      </Button>
+    ) : undefined;
     next = {
       status: canAskDraft ? "결정문 없음 · 다음: AI 초안 받기 또는 직접 쓰기" : "결정문 없음 · 다음: 아래에 직접 쓰기",
       detail: draftBlocked ?? (canAskDraft ? "고른 결정할 내용 항목과 그 인용만 보냅니다. 승인은 직접 합니다." : null),
-      // 체험 안내가 다른 탭으로 옮기는 주 버튼을 들고 있으면(브리프 게시 전 등) 보조로 둔다(첫 화면 주 버튼 하나)
-      action: canAskDraft ? (
-        <Button variant={guideMoveTarget(view, "decisions") ? "secondary" : "primary"} icon={<FilePen size={14} aria-hidden="true" />} onClick={() => void requestDraft()} loading={busy === "draft" || activeRun} loadingLabel="AI 초안 만드는 중" disabled={!!draftBlocked}>
-          AI 초안 받기
-        </Button>
-      ) : undefined,
+      action: foldForm ? (
+        <>
+          {askDraft}
+          <Button variant="ghost" icon={<PenLine size={14} aria-hidden="true" />} aria-expanded={false} onClick={openWrite}>
+            {DECISION_TEXT.writeDirect}
+          </Button>
+        </>
+      ) : askDraft,
     };
   } else if (decision.status === "draft") {
     next = {
@@ -328,7 +342,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
         </Alert>
       ) : null}
 
-      <form className={styles.form} onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
+      {foldForm ? null : <form className={styles.form} onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
         <TextArea id={statementId} label="결정" hint="무엇을 고르는지 한 문장으로. 승인하려면 필요합니다." rows={2} maxLength={4000} value={form.statement} onChange={(e) => set("statement", e.target.value)} />
         <TextArea label="이유" hint="회의 목적에 비춰 왜 이것인지. 승인하려면 필요합니다." rows={3} maxLength={4000} value={form.rationale} onChange={(e) => set("rationale", e.target.value)} />
 
@@ -400,7 +414,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
           ) : null}
           <span className={styles.muted}>{dirty ? "저장하지 않은 내용이 있습니다." : decision ? "저장됨" : ""}</span>
         </div>
-      </form>
+      </form>}
 
       {liveMessage}
       {approvePanel}
