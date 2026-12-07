@@ -108,4 +108,16 @@ test("공개 뒤 갈린 지점: 근거로 인용된 답 칸에만 '갈림'이 �
   await expect(header(detail, backend)).toHaveText(/^갈림/);
   await expect(header(detail, design), "인용되지 않은 답에는 표시가 없다").toHaveCount(0);
   await expect(detail.getByRole("list", { name: "역할별 답" }).getByRole("listitem").filter({ hasText: design.name })).toHaveCount(1);
+
+  // 카드를 인용한 항목(2번): 인용 카드 윗줄은 "역할 · 이름 · 입장 카드"까지만. 출처·본인 확정·시각은 "근거 출처 보기"를 펼쳐야 보인다.
+  await page.getByRole("button").filter({ hasText: "무엇을 앞에 둘지" }).first().click();
+  const cardDetail = page.getByRole("region", { name: /무엇을 앞에 둘지/ });
+  const cardQuotes = cardDetail.getByRole("list", { name: "갈렸다고 본 근거" }).getByRole("listitem");
+  await expect(cardQuotes).toHaveCount(2);
+  await expect(cardQuotes.filter({ hasText: `${pm.roleLabel} · ${pm.name} · 입장 카드` })).toHaveCount(1);
+  await expect(cardQuotes.filter({ hasText: "본인 확정" })).toHaveCount(0);
+  const detailToggle = cardDetail.getByRole("button", { name: /^근거 출처 보기/ });
+  await expect(detailToggle).toHaveAttribute("aria-expanded", "false");
+  await detailToggle.click();
+  await expect(cardQuotes.filter({ hasText: "본인 확정" })).toHaveCount(2);
 });

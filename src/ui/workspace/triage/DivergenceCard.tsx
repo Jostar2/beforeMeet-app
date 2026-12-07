@@ -44,6 +44,10 @@ export interface DivergenceCardProps {
 export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLimit = 3, showAgenda = true, status, meta = [], titleAction, children, footer }: DivergenceCardProps) {
   const mark = splitMarkOf(d);
   const quotes = splitQuotes(view, d.citations, quoteLimit);
+  const [open, setOpen] = useState(false);
+  const quotesId = useId();
+  // 펼칠 것이 있을 때만 버튼: 접힌 나머지 인용, 또는 카드 인용의 출처 상세.
+  const hasDetail = quotes.hidden.length > 0 || [...quotes.shown, ...quotes.hidden].some((q) => !!quoteOrigin(view, q));
   const H = level ? (`h${level}` as const) : "p";
   return (
     <div className={[styles.card, size === "lg" ? styles.lg : styles.md].join(" ")} data-divergence={d.id}>
@@ -60,54 +64,67 @@ export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLi
       {d.evidenceChanged && size === "lg" ? (
         <p className={styles.warn}>근거 변경됨: 인용한 카드가 그 뒤 바뀌었습니다. 인용의 &quot;내용 바뀜&quot;을 보고 지금 문장을 확인하세요.</p>
       ) : null}
-      <Quotes view={view} d={d} shown={quotes.shown} hidden={quotes.hidden} unavailable={quotes.unavailable} />
-      {children}
+      <Quotes view={view} shown={quotes.shown} hidden={quotes.hidden} open={open} id={quotesId} />
+      {children || hasDetail || quotes.unavailable > 0 ? (
+        // 인용 아래 한 줄: 사실 줄(왼쪽)과 근거 펼치기·볼 수 없는 근거(오른쪽). 수락 버튼이 첫 화면에 들어오게 줄을 하나로 둔다.
+        <div className={styles.under}>
+          {children ? <div className={styles.underMain}>{children}</div> : null}
+          <span className={styles.underSide}>
+            {quotes.unavailable > 0 ? <span className={styles.unavailable}>{TRIAGE_TEXT.unavailable(quotes.unavailable)}</span> : null}
+            {hasDetail ? (
+              <button type="button" className={styles.moreToggle} aria-expanded={open} aria-controls={quotesId} onClick={() => setOpen((v) => !v)}>
+                {open ? TRIAGE_TEXT.detailClose : TRIAGE_TEXT.detail(quotes.hidden.length)}<span className="sr-only">: {d.summary.slice(0, 24)}</span>
+              </button>
+            ) : null}
+          </span>
+        </div>
+      ) : null}
       {footer ? <div className={styles.footer}>{footer}</div> : null}
     </div>
   );
 }
 
-function Quotes({ view, d, shown, hidden, unavailable }: { view: MeetingView; d: Divergence; shown: QuoteItem[]; hidden: QuoteItem[]; unavailable: number }) {
-  const [more, setMore] = useState(false);
-  const moreId = useId();
-  if (shown.length === 0 && unavailable === 0) return null;
+/**
+ * 근거 인용 묶음. 접힌 상태: 앞 quoteLimit개, 윗줄은 "역할 · 이름 · 입장 카드/공개된 답"까지만(수락 버튼이 첫 화면에 들어오게).
+ * 펼치면(open) 나머지 인용과 카드 인용의 출처·본인 확정·시각이 함께 보인다. 경고(내용 바뀜·바꿔 말하기)는 접혀 있어도 늘 보인다.
+ */
+function Quotes({ view, shown, hidden, open, id }: { view: MeetingView; shown: QuoteItem[]; hidden: QuoteItem[]; open: boolean; id: string }) {
+  if (shown.length === 0) return null;
   return (
-    <div className={styles.quotesWrap}>
-      {shown.length > 0 ? (
-        <ul className={styles.quotes} aria-label="갈렸다고 본 근거">
-          {shown.map((q) => <Quote key={q.key} view={view} q={q} />)}
+    <div className={styles.quotesWrap} id={id}>
+      <ul className={styles.quotes} aria-label="갈렸다고 본 근거">
+        {shown.map((q) => <Quote key={q.key} view={view} q={q} detail={open} />)}
+      </ul>
+      {hidden.length > 0 && open ? (
+        <ul className={styles.quotes} aria-label="갈렸다고 본 근거(이어서)">
+          {hidden.map((q) => <Quote key={q.key} view={view} q={q} detail={open} />)}
         </ul>
       ) : null}
-      {hidden.length > 0 ? (
-        <>
-          <ul id={moreId} className={styles.quotes} aria-label="갈렸다고 본 근거(이어서)" hidden={!more}>
-            {hidden.map((q) => <Quote key={q.key} view={view} q={q} />)}
-          </ul>
-          <button type="button" className={styles.moreToggle} aria-expanded={more} aria-controls={moreId} onClick={() => setMore((v) => !v)}>
-            {more ? "근거 접기" : TRIAGE_TEXT.more(hidden.length)}<span className="sr-only">: {d.summary.slice(0, 24)}</span>
-          </button>
-        </>
-      ) : null}
-      {unavailable > 0 ? <p className={styles.unavailable}>{TRIAGE_TEXT.unavailable(unavailable)}</p> : null}
     </div>
   );
+}
+
+/** 카드 인용의 출처 상세(screens.md "출처 표시": 출처 · 본인 확정 · 시각). 카드가 아니거나 확정 전이면 null. 이름은 윗줄에 이미 있다. */
+function quoteOrigin(view: MeetingView, q: QuoteItem): string | null {
+  const card = citedCard(view, q.ref);
+  const confirmed = card ? cardConfirmedBy(view, card) : null;
+  return card && confirmed ? `${CARD_ORIGIN_LABEL[card.origin]} · ${confirmed.role} 확정 · ${confirmed.at}` : null;
 }
 
 /**
  * 근거 인용 하나(kit QuoteCard: 역할 톤 강조선, "역할 · 이름 · 입장 카드/공개된 답", 4줄 넘으면 펼치기).
  * 역할·이름·문장은 서버의 refIndex 값 그대로. 인용 뒤 카드가 바뀌었으면 "내용 바뀜"을 윗줄에 붙인다.
+ * detail이면 카드 인용의 출처·본인 확정·시각(cardConfirmedBy)을 윗줄 끝에 붙인다.
  */
-function Quote({ view, q }: { view: MeetingView; q: QuoteItem }) {
+function Quote({ view, q, detail }: { view: MeetingView; q: QuoteItem; detail: boolean }) {
   const rv = q.view;
   const who = rolePerson(view, rv.authorId);
-  // 공유 카드 인용은 카드 주인이 제출로 확정한 것(screens.md "출처 표시": 본인 확정 · 시각). 이름은 윗줄에 이미 있다.
-  const card = citedCard(view, q.ref);
-  const confirmed = card ? cardConfirmedBy(view, card) : null;
+  const origin = detail ? quoteOrigin(view, q) : null;
   const flags = [rv.kind === "paraphrase" ? quoteSource(rv.kind) : null, rv.stale ? "내용 바뀜" : null].filter(Boolean).join(" · ");
-  const extra = confirmed || flags ? (
+  const extra = origin || flags ? (
     <>
-      {card && confirmed ? <span className={styles.confirmed}>{CARD_ORIGIN_LABEL[card.origin]} · {confirmed.role} 확정 · {confirmed.at}</span> : null}
-      {flags ? <span className={styles.flag}>{confirmed ? " · " : ""}{flags}</span> : null}
+      {origin ? <span className={styles.confirmed}>{origin}</span> : null}
+      {flags ? <span className={styles.flag}>{origin ? " · " : ""}{flags}</span> : null}
     </>
   ) : undefined;
   return (
