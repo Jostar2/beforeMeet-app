@@ -20,7 +20,9 @@
 .precedentRow:focus-within { background: var(--surface-soft); }
 .precedentRow > span:first-child { margin-top: 3px; color: var(--muted); }
 .precedentRow > div { gap: 8px; }
-.precedentRow > div > a { white-space: normal; overflow: visible; }
+/* 판례 목록 훑어보기(E4 2차): 코드 + 결정 한 줄(길면 두 줄에서 자름) → 날짜 먼저인 메타 → 사례 한 줄 */
+.precedentRow > div > a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow: hidden; }
+.date { color: var(--ink); font-variant-numeric: tabular-nums; }
 .rowContext { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 16px; min-width: 0; max-width: 1120px; padding: 56px 28px; border: 1px solid var(--line); border-radius: var(--radius-panel); text-align: center; background: var(--surface-soft); }
 .empty > svg { color: var(--accent); }

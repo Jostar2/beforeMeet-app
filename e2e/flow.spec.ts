@@ -376,7 +376,9 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await card.getByRole("button", { name: "AI 초안 받기" }).click();
     await confirmAiRun(pm.page);
     await expect(card.getByText("결정 초안 완료")).toBeVisible({ timeout: 20_000 });
-    await expect(card.getByRole("textbox", { name: "결정", exact: true })).toHaveValue(/\[고정 응답\]/);
+    // 저장된 AI 초안은 문서처럼 읽어 보인다: "AI 초안 · 아직 확정 아님"과 초안 문장, 그 아래 승인 주 버튼.
+    await expect(card.getByText("AI 초안 · 아직 확정 아님", { exact: true })).toBeVisible();
+    await expect(card.getByRole("heading", { level: 4, name: /\[고정 응답\]/ })).toBeVisible();
     const approve = card.getByRole("button", { name: /^판 \d+ 승인$/ });
     await expect(approve).toBeDisabled();
     await expect(card.getByRole("list", { name: "승인할 수 없는 이유" })).toContainText("열린 이의가 1개 있습니다");
@@ -404,11 +406,14 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await pm.page.goto(workspace);
     await expect(pm.page.locator("#ws-tab-decisions")).toHaveAttribute("aria-selected", "true");
     const card = decisionCard(pm.page);
+    await card.getByRole("button", { name: "고쳐 쓰기", exact: true }).click();
     const statement = card.getByRole("textbox", { name: "결정", exact: true });
     await statement.fill(`${await statement.inputValue()} 진행 표시는 10초까지 보인다.`);
     await card.getByRole("button", { name: "저장", exact: true }).click();
     await expect(card.getByText("저장했습니다.")).toBeVisible();
-    await expect(card.getByText("AI 초안 → 본인 수정")).toBeVisible();
+    // 저장하면 다시 읽기로 돌아가고, 결정 경로의 작성 칸이 "AI 초안 → 본인 수정"으로 바뀐다.
+    await expect(card.getByRole("list", { name: "결정 경로" })).toContainText("AI 초안 → 본인 수정");
+    await expect(card.getByRole("heading", { level: 4, name: /진행 표시는 10초까지 보인다\.$/ })).toBeVisible();
 
     const approve = card.getByRole("button", { name: /^판 \d+ 승인$/ });
     await expect(approve).toBeEnabled();
@@ -419,7 +424,7 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     code = (await done.getByRole("link").textContent())!.trim();
     expect(code).toMatch(/^BM-\d{4}$/);
     expect(Number(code.slice(3)), `판례 번호는 보이던 ${visibleBefore}건 다음 번호 이상`).toBeGreaterThanOrEqual(minimum);
-    await expect(card.getByText(`승인됨 ${code}`)).toBeVisible();
+    await expect(card.getByText(`승인됨 · ${code}`)).toBeVisible();
   });
 
   await test.step("/casebook에 BM-0001, 상세와 Markdown 내보내기", async () => {

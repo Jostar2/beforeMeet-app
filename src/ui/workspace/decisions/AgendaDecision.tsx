@@ -9,7 +9,6 @@ import { coveredByLive, isContentDecision, uncoveredTargets } from "@/domain/dec
 import type { AgendaItem, Decision, Divergence } from "@/domain/types";
 import type { AiRunView, MeetingView, PrecedentListItem } from "@/domain/view-types";
 import { casebookPath, latestRun } from "../../format";
-import { ApprovedMark } from "../../kit/ApprovedMark";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
 import { DoneNote } from "../../kit/DoneNote";
@@ -92,7 +91,7 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
           <p className={styles.agendaNo}>{DECISION_TEXT.cardEyebrow(agendaLabel(view, agenda.id))}</p>
           <h3 id={titleId} className={styles.agendaTitle}>{agenda.question}</h3>
         </div>
-        {singleDecision ? decisionLabel(singleDecision, view, precedents, isOwner) : decisions.length === 0 && ownerPresent ? <Label>{DECISION_TEXT.none}</Label> : null}
+        {singleDecision ? decisionLabel(singleDecision, isOwner) : decisions.length === 0 && !isOwner && ownerPresent ? <Label>{DECISION_TEXT.none}</Label> : null}
       </div>
       <Meta
         items={[
@@ -170,17 +169,14 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
 }
 
 /**
- * 결정의 상태 표시(카드 머리 오른쪽). 승인되면 선형 체크 "승인됨 · BM-xxxx"(판례 링크), 승인 전이면 "AI 초안 · 아직 확정 아님"처럼
- * 출처와 확정 전임을 한 Label로. 결정권자가 고치는 결정은 본문이 상태를 말하므로 머리에 두지 않는다.
+ * 결정의 상태 표시(카드 머리 오른쪽). 승인 전이면 "AI 초안 · 아직 확정 아님"처럼 출처와 확정 전임을 한 Label로.
+ * 승인된 결정(본문 위 선형 체크 "승인됨 · BM-xxxx")과 결정권자가 고치는 결정(본문이 상태를 말함)은 머리에 두지 않는다.
  */
-function decisionLabel(decision: Decision, view: MeetingView, precedents: PrecedentListItem[] | null, isOwner: boolean, fallbackCode: string | null = null) {
-  const code = decision.status === "approved" ? precedentCodeOf(decision, view.timeline, precedents) ?? fallbackCode : null;
-  if (decision.status === "approved") {
-    return <ApprovedMark code={code} href={code ? casebookPath(code) : undefined} extra={decision.evidenceChanged ? "근거 변경됨" : null} />;
-  }
-  if (isOwner) return null;
+function decisionLabel(decision: Decision, isOwner: boolean) {
+  // 승인된 결정은 본문의 결정 문장 바로 위에 승인 표시가 있다(같은 표시를 머리에 두 번 두지 않는다).
+  if (decision.status === "approved" || isOwner) return null;
   if (decision.status === "draft") return <Label tone="attention">{draftLabelText(decision)}</Label>;
-  return <ApprovalStatus status={decision.status} evidenceChanged={decision.evidenceChanged} code={code} />;
+  return <ApprovalStatus status={decision.status} evidenceChanged={decision.evidenceChanged} />;
 }
 
 interface DecisionBlockProps {
@@ -225,7 +221,7 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
   // 이 결정에 연결할 수 있는 항목: 이 결정의 항목 + 다른 결정에 연결되지 않은 항목
   const others = coveredByLive(decisions.filter((d) => d.id !== decision.id));
   const available = divergences.filter((d) => decision.divergenceIds.includes(d.id) || (!others.all && !others.ids.has(d.id)));
-  const label = multiple ? decisionLabel(decision, view, precedents, isOwner, approved) : null;
+  const label = multiple ? decisionLabel(decision, isOwner) : null;
   // 남은 것: 반영되지 않은 후속 작업, 이 결정에 걸린 열린 이의(있을 때만)
   const actions = view.actions.filter((x) => x.decisionId === decision.id);
   const unreflected = actions.filter((x) => x.status !== "reflected").length;

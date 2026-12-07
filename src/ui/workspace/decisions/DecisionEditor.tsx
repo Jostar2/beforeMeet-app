@@ -6,7 +6,7 @@
 // - 사람이 고치는 중: 한 열 양식(선택 칸은 "더 적기"로 접음) → 저장 → 승인(저장하지 않은 내용이 있으면 잠기고 이유).
 import { Check, FilePen, PenLine, Save } from "lucide-react";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { refKey } from "@/domain/ids";
 import type { AgendaItem, Decision, Divergence } from "@/domain/types";
 import type { AiRunView, MeetingView, PrecedentListItem } from "@/domain/view-types";
@@ -190,7 +190,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
     reviewAt: orNull(form.reviewAt),
     appliesWhen: orNull(form.appliesWhen),
     supersedes: orNull(form.supersedes),
-    }); setEditing(false); }, "저장했습니다.");
+    }); if (decision?.status === "draft" && form.statement.trim()) focusAfter.current = "read"; setEditing(false); }, "저장했습니다.");
   };
 
   // AI 초안은 고른 항목 가운데 내용 결정 항목에 대해서만 받는다(알림·목적·결정권자 항목은 서버가 받지 않는다).
@@ -221,6 +221,23 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   // 적는 동안 서버 판이 바뀌었으면 양식을 연다.
   const preview = !!decision && decision.status === "draft" && !!decision.statement.trim()
     && !editing && !dirty && !remoteChanged && !decision.evidenceChanged && !staleBasis;
+  const statementId = decision ? `decision-statement-${decision.id}` : `decision-statement-new-${agenda.id}`;
+
+  // 읽기 ↔ 양식을 바꾸면 누른 버튼이 사라진다. 바뀐 화면이 그려진 직후 한 번, 포커스가 body에 있을 때만
+  // 고쳐 쓰기 → 결정 칸, 저장·고치기 취소 → 초안 결정 문장으로 옮긴다.
+  const previewHeading = useRef<HTMLHeadingElement>(null);
+  const focusAfter = useRef<"edit" | "read" | null>(null);
+  const openEdit = () => { focusAfter.current = "edit"; setEditing(true); };
+  const cancelEdit = () => { focusAfter.current = "read"; setForm(base); setRemoteChanged(false); setEditing(false); };
+  useEffect(() => {
+    const want = focusAfter.current;
+    if (!want || (want === "edit") === preview) return;
+    focusAfter.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    if (want === "edit") document.getElementById(statementId)?.focus();
+    else previewHeading.current?.focus();
+  });
 
   // 맨 위 한 줄: 지금 상태 + 다음 행동
   let next: { status: string; detail: ReactNode; action?: ReactNode };
@@ -259,7 +276,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
       busy={busy === "approve"}
       confirming={confirming}
       setConfirming={setConfirming}
-      edit={preview ? <Button icon={<PenLine size={14} aria-hidden="true" />} onClick={() => setEditing(true)}>{DECISION_TEXT.edit}</Button> : null}
+      edit={preview ? <Button icon={<PenLine size={14} aria-hidden="true" />} onClick={openEdit}>{DECISION_TEXT.edit}</Button> : null}
       statusMenu={statusItems.length > 0 ? <Overflow label={`결정 상태 바꾸기: ${agenda.question}`} items={statusItems} align="start" /> : null}
       onApprove={async () => {
         setBusy("approve");
@@ -288,7 +305,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
     return (
       <div className={styles.editor}>
         {run ? <RunStatus run={run} onRetry={canAskDraft ? () => void requestDraft() : undefined} retrying={busy === "draft"} /> : null}
-        <DecisionRead decision={decision} divergences={divergences} people={people} view={view} supersedesCode={supersedesCode} remaining={remaining} />
+        <DecisionRead decision={decision} divergences={divergences} people={people} view={view} supersedesCode={supersedesCode} remaining={remaining} headingRef={previewHeading} />
         {liveMessage}
         {approvePanel}
       </div>
@@ -310,7 +327,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
       ) : null}
 
       <form className={styles.form} onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
-        <TextArea id={decision ? `decision-statement-${decision.id}` : `decision-statement-new-${agenda.id}`} label="결정" hint="무엇을 고르는지 한 문장으로. 승인하려면 필요합니다." rows={2} maxLength={4000} value={form.statement} onChange={(e) => set("statement", e.target.value)} />
+        <TextArea id={statementId} label="결정" hint="무엇을 고르는지 한 문장으로. 승인하려면 필요합니다." rows={2} maxLength={4000} value={form.statement} onChange={(e) => set("statement", e.target.value)} />
         <TextArea label="이유" hint="회의 목적에 비춰 왜 이것인지. 승인하려면 필요합니다." rows={3} maxLength={4000} value={form.rationale} onChange={(e) => set("rationale", e.target.value)} />
 
         <Collapsible
@@ -377,7 +394,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
           </Button>
           {/* 고쳐 쓰기를 닫으면 적던 내용을 버리고 저장된 초안 읽기로 돌아간다 */}
           {editing && decision?.status === "draft" && decision.statement.trim() && !decision.evidenceChanged && !staleBasis ? (
-            <Button variant="ghost" onClick={() => { setForm(base); setRemoteChanged(false); setEditing(false); }}>{DECISION_TEXT.cancelEdit}</Button>
+            <Button variant="ghost" onClick={cancelEdit}>{DECISION_TEXT.cancelEdit}</Button>
           ) : null}
           <span className={styles.muted}>{dirty ? "저장하지 않은 내용이 있습니다." : decision ? "저장됨" : ""}</span>
         </div>

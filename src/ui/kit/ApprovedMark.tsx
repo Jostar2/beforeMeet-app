@@ -22,7 +22,7 @@ export function ApprovedMark({ code, href, extra, className }: ApprovedMarkProps
       <span>승인됨</span>
       {code ? (
         <>
-          <span aria-hidden="true" className={styles.sep}>·</span>
+          {" "}<span aria-hidden="true" className={styles.sep}>·</span>{" "}
           {href ? <Link href={href} className={styles.code}>{code}</Link> : <span className={styles.code}>{code}</span>}
         </>
       ) : null}

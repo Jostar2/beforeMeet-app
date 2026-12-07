@@ -3,7 +3,7 @@
 // 구조: 머리(판례집 / 코드 → 질문 → 상태 1개) → 본문 한 열(DocColumn, 결정부터 MADR 순서, 빈 칸은 그리지 않음. 사례마다 역할별 답은 접힘)
 //       + 오른쪽 속성 열(PropertyPanel: 결정권자·승인 시각·회의·작성·분류·작업반영·대체 관계·근거 변경·내보내기). 좁으면 본문 아래로.
 // 판례 내용은 사용자가 쓴 글이다. JSX 텍스트로만 그린다(HTML로 해석하지 않는다).
-import { ArrowLeft, ArrowRight, Download, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Download } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
@@ -11,8 +11,11 @@ import type { PrecedentDetail } from "@/domain/view-types";
 import { getPrecedent, getPrecedentMarkdown, isApiError } from "../api";
 import { casebookPath, formatDate, formatDateTime, personShort } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
+import { ApprovedMark } from "../kit/ApprovedMark";
 import { Button } from "../kit/Button";
 import { EmptyState } from "../kit/EmptyState";
+import { FailureNote } from "../kit/FailureNote";
+import { Skeleton } from "../kit/Skeleton";
 import { Collapsible } from "../kit/Collapsible";
 import { DocColumn } from "../kit/DocColumn";
 import { StateLabel } from "../kit/Label";
@@ -20,7 +23,7 @@ import { Meta } from "../kit/Meta";
 import { DecisionOriginTag } from "../kit/OriginTag";
 import { PageHeader } from "../kit/PageHeader";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
-import { ACTION_STATUS_LABEL, ANSWER_STANCE_LABEL, CATEGORY_LABEL, DECISION_ORIGIN_LABEL, PRECEDENT_STATUS_LABEL, ROUTE_LABEL } from "../labels";
+import { ACTION_STATUS_LABEL, ANSWER_STANCE_LABEL, CATEGORY_LABEL, DECISION_ORIGIN_LABEL, DECISION_TEXT, PRECEDENT_STATUS_LABEL, ROUTE_LABEL } from "../labels";
 import { useSavedLinks, type SavedLink } from "../store";
 import { DEMO_TEXT } from "../labels";
 import { AppShell } from "../kit/AppShell";
@@ -29,9 +32,6 @@ import { SyntheticMark } from "../demo/SyntheticMark";
 import { accessErrorMessage, downloadText, firstAcceptedToken, NoValidLinkError, useHydrated } from "./access";
 import buttonStyles from "../kit/Button.module.css";
 import styles from "./Precedent.module.css";
-
-/** 결정 문장을 28px로 두는 최대 글자 수(넘으면 20px, 800px 열에서 두 줄 안쪽) */
-const STATEMENT_LARGE_MAX = 60;
 
 const secondaryLink = [buttonStyles.button, buttonStyles.secondary, buttonStyles.small].join(" ");
 
@@ -92,22 +92,23 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
     return (
       <>
         <PageHeader title={code} eyebrow="판례" />
-        <p className={styles.muted} role="status">판례를 불러오는 중입니다.</p>
+        <Skeleton shape="doc" label="판례를 불러오는 중입니다." />
       </>
     );
   }
   if (load.state === "error") {
+    // 찾지 못함·링크 없음은 다시 불러와도 같다(다시 시도 없이 판례집으로). 그 밖의 실패만 다시 불러오기.
     return (
       <>
         <PageHeader title={code} eyebrow="판례" />
-        <Alert
-          tone="error"
+        <FailureNote
           title={load.kind === "not-found" ? "판례를 찾지 못했습니다" : load.kind === "no-link" ? "판례집을 열 수 있는 링크가 없습니다" : "판례를 불러오지 못했습니다"}
-          action={load.kind === "other" ? <Button size="sm" onClick={() => { setLoad({ state: "loading" }); setRetry((n) => n + 1); }}>다시 불러오기</Button> : undefined}
-        >
-          {load.message}
-        </Alert>
-        <p>{back}</p>
+          cause={load.message}
+          retryable={load.kind === "other"}
+          retryLabel="다시 불러오기"
+          onRetry={() => { setLoad({ state: "loading" }); setRetry((n) => n + 1); }}
+          action={back}
+        />
       </>
     );
   }
@@ -116,10 +117,10 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
 }
 
 /** 본문 한 칸: h2 + 내용. 내용이 없으면 그리지 않는다(빈 영역을 만들지 않는다, ui-rules 1절). */
-function Block({ title, children }: { title: string; children?: ReactNode }) {
+function Block({ title, children, id }: { title: string; children?: ReactNode; id?: string }) {
   if (children === null || children === undefined || children === false || children === "") return null;
   return (
-    <section className={styles.block}>
+    <section className={styles.block} id={id}>
       <h2>{title}</h2>
       {children}
     </section>
@@ -176,27 +177,40 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
           {detail.evidenceChanged ? (
             <Alert tone="warn" title="승인 뒤 근거가 바뀌었습니다">이 기록은 승인 시점의 내용입니다. 변경된 입장을 반영하려면 새 결정으로 이 판례를 대체해 주세요.</Alert>
           ) : null}
+          {/* 결정 위계(결정 탭과 같음): 승인 표시 → 결정 문장(이 화면의 가장 큰 글자 28/700, 화면 제목인 질문은 20) → 이유 → 결정 경로 → 근거 연결 */}
           <section className={styles.summary} aria-labelledby="precedent-decision">
-            <h2 id="precedent-decision" className={styles.decisionLabel}><ShieldCheck size={18} aria-hidden="true" />승인된 결정</h2>
-            {/* 결정 문장이 이 화면의 가장 큰 글자(28/700, 화면 제목인 질문은 20). 60자를 넘으면 20/700 */}
-            <p className={d.statement.length > STATEMENT_LARGE_MAX ? styles.statementLong : styles.statement}>{d.statement}</p>
+            <h2 id="precedent-decision" className="sr-only">승인된 결정</h2>
+            <p className={styles.decisionLabel}><ApprovedMark code={detail.code} /></p>
+            <p className={styles.statement}>{d.statement}</p>
             {d.rationale && d.rationale.trim() ? (
-              <>
-                <h2 className={styles.summaryName}>이유</h2>
-                <p className={styles.text}>{d.rationale}</p>
-              </>
+              <p className={styles.rationale}><span className={styles.rationaleKey}>{DECISION_TEXT.reason}</span>{d.rationale}</p>
             ) : null}
             {/* 결정 경로: AI는 초안까지, 확정은 결정권자(사람)의 승인 */}
             <ol className={styles.trail} aria-label="결정 경로">
-              <li className={styles.trailStep}>{DECISION_ORIGIN_LABEL[d.origin]}</li>
+              <li className={styles.trailStep}><span className={styles.trailKey}>작성</span>{DECISION_ORIGIN_LABEL[d.origin]}</li>
               <li className={styles.trailStep}>
                 <ArrowRight size={14} className={styles.trailArrow} aria-hidden="true" />
+                <span className={styles.trailKey}>확정</span>
                 <span><span className={styles.strong}>{personShort(s.owner.name, s.owner.roleLabel)} 승인</span><span className={styles.muted}> · {formatDateTime(s.approvedAt)}</span></span>
               </li>
             </ol>
+            {/* 근거 연결: 이 결정이 기대는 갈린 지점·사례·역할별 답의 수(아래 각 칸으로 이어진다) */}
+            {s.divergences.length > 0 || s.cases.length > 0 ? (
+              <Meta items={[
+                <span key="k" className={styles.strong}>{DECISION_TEXT.basisTitle}</span>,
+                s.divergences.length > 0 ? <a key="d" href="#precedent-divergences" className={styles.link}>{DECISION_TEXT.basisDivergence} {s.divergences.length}</a> : null,
+                s.cases.length > 0 ? <a key="c" href="#precedent-cases" className={styles.link}>사례 {s.cases.length} · 역할별 답 {s.cases.reduce((n, c) => n + c.answers.length, 0)}</a> : null,
+              ]} />
+            ) : null}
+            {detail.supersedesCode || detail.supersededByCode ? (
+              <Meta items={[
+                detail.supersedesCode ? <span key="s">이 판례가 대체한 판례 {codeLink(detail.supersedesCode)}</span> : null,
+                detail.supersededByCode ? <span key="b">이 판례를 대체한 판례 {codeLink(detail.supersededByCode)}</span> : null,
+              ]} />
+            ) : null}
           </section>
 
-          <Block title="사례와 역할별 답">
+          <Block title="사례와 역할별 답" id="precedent-cases">
             {s.cases.length > 0 ? (
               <ol className={styles.cases}>
                 {s.cases.map((c, i) => (
@@ -227,7 +241,7 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
             ) : null}
           </Block>
 
-          <Block title="갈린 지점">
+          <Block title="갈린 지점" id="precedent-divergences">
             {s.divergences.length > 0 ? (
               <ul className={styles.list}>
                 {s.divergences.map((v, i) => (
