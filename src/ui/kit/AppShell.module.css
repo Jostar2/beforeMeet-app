@@ -8,7 +8,8 @@
 .frame { display: grid; min-height: calc(100vh - var(--sticky-top)); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; grid-template-areas: "nav" "main" "aside"; }
 .sidebar { grid-area: nav; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 20px 24px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .brand { display: inline-flex; align-items: center; width: fit-content; padding: 4px 0; color: var(--ink); border-radius: var(--radius-sm); }
-.brand svg { width: 155px; height: auto; }
+.brand .wordmark { width: 155px; height: auto; }
+.brand .symbol { display: none; width: 36px; height: auto; }
 .brandNote { display: none; color: var(--muted); font-size: var(--text-meta); }
 .navGroups { display: flex; flex: 1 1 auto; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .navLabel { display: none; }
@@ -22,15 +23,19 @@
 .main { grid-area: main; min-width: 0; padding: 32px 24px 64px; outline: none; }
 .mainInner { max-width: 1120px; margin: 0 auto; display: grid; gap: 24px; min-width: 0; }
 .aside { grid-area: aside; min-width: 0; padding: 24px; border-top: 1px solid var(--line); }
+/* 좁은 화면(E4 3차): 로고 기호 + 메뉴 세 개(내 회의·판례집·설정)를 한 줄에. 누름 영역 44px, 메뉴 이름은 보이는 글자 그대로. */
 @media (max-width: 540px) {
-  .sidebar { padding: 16px 20px 8px; gap: 12px; }
-  .brand svg { width: 145px; }
-  .navGroups { flex-basis: 100%; }
-  .navLink { gap: 8px; padding: 10px 12px; }
+  .sidebar { flex-wrap: nowrap; padding: 8px 20px; gap: 8px; }
+  .brand { flex: none; padding: 4px; margin-left: -4px; }
+  .brand .wordmark { display: none; }
+  .brand .symbol { display: block; }
+  .navGroups { flex: 1 1 auto; justify-content: flex-end; gap: 4px; }
+  .navList { gap: 4px; }
+  .navLink { gap: 6px; padding: 10px; }
   .main { padding: 28px 20px 48px; }
   .mainInner { gap: 24px; }
 }
-@media (max-width: 359px) { .main { padding-inline: 16px; } .sidebar { padding-inline: 16px; } .navLink { padding-inline: 10px; } }
+@media (max-width: 359px) { .main { padding-inline: 16px; } .sidebar { padding-inline: 16px; } .navLink { padding-inline: 8px; } .navLink svg { display: none; } }
 @media (min-width: 900px) {
   .frame { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); grid-template-rows: 1fr auto; grid-template-areas: "nav main" "nav aside"; }
   .sidebar { position: sticky; top: var(--sticky-top); align-self: start; height: calc(100vh - var(--sticky-top)); flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 30px 16px 20px; border-bottom: 0; border-right: 1px solid var(--line-subtle); overflow-y: auto; }
