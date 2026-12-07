@@ -1,13 +1,11 @@
-/* 체험 안내: 상자 없이 탭 맨 위 "지금 상태 + 다음 행동" 바로 위에 붙는 한 줄(진행 표시 + 단계 이름, 아래 설명). */
+/* 체험 안내: 상자 없이 탭 맨 위 "지금 상태 + 다음 행동" 바로 위에 붙는 한 줄("체험 n/5 · 할 일 한 문장" + 버튼). 좁으면 버튼이 아래로. */
 .guide {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-width: 0;
-  margin-bottom: var(--space-3); padding: 0 var(--space-1);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); min-width: 0; min-height: 32px;
+  margin-bottom: var(--space-2); padding: 0 var(--space-1);
 }
-.text { display: grid; gap: 2px; flex: 1 1 260px; min-width: 0; }
-.title { color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.line { flex: 1 1 260px; min-width: 0; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .progress { color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
 .sep { color: var(--muted); font-weight: var(--weight-regular); }
-.detail { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
 /* 마친 뒤: 다른 단계처럼 상자 없는 띠. 왼쪽 두 줄(제목 + 접힌 줄 "지나온 단계" / 실제 회의 안내 한 줄), 오른쪽 행동(좁으면 줄바꿈).
    펼친 지나온 단계는 DOM에서 행동 뒤라 띠 맨 아래에 온다(CSS order로 순서를 바꾸지 않는다). 행동은 아래 카드 오른쪽 끝에 맞춘다. */

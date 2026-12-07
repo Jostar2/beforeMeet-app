@@ -1,6 +1,7 @@
 "use client";
-// 작업공간 머리(문서 머리처럼 낮게): 경로·회의 제목(20/700, 문서 제목 역할)·주 상태 1개 → 메타 한 줄(나 · 일시 · 여는 사람 · 갱신 · AI 안내)
-// → 목적 한 줄(없으면 coral "목적 미정"). 그 아래 단계(준비→비교→결정)와 탭은 한 덩어리(StageRail + Tabs)로 Workspace가 그린다.
+// 작업공간 머리(한 줄): 경로·회의 제목(20/700, 문서 제목 역할)·주 상태 1개·"회의 정보" 펼침 | AI 기본법 안내 | ⋯.
+// 메타(나 · 여는 사람 · 일시 · 갱신)와 목적은 모든 폭에서 "회의 정보"를 누르면 펼친다. 목적이 없으면 coral "목적 미정"은 늘 보인다.
+// AI 기본법 안내는 접지 않는다(넓으면 제목 줄 오른쪽, 좁으면 제목 줄 아래 한 줄). 그 아래 단계(준비→비교→결정)와 탭은 한 덩어리(StageRail + Tabs)로 Workspace가 그린다.
 // 명세: docs/spec/screens.md "/p/[token]", 규칙: docs/spec/ui-rules.md 5·7·8·11절.
 // 지금 새로 고침, 회의 편집(여는 사람), 내 링크 새로 받기(참석자)는 제목 줄 오른쪽 ⋯ 메뉴("회의 동작") 하나에 둔다.
 import Link from "next/link";
@@ -16,7 +17,6 @@ import { Alert } from "../kit/Alert";
 import { StateLabel, type StateTone } from "../kit/Label";
 import { Meta } from "../kit/Meta";
 import { Overflow, type OverflowItem } from "../kit/Overflow";
-import { TooltipText } from "../kit/Tooltip";
 import { OWN_LINK_BUTTON, OwnLinkRotateDialog } from "./OwnLink";
 import { INTENT_ADD_AGENDA, INTENT_ADD_PERSON, INTENT_EDIT_MEETING } from "./overview/intents";
 import type { TabProps } from "./types";
@@ -68,7 +68,7 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
   const [exportError, setExportError] = useState<string | null>(null);
   const organizer = view.participants.find((p) => p.isOrganizer);
   const goal = meeting.goal?.trim() ?? "";
-  // 좁은 화면(540px 이하)에서는 메타·목적을 "회의 정보" 한 줄로 접는다(누르면 펼침, 정보는 그대로). 넓으면 늘 펼쳐 있다.
+  // 메타·목적은 "회의 정보"로 접는다(누르면 펼침, 정보는 그대로). 머리를 한 줄로 두어 탭 내용이 화면 위쪽에서 시작하게 한다.
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsId = useId();
 
@@ -108,13 +108,17 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
             <span className={styles.breadcrumb}><Link href="/">내 회의</Link><ChevronRight size={12} aria-hidden="true" /></span>
             <h1 className={styles.title}>{meeting.title}</h1>
             <StateLabel tone={phaseTone(view.readiness.phase)} title="회의 단계">{PHASE_LABEL[view.readiness.phase]}</StateLabel>
+            {/* 목적은 "회의 정보" 안(전문). 없으면 접지 않고 여기 늘 보인다. */}
+            {goal ? null : <p className={styles.noGoal}>목적 미정</p>}
             <button type="button" className={styles.detailsToggle} aria-expanded={detailsOpen} aria-controls={detailsId} onClick={() => setDetailsOpen((v) => !v)}>
               <ChevronRight size={14} className={styles.detailsChevron} aria-hidden="true" />{FRAME_TEXT.headDetails}
             </button>
           </div>
+          {/* AI 기본법 안내는 어느 폭에서도 첫 화면에 보인다(넓으면 이 줄 오른쪽, 좁으면 제목 줄 아래) */}
+          <p className={styles.aiLaw}>{FRAME_TEXT.aiLaw}</p>
           <div className={styles.headActions}><Overflow label="회의 동작" items={items} size="md" /></div>
         </div>
-        <div id={detailsId} className={styles.headDetails} data-open={detailsOpen || undefined}>
+        <div id={detailsId} className={styles.headDetails} hidden={!detailsOpen}>
           <Meta
             className={styles.headMeta}
             items={[
@@ -123,15 +127,10 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
               organizer && organizer.id !== me.participantId ? <span key="org">여는 사람 {organizer.name}</span> : null,
               meeting.scheduledAt ? <span key="when"><span className="sr-only">일시 </span>{formatDateTime(meeting.scheduledAt)}</span> : null,
               onReload ? <Refreshed key="refresh" loadedAt={loadedAt} /> : null,
-              <span key="ai-law" className={styles.aiLawWide}>{FRAME_TEXT.aiLaw}</span>,
             ]}
           />
-          {goal
-            ? <p className={styles.goalText}><TooltipText title={goal} describe={false}><span className={styles.goalKey}>목적</span> {goal}</TooltipText></p>
-            : <p className={styles.noGoal}>목적 미정</p>}
+          {goal ? <p className={styles.goalText}><span className={styles.goalKey}>목적</span> {goal}</p> : null}
         </div>
-        {/* AI 기본법 안내는 좁은 화면에서도 접지 않는다(넓은 화면에서는 메타 줄 끝, 둘 중 하나만 그려진다) */}
-        <p className={styles.aiLawNarrow}>{FRAME_TEXT.aiLaw}</p>
       </header>
       {me.isOrganizer ? null : <OwnLinkRotateDialog open={rotating} view={view} token={token} send={send} onClose={() => setRotating(false)} />}
     </>

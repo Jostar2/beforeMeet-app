@@ -1,5 +1,5 @@
 "use client";
-// 체험 안내(다음 할 일): 작업공간 탭 내용 맨 위, 그 탭의 "지금 상태 + 다음 행동" 바로 위에 "체험 n/5"와 한 줄 설명을 둔다.
+// 체험 안내(다음 할 일): 작업공간 탭 내용 맨 위, 그 탭의 "지금 상태 + 다음 행동" 바로 위에 한 줄("체험 n/5 · 할 일 한 문장" + 버튼)로 둔다.
 // 단계는 뷰의 실제 상태로만 정한다(demoProgress). 다음 행동이 다른 탭에 있으면 그 탭으로 옮기는 버튼이 되고,
 // 이 탭에 있으면 그 탭의 기존 다음 행동 버튼을 쓴다(체험 전용 명령을 만들지 않는다). 아래에 가려진 버튼이면 "바로 가기"로 스크롤한다.
 import Link from "next/link";
@@ -130,15 +130,13 @@ export function DemoGuide({ view, token, tab, navigate }: { view: MeetingView; t
   }
   return (
     <section tabIndex={-1} className={styles.guide} aria-label={DEMO_TEXT.guideLabel} data-demo-step={p.step} data-demo-key={p.key ?? undefined}>
-      <div className={styles.text} aria-live="polite" aria-atomic="true">
-        <p className={styles.title}>
-          <span className={styles.progress} aria-hidden="true">{DEMO_TEXT.progress(p.step, p.total)}</span>
-          <span className="sr-only">{`${DEMO_TEXT.guideLabel} ${DEMO_TEXT.progressSpoken(p.step, p.total)}, `}</span>
-          <span aria-hidden="true" className={styles.sep}> · </span>
-          {title}
-        </p>
-        <p className={styles.detail}>{detailOf(p)}</p>
-      </div>
+      {/* 한 줄: "체험 n/5 · 할 일 한 문장" + 버튼. 단계 이름은 화면 낭독기에만 읽힌다(탭 머리 큰 문장과 같은 말을 거듭 보이지 않는다). */}
+      <p className={styles.line} aria-live="polite" aria-atomic="true">
+        <span className={styles.progress} aria-hidden="true">{DEMO_TEXT.progress(p.step, p.total)}</span>
+        <span className="sr-only">{`${DEMO_TEXT.guideLabel} ${DEMO_TEXT.progressSpoken(p.step, p.total)}, ${title}: `}</span>
+        <span aria-hidden="true" className={styles.sep}> · </span>
+        {detailOf(p)}
+      </p>
       {action ? <div className={styles.action}>{action}</div> : null}
     </section>
   );

@@ -2,7 +2,9 @@
 .lead { display: grid; gap: var(--space-3); min-width: 0; }
 .main { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3) var(--space-5); min-width: 0; }
 .text { display: grid; gap: var(--space-1); flex: 1 1 420px; min-width: 0; max-width: var(--doc-w); }
-.eyebrow { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+/* 맥락: 설명 줄 맨 앞(설명과 같은 크기, 굵게) */
+.eyebrow { color: var(--ink); font-weight: var(--weight-strong); }
+.sep { color: var(--muted); }
 .title {
   min-width: 0; color: var(--ink); font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-title); overflow-wrap: anywhere; text-wrap: balance;

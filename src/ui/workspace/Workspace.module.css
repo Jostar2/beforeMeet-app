@@ -2,50 +2,57 @@
 .loading { min-width: 0; }
 
 /*
- * 작업공간 머리(ui-rules 11절): 경로·회의 제목(20/700, 문서 제목)·주 상태 → 메타 한 줄 → 목적 한 줄. 그 아래 단계와 탭이 한 덩어리.
- * 1440×900에서 화면 위(띠 포함)부터 탭 아래까지 220px 이하. 이 화면의 큰 글자(28/700)는 탭 맨 위 큰 문장(StageLead) 하나다.
+ * 작업공간 머리(ui-rules 11절, E4 3차): 한 줄. [경로·회의 제목(20/700, 문서 제목)·주 상태·"회의 정보"] [AI 기본법 안내] [⋯].
+ * 메타·목적은 모든 폭에서 "회의 정보"를 누르면 펼친다. 이 화면의 큰 글자(28/700)는 탭 맨 위 큰 문장(StageLead) 하나다.
  * 앱 셸의 본문 위 여백(36)과 격자 간격(24)은 다른 화면과 같게 두고, 이 화면에서만 머리 위와 머리-단계 사이를 당긴다.
  */
-.head { display: grid; gap: 2px; min-width: 0; margin-top: -16px; }
-.titleRow { display: flex; align-items: flex-start; gap: var(--space-2) var(--space-3); min-width: 0; }
-.titleFlow { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2); flex: 1 1 auto; min-width: 0; }
+.head { display: grid; gap: 2px; min-width: 0; margin-top: -24px; }
+/* 넓으면 [제목 흐름 | AI 안내 | ⋯] 한 줄, 좁으면 AI 안내가 제목 줄 아래 한 줄. 격자 영역으로 놓아 DOM 순서(제목 → 안내 → ⋯)는 그대로다. */
+.titleRow {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "flow law actions";
+  align-items: start; gap: 0 var(--space-3); min-width: 0;
+}
+.titleFlow { grid-area: flow; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-width: 0; min-height: 32px; }
 .breadcrumb { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap; }
 .breadcrumb a { color: var(--muted); text-decoration: none; }
 .breadcrumb a:hover { color: var(--coral-text); text-decoration: underline; }
 .title { min-width: 0; font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); overflow-wrap: anywhere; }
-/* ⋯ 버튼(44px)이 제목 줄(25px)을 늘리지 않게 */
-.headActions { flex: none; margin-block: -10px -9px; }
-/* 메타·목적(넓으면 늘 펼침). 좁은 화면(540px 이하)은 "회의 정보" 한 줄로 접고 누르면 펼친다. AI 기본법 안내는 늘 보인다. */
-.headDetails { display: grid; gap: 2px; min-width: 0; }
-.headMeta { min-width: 0; }
-.detailsToggle, .aiLawNarrow { display: none; }
+/* AI 기본법 안내: 접지 않는다. 넓으면 제목 줄 오른쪽(첫 줄 가운데에 맞춤), 좁으면 제목 줄 아래 한 줄. */
+.aiLaw { grid-area: law; padding-block: 7px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap; }
+/* ⋯ 버튼(44px)이 제목 줄(32px)을 늘리지 않게 */
+.headActions { grid-area: actions; flex: none; margin-block: -6px; }
+@media (max-width: 1279px) {
+  .titleRow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "flow actions" "law law"; }
+  .aiLaw { padding-block: 0; white-space: normal; }
+}
+/* "회의 정보"(모든 폭): 누르면 메타 한 줄과 목적 전문을 펼친다. */
 .detailsToggle {
-  align-items: center; gap: 2px; min-height: 32px; padding: 0 var(--space-2) 0 var(--space-1); border: 0; border-radius: var(--radius-sm);
+  display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 var(--space-2) 0 var(--space-1); border: 0; border-radius: var(--radius-sm);
   background: transparent; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta);
   transition: color var(--duration-hover) var(--ease-out), background-color var(--duration-hover) var(--ease-out);
 }
 .detailsToggle:hover { color: var(--ink); background: var(--surface-hover); }
 .detailsChevron { transition: transform var(--duration-hover) var(--ease-out); }
 .detailsToggle[aria-expanded="true"] .detailsChevron { transform: rotate(90deg); }
-.aiLawNarrow { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.headDetails { display: grid; gap: 2px; min-width: 0; padding-bottom: var(--space-1); }
+.headDetails[hidden] { display: none; }
+.headMeta { min-width: 0; }
 /* 좁은 화면: 회의 제목은 16/24(문서 제목). 경로는 바로 위 주 메뉴의 "내 회의"와 같아 숨긴다. */
 @media (max-width: 540px) {
   .title { font-size: var(--text-md); line-height: 24px; }
   .breadcrumb { display: none; }
-  .detailsToggle { display: inline-flex; }
-  .headDetails:not([data-open]) { display: none; }
-  .aiLawWide { display: none; }
-  .aiLawNarrow { display: block; }
 }
-/* 목적 한 줄: 길면 자른다(전문은 개요의 회의 정보) */
-.goalText { min-width: 0; max-width: var(--doc-w); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
+/* 목적 전문(회의 정보 안): 줄을 바꿔 다 보인다 */
+.goalText { min-width: 0; max-width: var(--doc-w); color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .goalKey { color: var(--ink); font-weight: var(--weight-strong); }
-.noGoal { color: var(--coral-text); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
+/* 목적이 없으면 접지 않고 제목 줄에 늘 보인다 */
+.noGoal { color: var(--coral-text); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); white-space: nowrap; }
 .refreshAgo { color: var(--muted); font-variant-numeric: tabular-nums; }
 
-/* 단계 + 탭(한 덩어리). 머리와 사이 12px. 탭 본문 폭은 --ws-body-w. */
-.tabs { min-width: 0; max-width: var(--ws-body-w); margin-top: -12px; }
-.tabs [role="tab"] { min-height: var(--control-h); }
+/* 단계 + 탭(한 덩어리). 머리와 사이 8px. 탭 본문 폭은 --ws-body-w. 탭은 40px(밀집 조작 32px 이상), 탭 내용 위 여백은 12px. */
+.tabs { min-width: 0; max-width: var(--ws-body-w); margin-top: -16px; }
+.tabs [role="tab"] { min-height: 40px; }
+.tabs [role="tabpanel"] { padding-top: var(--space-3); }
 /* 단계 탐색: 좁은 화면은 탭 위 한 줄(번호·이름, 현재 단계만 설명). 넓은 화면은 각 단계가 자기 탭들 위에 걸친다. */
 .stages { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0 var(--space-4); min-width: 0; }
 .stage {
@@ -72,7 +79,7 @@
 @media (min-width: 1100px) {
   .stages { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; gap: 0 4px; }
   /* contain: 단계 버튼의 글자 폭이 탭 칸을 넓히지 않는다(탭 간격 고르게, 선택 배경은 탭 글자 폭). 넘치는 글자는 오른쪽으로 보인다. */
-  .stage { grid-row: 1; align-self: end; contain: inline-size; overflow: visible; padding: 0 12px 4px; border-bottom: 2px solid var(--line-subtle); }
+  .stage { grid-row: 1; align-self: end; contain: inline-size; overflow: visible; min-height: 32px; padding: 0 12px; border-bottom: 2px solid var(--line-subtle); }
   .stageDetail { overflow: visible; }
   .stage:hover { border-bottom-color: var(--line-hover); }
   .stage[aria-current="step"] { border-bottom-color: var(--accent); }
