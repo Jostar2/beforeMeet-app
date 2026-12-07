@@ -34,7 +34,7 @@ test("키보드 포커스 자리(CPU 4배 감속): 확인 창으로 열면 연 �
     expect((await getView(request, demo.token)).cases.filter((c) => c.status === "draft")).toHaveLength(2);
 
     await page.goto(`${demo.link}?tab=cases`);
-    await expect(page.getByText("초안 2개 · 다음: 열어서 답 받기")).toBeVisible();
+    await expect(page.getByText("사례 초안 2개가 아직 열리지 않았습니다", { exact: true })).toBeVisible();
 
     // ① 맨 위 다음 행동 "열기" → 확인 창 "열기": 연 버튼 자리로 돌아온다(그 자리가 "답하기"가 된다).
     await press(page, page.getByRole("button", { name: "열기", exact: true }).first(), "맨 위 열기");

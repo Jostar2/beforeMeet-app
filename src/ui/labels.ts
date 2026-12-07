@@ -438,6 +438,9 @@ export const TRIAGE_TEXT = {
   /** 인용 묶음 펼치기: 접힌 나머지 인용과 카드 인용의 출처·본인 확정·시각 */
   detail: (hidden: number) => (hidden > 0 ? `근거 ${hidden}개 더 · 출처 보기` : "근거 출처 보기"),
   detailClose: "근거 접기",
+  /** 사례 탭 요지 한 줄의 펼치기: 인용 n개(없으면 분류·출처만) */
+  lineOpen: (n: number) => (n > 0 ? `근거 ${n}개 보기` : "분류·출처 보기"),
+  lineClose: "접기",
 } as const;
 
 /**
@@ -538,9 +541,16 @@ export const DECISION_TEXT = {
 } as const;
 
 /**
- * 사례 탭 머리(StageLead) 큰 문장 중 상태만 말하는 것(행동은 옆 주 버튼이 말한다, ui-rules 11절 "같은 말을 두 번 하지 않는다").
- * 공개된 사례가 있고 갈린 지점 찾기 전: "안건 1 · 사례 2개의 답이 한꺼번에 열렸습니다" + 주 버튼 "AI로 갈린 지점 찾기".
+ * 사례 탭 머리(StageLead) 큰 문장: 상태만 말한다. 행동은 옆 주 버튼이 말한다(ui-rules 11절 "같은 말을 두 번 하지 않는다").
+ * 예: "안건 1 · 사례 2개의 답이 한꺼번에 열렸습니다" + 주 버튼 "AI로 갈린 지점 찾기".
  */
 export const CASES_LEAD_TEXT = {
+  /** 사례가 아직 없음(주 버튼 "AI로 사례 만들기") */
+  noCases: (where: string) => `${where}아직 사례가 없습니다`,
+  /** 열지 않은 초안이 있음(주 버튼 "열기") */
+  drafts: (where: string, n: number) => `${where}사례 초안 ${n}개가 아직 열리지 않았습니다`,
+  /** 공개된 사례가 있고 갈린 지점 찾기 전(주 버튼 "AI로 갈린 지점 찾기") */
   revealed: (where: string, n: number) => `${where}사례 ${n}개의 답이 한꺼번에 열렸습니다`,
+  /** 분류할 갈린 지점 후보가 있음(주 버튼 "분류함으로 가기") */
+  candidates: (where: string, n: number) => `${where}갈린 지점 후보 ${n}개가 분류를 기다립니다`,
 } as const;

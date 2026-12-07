@@ -274,7 +274,7 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(board).toBeFocused();
     // 이 안건의 다음 행동은 탭 맨 위 한 줄(안건 안에 같은 버튼을 다시 두지 않는다).
     const panel = pm.page.getByRole("tabpanel");
-    await expect(panel.getByText(/^안건 1 · 사례 없음 · 다음: AI로 사례 만들기/)).toBeVisible();
+    await expect(panel.getByText("안건 1 · 아직 사례가 없습니다", { exact: true })).toBeVisible();
     await panel.getByRole("button", { name: "AI로 사례 만들기" }).first().click();
     await confirmAiRun(pm.page);
     await expect(board.getByText("사례 만들기 완료")).toBeVisible({ timeout: 20_000 });
@@ -285,7 +285,7 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     for (let i = 0; i < 2; i++) {
       if (i === 0) {
         // 첫 초안은 탭 맨 위 다음 행동으로 연다.
-        await expect(panel.getByText(/^안건 1 · 초안 2개 · 다음: 열어서 답 받기/)).toBeVisible();
+        await expect(panel.getByText("안건 1 · 사례 초안 2개가 아직 열리지 않았습니다", { exact: true })).toBeVisible();
         await panel.getByRole("button", { name: "열기", exact: true }).first().click();
       } else {
         // 하나를 열면 맨 위는 '답할 사례'가 된다. 남은 초안은 그 행을 펼쳐 연다.

@@ -8,7 +8,7 @@ import type { CaseView, MeetingView } from "@/domain/view-types";
 import { EmptyState } from "../../kit/EmptyState";
 import { Label } from "../../kit/Label";
 import { DIVERGENCE_STATUS_LABEL } from "../../labels";
-import { DivergenceCard } from "../triage/DivergenceCard";
+import { DivergenceLine } from "../triage/DivergenceCard";
 import styles from "./cases.module.css";
 import { RevealedRoles } from "./CaseRoles";
 import { answerColumns, caseSplits, personOf } from "./model";
@@ -39,12 +39,13 @@ export function RevealedAnswers({ view, c, title = "공개된 답", only, showSp
         <h4 id={titleId} className={styles.sectionTitle}>{title} <span className={styles.count}>{columns.length}명</span></h4>
       </div>
       {showSplits && splits.length > 0 ? (
-        // 갈린 지점 요지(E4 2차, 담당 B): 분류함과 같은 카드 언어(갈림 표시 · 분류 · 출처 → 갈림 문장 → 근거 인용 카드). 상자 없이 구분선.
+        // 갈린 지점 요지(E4 2차, 담당 B): 항목마다 "갈림/갈림 후보 + 문장" 한두 줄, 인용 카드는 "근거 n개 보기"로 펼친다
+        // (사례 탭은 답을 나란히 보는 곳이라 답 카드 줄이 멀리 밀리지 않게). 펼친 인용은 분류함 카드와 같은 인용 카드. 상자 없이 구분선.
         // 참석자에게는 서버가 수락된 것만 준다("갈림"). 여는 사람에게는 후보·보류도 "갈림 후보"로(보류는 상태 하나를 더).
         <ul className={styles.splits} aria-label="이 사례의 갈린 지점">
           {splits.map((d) => (
             <li key={d.id} className={styles.split}>
-              <DivergenceCard view={view} d={d} size="md" showAgenda={false}
+              <DivergenceLine view={view} d={d}
                 status={d.status === "snoozed" ? <Label>{DIVERGENCE_STATUS_LABEL.snoozed}</Label> : null}
                 meta={[d.participantIds.map((id) => { const p = personOf(view, id); return p.roleLabel ? `${p.roleLabel} ${p.name}` : p.name; }).join(" · ") || null]} />
             </li>

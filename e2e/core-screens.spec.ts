@@ -78,10 +78,17 @@ test("공개 뒤 갈린 지점: 근거로 인용된 답 칸에만 '갈림'이 �
 
     const toggle = split.locator("button[aria-expanded]").first();
     if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    // 요지 항목(바로 아래 li)은 2개. 각 항목 안에는 그 갈린 지점이 근거로 인용한 것만 인용 카드로 있다(1번: PM·백엔드의 공개된 답).
+    // 요지 항목(바로 아래 li)은 2개. 인용 카드는 접혀 있고 "근거 n개 보기"로 펼친다(이름에 어느 요지인지 들어 있다).
+    // 펼치면 그 갈린 지점이 근거로 인용한 것만 인용 카드로 있다(1번: PM·백엔드의 공개된 답).
     const splitItems = split.getByRole("list", { name: "이 사례의 갈린 지점" }).locator(":scope > li");
     await expect(splitItems).toHaveCount(2);
-    const firstQuotes = splitItems.filter({ hasText: "한 참석자만 아는 제약" }).getByRole("list", { name: "갈렸다고 본 근거" }).getByRole("listitem");
+    const firstItem = splitItems.filter({ hasText: "한 참석자만 아는 제약" });
+    const firstQuotes = firstItem.getByRole("list", { name: "갈렸다고 본 근거" }).getByRole("listitem");
+    await expect(firstQuotes, "접힌 요지에는 인용 카드가 보이지 않는다").toHaveCount(0);
+    const quoteToggle = firstItem.getByRole("button", { name: /^근거 2개 보기\s*: \[고정 응답\] 한 참석자만/ });
+    await expect(quoteToggle).toHaveAttribute("aria-expanded", "false");
+    await quoteToggle.click();
+    await expect(firstItem.getByRole("button", { name: /^접기\s*: / })).toHaveAttribute("aria-expanded", "true");
     await expect(firstQuotes).toHaveCount(2);
     await expect(firstQuotes.filter({ hasText: `${pm.roleLabel} · ${pm.name} · 공개된 답` })).toHaveCount(1);
     await expect(firstQuotes.filter({ hasText: `${backend.roleLabel} · ${backend.name} · 공개된 답` })).toHaveCount(1);
