@@ -399,8 +399,12 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await openTab(pm.page, "브리프");
     await pm.page.getByLabel("메모").fill("회의 첫 10분은 브리프를 읽습니다.");
     await pm.page.getByRole("button", { name: "게시", exact: true }).click();
+    // 게시 성공은 탭 머리 아래 한 줄(상자 없음), 조사는 판 번호에 맞춘다
     await expect(pm.page.locator("#brief-lead").getByText(/브리프 v1을 게시했습니다/)).toBeVisible();
     await expect(pm.page.getByText("게시본 v1").first()).toBeVisible();
+    // "회의에서 정할 것" 항목 제목은 이 화면의 한 메시지라 20/700. 준비도의 0인 줄(열린 이의 0)은 그리지 않는다
+    await expect(pm.page.locator('[aria-labelledby="brief-decide-title"] h3').first()).toHaveCSS("font-size", "20px");
+    await expect(pm.page.getByRole("list", { name: "준비도 지표" })).not.toContainText("열린 이의");
   });
 
   await test.step("참석자가 '회의에서 정할 것' 항목에 이의를 건다", async () => {

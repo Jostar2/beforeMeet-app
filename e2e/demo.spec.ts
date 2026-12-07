@@ -88,6 +88,8 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   const people = page.getByRole("list", { name: "참석자" });
   await expect(people.getByText("합성 예시")).toHaveCount(3);
   for (const name of SYNTHETIC_NAMES) await expect(people.getByRole("listitem").filter({ hasText: name })).toContainText("합성 예시");
+  // 참석자 행 앞의 역할 토큰(다른 탭과 같은 역할 톤): 4명 모두
+  await expect(people.locator("[data-role-tone]")).toHaveCount(4);
 
   // 체험에서 422가 나는 조작은 화면에 없다: 정렬 탭, 링크 보내기, 머리 ⋯의 안건·참석자 추가·내보내기, 참석자·안건 행 메뉴
   await expect(page.getByRole("tab", { name: /^정렬/ })).toHaveCount(0);

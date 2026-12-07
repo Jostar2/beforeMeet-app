@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import type { Divergence } from "@/domain/types";
 import type { AiRunView, RefView } from "@/domain/view-types";
 import { noticeStage } from "@/ui/workspace/stageNotice";
+import { BRIEF_TEXT, objectParticle } from "@/ui/labels";
 import { allClassified, briefNextOf, compareRunState, doneSummary, progressText, quoteSource, splitMarkOf, splitQuotes, triageProgress } from "@/ui/workspace/triage/model";
 
 const div = (over: Partial<Divergence>): Divergence => ({
@@ -101,4 +102,11 @@ test("noticeStage: 성공 알림을 둔 단계는 체험이 아니면 서버의 
   const view = (phase: "triage" | "briefed") => ({ readiness: { phase }, demo: null }) as never;
   assert.equal(noticeStage(view("triage")), "phase:triage");
   assert.notEqual(noticeStage(view("triage")), noticeStage(view("briefed")));
+});
+
+test("objectParticle·BRIEF_TEXT.published: 판 번호 받침에 맞춘 조사(0·1·3·6·7·8은 \"을\")", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12].map(objectParticle), ["을", "을", "를", "을", "를", "를", "을", "을", "을", "를", "을", "를"]);
+  assert.equal(BRIEF_TEXT.published(1), "브리프 v1을 게시했습니다. 참석자에게 이 판이 보입니다.");
+  assert.equal(BRIEF_TEXT.published(2), "브리프 v2를 게시했습니다. 참석자에게 이 판이 보입니다.");
+  assert.equal(BRIEF_TEXT.published(null), "브리프를 게시했습니다. 참석자에게 이 판이 보입니다.");
 });
