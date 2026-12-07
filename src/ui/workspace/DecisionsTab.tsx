@@ -55,7 +55,7 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
   const nextHasDraft = !!nextAgenda && view.decisions.some((d) => d.agendaId === nextAgenda.id && d.status === "draft" && d.statement.trim());
 
   const allDecided = decided === agenda.length;
-  // 체험을 마치면 틀이 이 위에 "체험을 마쳤습니다" 완료 카드를 둔다. 같은 말("모든 안건을 결정했습니다")을 거듭하지 않고
+  // 체험을 마치면 틀이 이 위에 "체험을 마쳤습니다" 완료 띠를 둔다. 같은 말("모든 안건을 결정했습니다")을 거듭하지 않고
   // 결정 문장이 화면 위쪽에 오도록 탭 머리를 그리지 않는다(실제 회의는 그대로 둔다).
   const showLead = !(view.demo && allDecided);
 

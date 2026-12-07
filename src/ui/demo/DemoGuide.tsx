@@ -3,7 +3,7 @@
 // 단계는 뷰의 실제 상태로만 정한다(demoProgress). 다음 행동이 다른 탭에 있으면 그 탭으로 옮기는 버튼이 되고,
 // 이 탭에 있으면 그 탭의 기존 다음 행동 버튼을 쓴다(체험 전용 명령을 만들지 않는다). 아래에 가려진 버튼이면 "바로 가기"로 스크롤한다.
 import Link from "next/link";
-import { ArrowRight, BookOpen, RotateCw } from "lucide-react";
+import { ArrowRight, BookOpen, Check, RotateCw } from "lucide-react";
 import type { MeetingView } from "@/domain/view-types";
 import { preferToken } from "../casebook/access";
 import { casebookPath, type WorkspaceTab } from "../format";
@@ -98,7 +98,7 @@ function jumpAfterFocus(targetId: string, followUp: string) {
 export function DemoGuide({ view, token, tab, navigate }: { view: MeetingView; token: string; tab: WorkspaceTab; navigate: TabProps["navigate"] }) {
   const p = demoProgress(view);
   if (!p) return null;
-  if (p.done) return <DemoDone p={p} token={token} />;
+  if (p.done) return <DemoDone p={p} token={token} tab={tab} />;
   const title = DEMO_TEXT.steps[p.step - 1];
   const move = guideMoveOf(p);
   // 개요의 "지금 상태 + 다음 행동"이 이미 같은 탭으로 보내면(서버 할 일 첫째) 같은 이동 버튼을 하나 더 두지 않는다.
@@ -136,21 +136,31 @@ export function DemoGuide({ view, token, tab, navigate }: { view: MeetingView; t
 }
 
 /**
- * 마친 뒤: 주 행동 "판례 보기"(이 회의의 토큰으로 연다), 보조 "처음부터 다시 체험".
- * 새 회의 안내는 관리자 여부에 맞춘다: 관리자면 새 회의 만들기 링크, 아니면 관리자가 만든다는 안내만(관리자 토큰 화면으로 보내지 않는다).
+ * 마친 뒤: 한 줄 띠 "체험 5/5 · 체험을 마쳤습니다" + 접힌 "거친 단계와 실제 회의"(펼치면 띠 아래로: 입장 제출 → … → 판례,
+ * 새 회의 안내는 관리자 여부에 맞춘다. 관리자면 새 회의 만들기 링크, 아니면 관리자가 만든다는 안내만) + 주 행동 "판례 보기"(이 회의의 토큰으로 연다),
+ * 보조 "처음부터 다시 체험". 정보는 그대로 두고 높이만 낮춰, 결정 탭에서 승인된 결정 문장이 화면 위쪽에 오게 한다.
+ * 결정 탭에서는 결정 카드(읽기 폭)와 같은 폭으로 둔다.
  */
-function DemoDone({ p, token }: { p: DemoProgress; token: string }) {
+function DemoDone({ p, token, tab }: { p: DemoProgress; token: string; tab: WorkspaceTab }) {
   const settings = useServerSettings();
   const { start, pending, error, clearError } = useDemoStart();
   const [first, ...rest] = p.precedentCodes;
   return (
-    <section tabIndex={-1} className={[styles.guide, styles.done].join(" ")} aria-labelledby="demo-done-title" data-demo-step="done">
-      <div className={styles.text}>
-        <p className={styles.progress}>{DEMO_TEXT.progress(p.total, p.total)}</p>
-        <h2 id="demo-done-title" className={styles.doneTitle}>{DEMO_TEXT.doneTitle}</h2>
-        <p className={styles.detail}>{DEMO_TEXT.doneDetail}</p>
-        {settings ? <p className={styles.detail}>{settings.admin ? DEMO_TEXT.doneNewMeeting : DEMO_TEXT.doneNeedsAdmin}</p> : null}
-      </div>
+    <section tabIndex={-1} className={[styles.guide, styles.done, tab === "decisions" ? styles.doneNarrow : ""].filter(Boolean).join(" ")} aria-labelledby="demo-done-title" data-demo-step="done">
+      <h2 className={styles.doneTitle}>
+        <Check size={16} strokeWidth={2.25} className={styles.doneIcon} aria-hidden="true" />
+        <span className={styles.progress}>{DEMO_TEXT.progress(p.total, p.total)}</span>
+        <span aria-hidden="true" className={styles.sep}> · </span>
+        <span id="demo-done-title">{DEMO_TEXT.doneTitle}</span>
+      </h2>
+      {/* 거친 단계와 새 회의 안내는 접힌 한 줄(펼치면 띠 아래로). 정보는 그대로 둔다. */}
+      <details className={styles.doneSteps}>
+        <summary>{DEMO_TEXT.doneStepsSummary}</summary>
+        <div className={styles.doneMore}>
+          <p className={styles.detail}>{DEMO_TEXT.doneDetail}</p>
+          {settings ? <p className={styles.detail}>{settings.admin ? DEMO_TEXT.doneNewMeeting : DEMO_TEXT.doneNeedsAdmin}</p> : null}
+        </div>
+      </details>
       <div className={styles.action}>
         {first ? (
           <Link href={casebookPath(first)} className={primaryLink} onClick={() => preferToken(token)}><BookOpen size={14} aria-hidden="true" />{DEMO_TEXT.donePrecedent(first)}</Link>

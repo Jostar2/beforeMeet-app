@@ -9,8 +9,21 @@
 .sep { color: var(--muted); font-weight: var(--weight-regular); }
 .detail { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
-/* 마친 뒤: 독립 객체라 1px 테두리 면 하나(그림자 없음). */
-.done { padding: var(--space-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-layer, 16px); }
-.doneTitle { margin: 2px 0 4px; color: var(--ink); font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
+/* 마친 뒤: 다른 단계처럼 상자 없는 한 줄 띠. 제목 · 접힌 "거친 단계와 실제 회의" · 행동이 한 줄(좁으면 줄바꿈).
+   상자를 두지 않아 결정 탭에서 승인된 결정 문장이 첫 화면 위쪽(1440×900에서 y 400 이하)에 온다. 행동은 아래 카드 오른쪽 끝에 맞춘다. */
+.done { row-gap: var(--space-1); padding-right: 0; }
+/* 결정 탭: 결정 카드(읽기 폭 --doc-w)와 같은 폭 */
+.doneNarrow { max-width: var(--doc-w); }
+.doneTitle { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); flex: 0 1 auto; min-width: 0; color: var(--ink); font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.doneTitle .progress { font-size: var(--text-md); line-height: 24px; }
+.doneIcon { flex: none; color: var(--success-text); }
+.doneSteps { flex: 1 1 auto; min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.doneSteps > summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--muted); font-weight: var(--weight-strong); }
+.doneSteps > summary:hover { color: var(--accent-text); }
+/* 펼치면 접힌 줄이 띠 한 줄을 차지하고 그 아래에 두 문장. 행동은 펼쳐도 오른쪽 끝에 그대로 둔다(자리가 튀지 않게). */
+.doneSteps[open] { order: 3; flex: 1 1 100%; }
+.done .action { margin-left: auto; }
+/* 위 여백: 접힌 줄의 포커스 테두리가 아래 글자를 덮지 않게 */
+.doneMore { display: grid; gap: 2px; padding: var(--space-1) 0 var(--space-1) var(--space-4); }
 @media (max-width: 420px) { .action { flex: 1 1 100%; } .action > * { flex: 1 1 auto; } }
 .doneError { flex: 1 1 100%; }

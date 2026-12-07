@@ -213,6 +213,8 @@ export const DEMO_TEXT = {
   /** 마친 뒤: 주 행동 "판례 보기", 보조 "처음부터 다시 체험". 새 회의 안내는 관리자 여부에 맞춘다(문장과 행동이 어긋나지 않게). */
   doneTitle: "체험을 마쳤습니다",
   doneDetail: "입장 제출 → 답을 비공개로 내기 → 한꺼번에 공개 → 갈린 지점 → 브리프 → 결정 → 판례까지 모두 거쳤습니다.",
+  /** 띠 안 접힌 줄 이름(펼치면 doneDetail과 새 회의 안내) */
+  doneStepsSummary: "거친 단계와 실제 회의",
   donePrecedent: (code: string) => `판례 ${code} 보기`,
   doneNewMeeting: "실제 회의는 '새 회의 만들기'에서 자료와 참석자를 넣어 시작합니다.",
   doneNeedsAdmin: "실제 회의는 관리자가 만들어 참석자에게 링크를 보냅니다.",
