@@ -26,6 +26,8 @@ import { RotateLinkDialog } from "./RotateLink";
 import { LINK_ONCE_NOTICE, useIssuedUrl } from "./SendLinks";
 import { formatKRW } from "@/domain/plan";
 import styles from "./Overview.module.css";
+import { isSynthetic } from "../../demo/model";
+import { SyntheticMark } from "../../demo/SyntheticMark";
 
 /** 새로 받은 링크(추가·재발급 뒤). 이 화면에서만 들고 있다. */
 interface FreshLink { participantId: string; name: string; url: string; kind: "added" | "rotated" }
@@ -112,14 +114,17 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
               key={p.id}
               id={p.id}
               title={`${p.name} · ${p.roleLabel}`}
-              meta={p.isOrganizer || isMe ? [p.isOrganizer ? "여는 사람" : null, isMe ? "나" : null] : undefined}
+              meta={p.isOrganizer || isMe || isSynthetic(view, p.id)
+                ? [p.isOrganizer ? "여는 사람" : null, isMe ? "나" : null, isSynthetic(view, p.id) ? <SyntheticMark key="synthetic" bare /> : null]
+                : undefined}
               status={p.submittedAt
                 ? <TooltipText className={styles.done} title={`제출 ${formatDateTime(p.submittedAt)}`}>입장 제출함</TooltipText>
                 : <span>제출 전</span>}
               onSelect={() => setPicked((x) => (x === p.id ? null : p.id))}
               selected={picked === p.id}
               className={styles.pickRow}
-              actions={isOrganizer ? <Overflow label={`${p.name} 참석자 동작`} items={menu(p)} /> : undefined}
+              // 체험 회의: 합성 참석자의 링크·정보·제외는 서버가 거부하고, 방문자 혼자라 링크를 다시 받을 일이 없다. 행 메뉴를 두지 않는다.
+              actions={isOrganizer && !view.demo ? <Overflow label={`${p.name} 참석자 동작`} items={menu(p)} /> : undefined}
             >
               {picked === p.id ? (
                 <span className={styles.rowDetail}>
@@ -134,7 +139,7 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
           );
         })}
       </List>
-      {isOrganizer ? <p className={styles.muted}>{participantPlanLine(view.plan)}</p> : null}
+      {isOrganizer && !view.demo ? <p className={styles.muted}>{participantPlanLine(view.plan)}</p> : null}
       <LiveRegion>
         {copied && copied !== "all" && !copied.startsWith("fresh-") ? <p className={styles.muted}>{copiedName ?? "참석자"} 링크를 복사했습니다.</p> : null}
         {copied?.startsWith("fresh-") ? <span className="sr-only">링크를 복사했습니다.</span> : null}
@@ -151,7 +156,7 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
           onSubmit={async (v) => { await send({ type: "update-participant", participantId: editingPerson.id, ...v }); setEditing(null); focusRowAction(editingPerson.id); }}
         />
       ) : null}
-      {adding && isOrganizer ? (
+      {adding && isOrganizer && !view.demo ? (
         <PersonForm
           id={INTENT_ADD_PERSON}
           title="참석자 추가"

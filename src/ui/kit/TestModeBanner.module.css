@@ -1,5 +1,5 @@
 .banner {
-  position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: 8px;
   height: var(--banner-h, 32px); padding: 0 var(--space-4); overflow: hidden;
   background: var(--attention-wash); color: var(--attention-text); border-bottom: 1px solid var(--attention-line);
   font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap;

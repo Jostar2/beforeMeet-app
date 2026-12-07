@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, Inbox, Settings, ArrowUpRight, LockKeyhole } from "lucide-react";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import type { DemoView } from "@/domain/view-types";
 import { BrandWordmark } from "../brand/BrandWordmark";
+import { DemoBanner } from "../demo/DemoBanner";
 import { useTestMode } from "../store";
 import { TestModeBanner } from "./TestModeBanner";
 import styles from "./AppShell.module.css";
@@ -21,6 +23,8 @@ export interface AppShellProps {
    * 넘기지 않으면 /api/settings 응답(또는 이 탭에서 이미 받은 뷰)의 값을 쓴다.
    */
   testMode?: boolean;
+  /** 혼자 체험 회의 띠(뷰 demo). 있으면 테스트 모드 띠 아래에 함께 그린다. */
+  demo?: DemoView | null;
 }
 
 type NavKey = "meetings" | "casebook" | "settings";
@@ -44,16 +48,36 @@ function NavLink({ href, active, icon, children, onNavigate }: { href: string; a
   );
 }
 
-export function AppShell({ children, aside, asideLabel = "보조 패널", testMode, onNavigate }: AppShellProps) {
+export function AppShell({ children, aside, asideLabel = "보조 패널", testMode, demo, onNavigate }: AppShellProps) {
   const pathname = usePathname() ?? "/";
   const known = useTestMode();
   const showBanner = testMode ?? known;
   const active = activeNav(pathname);
-  const cls = [styles.shell, showBanner ? styles.withBanner : "", aside ? styles.hasAside : ""].filter(Boolean).join(" ");
+  const banners = showBanner || !!demo;
+  const cls = [styles.shell, banners ? styles.withBanner : "", aside ? styles.hasAside : ""].filter(Boolean).join(" ");
+
+  // 띠(테스트 모드·체험)는 좁은 화면에서 줄을 바꿀 수 있어 높이가 바뀐다. 실제 높이를 재서 고정 위치(--sticky-top)를 맞춘다.
+  const shellRef = useRef<HTMLDivElement>(null);
+  const bannersRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    const el = bannersRef.current;
+    if (!shell || !el) return;
+    const set = () => shell.style.setProperty("--sticky-top", `${el.offsetHeight}px`);
+    set();
+    const observer = new ResizeObserver(set);
+    observer.observe(el);
+    return () => { observer.disconnect(); shell.style.removeProperty("--sticky-top"); };
+  }, [banners]);
 
   return (
-    <div className={cls}>
-      {showBanner ? <TestModeBanner /> : null}
+    <div className={cls} ref={shellRef}>
+      {banners ? (
+        <div className={styles.banners} ref={bannersRef}>
+          {showBanner ? <TestModeBanner /> : null}
+          {demo ? <DemoBanner demo={demo} /> : null}
+        </div>
+      ) : null}
       <a href="#main" className={styles.skip}>본문으로 건너뛰기</a>
       <div className={styles.frame}>
         <nav className={styles.sidebar} aria-label="주 메뉴">

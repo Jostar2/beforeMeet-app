@@ -711,7 +711,8 @@ describe("할 일 이동(#32)", () => {
 describe("AI 실행 결과·근거 표시(#28·#29)", () => {
   test("건너뜀이 있으면 함께 쓴다", () => {
     assert.equal(runResultSummary({ created: 3, dropped: 1, skipped: 0 }), "만든 3개 · 근거 검증에서 버린 1개");
-    assert.equal(runResultSummary({ created: 0, dropped: 0, skipped: 2 }), "만든 0개 · 근거 검증에서 버린 0개 · 이미 있는 것과 같아 건너뜀 2개");
+    assert.equal(runResultSummary({ created: 0, dropped: 0, skipped: 2 }), "만든 0개 · 이미 있는 것과 같아 건너뜀 2개", "버린 0개는 쓰지 않는다");
+    assert.equal(runResultSummary({ created: 2, dropped: 0 }), "만든 2개");
   });
   test("길이 제한으로 줄인 근거", () => {
     assert.equal(truncatedEvidenceNote({ startLine: 3, endLine: 22, requestedEndLine: 40 }), "원래 3~40줄 중 3~22줄만 보입니다");

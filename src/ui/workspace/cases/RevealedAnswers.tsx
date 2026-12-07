@@ -11,6 +11,8 @@ import { CitationChip, CitationList } from "../../kit/CitationChip";
 import { Label } from "../../kit/Label";
 import { Meta } from "../../kit/Meta";
 import { CATEGORY_LABEL, DIVERGENCE_STATUS_LABEL, ORIGIN_LABEL } from "../../labels";
+import { isSynthetic } from "../../demo/model";
+import { SyntheticMark } from "../../demo/SyntheticMark";
 import styles from "./cases.module.css";
 import { answerCardCitation, answerColumns, answerSplitMark, caseSplits, personOf, splitLabel } from "./model";
 
@@ -72,6 +74,7 @@ export function RevealedAnswers({ view, c, title = "공개된 답", only, showSp
                   return (
                     <th key={participantId} scope="col" className={mark ? styles.splitCell : undefined}>
                       {who.roleLabel || "역할 없음"} <span>· {who.name}</span>
+                      {isSynthetic(view, participantId) ? <SyntheticMark /> : null}
                       {mark ? <em className={styles.splitMark}>{mark}</em> : null}
                     </th>
                   );
@@ -88,6 +91,7 @@ export function RevealedAnswers({ view, c, title = "공개된 답", only, showSp
                       <div className={styles.cell}>
                         <p className={styles.cellWho}>
                           {who.roleLabel || "역할 없음"} <span>· {who.name}</span>
+                          {isSynthetic(view, participantId) ? <SyntheticMark /> : null}
                           {mark ? <em className={styles.splitMark}>{mark}</em> : null}
                         </p>
                         {!answer ? <p className={styles.missing}>{missing ? "미제출(공개 때 기록)" : "답 없음"}</p> : (

@@ -4,7 +4,8 @@ import { CircleCheck, CircleX, Clock, LoaderCircle, RotateCw, TriangleAlert } fr
 import { useSyncExternalStore } from "react";
 import type { AiRun } from "@/domain/types";
 import { elapsedBetween, formatElapsed, runResultSummary } from "../format";
-import { EFFORT_LABEL, STAGE_LABEL } from "../labels";
+import { DEMO_TEXT, EFFORT_LABEL, STAGE_LABEL } from "../labels";
+import { isReplayedRun } from "../demo/model";
 import { Button } from "./Button";
 import styles from "./RunStatus.module.css";
 
@@ -40,7 +41,8 @@ export function RunStatus({ run, onRetry, retrying }: RunStatusProps) {
   if (!run) return null;
 
   const stage = STAGE_LABEL[run.stage];
-  const model = `${run.model} · 추론 ${EFFORT_LABEL[run.effort]}`;
+  // 체험 회의의 재생 실행은 모델명 대신 "합성 예시"로 보인다(product.md "혼자 체험").
+  const model = isReplayedRun(run) ? DEMO_TEXT.replayedRun : `${run.model} · 추론 ${EFFORT_LABEL[run.effort]}`;
 
   if (run.status === "failed") {
     return (
@@ -72,7 +74,8 @@ export function RunStatus({ run, onRetry, retrying }: RunStatusProps) {
     );
   }
 
-  const took = run.finishedAt ? formatElapsed(elapsedBetween(run.startedAt, run.finishedAt, 0)) : null;
+  // 재생한 실행은 걸린 시간이 뜻이 없어(미리 준비한 결과) 쓰지 않는다.
+  const took = run.finishedAt && !isReplayedRun(run) ? formatElapsed(elapsedBetween(run.startedAt, run.finishedAt, 0)) : null;
   return (
     <div className={styles.run} role="status">
       <div className={styles.row}>
