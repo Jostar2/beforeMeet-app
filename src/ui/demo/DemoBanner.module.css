@@ -10,3 +10,7 @@
 .text { min-width: 0; margin: 0; }
 .text strong { font-weight: var(--weight-strong); }
 .until { color: var(--muted); }
+/* 540px 이하, 작업공간 띠(compact)만: 설명 문장(다른 참석자와 AI 결과가 예시라는 말)은 숨기고 "체험 모드 · 합성 예시 회의입니다."와
+   보관 기한만 둔다. 390에서 한 줄(29px)이 되어 첫 화면을 18px 넓힌다. 합성 표시는 제목 문장이 그대로 말한다. 더 좁으면 줄을 바꾼다(자르지 않음).
+   판례집·판례 띠는 그대로 둔다(판례집 목록은 "합성 예시"가 설명에만 있다). */
+@media (max-width: 540px) { .detail { display: none; } }

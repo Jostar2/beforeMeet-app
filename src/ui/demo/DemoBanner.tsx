@@ -5,14 +5,18 @@ import { formatMonthDay } from "../format";
 import { DEMO_TEXT } from "../labels";
 import styles from "./DemoBanner.module.css";
 
-export function DemoBanner({ expiresAt, title = DEMO_TEXT.bannerTitle, detail }: { expiresAt: string | null; title?: string; detail: string }) {
+/**
+ * compact: 540px 이하에서 설명 문장을 숨긴다(작업공간). 제목 문장에 "합성 예시"가 있을 때만 쓴다.
+ * 판례집 목록 띠는 "합성 예시"가 설명에만 있어 compact를 쓰지 않는다.
+ */
+export function DemoBanner({ expiresAt, title = DEMO_TEXT.bannerTitle, detail, compact = false }: { expiresAt: string | null; title?: string; detail: string; compact?: boolean }) {
   const until = expiresAt ? formatMonthDay(expiresAt) : "";
   return (
     <div className={styles.banner} role="note" aria-label={DEMO_TEXT.bannerLabel}>
       <Info size={15} aria-hidden="true" className={styles.icon} />
       <p className={styles.text}>
         <strong>{title}</strong>{" "}
-        <span>{detail}</span>
+        <span className={compact ? styles.detail : undefined}>{detail}</span>
         {until ? <span className={styles.until}>{" "}{DEMO_TEXT.keepUntil(until)}</span> : null}
       </p>
     </div>

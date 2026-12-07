@@ -143,7 +143,7 @@ export function recordSummary(decision: Decision, supersedesCode: string | null)
   return names.join(" · ");
 }
 
-export function DecisionRead({ decision, divergences, people, view, code, supersedesCode, headingRef, approvedOnScreen, label }: {
+export function DecisionRead({ decision, divergences, people, view, code, supersedesCode, headingRef, approvedOnScreen, label, justApproved = false }: {
   decision: Decision;
   /** 이 안건의 수락된 갈린 지점·정렬 항목(연결한 것만 근거로 쓴다) */
   divergences: Divergence[];
@@ -157,6 +157,8 @@ export function DecisionRead({ decision, divergences, people, view, code, supers
   approvedOnScreen: number;
   /** 버튼 이름의 안건 구분(예: "안건 1") */
   label: string;
+  /** 이 화면에서 방금 승인했으면 승인 표시가 "승인했습니다 · BM-xxxx"로 알린다(완료 줄을 따로 두지 않는다) */
+  justApproved?: boolean;
 }) {
   const d = decision;
   const linked = divergences.filter((x) => d.divergenceIds.includes(x.id));
@@ -168,7 +170,7 @@ export function DecisionRead({ decision, divergences, people, view, code, supers
       <div className={styles.statementBlock}>
         {approved ? (
           <p className={styles.kicker}>
-            <ApprovedMark code={code} href={code ? casebookPath(code) : undefined} extra={d.evidenceChanged ? "근거 변경됨" : null} />
+            <ApprovedMark code={code} href={code ? casebookPath(code) : undefined} extra={d.evidenceChanged ? "근거 변경됨" : null} just={justApproved} />
           </p>
         ) : (
           <p className={styles.kicker}><Label tone={d.status === "draft" ? "attention" : "neutral"}>{draftLabelText(d)}</Label></p>

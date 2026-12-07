@@ -3,6 +3,7 @@
 // 결정권자 판정·승인 조건은 서버가 정한다. 화면은 잠금 이유를 미리 보이고, 거부 문장을 그대로 보인다.
 // 화면 규칙: 본문 한 열(DocColumn) + 안건별 섹션(ui-rules 8절).
 import { useEffect, useState } from "react";
+import { uncoveredTargets } from "@/domain/decision-basis";
 import type { PrecedentListItem } from "@/domain/view-types";
 import { errorMessage, getCasebook } from "../api";
 import { guideMoveOf } from "../demo/DemoGuide";
@@ -11,6 +12,7 @@ import { DocColumn } from "../kit/DocColumn";
 import { Button } from "../kit/Button";
 import { EmptyState } from "../kit/EmptyState";
 import { StageLead } from "../kit/StageLead";
+import { latestRun } from "../format";
 import { DECISION_TEXT } from "../labels";
 import { peopleOf, useFocusTarget } from "./brief/shared";
 import { AgendaDecision } from "./decisions/AgendaDecision";
@@ -63,6 +65,11 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
   // 체험 안내가 이 탭의 같은 다음 행동("바로 가기" → 승인·저장 자리)을 들고 있으면 탭 머리에는 버튼을 두지 않는다(같은 행동 버튼을 두 번 두지 않는다).
   const guide = view.demo ? demoProgress(view) : null;
   const guideLeads = !!guide && !guide.done && guide.tab === "decisions" && !!guideMoveOf(guide);
+  // 체험에서 결정이 아직 없는 안건은 쓰는 양식이 "직접 쓰기" 뒤에 접혀 있다(DecisionEditor, AI 초안이 실패했으면 펼침).
+  // 그때 "결정 쓰러 가기"는 눌러도 화면이 바뀌지 않으므로 두지 않는다(첫 화면 다음 행동은 카드의 "AI 초안 받기" 하나).
+  const nextFolded = !!view.demo && !!nextAgenda && !nextHasDraft
+    && uncoveredTargets(view.divergences.filter((d) => d.agendaId === nextAgenda.id && d.status === "accepted"), view.decisions.filter((d) => d.agendaId === nextAgenda.id)).length > 0
+    && latestRun(view.runs, "decision-draft", nextAgenda.id)?.status !== "failed";
 
   return (
     <DocColumn className={styles.tab}>
@@ -76,7 +83,7 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
           : myOpen > 0 ? "내가 승인할 결정이 남았습니다"
           : "결정권자의 승인을 기다리는 안건이 있습니다"}
         description="AI는 초안까지 쓰고, 확정은 결정권자가 승인으로 합니다."
-        action={nextAgenda && !guideLeads ? (
+        action={nextAgenda && !guideLeads && !nextFolded ? (
           <Button onClick={() => navigate("decisions", nextAgenda.id)}>{nextHasDraft ? DECISION_TEXT.leadReview : DECISION_TEXT.leadWrite}</Button>
         ) : undefined}
       /> : null}
