@@ -41,12 +41,14 @@
   .navBottom { margin-top: auto; padding-top: 32px; }
   .navList { flex-direction: column; }
   .navLink { min-height: 44px; position: relative; }
-  .navLink[aria-current="page"]::after { content: ''; position: absolute; right: 14px; width: 5px; height: 5px; background: var(--accent); border-radius: 50%; }
-  .sidebarNote { display: grid; gap: 10px; padding: 20px 16px 14px; margin-bottom: 20px; border-radius: var(--radius-layer); background: var(--ink); color: white; }
-  .noteMark { color: #ffb2a5; margin-bottom: 4px; }
-  .sidebarNote p { font-size: 16px; font-weight: 600; line-height: 1.6; letter-spacing: var(--tracking-title); }
-  .noteDetail { font-size: 12px; color: #d1d3d6; }
-  .sidebarNote a { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding-top: 10px; border-top: 1px solid #50545a; color: #ffb2a5; min-height: 36px; font-size: var(--text-meta); font-weight: var(--weight-strong); text-decoration: none; }
+  /* 현재 메뉴는 조용히: 옅은 중립 면 + 코랄 글자(점 장식 없음) */
+  .navLink[aria-current="page"] { background: var(--surface-hover); }
+  /* 비공개 안내는 본문보다 눈에 띄지 않게(E4 2차): 면·굵은 글자 없이 사이드바 아래 회색 12px 두 줄. */
+  .sidebarNote { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 8px; padding: 0 12px; margin-bottom: 12px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+  .noteMark { grid-row: span 2; margin-top: 1px; color: var(--muted); }
+  .sidebarNote p { color: var(--muted); }
+  .noteDetail { color: var(--muted); }
+  .sidebarNote a { grid-column: 2; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; color: var(--accent-text); font-weight: var(--weight-strong); text-decoration: none; }
   .sidebarNote a:hover { text-decoration: underline; }
   .main { padding: 36px 40px 64px; }
   .aside { padding: 0 40px 48px; }
