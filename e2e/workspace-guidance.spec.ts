@@ -153,16 +153,16 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     await api.dispose();
   });
 
-  test("한 줄 제목이면 탭 아래까지 220px 이하이고, 단계와 탭이 한 덩어리로 현재 위치를 보인다(ui-rules 11절)", async ({ page }) => {
+  test("한 줄 제목이면 탭 아래까지 165px 이하이고, 단계와 탭이 한 덩어리로 현재 위치를 보인다(ui-rules 11절)", async ({ page }) => {
     const rail = page.getByRole("tablist", { name: "회의 작업공간", exact: true });
     const stages = page.getByRole("navigation", { name: "회의 진행 단계", exact: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const tab of ["overview", "brief", "decisions"] as const) {
       await page.goto(`${meeting.organizer.link}?tab=${tab}`);
       await expect(rail.locator(`#ws-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
-      // 씨앗 회의의 제목은 한 줄이다. 화면 위(테스트 모드 띠 1개 포함)부터 탭 줄 아래까지 220px 이하. 회의 제목은 문서 제목(20px).
+      // 씨앗 회의의 제목은 한 줄이다. 화면 위(테스트 모드 띠 1개 포함)부터 탭 줄 아래까지 165px 이하(ui-rules 13절 틀, 지금 약 149). 회의 제목은 문서 제목(20px).
       const bottom = await rail.evaluate((el) => el.getBoundingClientRect().bottom);
-      expect(bottom, `${tab}: 머리 높이(탭 아래 ${Math.round(bottom)}px)`).toBeLessThanOrEqual(220);
+      expect(bottom, `${tab}: 머리 높이(탭 아래 ${Math.round(bottom)}px)`).toBeLessThanOrEqual(165);
       await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "20px");
     }
     // 탭 간격은 고르다(단계 표시가 탭 칸을 넓히지 않는다). 선택된 탭도 글자 폭 그대로라 간격이 같다.
@@ -210,6 +210,42 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     await expect(head.getByText(/^목적 \S/)).toBeVisible();
     await expectNoHorizontalOverflow(page, "390px 머리");
     await expect(rail.locator("#ws-tab-decisions")).toBeVisible();
+  });
+
+  test("탭 숫자(1440): 없음과 한 자리는 탭 오른쪽 여백이 같아 탭이 움직이지 않고, 두 자리와 \"99+\"도 탭 이름과 겹치지 않는다", async ({ page }) => {
+    const rail = page.getByRole("tablist", { name: "회의 작업공간", exact: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // 뷰의 할 일 수를 탭마다 정한다: 개요 0, 내 입장 1, 사례 12, 브리프 123(100 이상은 "99+").
+    const counts: Record<string, number> = { overview: 0, stance: 1, cases: 12, brief: 123 };
+    type TodoJson = { kind: string; label: string; tab: string; targetId: string | null };
+    await page.route("**/api/view", async (route) => {
+      const res = await route.fetch();
+      const json = (await res.json()) as { view?: { todos: TodoJson[] } };
+      if (json.view) {
+        const base: TodoJson = json.view.todos[0] ?? { kind: "approve-decision", label: "할 일", tab: "decisions", targetId: null };
+        json.view.todos = Object.entries(counts).flatMap(([tab, n]) => Array.from({ length: n }, () => ({ ...base, tab, targetId: null })));
+      }
+      await route.fulfill({ response: res, json });
+    });
+    await page.goto(`${meeting.organizer.link}?tab=decisions`);
+    await expect(rail.getByRole("tab", { name: "브리프 내 할 일 123개", exact: true })).toBeVisible();
+    await expect(rail.locator("#ws-tab-brief [data-digits] > [aria-hidden]")).toHaveText("99+");
+    await expect(rail.locator("#ws-tab-cases [data-digits] > [aria-hidden]")).toHaveText("12");
+    const geo = Object.fromEntries(await rail.evaluate((el) => [...el.querySelectorAll<HTMLElement>('[role="tab"]')].map((t) => {
+      const text = [...t.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const label = range.getBoundingClientRect();
+      const counter = t.querySelector<HTMLElement>("[data-digits]")?.getBoundingClientRect() ?? null;
+      const tab = t.getBoundingClientRect();
+      return [t.id.replace(/^ws-tab-/, ""), { space: tab.right - label.right, gap: counter ? counter.left - label.right : null, inside: counter ? counter.right <= tab.right : null }] as const;
+    })));
+    expect(Math.abs(geo.overview.space - geo.stance.space), `숫자 없음(${geo.overview.space}) ↔ 한 자리(${geo.stance.space}) 탭 오른쪽 여백이 같다`).toBeLessThanOrEqual(0.5);
+    for (const tab of ["stance", "cases", "brief"] as const) {
+      expect(geo[tab].gap!, `${tab}(${counts[tab]}): 숫자가 탭 이름과 겹치지 않는다(간격 ${geo[tab].gap})`).toBeGreaterThanOrEqual(2);
+      expect(geo[tab].inside, `${tab}: 숫자가 탭 안에 있다`).toBe(true);
+    }
+    await page.unroute("**/api/view");
   });
 
   test("두 줄 제목(긴 제목)에서도 제목·메타·동작·단계·탭이 겹치거나 넘치지 않는다", async ({ page }) => {
