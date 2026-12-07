@@ -53,8 +53,8 @@ async function compareFirstAgenda(api: APIRequestContext, seeded: Seeded) {
   await waitRun(api, token, run.result.runId as string);
 }
 const SCREENS: Screen[] = [
-  { tab: "overview", file: "overview", name: "개요", ready: (p: Page) => expect(p.getByRole("region", { name: "안건" })).toBeVisible() },
-  { tab: "stance", file: "stance", name: "내 입장", ready: (p: Page) => expect(p.locator("#stance-share")).toBeVisible() },
+  { tab: "overview", file: "overview", name: "개요", share: "approved", ready: (p: Page) => expect(p.getByRole("region", { name: "안건" })).toBeVisible() },
+  { tab: "stance", file: "stance", name: "내 입장", share: "approved", ready: (p: Page) => expect(p.locator("#stance-share")).toBeVisible() },
   {
     tab: "cases", file: "cases", name: "사례(갈린 행·잠긴 행)", seed: ONE_REVEALED, share: "one-revealed",
     ready: async (p: Page) => { await expect(caseRows(p).filter({ hasText: /갈린 지점 \d+ · / })).toHaveCount(1); await expect(caseRows(p).filter({ hasText: "제출 3/4" })).toHaveCount(1); },
@@ -67,13 +67,13 @@ const SCREENS: Screen[] = [
       await expect(row.getByRole("list", { name: "이 사례의 갈린 지점" })).toBeVisible();
     },
   },
-  { tab: "triage", file: "triage", name: "분류함", ready: (p: Page) => expect(p.getByRole("heading", { level: 2 }).first()).toBeVisible() },
+  { tab: "triage", file: "triage", name: "분류함", share: "approved", ready: (p: Page) => expect(p.getByRole("heading", { level: 2 }).first()).toBeVisible() },
   {
     tab: "triage", file: "triage-candidates", name: "분류함(후보 남음: 갈린 지점 카드·인용·수락)", stage: "revealed", seed: ONE_REVEALED, prepare: compareFirstAgenda,
     ready: async (p: Page) => { await expect(p.locator("#triage-accept-submit")).toBeVisible(); await expect(p.getByRole("list", { name: "갈렸다고 본 근거" })).toBeVisible(); },
   },
-  { tab: "brief", file: "brief", name: "브리프", ready: (p: Page) => expect(p.getByText("게시본 v1").first()).toBeVisible() },
-  { tab: "decisions", file: "decisions", name: "결정", ready: (p: Page) => expect(p.locator("#decisions-lead").getByRole("heading", { level: 2 })).toBeVisible() },
+  { tab: "brief", file: "brief", name: "브리프", share: "approved", ready: (p: Page) => expect(p.getByText("게시본 v1").first()).toBeVisible() },
+  { tab: "decisions", file: "decisions", name: "결정", share: "approved", ready: (p: Page) => expect(p.locator("#decisions-lead").getByRole("heading", { level: 2 })).toBeVisible() },
 ];
 
 /** 시각·판례 코드·실행 시간처럼 바뀔 수 있는 글자. */

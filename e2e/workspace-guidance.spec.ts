@@ -1,8 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { cmd, expectNoHorizontalOverflow, getView, openFold, openTab, seedMeeting, type Seeded } from "./helpers";
 
+// 승인 단계 씨앗 회의를 읽기만 하는 테스트(탭 이동·접기·뷰 응답 가로채기만, 서버 쓰기 없음)는 회의 하나를 같이 쓴다
+// (e2e 서버의 회의 만들기 한도: 시간당 30개).
+let approved: Promise<Seeded> | undefined;
+const seedApproved = (request: APIRequestContext) => (approved ??= seedMeeting(request, "approved"));
+
 test("좁은 작업공간에서도 직접 진입·화면 축소·다음 행동으로 고른 현재 탭이 온전히 보인다", async ({ page, request }) => {
-  const meeting = await seedMeeting(request, "approved");
+  const meeting = await seedApproved(request);
   const rail = page.getByRole("tablist", { name: "회의 작업공간", exact: true });
   async function expectCurrentTabFits(value: "brief" | "decisions", context: string) {
     const selected = rail.locator(`#ws-tab-${value}`);
@@ -57,7 +62,7 @@ test("좁은 작업공간에서도 직접 진입·화면 축소·다음 행동�
 });
 
 test("카드 제출과 직접 답변을 구분하고 완료한 참석자에게 실제 후속 작업을 안내한다", async ({ page, request }) => {
-  const meeting = await seedMeeting(request, "approved");
+  const meeting = await seedApproved(request);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(meeting.organizer.link);
   const collection = page.locator("#overview-collection");
@@ -144,12 +149,12 @@ test("Slack 수집 알림의 실패와 미전송·성공 결과를 구분한다"
   expect(calls).toBe(3);
 });
 
-// 아래 테스트는 씨앗 회의를 읽기만 하므로(뷰 응답만 바꿔 본다) 회의 하나를 같이 쓴다(e2e 서버의 회의 만들기 한도: 시간당 30개).
+// 아래 테스트는 씨앗 회의를 읽기만 하므로(뷰 응답만 바꿔 본다) 위 두 테스트와 같은 회의를 쓴다.
 test.describe("읽기 검사(씨앗 회의 하나)", () => {
   let meeting: Seeded;
   test.beforeAll(async ({ playwright }, info) => {
     const api = await playwright.request.newContext({ baseURL: info.project.use.baseURL });
-    meeting = await seedMeeting(api, "approved");
+    meeting = await seedApproved(api);
     await api.dispose();
   });
 
