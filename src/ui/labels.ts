@@ -372,10 +372,6 @@ export const ROLE_TEXT = {
  * 수는 뷰의 answerTargets·answeredIds에서 센 값만 넣는다.
  */
 export const CASE_CARD_TEXT = {
-  /** 공개 전 줄 머리: "잠김" + 수 */
-  lockedKey: "잠김",
-  lockedCount: (done: number, total: number) => `${done}/${total}`,
-  lockedCountLabel: (done: number, total: number) => `답 제출 ${done}/${total}`,
   /** 카드 줄 이름(보조기기용) */
   openRow: "답할 사람",
   revealedRow: "역할별 답",
@@ -384,6 +380,10 @@ export const CASE_CARD_TEXT = {
   /** 공개 뒤 답이 없는 칸 */
   missing: "미제출(공개 때 기록)",
   noAnswer: "답 없음",
+  /** 공개된 답 카드 접기(8줄): 보이는 글자와 접근 가능한 이름("백엔드 · 다온 답 더 보기") */
+  answerMore: "더 보기",
+  answerLess: "접기",
+  answerToggle: (who: string, open: boolean) => `${who} 답 ${open ? "접기" : "더 보기"}`,
 } as const;
 
 /**
@@ -393,6 +393,9 @@ export const CASE_CARD_TEXT = {
 export const STANCE_CARD_TEXT = {
   headBefore: "각자 입장을 비공개로 냅니다",
   headMine: "내 입장을 냈습니다. 낸 사람의 입장이 보입니다",
+  /** 나만 냈을 때(보일 입장이 아직 없다) */
+  headMineAlone: "내 입장을 냈습니다",
+  subMineAlone: "다른 사람이 내면 그 입장이 여기에 보입니다.",
   headAll: "모두 냈습니다. 역할별 입장을 나란히 봅니다",
   subBefore: "내 입장을 제출하면 그때 먼저 낸 사람의 입장이 보입니다. 먼저 보면 내 생각이 그쪽으로 끌려가서 막아 둡니다.",
   subMine: "아직 안 낸 사람의 입장은 그 사람이 낼 때까지 비어 있습니다.",
@@ -404,6 +407,11 @@ export const STANCE_CARD_TEXT = {
   /** 카드 바닥: 공유한 카드 수. 카드 안에는 앞의 몇 장만(넓으면 2장, 좁으면 1장) 보이고 전부는 아래 목록에 있다. */
   mineShared: (n: number) => `제출함 · 카드 ${n}장`,
   othersCount: (n: number) => `카드 ${n}장 · 전부는 아래`,
+  /** 낸 사람이 공유 카드를 모두 철회해 남은 카드가 없을 때(내가 낸 뒤라 숨긴 것이 없다) */
+  othersNone: "제출함 · 공유한 카드 없음",
+  /** 제출로 가는 다음 행동(제출 전, 맨 위) */
+  goSubmit: "제출하러 가기",
+  goWrite: "입장 쓰러 가기",
   /** 쓰는 곳 제목 */
   writeTitle: "내 입장 쓰기",
   writeMark: "나만 보임",

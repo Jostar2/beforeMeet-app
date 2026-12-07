@@ -4,12 +4,12 @@
 // - 공개 전(OpenRoles): 답할 사람마다 낸 사람 locked("비공개로 냈음"), 아직 pending("아직"), 나는 내 카드(답 쓰기·낸 답).
 //   남의 답은 서버 뷰에 없고 카드에도 칸이 없다(answerTargets·answeredIds만 쓴다).
 // - 공개 뒤(RevealedRoles): 역할별 답·이유·근거 카드. "갈림" 표시는 갈린 지점이 그 답을 인용했을 때만(answerSplitMark).
-import { useState } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Divergence } from "@/domain/types";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { CitationChip, CitationList } from "../../kit/CitationChip";
 import { RoleCard, RoleCardRow } from "../../kit/RoleCard";
-import { ANSWER_STANCE_LABEL, CASE_CARD_TEXT } from "../../labels";
+import { ANSWER_STANCE_LABEL, CASE_CARD_TEXT, ROLE_TEXT } from "../../labels";
 import { rolePerson } from "../../role";
 import type { TabProps } from "../types";
 import { AnswerPanel } from "./AnswerPanel";
@@ -49,16 +49,19 @@ export function RevealedRoles({ view, c, splits }: { view: MeetingView; c: CaseV
         const { answer, missing } = columns.find((x) => x.participantId === id)!;
         const who = rolePerson(view, id);
         const base = { tone: who.tone, initial: who.initial, roleLabel: who.roleLabel, name: who.name, synthetic: who.synthetic };
-        if (!answer) return <RoleCard key={id} {...base} state="pending" footer={missing ? CASE_CARD_TEXT.missing : CASE_CARD_TEXT.noAnswer} />;
+        // 답이 없는 칸(강제 공개 때 미제출 기록). 내 칸이면 내 카드 모양("나"·역할 톤 테두리)은 그대로 둔다.
+        if (!answer) return <RoleCard key={id} {...base} state={id === me ? "mine" : "pending"} footer={missing ? CASE_CARD_TEXT.missing : CASE_CARD_TEXT.noAnswer} />;
         const mark = answerSplitMark(splits, answer);
         return (
           <RoleCard key={id} {...base} state={id === me ? "mine" : "revealed"} className={mark ? styles.splitCard : undefined}
             mark={mark ? <em className={styles.splitMark} data-split-mark="">{mark}</em> : undefined}>
             <div className={styles.cardBody}>
-              {answer.stance === "answer"
-                ? <p className={[styles.answerText, mark ? styles.splitAnswer : ""].filter(Boolean).join(" ")}>{answer.answer}</p>
-                : <p className={styles.notMine}>{ANSWER_STANCE_LABEL["not-mine"]}</p>}
-              {answer.reason ? <p className={styles.reason}>이유 · {answer.reason}</p> : null}
+              <ClampBody who={ROLE_TEXT.tokenLabel(who.roleLabel, who.name)}>
+                {answer.stance === "answer"
+                  ? <p className={[styles.answerText, mark ? styles.splitAnswer : ""].filter(Boolean).join(" ")}>{answer.answer}</p>
+                  : <p className={styles.notMine}>{ANSWER_STANCE_LABEL["not-mine"]}</p>}
+                {answer.reason ? <p className={styles.reason}>이유 · {answer.reason}</p> : null}
+              </ClampBody>
               {answer.cardIds.length > 0 ? (
                 <CitationList label={`${who.name}의 근거 카드`}>
                   {answer.cardIds.map((cardId) => <CitationChip key={cardId} citation={answerCardCitation(view, cardId)} />)}
@@ -69,5 +72,40 @@ export function RevealedRoles({ view, c, splits }: { view: MeetingView; c: CaseV
         );
       })}
     </RoleCardRow>
+  );
+}
+
+/**
+ * 공개된 답·이유를 8줄(24px × 8) 높이에서 접고 "더 보기"로 연다. 긴 답 하나가 같은 줄 카드 전체를 늘리지 않게 한다.
+ * 넘침은 폭이 바뀔 때(ResizeObserver)와 글꼴을 다 받은 뒤(document.fonts.ready·loadingdone) 다시 잰다(QuoteCard와 같은 방식, 고정 지연 없음).
+ * 버튼 이름은 카드마다 다르다("백엔드 · 다온 답 더 보기", 보이는 글자 포함).
+ */
+function ClampBody({ who, children }: { who: string; children: ReactNode }) {
+  const bodyId = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || open) return;
+    let live = true;
+    const measure = () => { if (live) setOverflows(el.scrollHeight > el.clientHeight + 1); };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    void fonts?.ready.then(measure);
+    fonts?.addEventListener("loadingdone", measure);
+    return () => { live = false; observer.disconnect(); fonts?.removeEventListener("loadingdone", measure); };
+  }, [open, children]);
+  return (
+    <>
+      <div ref={ref} id={bodyId} className={[styles.clampBody, open ? "" : styles.clamped].filter(Boolean).join(" ")}>{children}</div>
+      {overflows || open ? (
+        <button type="button" className={styles.more} aria-expanded={open} aria-controls={bodyId} aria-label={CASE_CARD_TEXT.answerToggle(who, open)} onClick={() => setOpen((v) => !v)}>
+          {open ? CASE_CARD_TEXT.answerLess : CASE_CARD_TEXT.answerMore}
+        </button>
+      ) : null}
+    </>
   );
 }

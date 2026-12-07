@@ -30,10 +30,11 @@ export function StanceRoles({ view }: { view: MeetingView }) {
   const total = view.participants.length;
   const done = view.participants.filter((p) => p.submittedAt).length;
   const submitted = view.me.submitted;
-  const head = !submitted ? STANCE_CARD_TEXT.headBefore : done >= total ? STANCE_CARD_TEXT.headAll : STANCE_CARD_TEXT.headMine;
   // 설명 한 줄은 그 설명이 필요한 상태에서만: 내가 내기 전에는 다른 사람이 낸 것이 있을 때(잠긴 카드가 왜 비었는지), 낸 뒤에는 아직 안 낸 사람이 있을 때.
+  // 나만 냈으면 "낸 사람의 입장이 보입니다"가 사실이 아니다(보일 입장이 없다) → 나만 냈다는 문장과 다음에 일어날 일.
   const othersDone = view.participants.some((p) => p.id !== me && p.submittedAt);
-  const sub = !submitted ? (othersDone ? STANCE_CARD_TEXT.subBefore : null) : done >= total ? null : STANCE_CARD_TEXT.subMine;
+  const head = !submitted ? STANCE_CARD_TEXT.headBefore : done >= total ? STANCE_CARD_TEXT.headAll : othersDone ? STANCE_CARD_TEXT.headMine : STANCE_CARD_TEXT.headMineAlone;
+  const sub = !submitted ? (othersDone ? STANCE_CARD_TEXT.subBefore : null) : done >= total ? null : othersDone ? STANCE_CARD_TEXT.subMine : STANCE_CARD_TEXT.subMineAlone;
   const ids = roleOrder(view, view.participants.map((p) => p.id), me);
   const myCards = view.myCards.filter((c) => c.status !== "withdrawn");
 
@@ -63,7 +64,8 @@ export function StanceRoles({ view }: { view: MeetingView }) {
           if (!p?.submittedAt) return <RoleCard key={id} {...base} state="pending" />;
           // 낸 사람: 내가 내기 전에는 잠김(서버가 카드를 주지 않는다). 낸 뒤에는 서버가 준 카드만.
           const cards = submitted ? sortCards(view.sharedCards.filter((c) => c.participantId === id), view.agenda) : [];
-          if (cards.length === 0) return <RoleCard key={id} {...base} state="locked" />;
+          // 내가 낸 뒤인데 카드가 없으면 숨긴 것이 아니라 공유한 카드가 없다(모두 철회): 잠김이 아니라 사실대로.
+          if (cards.length === 0) return submitted ? <RoleCard key={id} {...base} state="pending" footer={STANCE_CARD_TEXT.othersNone} /> : <RoleCard key={id} {...base} state="locked" />;
           return (
             <RoleCard key={id} {...base} state="revealed" footer={STANCE_CARD_TEXT.othersCount(cards.length)}>
               <CardPreview cards={cards.slice(0, PREVIEW)} />
