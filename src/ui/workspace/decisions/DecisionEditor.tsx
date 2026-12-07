@@ -1,7 +1,10 @@
 "use client";
-// 결정권자의 결정문 양식, 상태 바꾸기(미루기·반려), 승인. 담당: B3. 명세: docs/spec/screens.md "결정"
-// 화면 규칙: 맨 위 NextAction 1줄(지금 상태 + 다음 행동) → 한 열 양식(선택 칸은 "더 적기"로 접음) → 승인 주 버튼 1개(잠기면 이유).
-import { FilePen, Save, Stamp } from "lucide-react";
+// 결정권자의 결정문 양식, 상태 바꾸기(미루기·반려), 승인. 명세: docs/spec/screens.md "결정"
+// 승인 전 세 상태를 나눈다(ui-rules 10절):
+// - 초안 없음: 지금 상태 + 다음 행동(AI 초안 받기) → 직접 쓰는 양식.
+// - 초안 있음(AI 초안·저장된 초안): 문서처럼 읽는 초안("AI 초안 · 아직 확정 아님") → 승인 주 버튼 1개 + "고쳐 쓰기".
+// - 사람이 고치는 중: 한 열 양식(선택 칸은 "더 적기"로 접음) → 저장 → 승인(저장하지 않은 내용이 있으면 잠기고 이유).
+import { Check, FilePen, PenLine, Save } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { refKey } from "@/domain/ids";
@@ -21,8 +24,10 @@ import { NextAction } from "../../kit/NextAction";
 import { DecisionOriginTag } from "../../kit/OriginTag";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { RunStatus } from "../../kit/RunStatus";
-import { CATEGORY_LABEL, DECISION_STATUS_LABEL, ROUTE_LABEL } from "../../labels";
+import { CATEGORY_LABEL, DECISION_STATUS_LABEL, DECISION_TEXT, ROUTE_LABEL } from "../../labels";
+import type { People } from "../brief/shared";
 import type { TabProps } from "../types";
+import { DecisionRead } from "./DecisionRead";
 import { blockingConcerns, isLive } from "./model";
 import styles from "./decisions.module.css";
 
@@ -103,9 +108,14 @@ export interface DecisionEditorProps {
   precedentsError: string | null;
   run: AiRunView | null;
   onApproved: (result: { code?: string; precedentId?: string }) => void;
+  /** 초안을 문서처럼 읽어 보일 때 쓰는 사람 이름표 */
+  people: People;
+  /** 초안 읽기에 덧붙일 남은 것(후속 작업 반영 등) */
+  remaining?: string[];
+  supersedesCode?: string | null;
 }
 
-export function DecisionEditor({ agenda, decision, divergences, defaultIds, draftTargetIds, view, send, precedents, precedentsError, run, onApproved }: DecisionEditorProps) {
+export function DecisionEditor({ agenda, decision, divergences, defaultIds, draftTargetIds, view, send, precedents, precedentsError, run, onApproved, people, remaining, supersedesCode = null }: DecisionEditorProps) {
   // 새 결정은 연결할 수 있는 항목이 바뀌면(다른 결정을 저장한 뒤 등) 선택을 새 값으로 맞춘다.
   const baseKey = decision ? `${decision.id}:${decision.revision}:${decision.status}` : `new:${divergences.map((d) => d.id).join(",")}`;
   const base = formOf(decision, divergences, defaultIds);
@@ -132,6 +142,8 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   }
 
   const dirty = !sameForm(form, base);
+  // 고쳐 쓰기를 눌렀는지. 저장에 성공하면 다시 읽기로 돌아간다.
+  const [editing, setEditing] = useState(false);
   // 저장된 연결 중 지금 수락 상태가 아닌 갈린 지점이 있으면(기각·병합) 다시 저장해야 승인할 수 있다(서버 판정). 저장하면 그 연결은 빠진다.
   const staleBasis = !!decision && decision.divergenceIds.some((id) => !divergences.some((d) => d.id === id));
   // AI 초안 요청은 연결 항목을 고르는 것과 무관하게, 적던 글이 있을 때만 막는다.
@@ -164,7 +176,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
       return Promise.resolve(false);
     }
     setReviewDateError(null);
-    return act("save", () => send({
+    return act("save", async () => { await send({
     type: "save-decision",
     agendaId: agenda.id,
     decisionId: decision?.id ?? null,
@@ -178,7 +190,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
     reviewAt: orNull(form.reviewAt),
     appliesWhen: orNull(form.appliesWhen),
     supersedes: orNull(form.supersedes),
-    }), "저장했습니다.");
+    }); setEditing(false); }, "저장했습니다.");
   };
 
   // AI 초안은 고른 항목 가운데 내용 결정 항목에 대해서만 받는다(알림·목적·결정권자 항목은 서버가 받지 않는다).
@@ -205,6 +217,10 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   const filledOptional = OPTIONAL.filter(({ key }) => (form[key] as string).trim());
   const reasons = decision?.status === "draft" ? approveReasons(decision, agenda, view, dirty, meId, staleBasis) : [];
   const origin = decision ? <DecisionOriginTag origin={decision.origin} /> : null;
+  // 저장된 초안은 문서처럼 읽어 보인다. 고쳐 쓰는 중이거나, 다시 저장해야 하거나(근거 변경·연결 항목 빠짐),
+  // 적는 동안 서버 판이 바뀌었으면 양식을 연다.
+  const preview = !!decision && decision.status === "draft" && !!decision.statement.trim()
+    && !editing && !dirty && !remoteChanged && !decision.evidenceChanged && !staleBasis;
 
   // 맨 위 한 줄: 지금 상태 + 다음 행동
   let next: { status: string; detail: ReactNode; action?: ReactNode };
@@ -220,7 +236,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
     };
   } else if (decision.status === "draft") {
     next = {
-      status: reasons.length > 0 ? `판 ${decision.revision} 초안 · 승인할 수 없음` : `판 ${decision.revision} 초안 · 다음: 아래에서 승인`,
+      status: DECISION_TEXT.editingStatus(decision.revision),
       detail: <Meta as="span" items={[origin, decision.origin === "ai-draft" ? "AI가 만든 초안입니다. 고쳐 저장하면 \"AI 초안 → 본인 수정\"으로 바뀝니다" : null]} />,
     };
   } else {
@@ -235,6 +251,49 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
     { label: "미루기", onSelect: () => void setStatus("postponed"), disabled: busy !== null },
     { label: "반려", onSelect: () => void setStatus("rejected"), disabled: busy !== null },
   ] : [];
+
+  const approvePanel = decision?.status === "draft" ? (
+    <ApprovePanel
+      decision={decision}
+      reasons={reasons}
+      busy={busy === "approve"}
+      confirming={confirming}
+      setConfirming={setConfirming}
+      edit={preview ? <Button icon={<PenLine size={14} aria-hidden="true" />} onClick={() => setEditing(true)}>{DECISION_TEXT.edit}</Button> : null}
+      statusMenu={statusItems.length > 0 ? <Overflow label={`결정 상태 바꾸기: ${agenda.question}`} items={statusItems} align="start" /> : null}
+      onApprove={async () => {
+        setBusy("approve");
+        setMessage(null);
+        try {
+          const result = await send<{ code?: string; precedentId?: string }>({ type: "approve-decision", decisionId: decision.id, expectedRevision: decision.revision });
+          setConfirming(false);
+          onApproved(result ?? {});
+        } catch (e) {
+          setConfirming(false);
+          setMessage({ tone: "error", text: errorMessage(e) });
+        } finally {
+          setBusy(null);
+        }
+      }}
+    />
+  ) : null;
+  const liveMessage = (
+    <LiveRegion>
+      {message ? <Alert tone={message.tone} announce={false} onDismiss={() => setMessage(null)}>{message.text}</Alert> : null}
+    </LiveRegion>
+  );
+
+  // 초안 있음: 문서처럼 읽는 초안 → 승인 주 버튼 + 고쳐 쓰기
+  if (preview && decision) {
+    return (
+      <div className={styles.editor}>
+        {run ? <RunStatus run={run} onRetry={canAskDraft ? () => void requestDraft() : undefined} retrying={busy === "draft"} /> : null}
+        <DecisionRead decision={decision} divergences={divergences} people={people} view={view} supersedesCode={supersedesCode} remaining={remaining} />
+        {liveMessage}
+        {approvePanel}
+      </div>
+    );
+  }
 
   return (
     <div className={styles.editor}>
@@ -316,45 +375,25 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
           <Button type="submit" icon={<Save size={14} aria-hidden="true" />} loading={busy === "save"} loadingLabel="저장 중" disabled={!!decision && !dirty && !decision.evidenceChanged && !staleBasis && decision.status === "draft"}>
             저장
           </Button>
-          {statusItems.length > 0 ? <Overflow label={`결정 상태 바꾸기: ${agenda.question}`} items={statusItems} align="start" /> : null}
+          {/* 고쳐 쓰기를 닫으면 적던 내용을 버리고 저장된 초안 읽기로 돌아간다 */}
+          {editing && decision?.status === "draft" && decision.statement.trim() && !decision.evidenceChanged && !staleBasis ? (
+            <Button variant="ghost" onClick={() => { setForm(base); setRemoteChanged(false); setEditing(false); }}>{DECISION_TEXT.cancelEdit}</Button>
+          ) : null}
           <span className={styles.muted}>{dirty ? "저장하지 않은 내용이 있습니다." : decision ? "저장됨" : ""}</span>
         </div>
       </form>
 
-      <LiveRegion>
-        {message ? <Alert tone={message.tone} announce={false} onDismiss={() => setMessage(null)}>{message.text}</Alert> : null}
-      </LiveRegion>
-
-      {decision?.status === "draft" ? (
-        <ApprovePanel
-          decision={decision}
-          reasons={reasons}
-          busy={busy === "approve"}
-          confirming={confirming}
-          setConfirming={setConfirming}
-          onApprove={async () => {
-            setBusy("approve");
-            setMessage(null);
-            try {
-              const result = await send<{ code?: string; precedentId?: string }>({ type: "approve-decision", decisionId: decision.id, expectedRevision: decision.revision });
-              setConfirming(false);
-              onApproved(result ?? {});
-            } catch (e) {
-              setConfirming(false);
-              setMessage({ tone: "error", text: errorMessage(e) });
-            } finally {
-              setBusy(null);
-            }
-          }}
-        />
-      ) : null}
+      {liveMessage}
+      {approvePanel}
     </div>
   );
 }
 
-function ApprovePanel({ decision, reasons, busy, confirming, setConfirming, onApprove }: {
+/** 승인: 사람이 누르는 주 버튼 하나(맨 앞, 체험 안내 "바로 가기"가 이 버튼에 포커스를 준다) + 고쳐 쓰기 + 상태 바꾸기 ⋯. 잠기면 이유 목록. */
+function ApprovePanel({ decision, reasons, busy, confirming, setConfirming, onApprove, edit, statusMenu }: {
   decision: Decision; reasons: string[]; busy: boolean;
   confirming: boolean; setConfirming: (v: boolean) => void; onApprove: () => void;
+  edit?: ReactNode; statusMenu?: ReactNode;
 }) {
   const reasonId = `approve-reasons-${decision.id}`;
   const locked = reasons.length > 0;
@@ -362,11 +401,13 @@ function ApprovePanel({ decision, reasons, busy, confirming, setConfirming, onAp
   return (
     <div className={styles.approve} id={`decision-approve-${decision.id}`}>
       <div className={styles.actionsRow}>
-        <Button variant="primary" icon={<Stamp size={14} aria-hidden="true" />} disabled={locked} aria-describedby={locked ? reasonId : undefined} onClick={() => setConfirming(true)}>
+        <Button variant="primary" icon={<Check size={16} aria-hidden="true" />} disabled={locked} aria-describedby={locked ? reasonId : undefined} onClick={() => setConfirming(true)}>
           {`판 ${decision.revision} 승인`}
         </Button>
-        {!locked ? <span className={styles.muted}>승인하면 판례가 되어 판례집에 쌓입니다. 승인 뒤에는 고칠 수 없습니다.</span> : null}
+        {edit}
+        {statusMenu}
       </div>
+      {!locked ? <p className={styles.muted}>{DECISION_TEXT.approveHint}</p> : null}
       {locked ? (
         <ul id={reasonId} className={styles.reasons} aria-label="승인할 수 없는 이유">
           {reasons.map((r) => <li key={r}>{r}</li>)}
