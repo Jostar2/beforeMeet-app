@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { makeTestCtx } from "./helpers";
 import { AI_FAILURE_MESSAGES, describeAiFailure, isTransientHttp, providerErrorCode, type AiFailureFacts } from "@/ai/failure";
 import { AiCallError, AiOutputError, OPENAI_RETRY, OpenAiApiTransport, createDefaultTransport, fetchErrorCode, retryAfterMs, type AiCallRequest, type AiTransport } from "@/ai/transport";
-import { createAiRunner, createRun } from "@/ai/jobs";
+import { createAiRunner, createRun, serverActiveAiCalls } from "@/ai/jobs";
 import { SCHEMAS } from "@/ai/schemas";
 import { estimateMeetingDraft, generateMeetingDraft } from "@/server/meeting-draft";
 import { createMeeting } from "@/server/commands/meeting";
@@ -355,6 +355,7 @@ test("실행 실패 화면 문장: OpenAI 401은 운영자 안내, 503×3은 다
     assert.ok(logged.some((l) => l.includes(`HTTP ${status}`)), "로그에 상태 코드");
     if (code) assert.ok(logged.some((l) => l.includes(code)), "로그에 제공사 오류 코드");
     for (const l of logged) assertClean(l, `log ${status}`);
+    assert.equal(serverActiveAiCalls(ctx), 0, "실패로 끝난 실행은 서버 동시 실행 자리를 돌려준다");
     ctx.db.close();
   }
 });
@@ -411,6 +412,7 @@ test("회의 초안 실패도 같은 분류 문장: 401은 운영자 안내, 503
         assertClean(err.message, what);
         return true;
       });
+      assert.equal(serverActiveAiCalls(ctx), 0, `${what}: 실패한 회의 초안은 자리를 돌려준다`);
     } finally {
       console.error = error;
       ctx.db.close();

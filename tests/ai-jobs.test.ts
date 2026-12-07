@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeTestCtx } from "./helpers";
-import { createAiRunner, createRun, buildInput, promptFor, type RunRequest } from "@/ai/jobs";
+import { createAiRunner, createRun, buildInput, loadSharedSnapshot, promptFor, type RunRequest } from "@/ai/jobs";
 import type { AiCallRequest, AiCallResult, AiTransport } from "@/ai/transport";
 import type { Actor, Ctx } from "@/server/context";
 import { transaction } from "@/server/db";
@@ -725,4 +725,45 @@ test("start를 두 번 불러도 한 번만 실행한다", async () => {
   ctx.ai.start(runId);
   await ctx.ai.drain();
   assert.equal(transport.calls.length, 1);
+});
+
+test("공유 단계 입력 순서: 같은 시각에 만든 사례·답·갈린 지점은 넣은 순서대로, 몇 번을 읽어도 같다(id 무작위와 무관)", () => {
+  const ctx = makeTestCtx();
+  const db = ctx.db;
+  const at = "2026-11-01T00:00:00.000Z";
+  insert(db, "meetings", { id: "mtg_o", title: "순서", scheduledAt: null, goal: "목표", nonGoals: null, successCriteria: null, createdAt: at });
+  for (const [i, id] of ["par_y", "par_x"].entries()) {
+    insert(db, "participants", { id, meetingId: "mtg_o", name: `사람${i}`, roleLabel: `역할${i}`, isOrganizer: i === 0, tokenVersion: 1, createdAt: at, removedAt: null });
+    insert(db, "submissions", { participantId: id, submittedAt: at });
+  }
+  insert(db, "agenda", { id: "agd_o", meetingId: "mtg_o", position: 0, question: "질문", context: null, ownerId: "par_y", reversibility: "two-way" });
+  // 한 AI 실행이 만든 행처럼 createdAt이 같고, id 사전순은 넣은 순서와 반대다.
+  for (const [id, pid] of [["card_z", "par_y"], ["card_a", "par_x"]] as const) {
+    insert(db, "cards", { id, participantId: pid, meetingId: "mtg_o", agendaId: "agd_o", kind: "constraint", text: `카드 ${id}`, origin: "manual", candidateId: null, revision: 1, status: "shared", createdAt: at, updatedAt: at });
+  }
+  const caseIds = ["case_c", "case_a", "case_b"];
+  for (const id of caseIds) {
+    insert(db, "cases", { id, meetingId: "mtg_o", agendaId: "agd_o", scenario: `상황 ${id}`, question: `질문 ${id}`, rationale: "r", predicted: [], discriminating: true, origin: "ai", aiRunId: "run_x", revision: 1, status: "revealed", outcome: null, answerTargets: ["par_y", "par_x"], revealedAt: at, missingAtReveal: [], createdAt: at });
+  }
+  // 답은 사례 순서와 다르게 넣는다. 같은 사례 안에서는 같은 시각.
+  for (const cid of ["case_b", "case_c", "case_a"]) {
+    for (const pid of ["par_x", "par_y"]) {
+      insert(db, "answers", { id: `ans_${cid}_${pid}`, caseId: cid, participantId: pid, stance: "answer", answer: "예", reason: "이유", cardIds: [], revision: 1, submittedAt: at });
+    }
+  }
+  for (const id of ["div_z", "div_a"]) {
+    insert(db, "divergences", { id, meetingId: "mtg_o", agendaId: "agd_o", caseIds: ["case_c"], category: "priority", summary: `요지 ${id}`, participantIds: ["par_y", "par_x"], citations: [{ type: "card", id: "card_z", revision: 1 }], route: "decide", inform: null, origin: "ai", aiRunId: "run_y", status: "accepted", declineReason: null, mergedInto: null, evidenceChanged: false, createdAt: at, triagedBy: "par_y", triagedAt: at });
+  }
+  const first = loadSharedSnapshot(db, "mtg_o");
+  assert.deepEqual(first.participants.map((p) => p.id), ["par_y", "par_x"]);
+  assert.deepEqual(first.cards.map((c) => c.id), ["card_z", "card_a"]);
+  assert.deepEqual(first.cases.map((c) => c.id), caseIds, "사례는 넣은 순서(화면과 같은 rowid 순)");
+  assert.deepEqual(first.answers.map((a) => a.id), caseIds.flatMap((cid) => [`ans_${cid}_par_x`, `ans_${cid}_par_y`]), "답은 사례 순서, 같은 사례 안에서는 넣은 순서");
+  assert.deepEqual(first.divergences.map((d) => d.id), ["div_z", "div_a"]);
+  // 같은 입력이면 같은 순서·같은 입력 해시.
+  assert.deepEqual(loadSharedSnapshot(db, "mtg_o"), first);
+  const compareInput = buildInput(db, "mtg_o", "par_y", { stage: "compare", agendaId: "agd_o" });
+  assert.deepEqual(buildInput(db, "mtg_o", "par_y", { stage: "compare", agendaId: "agd_o" }), compareInput);
+  assert.ok(JSON.stringify(compareInput).indexOf("case_c") < JSON.stringify(compareInput).indexOf("case_a"));
+  db.close();
 });
