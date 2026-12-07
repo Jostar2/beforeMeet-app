@@ -6,7 +6,7 @@
  * 메타·목적은 모든 폭에서 "회의 정보"를 누르면 펼친다. 이 화면의 큰 글자(28/700)는 탭 맨 위 큰 문장(StageLead) 하나다.
  * 앱 셸의 본문 위 여백(36)과 격자 간격(24)은 다른 화면과 같게 두고, 이 화면에서만 머리 위와 머리-단계 사이를 당긴다.
  */
-.head { display: grid; gap: 2px; min-width: 0; margin-top: -24px; }
+.head { display: grid; gap: 2px; min-width: 0; margin-top: -28px; }
 /* 넓으면 [제목 흐름 | AI 안내 | ⋯] 한 줄, 좁으면 AI 안내가 제목 줄 아래 한 줄. 격자 영역으로 놓아 DOM 순서(제목 → 안내 → ⋯)는 그대로다. */
 .titleRow {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "flow law actions";
@@ -54,8 +54,8 @@
 /* 단계 + 탭(한 덩어리). 머리와 사이 8px. 탭 본문 폭은 --ws-body-w. */
 .tabs { min-width: 0; max-width: var(--ws-body-w); margin-top: -16px; }
 .tabs [role="tab"] { min-height: var(--control-h); }
-/* 작업공간 탭 줄(이 틀의 탭만. 탭 안쪽의 분류함 목록 탭은 위 규칙 그대로): 40px(밀집 조작 32px 이상), 탭 내용 위 여백 8px. */
-.tabs > div > div > [role="tablist"] > [role="tab"] { min-height: 40px; }
+/* 작업공간 탭 줄(이 틀의 탭만. 탭 안쪽의 분류함 목록 탭은 위 규칙 그대로): 36px(밀집 조작 32px 이상), 탭 내용 위 여백 8px. */
+.tabs > div > div > [role="tablist"] > [role="tab"] { min-height: 36px; }
 .tabs > div > [role="tabpanel"] { padding-top: var(--space-2); }
 /* 숫자(내 할 일)가 생기고 없어져도 탭이 좌우로 움직이지 않게: 541px 이상은 탭 오른쪽 여백(28px) 안에 숫자를 둔다. */
 @media (min-width: 541px) {
