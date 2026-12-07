@@ -2,7 +2,7 @@
 // 사례 한 행(목록 안): 접힌 줄은 질문 + 메타 한 줄(상황 앞부분) + 오른쪽 상태 1개. 펼치면 질문 바로 아래 역할 카드 줄(공개 전: 잠김·아직·내 답 칸,
 // 공개 뒤: 역할별 답)이 먼저 오고, 상황 전문·판별 이유는 그 아래 한 덩어리(펼친 줄의 메타에서는 상황 앞부분을 빼서 겹치지 않게).
 // 여는 사람 도구(편집·삭제·강제 공개·이미 맞음)는 펼친 행의 ⋯ 메뉴. 대화상자(열기·강제 공개·삭제)는 안건이 하나씩 그린다.
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
@@ -17,10 +17,10 @@ import { formatRatio } from "../../format";
 import { CASE_OUTCOME_LABEL, CASE_STATUS_LABEL, LOCK_TEXT } from "../../labels";
 import type { TabProps } from "../types";
 import { CaseEditor } from "./CaseEditor";
-import { OpenRoles } from "./CaseRoles";
+import { caseCardsId, OpenRoles } from "./CaseRoles";
 import styles from "./cases.module.css";
-import { useAction, useRefocusWhenLost } from "./hooks";
-import { caseLockEntries, caseSplits, clip, personLabel, personOf, splitSummaryLine, submittedCount } from "./model";
+import { useAction } from "./hooks";
+import { caseLockEntries, caseSplits, clip, firstCaseNeedingMe, personLabel, personOf, splitSummaryLine, submittedCount } from "./model";
 import { Note } from "./Note";
 import { RevealedAnswers } from "./RevealedAnswers";
 import { LockDots } from "./LockBoard";
@@ -60,17 +60,53 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const [notice, setNotice] = useState<string | null>(null);
   const action = useAction();
   const headingId = useId();
-  const refocus = useRefocusWhenLost();
   const isTarget = c.answerTargets.includes(me);
+  // 탭 머리 "답하기"가 가리키는 사례이고 행이 펼쳐져 답 양식이 보이면 머리 버튼은 숨고(CasesTab) 이 양식의 "답 제출"이 주 버튼이다.
+  const primaryForm = open && firstCaseNeedingMe(view, me)?.id === c.id;
   const progress = submittedCount(c);
   // 공개 순간 전환: 이전 렌더가 잠김(open)이고 이번 렌더가 공개(revealed)이며 그때 행이 펼쳐져 있을 때 그 한 번만(렌더 중 상태 조정).
   // 새로고침·탭 이동·직접 주소로 이미 공개된 것을 처음 그릴 때, 접힌 행이 공개될 때, 움직임 줄이기에서는 재생하지 않는다.
   const [seenStatus, setSeenStatus] = useState(c.status);
   const [unveil, setUnveil] = useState<"playing" | "done" | null>(null);
+  const [revealSeq, setRevealSeq] = useState(0);
   if (seenStatus !== c.status) {
     setSeenStatus(c.status);
-    if (seenStatus === "open" && c.status === "revealed" && open && !prefersReducedMotion()) setUnveil("playing");
+    if (seenStatus === "open" && c.status === "revealed" && open) {
+      setRevealSeq((n) => n + 1);
+      if (!prefersReducedMotion()) setUnveil("playing");
+    }
   }
+  // 내 답으로 공개될 때 카드 줄을 제출 직전과 같은 화면 y에 둔다(전환은 카드가 같은 자리에 있을 때만 보인다).
+  // "답 제출"을 누른 순간 잠긴 줄 위끝을 기억하고(공개되지 않았거나 실패하면 버린다), 공개된 줄이 그려진 커밋의 layout effect에서
+  // 차이만큼 한 번 스크롤한다(그려지기 전이라 튐이 보이지 않는다). 포커스는 공개된 답 묶음으로, 스크롤 없이, 포커스를 잃었을 때만.
+  const cardsId = caseCardsId(c.id);
+  const answersId = `${c.id}-answers`;
+  const anchorTop = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (revealSeq === 0) return;
+    const before = anchorTop.current;
+    anchorTop.current = null;
+    if (before === null) return; // 다른 사람의 답으로 공개됨: 스크롤·포커스를 건드리지 않는다
+    const row = document.getElementById(cardsId);
+    if (row) {
+      // 잠긴 줄 위끝이 화면 안이었으면 그 y 그대로. 답 양식이 길어 줄 위끝이 화면 위(또는 맨 위 띠 아래)로 나가 있었으면
+      // 같은 y에 두면 전환이 화면 밖에서 돌므로 줄 위끝을 띠 바로 아래에 둔다.
+      const inset = Number.parseFloat(getComputedStyle(row).getPropertyValue("--sticky-top")) || 0;
+      const delta = row.getBoundingClientRect().top - Math.max(before, inset);
+      // 답 양식이 빠져 문서가 짧아지면 그 자리까지 스크롤할 수 없다(맨 아래에서 멈춰 줄이 내려간다). 모자란 만큼 탭 끝에 빈 자리를 둔다
+      // (탭 안 요소의 인라인 여백이라 탭을 다시 그리면 없어진다).
+      const room = window.scrollY + delta - (document.documentElement.scrollHeight - window.innerHeight);
+      const tab = row.closest<HTMLElement>("[data-cases-tab]");
+      if (room > 0 && tab) {
+        // 움직임 줄이기의 전역 규칙(모든 요소 transition-duration .01ms)에서도 여백이 바로 잡히게 이 요소는 전환하지 않는다.
+        tab.style.transitionProperty = "none";
+        tab.style.paddingBottom = `${Math.ceil(room) + (Number.parseFloat(tab.style.paddingBottom) || 0)}px`;
+      }
+      if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
+    }
+    const active = document.activeElement;
+    if (!active || active === document.body) document.getElementById(answersId)?.focus({ preventScroll: true });
+  }, [revealSeq, cardsId, answersId]);
 
   async function mark(outcome: "aligned" | null) {
     setNotice(null);
@@ -123,15 +159,18 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
           {/* 공개 전·뒤의 역할 카드 줄이 질문 바로 아래(이 사례의 주인공). 초안·편집 중에는 카드 줄이 없다. */}
           {c.status === "open" ? (
             <>
-              <OpenRoles view={view} send={send} c={c} onRevealed={(message) => {
-                setNotice(message);
-                // 답 양식이 사라지므로 포커스를 사례 행으로 옮긴다(공개된 답이 이어서 읽힌다). 양식이 사라진 커밋 뒤 한 번, 잃었을 때만.
-                refocus(c.id);
-              }} />
+              {/* 공개되면 답 양식이 사라진다. 포커스·스크롤은 위 layout effect가 공개된 줄이 그려진 커밋에서 한 번 맡는다. */}
+              <OpenRoles view={view} send={send} c={c} primary={primaryForm} onRevealed={setNotice}
+                beforeSubmit={() => {
+                  anchorTop.current = document.getElementById(cardsId)?.getBoundingClientRect().top ?? null;
+                  // 이 답으로 공개돼도 행을 펼친 채 둔다(참석자의 행은 공개되면 기본이 접힘이라 방금 쓴 자리가 사라진다).
+                  onOpenChange(true);
+                }}
+                afterSubmit={(revealed) => { if (!revealed) anchorTop.current = null; }} />
               {isTarget ? null : <p className={styles.muted}>{notTargetReason(c, view.participants.find((p) => p.id === me)?.submittedAt ?? null, view.timeline)}</p>}
             </>
           ) : null}
-          {c.status === "revealed" ? <RevealedAnswers view={view} c={c} titleHidden unveil={unveil} onUnveilEnd={() => setUnveil("done")} /> : null}
+          {c.status === "revealed" ? <RevealedAnswers view={view} c={c} titleHidden ownCitations cardsId={cardsId} groupId={answersId} unveil={unveil} onUnveilEnd={() => setUnveil("done")} /> : null}
 
           <div aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
           {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}

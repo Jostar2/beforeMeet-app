@@ -23,7 +23,7 @@ async function press(page: Page, target: Locator, label: string) {
   await page.keyboard.press("Enter");
 }
 
-test("키보드 포커스 자리(CPU 4배 감속): 탭을 옮긴 그 자리에서 대상으로, 확인 창으로 열면 연 버튼 자리, 행 안의 열기면 그 사례 행, 승인 뒤 결정문 제목", async ({ page, request }) => {
+test("키보드 포커스 자리(CPU 4배 감속): 탭을 옮긴 그 자리에서 대상으로, 제출 뒤 탭 머리, 확인 창으로 열면 답 칸(연 버튼 자리가 없어짐), 행 안의 열기면 그 사례 행, 승인 뒤 결정문 제목", async ({ page, request }) => {
   test.setTimeout(180_000);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
@@ -37,13 +37,13 @@ test("키보드 포커스 자리(CPU 4배 감속): 탭을 옮긴 그 자리에�
     expect(await page.evaluate(() => document.activeElement?.hasAttribute("data-demo-step") ?? false), "누른 직후 이미 체험 안내에 포커스").toBe(true);
     await expectFocusSettled(page, guide(page), "내 입장 탭으로 옮긴 뒤 체험 안내");
 
-    // ⓨ 안내 "바로 가기" → 제출 → 확인 창 "제출": 제출 버튼과 확인 창이 사라진 뒤 '다른 사람의 입장'으로 간다(body로 떨어지지 않는다).
+    // ⓨ 안내 "바로 가기" → 제출 → 확인 창 "제출": 제출 버튼과 확인 창이 사라진 뒤 탭 머리(역할 카드 줄)로 간다(body로 떨어지지 않는다).
     await press(page, guide(page).getByRole("button", { name: "바로 가기" }), "1/5 바로 가기");
     await expect(page.locator("#stance-submit").getByRole("button", { name: "제출", exact: true })).toBeFocused();
     await page.keyboard.press("Enter");
     await press(page, openDialog(page).getByRole("button", { name: "제출", exact: true }), "제출 확인");
     await expect(openDialog(page)).toHaveCount(0);
-    await expectFocusSettled(page, page.locator("#stance-others"), "제출 뒤 다른 사람의 입장");
+    await expectFocusSettled(page, page.locator("#stance-roles"), "제출 뒤 탭 머리(역할 카드 줄)");
     expect(((await getView(request, demo.token)).me as { submitted?: boolean }).submitted).toBe(true);
 
     // 입장 제출 뒤, 사례 없음.
@@ -61,11 +61,12 @@ test("키보드 포커스 자리(CPU 4배 감속): 탭을 옮긴 그 자리에�
     await expect(page.getByText("사례 초안 2개가 아직 열리지 않았습니다", { exact: true })).toBeVisible({ timeout: 20_000 });
     expect((await getView(request, demo.token)).cases.filter((c) => c.status === "draft")).toHaveLength(2);
 
-    // ① 맨 위 다음 행동 "열기" → 확인 창 "열기": 연 버튼 자리로 돌아온다(그 자리가 "답하기"가 된다).
+    // ① 맨 위 다음 행동 "열기" → 확인 창 "열기": 연 사례의 답 양식이 펼쳐져 탭 머리 "답하기"가 숨으므로(연 버튼 자리가 없어짐) 답 칸으로 간다.
     await press(page, page.getByRole("button", { name: "열기", exact: true }).first(), "맨 위 열기");
     await press(page, openDialog(page).getByRole("button", { name: "열기", exact: true }), "열기 확인(맨 위)");
     await expect(openDialog(page)).toHaveCount(0);
-    await expectFocusSettled(page, page.getByRole("button", { name: "답하기" }), "확인 창으로 연 뒤 연 버튼 자리(답하기)");
+    await expectFocusSettled(page, page.locator("form[aria-label='내 답 내기'] textarea[id$='-answer']"), "확인 창으로 연 뒤 답 칸");
+    await expect(page.getByRole("button", { name: "답하기" })).toHaveCount(0);
 
     // ② 남은 초안 행을 펼쳐 그 안의 "열기" → 확인 창 "열기": 연 버튼이 사라지므로 그 사례 행(li)으로 간다(body가 아니다).
     const rest = (await getView(request, demo.token)).cases.find((c) => c.status === "draft")!;

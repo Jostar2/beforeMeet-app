@@ -1,6 +1,6 @@
 "use client";
 import { ArrowDown, ArrowRight, Eye, EyeOff, FileText, LockKeyhole, PenLine } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { MeetingView, Todo } from "@/domain/view-types";
 import { Button } from "../kit/Button";
 import { Collapsible } from "../kit/Collapsible";
@@ -91,6 +91,21 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
   const remaining = view.agenda.length - done;
   const legacyComplete = view.me.submitted && done < view.agenda.length;
   const onSubmitted = () => setJustSubmitted((n) => n + 1);
+  // 제출 직후(누른 제출 버튼과 확인 창이 사라짐): 포커스·스크롤 대상은 탭 머리(역할 카드 줄). 머리 문장, 방금 열린 역할 카드,
+  // 체험 안내의 다음 버튼이 한 화면에 남게, 안내(없으면 탭 머리) 위끝이 맨 위 띠 아래로 가려졌을 때만 그만큼 올린다.
+  // 제출이 그려진 커밋의 layout effect에서 한 번(그려지기 전이라 튐이 보이지 않는다). 포커스는 잃었을 때만, 스크롤 없이.
+  const submitFocusDone = useRef(0);
+  useLayoutEffect(() => {
+    if (justSubmitted === 0 || !view.me.submitted || submitFocusDone.current === justSubmitted) return;
+    submitFocusDone.current = justSubmitted;
+    const head = document.getElementById("stance-roles");
+    if (!head) return;
+    const top = (document.querySelector<HTMLElement>("[data-demo-step]") ?? head).getBoundingClientRect().top;
+    const inset = Number.parseFloat(getComputedStyle(head).getPropertyValue("--sticky-top")) || 0;
+    if (top < inset) window.scrollBy({ top: top - inset, behavior: "instant" });
+    const active = document.activeElement;
+    if (!active || active === document.body) head.focus({ preventScroll: true });
+  }, [justSubmitted, view.me.submitted]);
   const step = currentStep(view.candidates, view.myCards, ex.running);
   const compareTab = view.readiness.submitted > 0 && view.collection.agendas.some((a) => a.submitterCount < view.readiness.submitted) ? "cases" : "align";
   const nextTodo = view.me.submitted ? view.todos.find((todo) => isCurrentNextTodo(view, todo)) : undefined;

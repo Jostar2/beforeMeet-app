@@ -346,11 +346,13 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
         await expect(p.page.getByText(`${pm.role} 답 1:`, { exact: false })).toHaveCount(0);
       }
     }
-    // 마지막 답으로 자동 공개되면 답 양식은 사라지고, 알림은 사례 카드에 남고 포커스는 카드로 간다.
+    // 마지막 답으로 자동 공개되면 답 양식은 사라지고, 알림은 사례 카드(카드 줄 아래)에 남고 포커스는 그 사례의 공개된 답 묶음으로 간다
+    // (카드 줄이 제출 직전과 같은 화면 y에 있어 스크롤하지 않는다).
     const infraBoard = agendaBoard(infra.page, AGENDA_OWNED);
     await expect(infraBoard.getByText("사례 2개 · 모두 공개됨", { exact: true })).toBeVisible();
     await expect(infraBoard.getByText("답을 냈습니다. 모두 답해 사례가 공개되었습니다.")).toHaveCount(2);
-    await expect(infra.page.locator("li:focus")).toContainText("사례 2");
+    await expect(infra.page.locator(":focus")).toHaveAccessibleName(/^공개된 답 \d명$/);
+    await expect(infra.page.locator("li[id]:has(:focus)")).toContainText("사례 2");
     await refresh(pm.page);
     const board = agendaBoard(pm.page, AGENDA_OWNED);
     await expect(board.getByText("사례 2개 · 모두 공개됨", { exact: true })).toBeVisible();

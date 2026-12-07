@@ -464,6 +464,8 @@ export const CASE_CARD_TEXT = {
   answerMore: "더 보기",
   answerLess: "접기",
   answerToggle: (who: string, open: boolean) => `${who} 답 ${open ? "접기" : "더 보기"}`,
+  /** 답 카드 안에서 카드 주인 자신의 입장 카드를 가리키는 인용(역할·이름은 카드 머리에 있어 뺀다. 누르면 펼침. E4 3차) */
+  ownCards: (count: number, label: string) => (count === 1 ? `근거 카드 ${label}` : `근거 카드 ${count}장`),
 } as const;
 
 /**

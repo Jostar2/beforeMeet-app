@@ -8,6 +8,7 @@
 //   작업공간의 대체 포커스(체험 안내·탭 내용)는 이런 이동에서는 하지 않는다(대상이 나타날 자리를 먼저 차지하지 않게).
 // - 대상이 없는 이동: 누른 버튼이 사라져 포커스가 body면 그 커밋에서 대체 자리로 한 번.
 // 분류함은 #28의 자체 효과(그린 커밋에서 카드로, 머리가 보이면 스크롤하지 않음)가 같은 규칙을 따른다.
+// 스크롤도 같은 규칙: 대상 위끝이 이미 첫 화면에서 읽히는 자리면 스크롤하지 않는다(shouldScrollToTarget).
 import { useEffect, useRef } from "react";
 import type { WorkspaceTab } from "../format";
 
@@ -28,6 +29,14 @@ export function shouldFallbackFocus(navigated: boolean, targetId: string | null,
  */
 export function shouldFollowUrlTab(fromUrl: WorkspaceTab, liveUrlTab: WorkspaceTab): boolean {
   return fromUrl === liveUrlTab;
+}
+
+/**
+ * 대상으로 옮길 때 스크롤할지(#28 분류함의 규칙과 같다). 대상 위끝이 맨 위에 붙은 띠(--sticky-top) 아래이고 화면 높이의 60% 안이면
+ * 이미 첫 화면에서 읽히므로 스크롤하지 않는다(탭 머리·단계 줄이 화면 밖으로 밀리지 않게). 띠에 가렸거나 화면 아래쪽이면 스크롤한다.
+ */
+export function shouldScrollToTarget(top: number, inset: number, viewportHeight: number): boolean {
+  return top < inset || top > viewportHeight * 0.6;
 }
 
 /** 주소의 tab 값을 허용 탭으로(없거나 허용되지 않으면 개요). */
@@ -68,7 +77,8 @@ export function useNavigationFocus(focusId: string | null, { ready = true, block
     if (!el) return;
     done.current = focusId;
     if (!shouldFocusTarget(entering, activeIsBody())) return;
-    el.scrollIntoView({ block });
+    const inset = Number.parseFloat(getComputedStyle(el).getPropertyValue("--sticky-top")) || 0;
+    if (shouldScrollToTarget(el.getBoundingClientRect().top, inset, window.innerHeight)) el.scrollIntoView({ block });
     if (skipFocus) return;
     if (!el.hasAttribute("tabindex") && el.tabIndex < 0) el.setAttribute("tabindex", "-1");
     el.focus({ preventScroll: true });

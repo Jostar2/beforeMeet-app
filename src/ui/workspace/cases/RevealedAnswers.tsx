@@ -31,9 +31,15 @@ export interface RevealedAnswersProps {
   unveil?: "playing" | "done" | null;
   /** 가림이 다 걷혔을 때(첫 animationend) */
   onUnveilEnd?: () => void;
+  /** 답한 사람 자신의 근거 카드를 "근거 카드 #3"/"근거 카드 n장"으로(사례 탭만. 분류함 상세는 이전 칩 그대로) */
+  ownCitations?: boolean;
+  /** 카드 줄 id(사례 탭: 공개 전 줄과 같은 값이라 공개 순간 같은 화면 y에 둔다) */
+  cardsId?: string;
+  /** 답 묶음 id(사례 탭: 내 답으로 공개되면 포커스가 여기로 온다. tabIndex -1) */
+  groupId?: string;
 }
 
-export function RevealedAnswers({ view, c, title = "공개된 답", titleHidden = false, only, showSplits = true, unveil = null, onUnveilEnd }: RevealedAnswersProps) {
+export function RevealedAnswers({ view, c, title = "공개된 답", titleHidden = false, only, showSplits = true, unveil = null, onUnveilEnd, ownCitations = false, cardsId, groupId }: RevealedAnswersProps) {
   const columns = answerColumns(c);
   const titleId = useId();
   // 기각·병합된 항목은 갈림으로 보이지 않는다.
@@ -62,11 +68,11 @@ export function RevealedAnswers({ view, c, title = "공개된 답", titleHidden 
       {columns.length === 0 ? <EmptyState message="답한 사람이 없습니다." /> : (
         // 역할별 답 카드 줄(답 표 자리). 공개 순간이면 남의 답 카드 위 가림이 같은 순간에 걷힌다(RoleCard unveil).
         // data-first-reveal: playing(걷히는 중) → done(끝남). 끝나면 가림을 DOM에서 뺀다(접었다 펴도 다시 돌지 않는다).
-        <div className={styles.answers}
+        <div className={styles.answers} id={groupId} tabIndex={groupId ? -1 : undefined}
           data-first-reveal={unveil ?? undefined}
           onAnimationEnd={(e) => { if (unveil === "playing" && (e.target as HTMLElement).hasAttribute("data-veil")) onUnveilEnd?.(); }}
           aria-labelledby={titleId} role="group">
-          <RevealedRoles view={view} c={c} splits={splits} unveil={unveil === "playing"} />
+          <RevealedRoles view={view} c={c} splits={splits} unveil={unveil === "playing"} ownCitations={ownCitations} id={cardsId} />
         </div>
       )}
     </div>

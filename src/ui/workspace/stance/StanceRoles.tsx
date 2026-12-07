@@ -6,7 +6,7 @@
 // - 내가 낸 뒤: 서버가 카드를 준 사람만 revealed(앞의 카드 2장, 더 있으면 "외 n장은 아래"), 안 낸 사람은 pending,
 //   냈지만 공유 카드가 없는 사람은 "제출함 · 공유한 카드 없음"(숨긴 것이 아니다).
 // 누가 냈는지는 뷰의 participants[].submittedAt으로 정한다(화면이 진행을 지어내지 않는다).
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { StanceCard } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
 import { RoleCard, RoleCardRow } from "../../kit/RoleCard";
@@ -55,15 +55,29 @@ export interface StanceRolesProps {
   leadId?: string;
 }
 
+/** 움직임 줄이기(브라우저 설정). 서버 렌더에서는 false. */
+const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export function StanceRoles({ view, eyebrow, description, action, leadId }: StanceRolesProps) {
   const me = view.me.participantId;
   const submitted = view.me.submitted;
+  // 제출 순간 전환(사례 공개와 같은 unveil): 이 화면에서 제출 전 → 제출로 바뀐 그 한 번만, 잠겨 있던 남의 카드의 가림이 걷힌다.
+  // 새로고침·탭 이동·직접 주소로 이미 낸 화면을 처음 그릴 때와 움직임 줄이기에서는 없다. 끝나면(첫 animationend) 가림을 DOM에서 뺀다.
+  const [seenSubmitted, setSeenSubmitted] = useState(submitted);
+  const [unveil, setUnveil] = useState<"playing" | "done" | null>(null);
+  if (seenSubmitted !== submitted) {
+    setSeenSubmitted(submitted);
+    if (!seenSubmitted && submitted && !prefersReducedMotion()) setUnveil("playing");
+  }
   const { title, sub } = stanceLeadText(view);
   const ids = roleOrder(view, view.participants.map((p) => p.id), me);
   const myCards = view.myCards.filter((c) => c.status !== "withdrawn");
 
   return (
-    <section id="stance-roles" className={styles.roles} aria-labelledby="stance-roles-title">
+    // 제출 직후 포커스는 이 탭 머리 묶음으로 온다(StanceTab, tabIndex -1).
+    <section id="stance-roles" tabIndex={-1} className={styles.roles} aria-labelledby="stance-roles-title"
+      data-first-reveal={unveil ?? undefined}
+      onAnimationEnd={(e) => { if (unveil === "playing" && (e.target as HTMLElement).hasAttribute("data-veil")) setUnveil("done"); }}>
       <StageLead id={leadId} headingId="stance-roles-title" eyebrow={eyebrow} title={title} description={description === undefined ? sub : description} action={action} />
       <RoleCardRow label={STANCE_CARD_TEXT.row} columns={ids.length}>
         {ids.map((id) => {
@@ -85,7 +99,7 @@ export function StanceRoles({ view, eyebrow, description, action, leadId }: Stan
           // 내가 낸 뒤인데 카드가 없으면 숨긴 것이 아니라 공유한 카드가 없다(모두 철회): 잠김이 아니라 사실대로.
           if (cards.length === 0) return submitted ? <RoleCard key={id} {...base} state="pending" footer={STANCE_CARD_TEXT.othersNone} /> : <RoleCard key={id} {...base} state="locked" />;
           return (
-            <RoleCard key={id} {...base} state="revealed" footer={cards.length > PREVIEW ? STANCE_CARD_TEXT.othersMore(cards.length - PREVIEW) : undefined}>
+            <RoleCard key={id} {...base} state="revealed" unveil={unveil === "playing"} footer={cards.length > PREVIEW ? STANCE_CARD_TEXT.othersMore(cards.length - PREVIEW) : undefined}>
               <CardPreview cards={cards.slice(0, PREVIEW)} />
             </RoleCard>
           );

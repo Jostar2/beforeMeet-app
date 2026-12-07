@@ -48,20 +48,88 @@ export function CitationChip({ citation, sourceLink, origin, defaultOpen = false
         onClick={() => setOpen((v) => !v)}
       >
         <span className={styles.who}>{citation.roleLabel} · {citation.authorName} · <span className={styles.label}>{citation.label}</span></span>
-        {citation.withdrawn ? <span className={[styles.flag, styles.withdrawn].join(" ")}>[철회됨]</span> : null}
-        {!citation.withdrawn && citation.stale ? <span className={[styles.flag, styles.stale].join(" ")}>내용 바뀜</span> : null}
+        <Flags withdrawn={citation.withdrawn} stale={citation.stale} />
         <ChevronDown size={12} className={styles.chevron} aria-hidden="true" />
       </button>
       <span id={panelId} className={styles.panel} hidden={!open} role="group" aria-label={`${who} ${KIND_LABEL[citation.kind]}`}>
-        <span className="sr-only">{KIND_LABEL[citation.kind]}: </span>
-        <q className={styles.quote}>{citation.text}</q>
-        {!citation.withdrawn && citation.stale ? (
-          <span className={styles.note}>
-            인용한 때(판 {citation.ref.revision}) 뒤로 내용이 바뀌었습니다. 지금 문장은 판 {citation.currentRevision}입니다.
-          </span>
-        ) : null}
+        <CitationBody citation={citation} />
         {origin ? <span className={styles.source}>{origin}</span> : null}
         {sourceLink ? <span className={styles.source}>{sourceLink}</span> : null}
+      </span>
+    </span>
+  );
+}
+
+/** 펼친 문장(종류는 보조기기에만) + 인용 뒤 바뀌었으면 판 안내. CitationChip·OwnCitations가 같이 쓴다. */
+function CitationBody({ citation }: { citation: RefView }) {
+  return (
+    <>
+      <span className="sr-only">{KIND_LABEL[citation.kind]}: </span>
+      <q className={styles.quote}>{citation.text}</q>
+      {!citation.withdrawn && citation.stale ? (
+        <span className={styles.note}>
+          인용한 때(판 {citation.ref.revision}) 뒤로 내용이 바뀌었습니다. 지금 문장은 판 {citation.currentRevision}입니다.
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+function Flags({ withdrawn, stale }: { withdrawn: boolean; stale: boolean }) {
+  return (
+    <>
+      {withdrawn ? <span className={[styles.flag, styles.withdrawn].join(" ")}>[철회됨]</span> : null}
+      {!withdrawn && stale ? <span className={[styles.flag, styles.stale].join(" ")}>내용 바뀜</span> : null}
+    </>
+  );
+}
+
+export interface OwnCitationsProps {
+  /** 카드 주인(답한 사람) 자신의 카드 인용들. 모두 같은 사람(authorId)이고 볼 수 있는 것만 넘긴다. */
+  citations: RefView[];
+  /** 보이는 글자: 하나면 "근거 카드 #3", 여럿이면 "근거 카드 2장" */
+  summary: string;
+}
+
+/**
+ * 카드 주인 자신의 카드를 가리키는 인용(사례 답 카드 안). 카드 머리에 역할·이름이 이미 있으니 보이는 글자에서 빼고
+ * 무엇을 여는지만 회색 밑줄 글자 버튼 하나로 둔다(코랄은 행동·갈림에만). 여럿이면 한 줄을 펼쳐 모두 보인다.
+ * 펼친 문장·판 안내·[철회됨]/내용 바뀜은 CitationChip과 같고, 접근 가능한 이름은 "역할 · 이름 · …"을 그대로 앞에 둔다.
+ * 원문 링크·출처는 넘기지 않는다(쓰는 곳인 사례 답 카드의 칩도 넘기지 않았다).
+ */
+export function OwnCitations({ citations, summary }: OwnCitationsProps) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const first = citations[0];
+  if (!first) return null;
+  const owner = `${first.roleLabel} · ${first.authorName} · `;
+  const many = citations.length > 1;
+  return (
+    <span className={styles.wrap}>
+      <button
+        type="button"
+        className={[styles.chip, styles.own].join(" ")}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="sr-only">{owner}</span>
+        <span className={styles.ownText}>{summary}</span>
+        <Flags withdrawn={citations.some((x) => x.withdrawn)} stale={citations.some((x) => !x.withdrawn && x.stale)} />
+        <ChevronDown size={12} className={styles.chevron} aria-hidden="true" />
+      </button>
+      <span id={panelId} className={styles.ownPanels} hidden={!open}>
+        {citations.map((citation) => (
+          <span key={citation.ref.id} className={styles.panel} role="group" aria-label={`${owner}${citation.label} ${KIND_LABEL[citation.kind]}`}>
+            {many ? (
+              <span className={styles.ownLabel}>
+                <span className={styles.label}>{citation.label}</span>
+                <Flags withdrawn={citation.withdrawn} stale={citation.stale} />
+              </span>
+            ) : null}
+            <CitationBody citation={citation} />
+          </span>
+        ))}
       </span>
     </span>
   );

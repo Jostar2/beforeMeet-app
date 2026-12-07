@@ -7,16 +7,26 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Divergence } from "@/domain/types";
 import type { CaseView, MeetingView } from "@/domain/view-types";
-import { CitationChip, CitationList } from "../../kit/CitationChip";
 import { RoleCard, RoleCardRow } from "../../kit/RoleCard";
 import { ANSWER_STANCE_LABEL, CASE_CARD_TEXT, ROLE_TEXT } from "../../labels";
 import { rolePerson } from "../../role";
 import type { TabProps } from "../types";
+import { AnswerCitations } from "./AnswerCitations";
 import { AnswerPanel } from "./AnswerPanel";
 import styles from "./cases.module.css";
-import { answerCardCitation, answerColumns, answerSplitMark, roleOrder } from "./model";
+import { answerColumns, answerSplitMark, roleOrder } from "./model";
 
-export function OpenRoles({ view, send, c, onRevealed }: { view: MeetingView; send: TabProps["send"]; c: CaseView; onRevealed: (message: string) => void }) {
+/** 사례 행의 카드 줄 id(공개 전·뒤 같은 값). 공개 순간 줄 위끝을 같은 화면 y에 두는 데 쓴다. */
+export const caseCardsId = (caseId: string) => `${caseId}-cards`;
+
+/**
+ * primary: 이 양식의 "답 제출"이 화면의 주 버튼인지(탭 머리 "답하기"가 가리키는 사례이고 양식이 펼쳐져 있어 머리 버튼을 숨겼을 때).
+ * beforeSubmit·afterSubmit: AnswerPanel로 그대로 넘긴다.
+ */
+export function OpenRoles({ view, send, c, onRevealed, primary = false, beforeSubmit, afterSubmit }: {
+  view: MeetingView; send: TabProps["send"]; c: CaseView; onRevealed: (message: string) => void;
+  primary?: boolean; beforeSubmit?: () => void; afterSubmit?: (revealed: boolean) => void;
+}) {
   const me = view.me.participantId;
   const isTarget = c.answerTargets.includes(me);
   // 내 카드에서 답을 쓰는 동안은 줄의 폭 전체(넓은 줄에서는 남의 카드 줄 아래 한 줄)를 쓴다.
@@ -24,10 +34,11 @@ export function OpenRoles({ view, send, c, onRevealed }: { view: MeetingView; se
   const ids = roleOrder(view, c.answerTargets, me);
   const wideMine = isTarget && editing;
   return (
-    <RoleCardRow label={CASE_CARD_TEXT.openRow} columns={wideMine ? ids.length - 1 : ids.length}>
+    <RoleCardRow id={caseCardsId(c.id)} label={CASE_CARD_TEXT.openRow} columns={wideMine ? ids.length - 1 : ids.length}>
       {ids.map((id) => {
         if (id === me && isTarget) {
-          return <AnswerPanel key={id} view={view} send={send} c={c} primary={false} onRevealed={onRevealed} editing={editing} onEditingChange={setEditing} />;
+          return <AnswerPanel key={id} view={view} send={send} c={c} primary={primary} onRevealed={onRevealed} editing={editing} onEditingChange={setEditing}
+            beforeSubmit={beforeSubmit} afterSubmit={afterSubmit} />;
         }
         const who = rolePerson(view, id);
         return (
@@ -39,13 +50,20 @@ export function OpenRoles({ view, send, c, onRevealed }: { view: MeetingView; se
   );
 }
 
-/** unveil: 공개 순간 그 한 번(가려져 있던 남의 답 카드만 가림이 걷힌다. 내 카드는 이미 보이던 것이라 그대로). */
-export function RevealedRoles({ view, c, splits, unveil = false }: { view: MeetingView; c: CaseView; splits: readonly Divergence[]; unveil?: boolean }) {
+/**
+ * unveil: 공개 순간 그 한 번(가려져 있던 남의 답 카드만 가림이 걷힌다. 내 카드는 이미 보이던 것이라 그대로).
+ * ownCitations: 답한 사람 자신의 근거 카드를 "근거 카드 #3"/"근거 카드 n장"으로(사례 탭). 끄면 모든 인용이 "역할 · 이름 · #번호" 칩(분류함 상세).
+ */
+export function RevealedRoles({ view, c, splits, unveil = false, ownCitations = false, id: rowId }: {
+  view: MeetingView; c: CaseView; splits: readonly Divergence[]; unveil?: boolean; ownCitations?: boolean;
+  /** 카드 줄 id(사례 탭: caseCardsId. 분류함 상세는 두지 않는다) */
+  id?: string;
+}) {
   const me = view.me.participantId;
   const columns = answerColumns(c);
   const ids = roleOrder(view, columns.map((x) => x.participantId), me);
   return (
-    <RoleCardRow label={CASE_CARD_TEXT.revealedRow} columns={ids.length}>
+    <RoleCardRow id={rowId} label={CASE_CARD_TEXT.revealedRow} columns={ids.length}>
       {ids.map((id) => {
         const { answer, missing } = columns.find((x) => x.participantId === id)!;
         const who = rolePerson(view, id);
@@ -63,11 +81,7 @@ export function RevealedRoles({ view, c, splits, unveil = false }: { view: Meeti
                   : <p className={styles.notMine}>{ANSWER_STANCE_LABEL["not-mine"]}</p>}
                 {answer.reason ? <p className={styles.reason}>이유 · {answer.reason}</p> : null}
               </ClampBody>
-              {answer.cardIds.length > 0 ? (
-                <CitationList label={`${who.name}의 근거 카드`}>
-                  {answer.cardIds.map((cardId) => <CitationChip key={cardId} citation={answerCardCitation(view, cardId)} />)}
-                </CitationList>
-              ) : null}
+              <AnswerCitations view={view} ownerId={id} cardIds={answer.cardIds} label={`${who.name}의 근거 카드`} own={ownCitations} />
             </div>
           </RoleCard>
         );

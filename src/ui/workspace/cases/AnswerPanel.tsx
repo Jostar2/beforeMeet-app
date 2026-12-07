@@ -4,7 +4,6 @@
 import { useId, useState, type FormEvent } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Button } from "../../kit/Button";
-import { CitationChip, CitationList } from "../../kit/CitationChip";
 import { Checkbox, TextArea } from "../../kit/Field";
 import { RoleCard } from "../../kit/RoleCard";
 import { ANSWER_STANCE_LABEL, CARD_KIND_LABEL, CASE_CARD_TEXT, LOCK_TEXT } from "../../labels";
@@ -12,7 +11,8 @@ import { rolePerson } from "../../role";
 import type { TabProps } from "../types";
 import styles from "./cases.module.css";
 import { useAction } from "./hooks";
-import { answerCardCitation, visibleSharedCards } from "./model";
+import { AnswerCitations } from "./AnswerCitations";
+import { visibleSharedCards } from "./model";
 import { Note } from "./Note";
 
 export interface AnswerPanelProps {
@@ -27,12 +27,15 @@ export const answerFieldId = (caseId: string) => `${caseId}-answer`;
  * 내 카드(mine). editing이면 줄의 폭 전체를 쓰는 답 양식, 아니면 낸 답과 "답 고치기".
  * onRevealed: 내 답으로 모두 답해 사례가 공개되면 부른다. 공개되면 이 카드는 공개된 답 카드로 바뀌므로(사례가 open이 아님)
  * 알림과 포커스는 사례 행이 맡는다. primary: 화면의 주 버튼(답 제출)을 이 양식에 둘지.
+ * beforeSubmit·afterSubmit: 보내기 직전과 끝(공개됐는지, 실패면 false). 사례 행이 공개 순간 카드 줄 자리를 기억했다가 버리는 데 쓴다.
  */
-export function AnswerPanel({ view, send, c, onRevealed, primary, editing, onEditingChange }: AnswerPanelProps & {
+export function AnswerPanel({ view, send, c, onRevealed, primary, editing, onEditingChange, beforeSubmit, afterSubmit }: AnswerPanelProps & {
   onRevealed: (message: string) => void;
   primary: boolean;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
+  beforeSubmit?: () => void;
+  afterSubmit?: (revealed: boolean) => void;
 }) {
   const mine = c.myAnswer;
   const [notice, setNotice] = useState<string | null>(null);
@@ -44,7 +47,7 @@ export function AnswerPanel({ view, send, c, onRevealed, primary, editing, onEdi
       <div className={styles.cardBody}>
         <div className={styles.liveSlot} aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
         {editing ? (
-          <AnswerForm view={view} send={send} c={c} primary={primary}
+          <AnswerForm view={view} send={send} c={c} primary={primary} beforeSubmit={beforeSubmit} afterSubmit={afterSubmit}
             onDone={(revealed) => {
               if (revealed) { onRevealed(LOCK_TEXT.answeredAndOpened); return; }
               onEditingChange(false);
@@ -55,11 +58,7 @@ export function AnswerPanel({ view, send, c, onRevealed, primary, editing, onEdi
           <>
             {mine.stance === "answer" ? <p className={styles.answerText}>{mine.answer}</p> : <p className={styles.notMine}>{ANSWER_STANCE_LABEL["not-mine"]}</p>}
             {mine.reason ? <p className={styles.reason}>이유 · {mine.reason}</p> : null}
-            {mine.cardIds.length > 0 ? (
-              <CitationList label="내 답의 근거 카드">
-                {mine.cardIds.map((id) => <CitationChip key={id} citation={answerCardCitation(view, id)} />)}
-              </CitationList>
-            ) : null}
+            <AnswerCitations view={view} ownerId={view.me.participantId} cardIds={mine.cardIds} label="내 답의 근거 카드" />
             <div className={styles.actions}>
               <Button size="sm" onClick={() => { setNotice(null); onEditingChange(true); }}>답 고치기</Button>
             </div>
@@ -70,7 +69,10 @@ export function AnswerPanel({ view, send, c, onRevealed, primary, editing, onEdi
   );
 }
 
-function AnswerForm({ view, send, c, onDone, onCancel, primary }: AnswerPanelProps & { onDone: (revealed: boolean) => void; onCancel?: () => void; primary: boolean }) {
+function AnswerForm({ view, send, c, onDone, onCancel, primary, beforeSubmit, afterSubmit }: AnswerPanelProps & {
+  onDone: (revealed: boolean) => void; onCancel?: () => void; primary: boolean;
+  beforeSubmit?: () => void; afterSubmit?: (revealed: boolean) => void;
+}) {
   const mine = c.myAnswer;
   const [stance, setStance] = useState<"answer" | "not-mine">(mine?.stance ?? "answer");
   const [answer, setAnswer] = useState(mine?.answer ?? "");
@@ -93,6 +95,7 @@ function AnswerForm({ view, send, c, onDone, onCancel, primary }: AnswerPanelPro
     e.preventDefault();
     setTried(true);
     if (isAnswer && (!answer.trim() || !reason.trim())) return;
+    beforeSubmit?.();
     let revealed = false;
     const ok = await action.run(async () => {
       const r = await send<{ revealed?: boolean }>({
@@ -103,6 +106,7 @@ function AnswerForm({ view, send, c, onDone, onCancel, primary }: AnswerPanelPro
       });
       revealed = r?.revealed === true;
     });
+    afterSubmit?.(ok && revealed);
     if (ok) onDone(revealed);
   }
 

@@ -3,7 +3,7 @@
 // 화면 규칙(ui-rules 1·6·11절): 탭 맨 위 탭 머리(StageLead: 큰 문장 + 한 줄 설명 + 다음 행동 1개, 진한 주 버튼은 이것 하나), 아래에 안건별 섹션.
 // 다른 안건의 할 일은 그 안건 안에 상자 없는 한 줄과 보조 버튼으로. 참고 자료(입장 카드, 회의 목적 비교)는 접는다.
 import { ListPlus, Search, Target } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
@@ -20,14 +20,17 @@ import { AgendaBoard, isBusy, TriageLink } from "./cases/AgendaBoard";
 import { CaseDialogs, type CaseDialog } from "./cases/CaseCard";
 import styles from "./cases/cases.module.css";
 import { useAction, useFocusTarget } from "./cases/hooks";
-import { agendaStepOf, caseSplits, clip, needsMyAnswer, tabStep, visibleSharedCards, type AgendaStep } from "./cases/model";
+import { agendaStepOf, caseSplits, clip, firstCaseNeedingMe, tabStep, visibleSharedCards, type AgendaStep } from "./cases/model";
 import { runDismissible, runVisible, useAgendaRuns, type AgendaRuns } from "./cases/runs";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
 
 export function CasesTab(props: TabProps) {
   const { view, navigate, focusId } = props;
-  useFocusTarget(focusId, view.me.submitted);
+  // 안내·할 일이 내가 답할 사례로 보내면 그 행이 펼쳐져 답 양식이 보이고 탭 머리 "답하기"가 숨는다. 그때 대상은 그 답 칸이다(다음 행동).
+  // 이 탭을 그린 처음(들어온 때) 한 번 정한다: 답한 뒤 대상이 사례 행으로 바뀌어 포커스를 다시 옮기지 않게.
+  const [target] = useState(() => (focusId && view.me.submitted && firstCaseNeedingMe(view, view.me.participantId)?.id === focusId ? answerFieldId(focusId) : focusId));
+  useFocusTarget(target, view.me.submitted, target === focusId ? "start" : "nearest");
   if (!view.me.submitted) {
     return (
       <div className={styles.tab}>
@@ -49,13 +52,20 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
   // 대화상자로 사례를 열거나 공개한 뒤의 포커스. 대화상자는 닫히며 연 버튼으로 포커스를 돌려준다(Dialog).
   // 그 버튼이 사라졌으면(행의 "열기" 등) 포커스가 body로 떨어지므로 그 사례 행으로 옮긴다. 대화상자가 닫힌 커밋의 효과에서 보므로
   // (자식 Dialog의 효과가 먼저 돈다) 프레임 시각에 기대지 않고, 이미 다른 곳(다음 행동 버튼 등)에 있는 포커스를 늦게 빼앗지 않는다.
+  // 연 사례가 탭 머리 "답하기"가 가리키는 사례면(답 양식이 펼쳐져 머리 버튼이 숨음) 연 버튼 자리가 없어지므로 그 답 칸으로 간다(다음 행동).
+  // 칸이 이미 화면에 다 보이면 스크롤하지 않는다. 요청(seq)마다 한 번만 본다.
+  const answerCaseId = firstCaseNeedingMe(view, me)?.id ?? null;
   const [rowFocus, setRowFocus] = useState<{ caseId: string; seq: number } | null>(null);
+  const rowFocusDone = useRef(0);
   useEffect(() => {
-    if (!rowFocus) return;
+    if (!rowFocus || rowFocusDone.current === rowFocus.seq) return;
+    rowFocusDone.current = rowFocus.seq;
     const active = document.activeElement;
     if (active && active !== document.body) return;
+    const field = rowFocus.caseId === answerCaseId ? document.getElementById(answerFieldId(rowFocus.caseId)) : null;
+    if (field && !field.closest("[hidden]")) { focusAnswer(field, document.getElementById(rowFocus.caseId)); return; }
     document.getElementById(rowFocus.caseId)?.focus();
-  }, [rowFocus]);
+  }, [rowFocus, answerCaseId]);
   // "답하기" → 그 사례의 답 칸. 행을 펼친 커밋의 효과에서 옮긴다(답 칸이 실제로 붙고 펼쳐진 뒤, 프레임 시각에 기대지 않는다).
   // 누를 때마다 한 번만 본다: 그 커밋에 답 칸이 없으면(그 사이 공개되는 등) 나중에 포커스를 빼앗지 않는다.
   const [answerFocus, setAnswerFocus] = useState<{ caseId: string; seq: number } | null>(null);
@@ -63,8 +73,7 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
     if (!answerFocus) return;
     const el = document.getElementById(answerFieldId(answerFocus.caseId));
     if (!el || el.closest("[hidden]")) return;
-    el.scrollIntoView({ block: "center" });
-    el.focus({ preventScroll: true });
+    focusAnswer(el, document.getElementById(answerFocus.caseId));
   }, [answerFocus]);
 
   const steps = view.agenda.map((a) => ({ agendaId: a.id, step: agendaStepOf(view, a.id) }));
@@ -78,11 +87,14 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
   const setOpen = (id: string, v: boolean) => setToggled((t) => ({ ...t, [id]: v }));
   const openDialog = (kind: CaseDialog, c: CaseView) => { setNotice(null); setDialog({ kind, c }); };
 
+  // 답 양식이 펼쳐져 있는 동안은 탭 머리 "답하기"를 숨기고 양식의 "답 제출"이 주 버튼이다(같은 행동 두 번 금지, 주 버튼 하나).
+  const answerCase = answerCaseId ? view.cases.find((c) => c.id === answerCaseId) : undefined;
+  const answering = !!answerCase && isOpen(answerCase);
   const guide = view.demo ? demoProgress(view) : null;
   const guideTab = guide && !guide.done && guide.tab !== "cases" ? guide.tab : null;
-  const next = topAction({ view, top, runs, token, navigate,
+  const next = topAction({ view, top, runs, token, navigate, answering,
     onAnswer: () => {
-      const c = view.agenda.flatMap((a) => view.cases.filter((x) => x.agendaId === a.id)).find((x) => needsMyAnswer(x, me));
+      const c = firstCaseNeedingMe(view, me);
       if (!c) return;
       setOpen(c.id, true);
       setAnswerFocus((f) => ({ caseId: c.id, seq: (f?.seq ?? 0) + 1 }));
@@ -91,7 +103,8 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
     onRun: () => setNotice(null) });
 
   return (
-    <div className={styles.tab}>
+    // data-cases-tab: 공개 순간 카드 줄을 같은 자리에 두려고 문서가 모자라면 사례 행이 여기 끝에 빈 자리를 둔다(CaseCard).
+    <div className={styles.tab} data-cases-tab="">
       <div className={styles.top}>
         {/* 체험 안내(n/5)가 같은 탭으로 보내는 버튼을 들고 있으면(분류함으로) 탭 머리에는 두지 않는다(같은 행동 두 번 금지). */}
         <StageLead id="cases-lead" title={next.status} description={next.detail} action={guideTab && guideTab === next.goes ? undefined : next.action} />
@@ -114,9 +127,9 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
   );
 }
 
-function topAction({ view, top, runs, token, navigate, onAnswer, onOpenDraft, onRun }: {
+function topAction({ view, top, runs, token, navigate, answering, onAnswer, onOpenDraft, onRun }: {
   view: MeetingView; top: { agendaId: string | null; step: AgendaStep }; runs: AgendaRuns;
-  token: string; navigate: TabProps["navigate"];
+  token: string; navigate: TabProps["navigate"]; answering: boolean;
   onAnswer: () => void; onOpenDraft: (caseId: string) => void; onRun: () => void;
 }): { status: string; detail?: string; action?: ReactNode; tone: "default" | "human" | "done"; goes?: "triage" } {
   const { step, agendaId } = top;
@@ -131,7 +144,7 @@ function topAction({ view, top, runs, token, navigate, onAnswer, onOpenDraft, on
   switch (step.kind) {
     case "answer":
       return { status: `답할 사례 ${step.count}개`, detail: LOCK_TEXT.peerNote, tone: "human",
-        action: <Button variant="primary" onClick={onAnswer}>답하기</Button> };
+        action: answering ? undefined : <Button variant="primary" onClick={onAnswer}>답하기</Button> };
     case "generate":
       // 큰 문장은 상태만, 행동은 옆 주 버튼이 말한다(같은 말을 두 번 하지 않는다). 아래 단계들도 같다.
       return { status: CASES_LEAD_TEXT.noCases(where), detail: withQuestion("이 안건의 공유된 입장 카드만 씁니다."), tone: "default",
@@ -155,6 +168,22 @@ function topAction({ view, top, runs, token, navigate, onAnswer, onOpenDraft, on
     case "empty":
       return { status: "열린 사례 없음", detail: view.me.isOrganizer ? "안건 ⋯ 메뉴에서 사례를 만들거나 직접 추가하세요." : "여는 사람이 사례를 열면 안건 아래에 보입니다.", tone: "done" };
   }
+}
+
+/**
+ * 답 칸으로 포커스. 칸이 화면 안에 다 보이면 스크롤하지 않는다. 아니면 사례 행 위끝(질문)을 맨 위 띠(--sticky-top) 아래에 두어
+ * 질문·잠긴 카드·답 칸이 함께 보이게 하고, 그러면 칸이 화면 아래로 나가는 높이(좁은 화면)면 칸이 화면 끝에 닿을 만큼만 옮긴다.
+ */
+function focusAnswer(field: HTMLElement, row: HTMLElement | null) {
+  const inset = Number.parseFloat(getComputedStyle(field).getPropertyValue("--sticky-top")) || 0;
+  const vh = window.innerHeight;
+  const f = field.getBoundingClientRect();
+  if (f.top < inset || f.bottom > vh) {
+    const rowTop = row?.getBoundingClientRect().top;
+    const delta = rowTop !== undefined && f.bottom - (rowTop - inset) <= vh ? rowTop - inset : f.top < inset ? f.top - inset : f.bottom - vh;
+    window.scrollBy({ top: delta });
+  }
+  field.focus({ preventScroll: true });
 }
 
 /** 회의 단위 "목적 이해 비교"(run-comparison agendaId null). 여는 사람만. 사례와 다른 작업이라 맨 아래 따로 접어 둔다. */
