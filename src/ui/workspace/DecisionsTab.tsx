@@ -50,7 +50,7 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
 
   return (
     <DocColumn className={styles.tab}>
-      {/* 탭 머리: 이 화면에서 가장 큰 글자는 결정 문장이라 머리 문장은 20/700(StageLead section).
+      {/* 탭 머리: 이 화면에서 가장 큰 글자는 결정 문장이라 머리 문장은 16/700(StageLead section). AI 초안 문장은 20, 승인 문장은 28.
           승인 수는 단계 줄("결정 승인 n/m") 한 곳에서만 말한다. 머리 문장은 지금 누가 무엇을 할 차례인지. */}
       <StageLead
         id="decisions-lead"

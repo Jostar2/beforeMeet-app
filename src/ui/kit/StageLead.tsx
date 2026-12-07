@@ -1,5 +1,5 @@
 // 쓰임새: 탭 맨 위 "큰 문장 + 한 줄 설명 + 다음 행동 1개"(ui-rules 1절·11절). 탭마다 하나, 상자 없이 둔다.
-// 화면의 큰 문장(28/34·700)은 이것 하나다(작업공간 제목은 20/700). 결정 탭처럼 본문 문장(결정문)이 가장 커야 하는 화면은 size="section"(20/25).
+// 화면의 큰 문장(28/34·700)은 이것 하나다(작업공간 제목은 20/700). 결정 탭처럼 본문 문장(결정문)이 가장 커야 하는 화면은 size="section"(16/24).
 // 체험 안내(n/5)는 작업공간 틀이 이 부품 바로 위에 붙여 그린다(같은 덩어리로 읽힌다). 이 부품은 체험 안내를 모른다.
 import type { ReactNode } from "react";
 import styles from "./StageLead.module.css";
@@ -13,7 +13,7 @@ export interface StageLeadProps {
   action?: ReactNode;
   /** 큰 문장 위 12px 맥락(예: "결정 · 안건 2개"). */
   eyebrow?: ReactNode;
-  /** lead: 28/34(기본). section: 20/25(본문 문장이 더 커야 하는 화면). */
+  /** lead: 28/34(기본). section: 16/24(본문 문장이 더 커야 하는 화면). */
   size?: "lead" | "section";
   /** 큰 문장의 제목 수준. 작업공간 제목(h1) 아래라 기본 2. */
   level?: 2 | 3;
