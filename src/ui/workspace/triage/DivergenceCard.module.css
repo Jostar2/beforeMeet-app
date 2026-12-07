@@ -13,7 +13,8 @@
 .titleRow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); min-width: 0; }
 .sentence { flex: 1 1 260px; min-width: 0; margin: 0; color: var(--ink); overflow-wrap: anywhere; word-break: keep-all; }
 .lg .sentence { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
-.md .sentence { font-size: var(--text-md); line-height: 1.5; font-weight: var(--weight-strong); }
+/* md(사례 탭, 답 카드 줄 위): 사례 질문(16/600)이 그 화면의 큰 문장이라 요지는 한 단계 아래 14/600 */
+.md .sentence { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
 .titleAction { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; margin-left: auto; }
 
 .warn { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }

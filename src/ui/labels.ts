@@ -536,3 +536,11 @@ export const DECISION_TEXT = {
   /** 인용한 뒤 원문이 바뀐 근거(인용 칩의 "내용 바뀜"과 같은 말) */
   quoteStale: "내용 바뀜",
 } as const;
+
+/**
+ * 사례 탭 머리(StageLead) 큰 문장 중 상태만 말하는 것(행동은 옆 주 버튼이 말한다, ui-rules 11절 "같은 말을 두 번 하지 않는다").
+ * 공개된 사례가 있고 갈린 지점 찾기 전: "안건 1 · 사례 2개의 답이 한꺼번에 열렸습니다" + 주 버튼 "AI로 갈린 지점 찾기".
+ */
+export const CASES_LEAD_TEXT = {
+  revealed: (where: string, n: number) => `${where}사례 ${n}개의 답이 한꺼번에 열렸습니다`,
+} as const;

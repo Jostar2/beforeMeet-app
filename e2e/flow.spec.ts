@@ -334,7 +334,10 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
   await test.step("갈린 지점 찾기 → 분류함에서 키보드 A로 수락", async () => {
     const board = agendaBoard(pm.page, AGENDA_OWNED);
     const panel = pm.page.getByRole("tabpanel");
-    await expect(panel.getByText(/^안건 1 · 공개된 사례 2개 · 다음: AI로 갈린 지점 찾기/)).toBeVisible();
+    // 탭 머리: 큰 문장은 상태(답이 열림), 다음 행동은 그 옆 주 버튼 "AI로 갈린 지점 찾기"
+    const lead = pm.page.locator("#cases-lead");
+    await expect(lead.getByRole("heading", { level: 2 })).toHaveText("안건 1 · 사례 2개의 답이 한꺼번에 열렸습니다");
+    await expect(lead.getByRole("button", { name: "AI로 갈린 지점 찾기" })).toBeVisible();
     await panel.getByRole("button", { name: "AI로 갈린 지점 찾기" }).first().click();
     await confirmAiRun(pm.page);
     await expect(board.getByText("갈린 지점 찾기 완료")).toBeVisible({ timeout: 20_000 });

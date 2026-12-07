@@ -105,11 +105,11 @@
 /* 갈린 사례 행(접힌 때): 옅은 코랄 면 + 요지 한 줄. 펼치면 면을 걷고 안의 갈린 답 칸만 강조한다. 갈리지 않은 행은 그대로(조용하게) */
 .row.rowSplit { background: var(--accent-wash); }
 .rowSplitLine { margin-top: 2px; color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
-.splits { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.split { display: flex; align-items: flex-start; gap: var(--space-3); min-width: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--accent-wash); }
-.split > :first-child { flex: 0 0 auto; margin-top: -1px; }
-.splitText { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
-.splitSummary { color: var(--ink); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+/* 갈린 지점 요지(E4 2차, 담당 B): 분류함과 같은 카드 언어(triage/DivergenceCard md: 갈림 표시 · 분류 · 출처 → 문장 → 근거 인용).
+   상자 없이 위 구분선으로 나눈다(인용 카드까지 상자 깊이를 늘리지 않는다). */
+.splits { display: grid; margin: 0; padding: 0; list-style: none; }
+.split { display: grid; min-width: 0; padding: var(--space-4) 0; border-top: 1px solid var(--line-subtle); }
+.split:first-child { padding-top: 0; border-top: 0; }
 .splitMark { margin-left: var(--space-2); color: var(--accent-text); font-style: normal; font-weight: var(--weight-strong); white-space: nowrap; }
 .splitAnswer { font-weight: var(--weight-strong); }
 
