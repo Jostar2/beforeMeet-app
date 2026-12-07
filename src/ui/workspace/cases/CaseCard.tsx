@@ -29,6 +29,32 @@ import { notTargetReason, unsubmittedParticipants } from "../lock";
 /** 움직임 줄이기(브라우저 설정). 서버 렌더에서는 false. */
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/**
+ * 공개 순간 카드 줄 자리를 맞추려고 사례 탭 끝에 두는 빈 자리(탭 요소의 아래 여백). 요소가 아니라 여백이라 면·테두리·글자가 없고
+ * 보조기기에 읽히거나 포커스를 받지 않는다. 사용자가 위로 스크롤해 빈 자리가 화면 아래로 완전히 벗어난 첫 순간에 없앤다
+ * (화면 아래 밖이라 없애도 화면이 움직이지 않는다). 스크롤 이벤트 하나를 듣다가 없애면 떼고, 탭을 다시 그려 요소가 사라져도 뗀다.
+ */
+const roomed = new WeakSet<HTMLElement>();
+function addRoom(tab: HTMLElement, px: number) {
+  // 움직임 줄이기의 전역 규칙(모든 요소 transition-duration .01ms)에서도 여백이 바로 잡히게 이 요소는 전환하지 않는다.
+  tab.style.transitionProperty = "none";
+  tab.style.paddingBottom = `${px + (Number.parseFloat(tab.style.paddingBottom) || 0)}px`;
+  if (roomed.has(tab)) return;
+  roomed.add(tab);
+  const done = () => {
+    window.removeEventListener("scroll", onScroll);
+    roomed.delete(tab);
+    tab.style.paddingBottom = "";
+    tab.style.transitionProperty = "";
+  };
+  const onScroll = () => {
+    if (!tab.isConnected) { done(); return; }
+    const room = Number.parseFloat(tab.style.paddingBottom) || 0;
+    if (tab.getBoundingClientRect().bottom - room >= window.innerHeight) done();
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+}
+
 export type CaseDialog = "open" | "reveal" | "delete";
 
 /** 사례 상태 Label 1개(초안 / 잠김 / 공개됨). 제출 수는 메타 줄에 글자로 쓴다. */
@@ -93,15 +119,10 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
       // 같은 y에 두면 전환이 화면 밖에서 돌므로 줄 위끝을 띠 바로 아래에 둔다.
       const inset = Number.parseFloat(getComputedStyle(row).getPropertyValue("--sticky-top")) || 0;
       const delta = row.getBoundingClientRect().top - Math.max(before, inset);
-      // 답 양식이 빠져 문서가 짧아지면 그 자리까지 스크롤할 수 없다(맨 아래에서 멈춰 줄이 내려간다). 모자란 만큼 탭 끝에 빈 자리를 둔다
-      // (탭 안 요소의 인라인 여백이라 탭을 다시 그리면 없어진다).
+      // 답 양식이 빠져 문서가 짧아지면 그 자리까지 스크롤할 수 없다(맨 아래에서 멈춰 줄이 내려간다). 모자란 만큼 탭 끝에 빈 자리를 둔다(addRoom).
       const room = window.scrollY + delta - (document.documentElement.scrollHeight - window.innerHeight);
       const tab = row.closest<HTMLElement>("[data-cases-tab]");
-      if (room > 0 && tab) {
-        // 움직임 줄이기의 전역 규칙(모든 요소 transition-duration .01ms)에서도 여백이 바로 잡히게 이 요소는 전환하지 않는다.
-        tab.style.transitionProperty = "none";
-        tab.style.paddingBottom = `${Math.ceil(room) + (Number.parseFloat(tab.style.paddingBottom) || 0)}px`;
-      }
+      if (room > 0 && tab) addRoom(tab, Math.ceil(room));
       if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
     }
     const active = document.activeElement;

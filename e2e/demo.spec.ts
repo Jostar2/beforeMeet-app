@@ -705,6 +705,21 @@ test("움직임 줄이기: 공개 순간에도 가림·전환 표시가 붙지 �
   await expect(page.locator(":focus")).toHaveAccessibleName(/^공개된 답 \d명$/);
   const after = (await rowTop())!;
   expect(Math.abs(after.top - before.top), `공개 전후 카드 줄 위끝(${before.top} → ${after.top})`).toBeLessThanOrEqual(4);
+  // 답 양식이 빠져 문서가 모자라 그 자리까지 스크롤할 수 없으므로(이 회의 1440×900) 탭 끝에 빈 자리(여백, 요소가 아님)를 둔다.
+  // 빈 자리는 화면에 남지 않는다: 위로 스크롤해 화면 아래로 완전히 벗어난 첫 순간에 없어지고, 없앨 때 화면이 움직이지 않는다.
+  const tabRoom = () => page.evaluate(() => Number.parseFloat(document.querySelector<HTMLElement>("[data-cases-tab]")!.style.paddingBottom) || 0);
+  const roomPx = await tabRoom();
+  expect(roomPx, "탭 끝 빈 자리").toBeGreaterThan(0);
+  // 조금만 올려 빈 자리가 아직 화면에 걸쳐 있으면 그대로 둔다(없애면 화면이 움직인다)
+  const atReveal = await page.evaluate(() => scrollY);
+  await page.mouse.wheel(0, -Math.floor(roomPx / 2));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(atReveal);
+  expect(await tabRoom(), "빈 자리가 화면에 걸쳐 있는 동안은 그대로").toBe(roomPx);
+  await page.mouse.wheel(0, -900);
+  await expect.poll(tabRoom, "위로 스크롤해 빈 자리가 화면 아래로 벗어나면 없앤다").toBe(0);
+  const settled = await page.evaluate(() => scrollY);
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  expect(await page.evaluate(() => scrollY), "빈 자리를 없애도 화면이 움직이지 않는다").toBe(settled);
   const answers = page.getByRole("list", { name: "역할별 답" }).first();
   await expect(answers.locator('[data-state="revealed"]')).toHaveCount(3);
   for (const answer of SYNTHETIC_ANSWERS) await expect(answers.getByText(answer, { exact: true })).toBeVisible();
