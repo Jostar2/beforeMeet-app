@@ -160,6 +160,8 @@ export function agendaStep(input: {
   if (organizer && input.preferCompare && revealed > 0) {
     if (candidates > 0) return { kind: "triage", candidates };
     if (!compared) return { kind: "compare", revealed };
+    // 비교·분류까지 끝났으면 사례 탭의 할 일은 없다(남은 초안은 행에서 열 수 있고, 다음 단계는 브리프·결정).
+    if (open === 0) return { kind: "done", revealed, compared };
   }
   if (organizer) {
     if (cases.length === 0) return { kind: "generate" };

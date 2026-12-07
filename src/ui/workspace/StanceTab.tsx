@@ -80,7 +80,8 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
       <div className={styles.main}>
         <header className={styles.preparationHead}>
           <h2>{view.me.submitted ? "내 생각을 공유했습니다." : "회의 전에, 내 생각부터."}</h2>
-          <p>{view.me.submitted ? "제출한 답변을 확인하고 다른 역할의 생각을 살펴보세요." : "안건마다 현재 생각과 결정이 필요한 점을 적어 주세요."}</p>
+          {/* 체험 회의는 미리 채운 입장 카드로 진행한다(할 일은 위 체험 안내가 말한다). 안건별로 적으라는 문장은 두지 않는다. */}
+          {demo && !view.me.submitted ? null : <p>{view.me.submitted ? "제출한 답변을 확인하고 다른 역할의 생각을 살펴보세요." : "안건마다 현재 생각과 결정이 필요한 점을 적어 주세요."}</p>}
         </header>
 
         {!view.me.submitted && !demo ? (

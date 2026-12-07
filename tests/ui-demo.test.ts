@@ -127,7 +127,7 @@ test("사례 탭 맨 위 다음 행동: 체험은 공개된 사례가 있으면 
   assert.equal(agendaStep(base).kind, "open", "일반 회의: 초안 열기 먼저");
   assert.equal(agendaStep({ ...base, preferCompare: true }).kind, "compare");
   assert.equal(agendaStep({ ...base, preferCompare: true, compared: true, candidates: 2 }).kind, "triage");
-  assert.equal(agendaStep({ ...base, preferCompare: true, compared: true }).kind, "open", "비교·분류가 끝나면 남은 초안");
+  assert.equal(agendaStep({ ...base, preferCompare: true, compared: true }).kind, "done", "비교·분류가 끝나면 남은 초안을 다음 행동으로 올리지 않는다");
 });
 
 function pick(p: NonNullable<ReturnType<typeof demoProgress>>) {
