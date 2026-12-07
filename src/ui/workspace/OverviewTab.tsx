@@ -127,7 +127,7 @@ function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
   return (
     <section id="overview-todos" aria-label="내 할 일" className={styles.todos}>
       <StageLead
-        eyebrow="지금"
+        eyebrow={first && action ? "지금" : undefined /* 할 일이 없으면 "지금 · 지금 할 일이 없습니다."가 되지 않게 */}
         title={progress}
         description={first && action ? `다음: ${target ? `${action.text} · ${target}` : first.label}`
           : view.me.submitted && !view.demo ? "지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다." : "지금 할 일이 없습니다."}
