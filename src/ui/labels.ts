@@ -547,6 +547,8 @@ export const DECISION_TEXT = {
   basisAnswer: "공개된 답",
   /** 인용한 뒤 원문이 바뀐 근거(인용 칩의 "내용 바뀜"과 같은 말) */
   quoteStale: "내용 바뀜",
+  /** 체험의 초안 없음: 직접 쓰는 양식은 이 글자 버튼 뒤에 접는다(체험에서는 AI 초안 받기가 다음 행동) */
+  writeDirect: "직접 쓰기",
 } as const;
 
 /**
