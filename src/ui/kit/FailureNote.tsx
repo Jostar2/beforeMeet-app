@@ -1,5 +1,5 @@
 "use client";
-// 쓰임새: 실패(ui-rules 10절 상태 4종의 "실패"). 원인 문장 + 다음 행동. 복구 안내 카드(Card tone="alert": 네 면 같은 1px 중립 테두리,
+// 쓰임새: 실패(ui-rules 11절 상태 4종의 "실패"). 원인 문장 + 다음 행동. 복구 안내 카드(Card tone="alert": 네 면 같은 1px 중립 테두리,
 // 굵은 강조선 없음)를 감싸 제목·원인·행동의 순서를 고정한다. 운영자 조치가 필요한 실패(retryable=false, ai.md "실패 분류와 재시도")에는
 // onRetry를 넘겨도 "다시 시도"를 그리지 않는다. AI 실행 한 줄의 실패는 RunStatus가 그린다(같은 retryable 규칙).
 import { CircleAlert, RotateCw } from "lucide-react";

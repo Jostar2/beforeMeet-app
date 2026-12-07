@@ -20,10 +20,15 @@ import { NextAction } from "../kit/NextAction";
 import { Overflow } from "../kit/Overflow";
 import { PageHeader } from "../kit/PageHeader";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
+import { QuoteCard } from "../kit/QuoteCard";
+import { RoleCard, RoleCardRow, type RoleCardState } from "../kit/RoleCard";
+import { RoleToken } from "../kit/RoleToken";
 import { Skeleton } from "../kit/Skeleton";
 import { StageLead } from "../kit/StageLead";
 import { Tabs } from "../kit/Tabs";
 import { Timeline, TimelineItem } from "../kit/Timeline";
+import { ROLE_TEXT } from "../labels";
+import { roleInitial, roleTone } from "../role";
 import styles from "./DesignSystemScreen.module.css";
 
 const COLORS = [
@@ -42,6 +47,17 @@ const TYPE = [
   { size: 14, name: "Body", sample: "화면에서 가장 먼저 해야 할 일을 분명하게 안내합니다." },
   { size: 12, name: "Meta", sample: "도움말과 상태는 필요한 순간에, 읽을 수 있는 크기로." },
 ] as const;
+/** 역할 카드 예시(합성). 참석자 순서대로 톤 1..6, 7명째부터 되풀이. 내용은 예시 문장이며 실제 회의가 아니다. */
+const ROLE_PEOPLE = [
+  { id: "ds-pm", roleLabel: "기획", name: "가람", answer: "10초가 지나면 '결제 실패' 화면과 다시 결제 버튼을 보여 준다.", before: "locked" },
+  { id: "ds-de", roleLabel: "디자인", name: "나래", answer: "'결제 확인 중' 화면을 띄우고 다시 결제 버튼은 숨긴다.", before: "locked" },
+  { id: "ds-be", roleLabel: "백엔드", name: "다온", answer: "실패로 끊지 않고 30초까지 승인 결과를 기다린다.", before: "pending" },
+  { id: "ds-cs", roleLabel: "CS 운영", name: "라온", answer: "'실패' 대신 결과를 확인해 알려 준다고 안내한다.", before: "locked", synthetic: true },
+  { id: "ds-in", roleLabel: "인프라", name: "마루", answer: "게이트웨이 재시도는 한 번만 두고 주문 키로 중복을 막는다.", before: "mine" },
+] as const satisfies readonly { id: string; roleLabel: string; name: string; answer: string; before: RoleCardState; synthetic?: boolean }[];
+const TONE_SAMPLES = ["기획", "디자인", "백엔드", "CS 운영", "인프라", "QA", "법무"].map((roleLabel, i) => ({ id: `tone-${i}`, roleLabel }));
+const LONG_QUOTE = "결제사 승인 응답은 최대 30초까지 늦게 올 수 있다. 10초에 실패로 끊으면 이미 승인된 결제를 실패로 보여 주게 되고, 사용자가 다시 결제를 누르면 같은 주문이 두 번 승인될 수 있다. 그래서 30초까지는 '결제 확인 중' 상태로 두고, 다시 결제 요청은 같은 주문 키로만 받아 중복 승인을 막아야 한다. 이 제약은 화면과 안내 문구 모두에 들어가야 한다.";
+
 const OPTIONS = [
   { value: "draft", label: "초안 검토" },
   { value: "prepare", label: "각자 준비" },
@@ -72,6 +88,7 @@ export function DesignSystemScreen() {
   const [feedback, setFeedback] = useState("버튼과 메뉴를 눌러 상태를 확인해 보세요.");
   const [notice, setNotice] = useState(true);
   const [stateExample, setStateExample] = useState<(typeof STATES)[number]["value"]>("empty");
+  const [revealed, setRevealed] = useState(false);
 
   return <div className={styles.catalog}>
     <PageHeader title="디자인 시스템" eyebrow="beforeMeet · Component library" divider={false}
@@ -80,6 +97,7 @@ export function DesignSystemScreen() {
     <nav className={styles.contents} aria-label="디자인 시스템 구성">
       <a href="#foundation"><span>01</span>기본 규칙</a><a href="#controls"><span>02</span>입력과 상태</a>
       <a href="#surfaces"><span>03</span>표면과 피드백</a><a href="#layers"><span>04</span>선택과 레이어</a>
+      <a href="#roles"><span>05</span>역할 카드</a>
     </nav>
 
     <Section id="foundation" title="기본 규칙" description="따뜻한 종이 바탕, 선명한 코랄, 읽기 편한 잉크 색.">
@@ -210,6 +228,40 @@ export function DesignSystemScreen() {
         </div>
         <p className={styles.feedback}>{feedback}</p>
       </Card>
+    </Section>
+
+    <Section id="roles" title="역할 카드" description="역할 톤 6색은 참석자 순서대로 배정하고 7명째부터 되풀이합니다. 색만으로 구분하지 않고 머리글자·역할·이름을 함께 씁니다.">
+      <ul className={styles.toneList} aria-label="역할 톤 예시">{TONE_SAMPLES.map((p) => {
+        const tone = roleTone(TONE_SAMPLES, p.id);
+        return <li key={p.id} className={styles.toneItem}>
+          <RoleToken tone={tone} initial={roleInitial(p.roleLabel, p.roleLabel)} />
+          <span><strong>{p.roleLabel}</strong><code>--role-{tone}</code></span>
+        </li>;
+      })}</ul>
+      <div className={styles.inline}>
+        <RoleToken tone={1} initial="기" size="sm" label={ROLE_TEXT.tokenLabel("기획", "가람")} />
+        <RoleToken tone={1} initial="기" label={ROLE_TEXT.tokenLabel("기획", "가람")} />
+        <span className={styles.bodyText}>토큰 24px · 32px</span>
+      </div>
+      <div className={styles.layerActions}>
+        <div><h3>카드 상태</h3><p className={styles.bodyText}>{revealed ? "공개 뒤: 역할별 답이 같은 높이로 나란히 보입니다." : "공개 전: 낸 사람은 비공개로 냈음, 안 낸 사람은 아직. 남의 내용은 화면에 없습니다."}</p></div>
+        <Button aria-pressed={revealed} onClick={() => setRevealed((v) => !v)}>{revealed ? "공개 전으로 보기" : "공개 뒤로 보기"}</Button>
+      </div>
+      <RoleCardRow label="역할 카드 예시" className={revealed ? "enter-rise" : undefined}>
+        {ROLE_PEOPLE.map((p) => {
+          const state: RoleCardState = p.before === "mine" ? "mine" : revealed ? (p.before === "pending" ? "pending" : "revealed") : p.before;
+          return <RoleCard key={p.id} state={state} tone={roleTone(ROLE_PEOPLE, p.id)} initial={roleInitial(p.roleLabel, p.name)} roleLabel={p.roleLabel} name={p.name}
+            synthetic={"synthetic" in p ? p.synthetic : false} mark={revealed && p.id === "ds-pm" ? <Label tone="accent">갈림</Label> : undefined}
+            footer={p.before === "mine" ? <>{ROLE_TEXT.locked}</> : undefined}>
+            {/* 본보기: 내용은 보이는 상태(공개됨·내 것)에만 넘긴다. 잠김·아직 카드에는 넘기지 않는다(ui-rules 10절). */}
+            {state === "revealed" || state === "mine" ? <p className={styles.roleAnswer}>{p.answer}</p> : null}
+          </RoleCard>;
+        })}
+      </RoleCardRow>
+      <div className={styles.quoteGrid}>
+        <QuoteCard tone={3} roleLabel="백엔드" name="다온" source="card">&ldquo;결제사 승인 응답은 최대 30초까지 늦게 올 수 있다.&rdquo;</QuoteCard>
+        <QuoteCard tone={2} roleLabel="디자인" name="나래" source="answer">{LONG_QUOTE}</QuoteCard>
+      </div>
     </Section>
     <footer className={styles.footer}><span>beforeMeet · Design system</span><Button variant="ghost" size="sm" icon={<RotateCcw size={14} aria-hidden="true" />} onClick={() => { setName(""); setNote(""); setRole(""); setDate(""); setDialogDate(""); setDialogSelection("draft"); setSelection("draft"); setChecked(true); setTab("prepare"); setNotice(true); setStateExample("empty"); setFeedback("입력 예시를 초기화했습니다."); }}>입력 예시 초기화</Button></footer>
     <Dialog open={dialog !== null} title={dialog === "danger" ? "삭제 확인 예시" : "확인 대화상자 예시"} tone={dialog === "danger" ? "danger" : "default"}

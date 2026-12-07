@@ -153,7 +153,7 @@ test.describe("작업공간 머리", () => {
     await api.dispose();
   });
 
-  test("한 줄 제목이면 탭 아래까지 220px 이하이고, 단계와 탭이 한 덩어리로 현재 위치를 보인다(ui-rules 10절)", async ({ page }) => {
+  test("한 줄 제목이면 탭 아래까지 220px 이하이고, 단계와 탭이 한 덩어리로 현재 위치를 보인다(ui-rules 11절)", async ({ page }) => {
     const rail = page.getByRole("tablist", { name: "회의 작업공간", exact: true });
     const stages = page.getByRole("navigation", { name: "회의 진행 단계", exact: true });
     await page.setViewportSize({ width: 1440, height: 900 });

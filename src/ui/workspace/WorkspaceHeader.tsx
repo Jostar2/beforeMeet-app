@@ -1,7 +1,7 @@
 "use client";
 // 작업공간 머리(문서 머리처럼 낮게): 경로·회의 제목(20/700, 문서 제목 역할)·주 상태 1개 → 메타 한 줄(나 · 일시 · 여는 사람 · 갱신 · AI 안내)
 // → 목적 한 줄(없으면 coral "목적 미정"). 그 아래 단계(준비→비교→결정)와 탭은 한 덩어리(StageRail + Tabs)로 Workspace가 그린다.
-// 명세: docs/spec/screens.md "/p/[token]", 규칙: docs/spec/ui-rules.md 5·7·8·10절.
+// 명세: docs/spec/screens.md "/p/[token]", 규칙: docs/spec/ui-rules.md 5·7·8·11절.
 // 지금 새로 고침, 회의 편집(여는 사람), 내 링크 새로 받기(참석자)는 제목 줄 오른쪽 ⋯ 메뉴("회의 동작") 하나에 둔다.
 import Link from "next/link";
 import { Check, ChevronRight, Download, RotateCw } from "lucide-react";

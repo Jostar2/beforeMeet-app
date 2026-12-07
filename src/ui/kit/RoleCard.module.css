@@ -1,0 +1,44 @@
+/* 역할 카드(ui-rules 10절 "역할 톤과 역할 카드", 4절 상자): 1px 테두리, 그림자 없음, 안에 상자를 더 두지 않는다.
+   mine만 역할 톤 2px 테두리(카드 강조선). 장식 줄은 높이 8px·모서리 2px(상자로 세지 않는 크기). */
+/* inline-size 컨테이너는 내용으로 폭을 정하지 못하므로 width 100%로 자리의 폭을 채운다(start 정렬 부모에서 0px로 접히지 않게). */
+.rowWrap { container: role-row / inline-size; width: 100%; min-width: 0; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+@container role-row (width >= 420px) { .row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container role-row (width >= 720px) { .row { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+.card {
+  display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; margin: 0;
+  padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-layer); background: var(--surface);
+}
+.card[data-state="mine"] { border: 2px solid var(--tone); padding: calc(var(--space-4) - 1px); }
+
+.head { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.who { display: grid; flex: 1 1 auto; min-width: 0; }
+.role { color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.name { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
+.name:empty { display: none; }
+.me { color: var(--tone-text); font-weight: var(--weight-strong); }
+.mark { flex: 0 0 auto; align-self: flex-start; margin-left: auto; }
+
+.body { flex: 1 1 auto; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.lines { display: grid; flex: 1 1 auto; align-content: start; gap: 10px; padding-block: 6px; }
+.lines > span { display: block; height: 8px; border-radius: 2px; background: var(--sunken); }
+.lines > span:nth-child(2) { width: 84%; }
+.lines > span:nth-child(3) { width: 58%; }
+
+.foot {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: auto; min-width: 0;
+  color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta);
+}
+.card[data-state="locked"] .foot { color: var(--ink); font-weight: var(--weight-strong); }
+.lock { color: var(--tone-text); }
+
+/* 여러 열: 같은 줄의 카드가 같은 높이. 잠김 카드의 장식 줄이 보일 만큼의 높이를 둔다. */
+@container role-row (width >= 420px) { .card { min-height: 168px; } }
+/* 한 열(좁은 화면): 잠김·아직 카드는 머리와 상태를 한 줄로 줄인다(장식 줄 생략). 내용 카드는 그대로 쌓는다. */
+@container role-row (width < 420px) {
+  .card[data-state="locked"], .card[data-state="pending"] { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .card[data-state="locked"] .head, .card[data-state="pending"] .head { flex: 1 1 160px; }
+  .card[data-state="locked"] .lines { display: none; }
+  .card[data-state="locked"] .foot, .card[data-state="pending"] .foot { margin-top: 0; margin-left: auto; }
+}
