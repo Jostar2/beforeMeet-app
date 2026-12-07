@@ -23,6 +23,7 @@ import styles from "./cases.module.css";
 import { useAction } from "./hooks";
 import { answerColumns, caseLockEntries, caseSplits, clip, firstCaseNeedingMe, personLabel, personOf, splitSummaryParts, submittedCount } from "./model";
 import { settleUnveil, startUnveil, type Unveil } from "./unveil";
+import { isEditableTarget, isUserScrollKey } from "../navFocus";
 import { Note } from "./Note";
 import { noticeStage, useStageNotice } from "../stageNotice";
 import { RevealedAnswers } from "./RevealedAnswers";
@@ -61,24 +62,47 @@ function addRoom(tab: HTMLElement, px: number) {
 }
 
 /**
- * "답 제출"을 누른 뒤 응답을 기다리는 동안 사용자가 스크롤했는지. 누를 때 스크롤 위치를 기억하고 스크롤 이벤트 하나를 듣다가
- * 공개가 그려진 커밋(또는 공개되지 않고 끝남)에서 뗀다. 공개 커밋 자체가 일으키는 스크롤(문서가 줄어 맨 아래에서 멈춤)은
- * 이벤트가 그 커밋 뒤에 오므로 세지 않는다.
+ * "답 제출"을 누른 뒤 응답을 기다리는 동안 사람이 스크롤했는지. 스크롤 이벤트가 아니라 사람의 스크롤 입력(휠·터치 끌기·스크롤 키·
+ * 누른 채 움직인 스크롤바)을 듣다가, 공개가 그려진 커밋(또는 공개되지 않고 끝남)에서 뗀다.
+ * 스크롤 이벤트로 재면 기다리는 동안 버튼의 처리 중 모양 등으로 문서 길이가 바뀌어 브라우저가 옮긴 몇 px(맨 아래에서 멈춤·스크롤 고정)도
+ * 사람이 옮긴 것으로 잘못 세어 공개 자리 보정을 빼먹었다(느린 기기·CI에서 가끔, E4 3차).
  */
 function useScrollMoved() {
-  const state = useRef<{ y: number; moved: boolean; onScroll: () => void } | null>(null);
+  const state = useRef<{ moved: boolean; off: () => void } | null>(null);
   const stopWatchingScroll = useCallback((): boolean => {
     const s = state.current;
     state.current = null;
     if (!s) return false;
-    window.removeEventListener("scroll", s.onScroll);
+    s.off();
     return s.moved;
   }, []);
   const watchScroll = useCallback(() => {
     stopWatchingScroll();
-    const s = { y: window.scrollY, moved: false, onScroll: () => { if (Math.abs(window.scrollY - s.y) > 1) s.moved = true; } };
+    const s = { moved: false, off: () => {} };
+    let pressed = false;
+    const mark = () => { s.moved = true; };
+    const onKey = (e: KeyboardEvent) => { if (isUserScrollKey(e.key, isEditableTarget(e.target))) mark(); };
+    const onDown = () => { pressed = true; };
+    const onUp = () => { pressed = false; };
+    const onScroll = () => { if (pressed) mark(); };
+    const passive = { passive: true, capture: true } as const;
+    window.addEventListener("wheel", mark, passive);
+    window.addEventListener("touchmove", mark, passive);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onUp, true);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    s.off = () => {
+      window.removeEventListener("wheel", mark, passive);
+      window.removeEventListener("touchmove", mark, passive);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onUp, true);
+      window.removeEventListener("scroll", onScroll);
+    };
     state.current = s;
-    window.addEventListener("scroll", s.onScroll, { passive: true });
   }, [stopWatchingScroll]);
   useEffect(() => () => { stopWatchingScroll(); }, [stopWatchingScroll]);
   return { watchScroll, stopWatchingScroll };

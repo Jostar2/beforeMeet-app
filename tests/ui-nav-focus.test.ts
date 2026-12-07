@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { WorkspaceTab } from "@/ui/format";
-import { anchoredScrollDelta, searchWithTab, shouldFallbackFocus, shouldFocusTarget, shouldFollowUrlTab, tabOfSearch, targetScroll } from "@/ui/workspace/navFocus";
+import { anchoredScrollDelta, isUserScrollKey, searchWithTab, shouldFallbackFocus, shouldFocusTarget, shouldFollowUrlTab, tabOfSearch, targetScroll } from "@/ui/workspace/navFocus";
 
 const ALL: WorkspaceTab[] = ["overview", "stance", "cases", "triage", "align", "brief", "decisions"];
 const PARTICIPANT: WorkspaceTab[] = ALL.filter((t) => t !== "triage");
@@ -61,4 +61,12 @@ test("anchoredScrollDelta: 대상 위 탭 머리(앵커)가 화면 안이면 스
   assert.equal(anchoredScrollDelta(-200, -140, 61, 900), -261, "탭 머리가 화면 위로 나가 있으면 띠 아래로 내린다");
   assert.equal(anchoredScrollDelta(40, 100, 61, 900), -21, "탭 머리 위끝이 띠에 가렸으면 그만큼");
   assert.equal(anchoredScrollDelta(880, 940, 61, 900), 819, "탭 머리가 화면 아래로 걸쳤으면 위끝을 띠 아래로");
+});
+
+test("isUserScrollKey: 공개를 기다리는 동안 사람이 스크롤했는지는 스크롤 키로 본다(입력칸 안의 키는 글 편집)", () => {
+  for (const key of ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "]) assert.equal(isUserScrollKey(key, false), true, key);
+  assert.equal(isUserScrollKey("ArrowDown", true), false, "글상자 안의 화살표는 커서 이동");
+  assert.equal(isUserScrollKey(" ", true), false, "글상자 안의 띄어쓰기");
+  assert.equal(isUserScrollKey("Enter", false), false);
+  assert.equal(isUserScrollKey("Tab", false), false, "Tab은 포커스 이동(스크롤 입력으로 세지 않는다)");
 });

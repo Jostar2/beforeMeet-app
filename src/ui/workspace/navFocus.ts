@@ -50,6 +50,19 @@ export function anchoredScrollDelta(anchorTop: number, anchorBottom: number, ins
   return anchorTop >= inset && anchorBottom <= viewportHeight ? 0 : anchorTop - inset;
 }
 
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+
+/** 사람이 화면을 스크롤하려고 누른 키인지. 입력칸·선택 상자 안의 키는 글 편집·값 고르기라 세지 않는다. */
+export function isUserScrollKey(key: string, editable: boolean): boolean {
+  return !editable && SCROLL_KEYS.has(key);
+}
+
+/** 키 입력 대상이 글을 쓰거나 값을 고르는 칸인지(입력칸·글상자·선택 상자·편집 가능한 요소). */
+export function isEditableTarget(target: EventTarget | null): boolean {
+  if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+}
+
 /** 주소의 tab 값을 허용 탭으로(없거나 허용되지 않으면 개요). */
 export function tabOfSearch(search: string, allowed: readonly WorkspaceTab[]): WorkspaceTab {
   const v = new URLSearchParams(search).get("tab");
