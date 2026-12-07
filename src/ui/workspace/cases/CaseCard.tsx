@@ -24,7 +24,7 @@ import { useAction } from "./hooks";
 import { answerColumns, caseLockEntries, caseSplits, clip, firstCaseNeedingMe, personLabel, personOf, splitSummaryLine, submittedCount } from "./model";
 import { settleUnveil, startUnveil, type Unveil } from "./unveil";
 import { Note } from "./Note";
-import { noticeStage, useStageNotice } from "./notice";
+import { noticeStage, useStageNotice } from "../stageNotice";
 import { RevealedAnswers } from "./RevealedAnswers";
 import { LockDots } from "./LockBoard";
 import { notTargetReason, unsubmittedParticipants } from "../lock";
@@ -113,8 +113,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const me = view.me.participantId;
   const [editing, setEditing] = useState(false);
   // 성공 알림: 결과 자리(이 행)에 DoneNote 한 줄, 둘 때의 회의 단계가 바뀌면 그리지 않는다(E4 3차 지시 7.1의 4)
-  const notice = useStageNotice(noticeStage(view));
-  const setNotice = notice.set;
+  const [notice, setNotice] = useStageNotice(noticeStage(view));
   const action = useAction();
   const headingId = useId();
   const isTarget = c.answerTargets.includes(me);
@@ -240,7 +239,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
           ) : null}
           {c.status === "revealed" ? <RevealedAnswers view={view} c={c} titleHidden ownCitations cardsId={cardsId} groupId={answersId} unveil={unveil} onUnveilEnd={() => setUnveil("done")} /> : null}
 
-          <div aria-live="polite">{notice.text ? <DoneNote>{notice.text}</DoneNote> : null}</div>
+          <div aria-live="polite">{notice ? <DoneNote>{notice}</DoneNote> : null}</div>
           {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
 
           {editing ? (

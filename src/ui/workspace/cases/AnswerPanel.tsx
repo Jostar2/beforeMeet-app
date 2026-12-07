@@ -15,7 +15,7 @@ import { useAction } from "./hooks";
 import { AnswerCitations } from "./AnswerCitations";
 import { visibleSharedCards } from "./model";
 import { Note } from "./Note";
-import { noticeStage, useStageNotice } from "./notice";
+import { noticeStage, useStageNotice } from "../stageNotice";
 
 export interface AnswerPanelProps {
   view: MeetingView;
@@ -41,15 +41,14 @@ export function AnswerPanel({ view, send, c, onRevealed, primary, editing, onEdi
 }) {
   const mine = c.myAnswer;
   // 성공 알림: 결과 자리(내 카드)에 DoneNote 한 줄, 둘 때의 회의 단계가 바뀌면 그리지 않는다(E4 3차 지시 7.1의 4)
-  const notice = useStageNotice(noticeStage(view));
-  const setNotice = notice.set;
+  const [notice, setNotice] = useStageNotice(noticeStage(view));
   const who = rolePerson(view, view.me.participantId);
 
   return (
     <RoleCard state="mine" wide={editing} tone={who.tone} initial={who.initial} roleLabel={who.roleLabel} name={who.name} synthetic={who.synthetic}
       footer={!editing && mine ? CASE_CARD_TEXT.mineSent : undefined}>
       <div className={styles.cardBody}>
-        <div className={styles.liveSlot} aria-live="polite">{notice.text ? <DoneNote>{notice.text}</DoneNote> : null}</div>
+        <div className={styles.liveSlot} aria-live="polite">{notice ? <DoneNote>{notice}</DoneNote> : null}</div>
         {editing ? (
           <AnswerForm view={view} send={send} c={c} primary={primary} beforeSubmit={beforeSubmit} afterSubmit={afterSubmit}
             onDone={(revealed) => {

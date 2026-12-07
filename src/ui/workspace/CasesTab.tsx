@@ -22,7 +22,7 @@ import { CaseDialogs, type CaseDialog } from "./cases/CaseCard";
 import styles from "./cases/cases.module.css";
 import { useAction, useFocusTarget } from "./cases/hooks";
 import { agendaStepOf, caseSplits, clip, firstCaseNeedingMe, tabStep, visibleSharedCards, type AgendaStep } from "./cases/model";
-import { noticeStage, useStageNotice } from "./cases/notice";
+import { noticeStage, useStageNotice } from "./stageNotice";
 import { runDismissible, runVisible, useAgendaRuns, type AgendaRuns } from "./cases/runs";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
@@ -51,8 +51,7 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [dialog, setDialog] = useState<{ kind: CaseDialog; c: CaseView } | null>(null);
   // 성공 알림: 상자 없는 한 줄(DoneNote), 둘 때의 회의 단계(체험이면 n/5)가 바뀌면 그리지 않는다(E4 3차 지시 7.1의 4).
-  const notice = useStageNotice(noticeStage(view));
-  const setNotice = notice.set;
+  const [notice, setNotice] = useStageNotice(noticeStage(view));
   // 대화상자로 사례를 열거나 공개한 뒤의 포커스. 대화상자는 닫히며 연 버튼으로 포커스를 돌려준다(Dialog).
   // 그 버튼이 사라졌으면(행의 "열기" 등) 포커스가 body로 떨어지므로 그 사례 행으로 옮긴다. 대화상자가 닫힌 커밋의 효과에서 보므로
   // (자식 Dialog의 효과가 먼저 돈다) 프레임 시각에 기대지 않고, 이미 다른 곳(다음 행동 버튼 등)에 있는 포커스를 늦게 빼앗지 않는다.
@@ -112,7 +111,7 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
       <div className={styles.top}>
         {/* 체험 안내(n/5)가 같은 탭으로 보내는 버튼을 들고 있으면(분류함으로) 탭 머리에는 두지 않는다(같은 행동 두 번 금지). */}
         <StageLead id="cases-lead" title={next.status} description={next.detail} action={guideTab && guideTab === next.goes ? undefined : next.action} />
-        <LiveRegion>{notice.text ? <DoneNote>{notice.text}</DoneNote> : null}</LiveRegion>
+        <LiveRegion>{notice ? <DoneNote>{notice}</DoneNote> : null}</LiveRegion>
       </div>
       {view.agenda.map((a, i) => (
         <AgendaBoard key={a.id} view={view} token={token} send={send} navigate={navigate} agenda={a} index={i} step={stepOf(a.id)}
