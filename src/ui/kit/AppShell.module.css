@@ -1,7 +1,7 @@
 .shell { --sticky-top: 0px; min-height: 100vh; background: var(--bg); }
 .withBanner { --sticky-top: var(--banner-h, 32px); }
-/* 띠 묶음(테스트 모드·체험). 넓은 화면에서만 위에 고정한다(좁은 화면에서는 본문과 함께 올라가 세로 공간을 남긴다). */
-.banners { position: relative; z-index: 40; }
+/* 띠 묶음(테스트 모드·체험). 모든 폭에서 맨 위에 고정한다(체험 띠는 좁으면 줄을 바꿔 높이가 바뀌므로 AppShell이 높이를 잰다). */
+.banners { position: sticky; top: 0; z-index: 40; }
 .skip { position: absolute; left: 16px; top: -100px; z-index: 50; padding: 12px 16px; background: var(--ink); color: white; border-radius: var(--radius-control); }
 .skip:focus { top: calc(var(--sticky-top) + 8px); }
 .frame { display: grid; min-height: calc(100vh - var(--sticky-top)); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; grid-template-areas: "nav" "main" "aside"; }
@@ -31,7 +31,6 @@
 }
 @media (max-width: 359px) { .main { padding-inline: 16px; } .sidebar { padding-inline: 16px; } .navLink { padding-inline: 10px; } }
 @media (min-width: 900px) {
-  .banners { position: sticky; top: 0; }
   .frame { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); grid-template-rows: 1fr auto; grid-template-areas: "nav main" "nav aside"; }
   .sidebar { position: sticky; top: var(--sticky-top); align-self: start; height: calc(100vh - var(--sticky-top)); flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 30px 16px 20px; border-bottom: 0; border-right: 1px solid var(--line-subtle); overflow-y: auto; }
   .brand { margin: 0 8px; }

@@ -396,8 +396,11 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
   await test.step("결정권자가 초안을 고쳐 저장하고 승인한다 → 판례 코드", async () => {
     // 판례 코드는 서버 전체에서 차례로 붙는다(재사용 안 함). 이 파일만 돌리면 BM-0001이고,
     // 다른 e2e 파일이 먼저 판례를 만들었으면 그다음 번호다. 승인 전 판례집 수를 화면에서 읽어 기대값을 정한다.
+    // 혼자 체험 회의의 판례는 그 회의 참석자에게만 보여 이 판례집 수에 없지만 번호는 차지한다(demo.spec·a11y 체험 화면이 먼저 돈다).
+    // 그래서 보이는 수 + 1 이상이다(뒤 단계가 판례집에서 이 번호를 한 번만 찾는다).
     const workspace = pm.page.url();
-    const expected = `BM-${String((await casebookTotal(pm.page)) + 1).padStart(4, "0")}`;
+    const visibleBefore = await casebookTotal(pm.page);
+    const minimum = visibleBefore + 1;
     await pm.page.goto(workspace);
     await expect(pm.page.locator("#ws-tab-decisions")).toHaveAttribute("aria-selected", "true");
     const card = decisionCard(pm.page);
@@ -414,7 +417,8 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     const done = card.getByRole("status").filter({ hasText: "승인했습니다" });
     await expect(done).toBeVisible();
     code = (await done.getByRole("link").textContent())!.trim();
-    expect(code).toBe(expected);
+    expect(code).toMatch(/^BM-\d{4}$/);
+    expect(Number(code.slice(3)), `판례 번호는 보이던 ${visibleBefore}건 다음 번호 이상`).toBeGreaterThanOrEqual(minimum);
     await expect(card.getByText(`승인됨 ${code}`)).toBeVisible();
   });
 

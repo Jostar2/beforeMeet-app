@@ -29,6 +29,24 @@ async function expectNoDevTrace(page: Page, where: string) {
   expect(text, `${where}: [고정 응답]`).not.toContain("[고정 응답]");
 }
 
+/** 이 명령 하나를 늦게 보낸다(불러오는 중 표시를 보려고). */
+async function delayCommand(page: Page, type: string, ms = 900) {
+  await page.route("**/api/command", async (route) => {
+    const body = route.request().postDataJSON() as { type?: string } | null;
+    if (body?.type === type) await new Promise((r) => setTimeout(r, ms));
+    await route.fallback();
+  });
+}
+
+/** 이 명령 하나를 서버 오류로 돌려준다(실패 표시를 보려고). */
+async function failCommand(page: Page, type: string, status: number, code: string, message: string) {
+  await page.route("**/api/command", async (route) => {
+    const body = route.request().postDataJSON() as { type?: string } | null;
+    if (body?.type === type) await route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ ok: false, error: { code, message } }) });
+    else await route.fallback();
+  });
+}
+
 async function expectStep(page: Page, n: number) {
   await expect(guide(page)).toContainText(`체험 ${n}/5`);
 }
@@ -120,7 +138,11 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await click(page.getByRole("button", { name: "AI로 사례 만들기" }));
   await expect(page.getByText("사례를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.")).toBeVisible();
   await page.unroute("**/api/command");
+  // 불러오는 중: 보내는 동안 버튼이 "사례 만드는 중"으로 바뀌고 다시 누를 수 없다
+  await delayCommand(page, "generate-cases");
   await click(page.getByRole("button", { name: "AI로 사례 만들기" }));
+  await expect(page.getByRole("button", { name: "사례 만드는 중" }).first()).toBeDisabled();
+  await page.unroute("**/api/command");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(page.getByText("초안 2개 · 다음: 열어서 답 받기")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("합성 예시 · 미리 준비한 AI 결과").first()).toBeVisible();
@@ -154,9 +176,23 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   for (const answer of SYNTHETIC_ANSWERS) await expect(page.getByText(answer, { exact: true }).first()).toBeVisible();
   const table = page.getByRole("table").first();
   await expect(table.getByText("(합성 예시)")).not.toHaveCount(0);
+  // 공개 순간 전환: 이 사례를 처음 볼 때 한 번(답 표 전체), 다시 열면 재생하지 않는다
+  await expect(page.locator("[data-first-reveal]")).toHaveCount(1);
+  await expect(page.locator("[data-first-reveal]")).toHaveClass(/enter-rise/);
+  await page.reload();
+  await expectStep(page, 3);
+  await expect(page.getByRole("table").first()).toBeVisible();
+  await expect(page.locator("[data-first-reveal]")).toHaveCount(0);
 
-  // ③ 갈린 지점 찾기(재생) → ④ 분류함에서 후보 3개 수락 → 브리프 게시
+  // ③ 갈린 지점 찾기(재생): 실패하면 서버 문장, 보내는 동안 "찾는 중" → ④ 분류함에서 후보 3개 수락 → 브리프 게시
+  await failCommand(page, "run-comparison", 502, "ai_failed", "갈린 지점을 찾지 못했습니다. 잠시 뒤 다시 시도하세요.");
   await click(page.getByRole("button", { name: "AI로 갈린 지점 찾기" }));
+  await expect(page.getByText("갈린 지점을 찾지 못했습니다. 잠시 뒤 다시 시도하세요.")).toBeVisible();
+  await page.unroute("**/api/command");
+  await delayCommand(page, "run-comparison");
+  await click(page.getByRole("button", { name: "AI로 갈린 지점 찾기" }));
+  await expect(page.getByRole("button", { name: "찾는 중" }).first()).toBeDisabled();
+  await page.unroute("**/api/command");
   await expectStep(page, 4);
   await click(guide(page).getByRole("button", { name: "분류함 탭으로 가기" }));
   for (let left = 3; left > 0; left -= 1) {
@@ -182,7 +218,10 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await click(page.getByRole("button", { name: "AI 초안 받기" }));
   await expect(page.getByText("결정 초안을 받지 못했습니다. 결정을 직접 써 주세요.")).toBeVisible();
   await page.unroute("**/api/command");
+  await delayCommand(page, "draft-decision");
   await click(page.getByRole("button", { name: "AI 초안 받기" }));
+  await expect(page.getByRole("button", { name: "AI 초안 만드는 중" })).toBeDisabled();
+  await page.unroute("**/api/command");
   await expect(page.getByText(/판 1 초안 · 다음: 아래에서 승인/)).toBeVisible({ timeout: 20_000 });
   await click(guide(page).getByRole("button", { name: "바로 가기" }));
   await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
@@ -264,7 +303,14 @@ test("입장 카드 0장: 초안 카드를 모두 철회하면 제출 대신 이
   const { token } = (await res.json()) as { token: string };
   const view = await getView(request, token);
   for (const card of view.myCards as { id: string }[]) await cmd(request, token, { type: "withdraw-card", cardId: card.id });
+  // 불러오는 중: 작업공간 머리 자리를 잡은 표시(뷰가 늦게 와도 배치가 튀지 않게)
+  let delayed = false;
+  await page.route("**/api/view", async (route) => {
+    if (!delayed) { delayed = true; await new Promise((r) => setTimeout(r, 900)); }
+    await route.fallback();
+  });
   await page.goto(`/p/${token}?tab=stance`);
+  await expect(page.getByRole("status").filter({ hasText: "회의를 불러오는 중…" })).toBeVisible();
   await expect(guide(page)).toContainText("체험 1/5");
   await expect(page.getByText("아직 제출할 수 없습니다")).toBeVisible();
   await expect(page.getByRole("form", { name: "목적 이해 카드 쓰기" })).toBeVisible();
