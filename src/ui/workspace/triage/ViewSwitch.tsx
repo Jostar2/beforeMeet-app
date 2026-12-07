@@ -38,9 +38,9 @@ export function ViewSwitch({ value, counts, onChange }: { value: TriageView; cou
           <Fragment key={item.value}>
             {i > 0 ? <span className={styles.switchSep} aria-hidden="true">·</span> : null}
             <button type="button" role="tab" id={switchTabId(item.value)} aria-selected={selected} aria-controls={switchPanelId(item.value)}
-              tabIndex={selected ? 0 : -1} className={styles.switchTab}
+              tabIndex={selected ? 0 : -1} className={styles.switchTab} aria-label={`${item.label} ${counts[item.value]}개`}
               onClick={() => { if (!selected) onChange(item.value); }} onKeyDown={(e) => move(e, i)}>
-              {item.label} {counts[item.value]}<span className="sr-only">개</span>
+              {item.label} {counts[item.value]}
             </button>
           </Fragment>
         );

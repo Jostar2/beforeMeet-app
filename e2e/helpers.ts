@@ -309,6 +309,8 @@ export async function scrollSettled(page: Page): Promise<void> {
 export async function expectAcceptInFirstScreen(page: Page, label: string, margin = 40): Promise<number> {
   const accept = page.locator("#triage-accept-submit");
   await expect(accept, label).toBeVisible();
+  // 수락·기각 뒤 들어온 카드는 한 번 떠오른다(.enter-rise 8px). 전환이 끝난(animationend) 뒤에 잰다.
+  await expect(page.locator("[data-enter]"), `${label}: 카드 등장 전환이 끝난 뒤에 잰다`).toHaveCount(0);
   await scrollSettled(page);
   const height = page.viewportSize()?.height ?? 0;
   const bandEl = page.getByRole("note", { name: "테스트 모드" });

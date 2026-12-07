@@ -56,6 +56,9 @@ export function TriageTab(props: TabProps) {
 
 interface FocusRequest { id: string; onlyIfLost: boolean; reveal: boolean; seq: number }
 
+/** 움직임 줄이기를 켰으면 등장 전환을 붙이지 않는다(클래스도 data-enter도 없다). */
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 /**
  * 카드 머리가 화면 위로 나갔거나 화면 아래쪽에 있으면 머리를 맞추고(block: "start") 포커스한다. 머리가 이미 보이면 스크롤하지 않는다
  * (1440에서 화면이 튀지 않게, 390에서 카드 아래 끝이 아니라 갈림 문장부터 보이게).
@@ -180,7 +183,7 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
     const emptied = !next && !stays;
     setNotice(emptied ? null : message);
     setMode(null);
-    setEntering(enter && next ? next.id : null);
+    setEntering(enter && next && !reducedMotion() ? next.id : null);
     setPicked((p) => ({ ...p, queue: next?.id ?? null, ...(emptied ? { done: null } : {}) }));
     focusAfter(next?.id ?? stays ?? QUEUE_DONE_ID, { onlyIfLost: true });
   }

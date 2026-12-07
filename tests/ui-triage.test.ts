@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Divergence } from "@/domain/types";
 import type { AiRunView, RefView } from "@/domain/view-types";
-import { allClassified, briefNextOf, compareRunState, progressText, quoteSource, splitMarkOf, splitQuotes, triageProgress } from "@/ui/workspace/triage/model";
+import { allClassified, briefNextOf, compareRunState, doneSummary, noticeStage, progressText, quoteSource, splitMarkOf, splitQuotes, triageProgress } from "@/ui/workspace/triage/model";
 
 const div = (over: Partial<Divergence>): Divergence => ({
   id: "div_1", meetingId: "m", agendaId: "agd_1", caseIds: ["case_1"], category: "constraint", summary: "요지", participantIds: ["p_pm", "p_be"],
@@ -84,4 +84,22 @@ test("quoteSource·splitMarkOf: 출처 종류 글자, 갈림 표시는 수락이
   assert.equal(splitMarkOf({ status: "snoozed" }), "갈림 후보");
   assert.equal(splitMarkOf({ status: "declined" }), null);
   assert.equal(splitMarkOf({ status: "merged" }), null);
+});
+
+test("doneSummary: 다 분류한 화면의 요약은 서버 값으로 센 수만(수락은 경로별, 이어서 기각·병합). 0인 값은 쓰지 않는다", () => {
+  const done = [
+    div({ status: "accepted", route: "inform" }), div({ status: "accepted", route: "decide" }), div({ status: "accepted", route: "inform" }),
+    div({ status: "declined" }), div({ status: "merged" }), div({ status: "merged" }),
+  ];
+  assert.equal(doneSummary(done), "회의에서 정함 1 · 정보 공유 2 · 기각 1 · 병합 2");
+  assert.equal(doneSummary([div({ status: "accepted", route: "clarify-goal" })]), "목적 먼저 정함 1");
+  assert.equal(doneSummary([]), "");
+});
+
+test("noticeStage: 처리 결과 문장을 둔 단계(체험이면 n/5, 아니면 서버의 회의 단계). 단계가 바뀌면 다른 값이 된다", () => {
+  const view = (phase: "triage" | "briefed") => ({ readiness: { phase } }) as never;
+  assert.equal(noticeStage(view("triage"), 4), "demo:4");
+  assert.notEqual(noticeStage(view("triage"), 4), noticeStage(view("triage"), 5));
+  assert.equal(noticeStage(view("triage"), null), "phase:triage");
+  assert.notEqual(noticeStage(view("triage"), null), noticeStage(view("briefed"), null));
 });
