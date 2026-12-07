@@ -120,9 +120,9 @@ test("공개 뒤 갈린 지점: 근거로 인용된 답 칸에만 '갈림'이 �
     expect(summarySize, `요지 ${summarySize}px < 사례 질문 ${questionSize}px`).toBeLessThan(questionSize);
   }
 
-  // 분류함 상세(여는 사람): 처리된 1번 항목의 관련 사례 답에서도 같은 칸만
+  // 분류함 상세(여는 사람): 처리된 1번 항목의 관련 사례 답에서도 같은 칸만. 씨앗은 모두 분류한 상태라 처리됨 목록이 바로 보인다.
   await page.goto(`${pm.link}?tab=triage`);
-  await page.getByRole("tab", { name: /^처리됨/ }).click();
+  await expect(page.locator("#triage-queue-done").getByRole("heading", { name: /^처리됨 \d+개$/ })).toBeVisible();
   await page.getByRole("button").filter({ hasText: "한 참석자만 아는 제약" }).first().click();
   const detail = page.getByRole("region", { name: /한 참석자만 아는 제약/ });
   // 근거 인용 카드가 먼저 보이고(인용한 PM·백엔드의 공개된 답), 관련 사례의 답 전체는 접기 줄 안에 있다.
@@ -167,30 +167,100 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     }
   };
   const lead = page.locator("#triage-lead");
-  const tabRow = page.locator("#triage-tab-queue");
+  const switcher = page.getByRole("tablist", { name: "분류함 목록" });
+  // 지금 카드(수락 버튼이 든 갈린 지점 카드)와 그 위끝 y. 다음 카드 등장 전환(.enter-rise, 8px)이 끝난 뒤에 잰다.
+  const currentCard = page.locator("section[id]").filter({ has: page.locator("#triage-accept-submit") });
+  const cardTop = async () => {
+    await expect(page.locator("[data-enter]"), "카드 등장 전환이 끝난 뒤에 잰다").toHaveCount(0);
+    return (await currentCard.boundingBox())?.y ?? -1;
+  };
+  // 카드 등장 전환(enter-rise)이 시작된 카드의 id를 모은다(시작 이벤트라 짧은 전환도 놓치지 않는다).
+  const recordEnter = () => page.evaluate(() => {
+    const w = window as unknown as { __enter?: string[] };
+    w.__enter = [];
+    document.addEventListener("animationstart", (e) => { if (e.animationName === "enter-rise") w.__enter!.push((e.target as HTMLElement).id); }, true);
+  });
+  const entered = () => page.evaluate(() => (window as unknown as { __enter: string[] }).__enter.splice(0));
+  const twoFrames = () => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
 
-  await test.step("1440×900에서 후보 3개를 잇달아 수락: 수락 버튼은 매번 첫 화면 안(여백 40px 이상), 처리 결과가 머리를 늘리지 않는다", async () => {
+  await test.step("1440×900에서 후보 3개를 잇달아 수락: 수락 버튼은 매번 첫 화면 안(여백 40px 이상), 처리 결과와 다음 카드 등장이 카드를 밀지 않는다", async () => {
     await reopenAll();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${pm.link}?tab=triage`);
     await expect(lead).toContainText("후보 3개 중 0개 분류함");
-    const tabY = (await tabRow.boundingBox())?.y ?? -1;
+    await expect(switcher, "처리됨이 0개면 후보/처리됨 전환을 그리지 않는다").toHaveCount(0);
+    await recordEnter();
+    const top0 = await cardTop();
     for (let n = 1; n <= 3; n += 1) {
+      // 둘째 수락은 움직임 줄이기(prefers-reduced-motion)에서: 다음 카드가 떠오르지 않는다
+      await page.emulateMedia({ reducedMotion: n === 2 ? "reduce" : "no-preference" });
       await expectAcceptInFirstScreen(page, `일반 회의 수락 ${n}`);
       await page.locator("#triage-accept-submit").click();
-      await expect(lead.getByRole("status")).toHaveText("수락했습니다. 브리프에 들어갑니다.");
       await expectTriageLeadOnScreen(page, n < 3 ? `후보 3개 중 ${n}개 분류함` : "모두 분류했습니다", `일반 회의 수락 ${n} 뒤`);
-      expect((await tabRow.boundingBox())?.y, `수락 ${n} 뒤 탭 줄이 밀리지 않는다`).toBe(tabY);
-      // 누른 수락 버튼이 사라지면 포커스는 다음 카드(마지막이면 완료 한 줄)로
-      if (n < 3) await expect(page.locator("section:focus")).toHaveCount(1);
+      if (n === 3) break;
+      // 처리 결과는 머리 설명 자리에 성공색·600으로, 누른 수락 버튼이 사라지면 포커스는 다음 카드로
+      const status = lead.getByRole("status");
+      await expect(status).toHaveText("수락했습니다. 브리프에 들어갑니다.");
+      await expect(status.getByText("수락했습니다. 브리프에 들어갑니다.")).toHaveCSS("font-weight", "600");
+      await expect(page.locator("section:focus")).toHaveCount(1);
+      const nextId = await page.locator("section:focus").getAttribute("id");
+      expect(await cardTop(), `수락 ${n} 뒤 다음 카드가 같은 자리(처리 결과·전환·처리됨 전환이 카드를 밀지 않는다)`).toBe(top0);
+      expect(await entered(), n === 1 ? "수락 뒤 들어온 다음 카드가 한 번 떠오른다" : "움직임 줄이기면 떠오르지 않는다").toEqual(n === 1 ? [nextId] : []);
+      // 처리됨이 생기면 탭 머리 오른쪽에 조용한 전환(12/600 글자, 면 없음). 탭 역할·이름은 그대로
+      const doneTab = switcher.getByRole("tab", { name: `처리됨 ${n}개` });
+      await expect(doneTab).toHaveAttribute("aria-selected", "false");
+      await expect(switcher.getByRole("tab", { name: `후보 ${3 - n}개` })).toHaveAttribute("aria-selected", "true");
+      await expect(doneTab).toHaveCSS("font-size", "12px");
+      await expect(doneTab).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      if (n === 1) {
+        // J/K 이동에는 등장 전환이 없다
+        await page.keyboard.press("KeyJ");
+        await expect(page.locator("section:focus")).not.toHaveAttribute("id", nextId ?? "");
+        await twoFrames();
+        expect(await entered(), "J/K로 옮긴 카드는 떠오르지 않는다").toEqual([]);
+        await expect(page.locator("[data-enter]")).toHaveCount(0);
+        await page.keyboard.press("KeyK");
+        await expect(page.locator("section:focus")).toHaveAttribute("id", nextId ?? "");
+        // 전환은 탭이다: 누르면 그 탭이 열리고(aria-selected, 패널 이름), ←/→·Home/End로 옮기며 바로 연다. 옮겨도 카드 등장 전환은 없다
+        const queueTab = switcher.getByRole("tab", { name: "후보 2개" });
+        await doneTab.click();
+        await expect(doneTab).toHaveAttribute("aria-selected", "true");
+        await expect(doneTab).toBeFocused();
+        await expect(page.locator("#triage-panel-done")).toHaveAttribute("aria-labelledby", "triage-tab-done");
+        await expect(page.locator("#triage-panel-done").getByRole("list", { name: "처리한 갈린 지점" })).toBeVisible();
+        await page.keyboard.press("ArrowLeft");
+        await expect(queueTab).toHaveAttribute("aria-selected", "true");
+        await expect(queueTab).toBeFocused();
+        await expect(page.locator("#triage-panel-queue")).toHaveAttribute("aria-labelledby", "triage-tab-queue");
+        await page.keyboard.press("End");
+        await expect(doneTab).toHaveAttribute("aria-selected", "true");
+        await expect(doneTab).toBeFocused();
+        await page.keyboard.press("Home");
+        await expect(queueTab).toHaveAttribute("aria-selected", "true");
+        await expect(queueTab).toBeFocused();
+        await page.keyboard.press("ArrowRight");
+        await expect(doneTab).toHaveAttribute("aria-selected", "true");
+        await page.keyboard.press("ArrowRight");
+        await expect(queueTab).toHaveAttribute("aria-selected", "true");
+        await expect(page.locator(`section[id="${nextId}"]`), "후보 탭으로 돌아오면 고르던 카드 그대로").toBeVisible();
+        await twoFrames();
+        expect(await entered(), "후보/처리됨 전환에는 카드 등장 전환이 없다").toEqual([]);
+      }
     }
-    // 마지막 후보를 처리한 직후: 빈 패널이 아니라 완료 한 줄 + 처리됨으로 가는 버튼, 머리의 다음 행동은 브리프(게시 전)
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // 마지막 후보를 처리한 직후: 빈 패널이 아니라 다 분류한 화면. 28/700 큰 문장 + 서버 값 요약(결과 문장 대신) + 처리됨 목록을 바로,
+    // 후보가 0개라 전환은 없다. 머리의 다음 행동은 브리프(게시 전). 포커스는 처리됨 목록 묶음으로.
+    await expect(lead.getByRole("heading", { level: 2 })).toHaveCSS("font-size", "28px");
+    await expect(lead.getByRole("status")).not.toContainText("수락했습니다");
+    await expect(lead.getByRole("status")).toContainText("정보 공유 1");
+    await expect(switcher).toHaveCount(0);
     const queueDone = page.locator("#triage-queue-done");
-    await expect(queueDone).toContainText("남은 후보가 없습니다.");
     await expect(queueDone).toBeFocused();
+    await expect(queueDone.getByRole("heading", { name: "처리됨 3개" })).toBeVisible();
+    await expect(queueDone.getByRole("list", { name: "처리한 갈린 지점" }).getByRole("listitem")).toHaveCount(3);
     await expect(lead.getByRole("button", { name: "브리프 탭으로 가기" })).toBeVisible();
-    await queueDone.getByRole("button", { name: "처리됨 3개 보기" }).click();
-    await expect(page.getByRole("tab", { name: /^처리됨/ })).toHaveAttribute("aria-selected", "true");
+    // 목록에서 고르면 그 처리 항목 카드가 위에 열리고 포커스
+    await queueDone.getByRole("button").first().click();
     await expect(page.locator("section:focus")).toHaveCount(1);
   });
 
@@ -199,7 +269,7 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     await cmd(request, pm.token, { type: "publish-brief", organizerNote: "회의 첫 10분은 브리프를 읽습니다.", expectedInputHash: draft?.inputHash ?? "" });
     await page.reload();
     await expect(lead.getByRole("heading", { level: 2 })).toHaveText("모두 분류했습니다");
-    await expect(lead).toContainText("게시한 브리프 v1에 반영되어 있습니다.");
+    await expect(lead).toContainText("브리프 v1에 반영됨");
     await expect(lead.getByRole("button", { name: "브리프 탭으로 가기" })).toHaveCount(0);
   });
 
@@ -247,7 +317,7 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     await chooseByKeyboard(page, more(card), /보류 풀기/, "보류 풀기");
     await expect.poll(async () => (await items()).find((d) => d.id === goal.id)?.status).toBe("candidate");
     await card.getByRole("button", { name: "수락", exact: true }).click();
-    await expect(page.locator("#triage-queue-done")).toContainText("남은 후보가 없습니다.");
+    await expect(page.locator("#triage-queue-done")).toContainText("처리됨 3개");
 
     // 병합: 같은 안건의 수락 항목만 대상으로 보이고, 고르면 이 항목은 병합으로 처리된다(정보 공유 항목을 다시 후보로 돌려서)
     await cmd(request, pm.token, { type: "triage-divergence", divergenceId: constraint.id, ...NO_ARGS, action: "reopen" });
@@ -261,7 +331,7 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     await page.getByRole("option", { name: /무엇을 먼저 둘지/ }).click();
     await card.getByRole("button", { name: "병합", exact: true }).click();
     await expect.poll(async () => (await items()).find((d) => d.id === constraint.id)).toMatchObject({ status: "merged", mergedInto: priority.id });
-    await expect(page.locator("#triage-queue-done")).toContainText("남은 후보가 없습니다.");
+    await expect(page.locator("#triage-queue-done")).toContainText("처리됨 3개");
   });
 
   await test.step("상태: 찾았는데 0개(빈 상태), 찾기 실패(다시 찾기 / 운영자 조치), 찾는 중(자리 표시)", async () => {
@@ -282,6 +352,20 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
       v.paraphrases = [];
       v.runs = [...v.runs.filter((r) => r.stage !== "compare"), { ...base, id: "run_e2e_state", ...over }];
     };
+
+    // 갈린 지점은 모두 분류했고 바꿔 말하기 거절 신호 1건이 큐에 남은 때: 머리는 다 분류한 화면(28/700 + 서버 값 요약)이고
+    // "남은 후보는 보류한 것뿐" 같은 틀린 설명을 쓰지 않는다. 신호는 큐(분류할 항목)에 그대로 남는다.
+    await shape((v) => {
+      const people = (v as unknown as { participants: { id: string }[] }).participants;
+      v.paraphrases = [{ id: "para_e2e_signal", cardId: "card_e2e_none", cardRevision: 1, authorId: people[1].id, text: "바꿔 말한 문장", status: "rejected",
+        reason: "뜻이 다릅니다", createdAt: "2026-11-01T00:00:00Z", respondedAt: "2026-11-01T00:01:00Z" }];
+    });
+    const leadTitle = lead.getByRole("heading", { level: 2 });
+    await expect(leadTitle).toHaveText("모두 분류했습니다");
+    await expect(leadTitle).toHaveCSS("font-size", "28px");
+    await expect(lead.getByRole("status")).not.toContainText("보류");
+    await expect(lead.getByRole("status")).toContainText("회의에서 정함");
+    await expect(page.getByRole("region", { name: "분류할 항목" })).toContainText("바꿔 말하기 거절");
 
     await shape((v) => { v.divergences = []; v.paraphrases = []; });
     await expect(page.getByText("찾은 갈린 지점이 없습니다")).toBeVisible();

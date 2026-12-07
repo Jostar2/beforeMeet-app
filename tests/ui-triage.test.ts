@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Divergence } from "@/domain/types";
 import type { AiRunView, RefView } from "@/domain/view-types";
-import { allClassified, briefNextOf, compareRunState, progressText, quoteSource, splitMarkOf, splitQuotes, triageProgress } from "@/ui/workspace/triage/model";
+import { noticeStage, reconcileNotice } from "@/ui/workspace/stageNotice";
+import { allClassified, briefNextOf, compareRunState, doneSummary, progressText, quoteSource, splitMarkOf, splitQuotes, triageProgress } from "@/ui/workspace/triage/model";
 
 const div = (over: Partial<Divergence>): Divergence => ({
   id: "div_1", meetingId: "m", agendaId: "agd_1", caseIds: ["case_1"], category: "constraint", summary: "요지", participantIds: ["p_pm", "p_be"],
@@ -84,4 +85,30 @@ test("quoteSource·splitMarkOf: 출처 종류 글자, 갈림 표시는 수락이
   assert.equal(splitMarkOf({ status: "snoozed" }), "갈림 후보");
   assert.equal(splitMarkOf({ status: "declined" }), null);
   assert.equal(splitMarkOf({ status: "merged" }), null);
+});
+
+test("doneSummary: 다 분류한 화면의 요약은 서버 값으로 센 수만(수락은 경로별, 이어서 기각·병합). 0인 값은 쓰지 않는다", () => {
+  const done = [
+    div({ status: "accepted", route: "inform" }), div({ status: "accepted", route: "decide" }), div({ status: "accepted", route: "inform" }),
+    div({ status: "declined" }), div({ status: "merged" }), div({ status: "merged" }),
+  ];
+  assert.equal(doneSummary(done), "회의에서 정함 1 · 정보 공유 2 · 기각 1 · 병합 2");
+  assert.equal(doneSummary([div({ status: "accepted", route: "clarify-goal" })]), "목적 먼저 정함 1");
+  assert.equal(doneSummary([]), "");
+});
+
+test("noticeStage: 성공 알림을 둔 단계는 체험이 아니면 서버의 회의 단계. 단계가 바뀌면 다른 값이 된다", () => {
+  const view = (phase: "triage" | "briefed") => ({ readiness: { phase }, demo: null }) as never;
+  assert.equal(noticeStage(view("triage")), "phase:triage");
+  assert.notEqual(noticeStage(view("triage")), noticeStage(view("briefed")));
+});
+
+test("reconcileNotice: 둔 직후 단계를 기억하고, 단계가 바뀌면 지우며, 돌아와도 되살아나지 않는다", () => {
+  const set = { value: "수락했습니다.", stage: null };
+  const kept = reconcileNotice(set, "phase:triage");
+  assert.deepEqual(kept, { value: "수락했습니다.", stage: "phase:triage" });
+  assert.equal(reconcileNotice(kept, "phase:triage"), kept, "같은 단계면 같은 값(다시 그리지 않는다)");
+  const gone = reconcileNotice(kept, "phase:briefed");
+  assert.equal(gone, null, "단계가 바뀌면 지운다");
+  assert.equal(reconcileNotice(gone, "phase:triage"), null, "처음 단계로 돌아와도 되살아나지 않는다");
 });
