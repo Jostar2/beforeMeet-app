@@ -18,3 +18,10 @@
 .panel { min-width: 0; padding-top: var(--space-5); }
 .panel:focus-visible { outline-offset: 4px; border-radius: var(--radius-control, 12px); }
 @media (max-width: 540px) { .tab { padding-inline: 12px; gap: 6px; } }
+/* 탭 줄 위 줄(rail, 작업공간의 단계 탐색)과 탭 줄을 한 덩어리로. 넓은 화면에서는 같은 격자(탭마다 한 칸 + 남는 폭 한 칸)를 써서
+   위 줄의 항목이 grid-column으로 자기 탭들 위에 걸친다. 좁으면 격자를 풀고 탭 줄만 가로로 넘긴다(위 줄은 자기 모양). */
+.rail { min-width: 0; }
+@media (min-width: 1100px) {
+  .rail { display: grid; grid-template-columns: repeat(var(--tab-count, 1), max-content) minmax(0, 1fr); column-gap: 4px; }
+  .rail > .list { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; gap: 0 4px; overflow: visible; }
+}

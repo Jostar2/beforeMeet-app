@@ -1,0 +1,19 @@
+/* 탭 머리: 상자 없이 큰 문장(28/34·700) → 한 줄 설명 → 오른쪽(좁으면 아래) 다음 행동 하나. */
+.lead { display: grid; gap: var(--space-3); min-width: 0; }
+.main { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3) var(--space-5); min-width: 0; }
+.text { display: grid; gap: var(--space-1); flex: 1 1 420px; min-width: 0; max-width: var(--doc-w); }
+.eyebrow { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.title {
+  min-width: 0; color: var(--ink); font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-title); overflow-wrap: anywhere; text-wrap: balance;
+}
+.section .title { font-size: var(--text-section); line-height: var(--lh-section); }
+.description { color: var(--muted); font-size: var(--text-md); line-height: 24px; overflow-wrap: anywhere; }
+.section .description { font-size: var(--text-body); line-height: var(--lh-body); }
+.action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
+@media (max-width: 540px) {
+  .title { font-size: var(--text-section); line-height: var(--lh-section); }
+  .description { font-size: var(--text-body); line-height: var(--lh-body); }
+  .action { flex: 1 1 100%; }
+  .action > * { flex: 1 1 auto; }
+}

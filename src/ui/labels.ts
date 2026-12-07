@@ -343,3 +343,24 @@ export const TAB_ORDER: readonly Todo["tab"][] = ["overview", "stance", "cases",
 
 /** /new 역할 제안 칩. 역할 목록은 고정이 아니며 자유 입력이다. */
 export const ROLE_SUGGESTIONS: readonly string[] = ["디자인", "퍼블리셔", "기획", "백엔드", "프론트", "PM", "PO", "PL", "인프라", "QA"];
+
+/** 작업공간 틀(E4 2차): 머리 안내와 상태 4종(빈·불러오는 중·실패·완료)의 공통 문구. ui-rules 10절. */
+export const FRAME_TEXT = {
+  /** AI 기본법 제31조 안내(머리 메타 한 줄) */
+  aiLaw: "생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다",
+  loadingMeeting: "회의를 불러오는 중…",
+  /** 뷰 실패: 링크·권한·회의 없음은 다시 시도로 풀리지 않는다(다시 시도 없음). 네트워크·서버 오류만 다시 시도. */
+  fatal: {
+    unauthorized: { title: "이 링크로는 열 수 없습니다", cause: "링크가 잘못됐거나, 재발급되어 더 이상 쓰이지 않거나, 참석자에서 빠졌습니다. 여는 사람에게 새 링크를 받으세요." },
+    forbidden: { title: "이 회의를 볼 권한이 없습니다", cause: "여는 사람에게 링크를 다시 받으세요." },
+    not_found: { title: "회의를 찾을 수 없습니다", cause: "회의가 지워졌거나 다른 서버의 링크입니다." },
+    other: { title: "회의를 불러오지 못했습니다", cause: "네트워크나 서버가 잠시 응답하지 않았습니다. 잠시 뒤 다시 시도하세요." },
+  },
+  fatalDetail: (message: string) => `서버 응답: ${message}`,
+  goHome: "내 회의로 가기",
+  removeLink: "이 링크를 내 회의에서 지우기",
+  removedLink: "목록에서 지웠습니다",
+  staleTitle: "최신 상태를 불러오지 못했습니다",
+  staleBody: (message: string) => `${message} 화면은 마지막으로 받은 상태입니다.`,
+  reload: "다시 불러오기",
+} as const;

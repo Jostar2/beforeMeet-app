@@ -1,0 +1,19 @@
+/* 불러오는 중: 고정 모양 회색 면(움직임 없음). 받은 뒤의 화면과 같은 자리·높이를 잡는다. */
+.skeleton { display: grid; gap: var(--space-4); min-width: 0; }
+.label { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.shape { display: grid; gap: var(--ws-section-gap, 32px); min-width: 0; }
+.group { display: grid; gap: var(--space-2); min-width: 0; }
+.bar { display: block; max-width: 100%; border-radius: var(--radius-sm); background: var(--skeleton, var(--sunken)); }
+.title { height: 25px; }
+.lead { height: 34px; }
+.line { height: 14px; margin-block: 4px; }
+.meta { height: 12px; margin-block: 3px; }
+.tab { height: 20px; }
+.tabs { display: flex; flex-wrap: nowrap; gap: var(--space-4); min-width: 0; overflow: hidden; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.rows { display: grid; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-layer); background: var(--surface); }
+.row { display: grid; gap: var(--space-1); min-height: 64px; align-content: center; padding: var(--space-3) var(--space-4); }
+.row + .row { border-top: 1px solid var(--line-subtle); }
+/* 작업공간: 머리(약 220px)와 탭 머리 자리를 잡아 뷰가 온 뒤 배치가 튀지 않게 */
+.workspace { min-height: 320px; }
+.workspace .shape { gap: var(--space-4); }
+.workspace .tabs { margin-top: var(--space-2); }

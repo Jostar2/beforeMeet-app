@@ -63,3 +63,7 @@
   .inline { gap: 8px; }
   .layerActions > button { width: 100%; }
 }
+
+/* 상태 4종 예시(E4 2차): 고른 상태 하나만 같은 자리에 그린다(자리 높이를 잡아 바꿔도 아래가 튀지 않게). */
+.statePicker { display: grid; gap: 4px; min-width: 0; }
+.stateStage { min-height: 248px; min-width: 0; }

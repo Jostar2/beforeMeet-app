@@ -1,15 +1,32 @@
-// 쓰임새: 영역이 비었을 때 한 문장 + 행동 하나. 상자 없이 회색 글자(ui-rules 1절).
+// 쓰임새: 영역이 비었을 때 한 문장 + 행동 하나. 상자·점선 없이(ui-rules 1절, 10절 상태 4종의 "빈 상태").
+// 첫 사용·검색 결과 없음·아직 오지 않은 단계를 구분해 문장을 고르고, 다음 행동이 있으면 action에 하나만 둔다.
 import type { ReactNode } from "react";
 import { Inbox } from "lucide-react";
 import styles from "./EmptyState.module.css";
 
-/** 빈 상태: 다음에 할 일 한 문장 + 선택적 동작. 구현되지 않은 기능 버튼은 넣지 않는다. */
-export function EmptyState({ message, action }: { message: string; action?: ReactNode }) {
+export interface EmptyStateProps {
+  /** 지금 비어 있는 이유와 다음에 할 일 한 문장 */
+  message: ReactNode;
+  /** 문장 위 짧은 제목(선택, 16/600). 영역 제목이 따로 있으면 비운다. */
+  title?: ReactNode;
+  /** 다음 행동 하나(버튼 또는 링크). 구현되지 않은 기능은 넣지 않는다. */
+  action?: ReactNode;
+  /** 앞 아이콘(장식). 기본은 받은편지함 선형 아이콘. null이면 그리지 않는다. */
+  icon?: ReactNode | null;
+  id?: string;
+}
+
+/** 빈 상태: 다음에 할 일 한 문장 + 선택적 동작. 상자 없이 회색 글자와 선형 아이콘 하나. */
+export function EmptyState({ message, title, action, icon, id }: EmptyStateProps) {
+  const mark = icon === undefined ? <Inbox size={20} /> : icon;
   return (
-    <div className={styles.empty}>
-      <span className={styles.icon} aria-hidden="true"><Inbox size={20} /></span>
-      <p>{message}</p>
-      {action}
+    <div className={styles.empty} id={id}>
+      {mark ? <span className={styles.icon} aria-hidden="true">{mark}</span> : null}
+      <div className={styles.text}>
+        {title ? <p className={styles.title}>{title}</p> : null}
+        <p className={styles.message}>{message}</p>
+      </div>
+      {action ? <div className={styles.action}>{action}</div> : null}
     </div>
   );
 }

@@ -143,3 +143,36 @@ test("Slack 수집 알림의 실패와 미전송·성공 결과를 구분한다"
   await expect(collection.getByText("전송된 Slack 수집 알림이 없습니다.", { exact: true })).toHaveCount(0);
   expect(calls).toBe(3);
 });
+
+test("작업공간 머리는 낮고, 단계와 탭이 한 덩어리로 현재 위치를 보인다(ui-rules 10절)", async ({ page, request }) => {
+  const meeting = await seedMeeting(request, "approved");
+  const rail = page.getByRole("tablist", { name: "회의 작업공간", exact: true });
+  const stages = page.getByRole("navigation", { name: "회의 진행 단계", exact: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const tab of ["overview", "brief", "decisions"] as const) {
+    await page.goto(`${meeting.organizer.link}?tab=${tab}`);
+    await expect(rail.locator(`#ws-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
+    // 화면 위(테스트 모드 띠 1개 포함)부터 탭 줄 아래까지 220px 이하. 회의 제목은 문서 제목(20px), 화면의 큰 문장은 탭 머리 하나.
+    const bottom = await rail.evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(bottom, `${tab}: 머리 높이(탭 아래 ${Math.round(bottom)}px)`).toBeLessThanOrEqual(220);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "20px");
+  }
+  // 넓은 화면: 단계 버튼이 자기 탭들 위에 걸친다(결정 단계 = 결정 탭, 비교 단계 = 사례부터 브리프까지).
+  const box = async (loc: ReturnType<typeof page.locator>) => (await loc.boundingBox())!;
+  const decide = await box(stages.getByRole("button", { name: /결정/ }));
+  const decisionsTab = await box(rail.locator("#ws-tab-decisions"));
+  expect(Math.abs(decide.x - decisionsTab.x), "결정 단계와 결정 탭의 왼쪽이 맞는다").toBeLessThanOrEqual(1);
+  const compare = await box(stages.getByRole("button", { name: /비교/ }));
+  const casesTab = await box(rail.locator("#ws-tab-cases"));
+  const briefTab = await box(rail.locator("#ws-tab-brief"));
+  expect(Math.abs(compare.x - casesTab.x), "비교 단계는 사례 탭에서 시작한다").toBeLessThanOrEqual(1);
+  expect(Math.abs(compare.x + compare.width - (briefTab.x + briefTab.width)), "비교 단계는 브리프 탭에서 끝난다").toBeLessThanOrEqual(1);
+  // 현재 탭(결정)이 속한 단계만 현재 단계로 표시된다.
+  await expect(stages.locator('[aria-current="step"]')).toHaveCount(1);
+  await expect(stages.locator('[aria-current="step"]')).toContainText("결정");
+  await expectNoHorizontalOverflow(page, "1440px 머리");
+  // 좁은 화면: 단계는 탭 위 한 줄, 탭 줄만 가로로 넘긴다.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectNoHorizontalOverflow(page, "390px 머리");
+  await expect(rail.locator("#ws-tab-decisions")).toBeVisible();
+});

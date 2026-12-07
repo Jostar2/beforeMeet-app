@@ -9,7 +9,9 @@ import { Collapsible } from "../kit/Collapsible";
 import { Counter } from "../kit/Counter";
 import { DateTimeField } from "../kit/DateTimeField";
 import { Dialog } from "../kit/Dialog";
+import { DoneNote } from "../kit/DoneNote";
 import { EmptyState } from "../kit/EmptyState";
+import { FailureNote } from "../kit/FailureNote";
 import { Checkbox, Select, TextArea, TextField } from "../kit/Field";
 import { KeyHint } from "../kit/KeyHint";
 import { Label, StateLabel } from "../kit/Label";
@@ -18,6 +20,8 @@ import { NextAction } from "../kit/NextAction";
 import { Overflow } from "../kit/Overflow";
 import { PageHeader } from "../kit/PageHeader";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
+import { Skeleton } from "../kit/Skeleton";
+import { StageLead } from "../kit/StageLead";
 import { Tabs } from "../kit/Tabs";
 import { Timeline, TimelineItem } from "../kit/Timeline";
 import styles from "./DesignSystemScreen.module.css";
@@ -45,6 +49,14 @@ const OPTIONS = [
   { value: "complete", label: "완료 · 비활성 예시", disabled: true },
 ];
 
+const STATES = [
+  { value: "empty", label: "빈 상태" },
+  { value: "loading", label: "불러오는 중" },
+  { value: "failed", label: "실패" },
+  { value: "operator", label: "실패(운영자 조치)" },
+  { value: "done", label: "완료" },
+] as const;
+
 /** Local, interactive component examples. No meeting commands or external writes. */
 export function DesignSystemScreen() {
   const [name, setName] = useState("");
@@ -59,6 +71,7 @@ export function DesignSystemScreen() {
   const [dialog, setDialog] = useState<"confirm" | "danger" | null>(null);
   const [feedback, setFeedback] = useState("버튼과 메뉴를 눌러 상태를 확인해 보세요.");
   const [notice, setNotice] = useState(true);
+  const [stateExample, setStateExample] = useState<(typeof STATES)[number]["value"]>("empty");
 
   return <div className={styles.catalog}>
     <PageHeader title="디자인 시스템" eyebrow="beforeMeet · Component library" divider={false}
@@ -146,8 +159,25 @@ export function DesignSystemScreen() {
           </Collapsible>
         </Card>
       </div>
+      <div className={styles.stack} id="ds-states">
+        <h3 className={styles.smallHeading}>탭 머리 예시</h3>
+        <StageLead eyebrow="지금" title="큰 문장 하나가 먼저 읽힙니다" description="한 줄 설명과 다음 행동 하나만 둡니다."
+          action={<Button variant="primary" icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => setFeedback("탭 머리의 다음 행동 예시입니다.")}>다음 행동 예시</Button>} />
+        <div className={styles.statePicker}>
+          <h3 className={styles.smallHeading}>상태 4종 예시</h3>
+          <div className={styles.inline} role="group" aria-label="상태 예시 고르기">
+            {STATES.map((st) => <Button key={st.value} size="sm" variant={stateExample === st.value ? "primary" : "secondary"} aria-pressed={stateExample === st.value} onClick={() => setStateExample(st.value)}>{st.label}</Button>)}
+          </div>
+        </div>
+        <div className={styles.stateStage}>
+          {stateExample === "empty" ? <EmptyState title="빈 상태 예시" message="아직 표시할 항목이 없습니다. 다음에 할 수 있는 일을 안내합니다." action={<Button size="sm" onClick={() => setFeedback("빈 상태의 다음 행동 예시입니다.")}>다음 행동 예시</Button>} />
+            : stateExample === "loading" ? <Skeleton label="불러오는 중 예시…" shape="list" />
+            : stateExample === "failed" ? <FailureNote announce={false} title="실패 예시" cause="원인을 한 문장으로 알리고 다음 행동을 둡니다." onRetry={() => setFeedback("다시 시도 예시입니다. 실제 요청은 보내지 않았습니다.")} />
+            : stateExample === "operator" ? <FailureNote announce={false} title="운영자 조치 실패 예시" cause="다시 시도로 풀리지 않는 실패는 다시 시도 없이 원인과 다음 행동만 둡니다." retryable={false} onRetry={() => setFeedback("이 버튼은 보이지 않아야 합니다.")} />
+            : <DoneNote>완료 예시 · 끝난 일은 상자 없이 확인 한 줄로 알립니다.</DoneNote>}
+        </div>
+      </div>
       <div className={styles.twoColumns}>
-        <div><h3 className={styles.smallHeading}>빈 상태 예시</h3><EmptyState message="아직 표시할 항목이 없습니다. 다음에 할 수 있는 일을 안내합니다." /></div>
         <div><h3 className={styles.smallHeading}>진행 기록 예시</h3><Timeline label="진행 기록 컴포넌트 예시"><TimelineItem actor="예시" time="첫 단계">작업을 시작한 상태입니다.</TimelineItem><TimelineItem actor="예시" icon={<Check size={14} />} time="다음 단계">변경을 확인한 상태입니다.</TimelineItem></Timeline></div>
       </div>
     </Section>
@@ -181,7 +211,7 @@ export function DesignSystemScreen() {
         <p className={styles.feedback}>{feedback}</p>
       </Card>
     </Section>
-    <footer className={styles.footer}><span>beforeMeet · Design system</span><Button variant="ghost" size="sm" icon={<RotateCcw size={14} aria-hidden="true" />} onClick={() => { setName(""); setNote(""); setRole(""); setDate(""); setDialogDate(""); setDialogSelection("draft"); setSelection("draft"); setChecked(true); setTab("prepare"); setNotice(true); setFeedback("입력 예시를 초기화했습니다."); }}>입력 예시 초기화</Button></footer>
+    <footer className={styles.footer}><span>beforeMeet · Design system</span><Button variant="ghost" size="sm" icon={<RotateCcw size={14} aria-hidden="true" />} onClick={() => { setName(""); setNote(""); setRole(""); setDate(""); setDialogDate(""); setDialogSelection("draft"); setSelection("draft"); setChecked(true); setTab("prepare"); setNotice(true); setStateExample("empty"); setFeedback("입력 예시를 초기화했습니다."); }}>입력 예시 초기화</Button></footer>
     <Dialog open={dialog !== null} title={dialog === "danger" ? "삭제 확인 예시" : "확인 대화상자 예시"} tone={dialog === "danger" ? "danger" : "default"}
       description="컴포넌트 동작을 확인하는 예시입니다. 실제 자료를 바꾸거나 삭제하지 않습니다." confirmLabel="예시 확인" onCancel={() => setDialog(null)} onConfirm={() => { setFeedback("대화상자에서 예시를 확인했습니다."); setDialog(null); }}>
       <p className={styles.bodyText}>Tab으로 버튼을 이동하고, Esc로 닫을 수 있습니다. 닫으면 대화상자를 연 버튼으로 돌아갑니다.</p>

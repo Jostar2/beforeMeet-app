@@ -7,7 +7,7 @@ import type { PrecedentListItem } from "@/domain/view-types";
 import { errorMessage, getCasebook } from "../api";
 import { DocColumn } from "../kit/DocColumn";
 import { EmptyState } from "../kit/EmptyState";
-import { Meta } from "../kit/Meta";
+import { StageLead } from "../kit/StageLead";
 import { peopleOf, useFocusTarget } from "./brief/shared";
 import { AgendaDecision } from "./decisions/AgendaDecision";
 import { precedentCodeOf } from "./decisions/model";
@@ -41,7 +41,7 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
   }, [needsList, token, approvedKey]);
 
   if (!view.me.submitted) return <SubmitLock navigate={navigate} />;
-  if (agenda.length === 0) return <EmptyState message="안건이 없습니다. 여는 사람이 개요에서 안건을 추가하면 안건별 결정 카드가 생깁니다." />;
+  if (agenda.length === 0) return <EmptyState title="결정할 안건이 없습니다" message="여는 사람이 개요에서 안건을 추가하면 안건마다 결정 자리가 생깁니다." />;
 
   const people = peopleOf(view);
   const decided = agenda.filter((a) => view.decisions.some((d) => d.agendaId === a.id && d.status === "approved")).length;
@@ -49,10 +49,16 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
 
   return (
     <DocColumn className={styles.tab}>
-      <div className={styles.tabHead}>
-        <h2 className={styles.tabTitle}>안건별 결정</h2>
-        <Meta items={[`승인 ${decided}/${agenda.length}`, mine > 0 ? `내가 결정권자인 안건 ${mine}개` : null]} />
-      </div>
+      {/* 탭 머리: 이 화면에서 가장 큰 글자는 결정 문장이라 머리 문장은 20/700(StageLead section). */}
+      <StageLead
+        id="decisions-lead"
+        size="section"
+        eyebrow={["안건별 결정", `승인 ${decided}/${agenda.length}`, mine > 0 ? `내가 결정권자인 안건 ${mine}개` : null].filter(Boolean).join(" · ")}
+        title={decided === agenda.length ? "모든 안건을 결정했습니다"
+          : decided > 0 ? `안건 ${agenda.length}개 중 ${decided}개를 결정했습니다`
+          : mine > 0 ? `내가 결정권자인 안건이 ${mine}개 있습니다` : "아직 승인된 결정이 없습니다"}
+        description="AI는 초안까지 쓰고, 확정은 결정권자가 승인으로 합니다."
+      />
       {agenda.map((a) => (
         <AgendaDecision
           key={a.id}
