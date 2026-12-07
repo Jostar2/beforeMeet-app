@@ -9,8 +9,9 @@ import type { MeetingView } from "@/domain/view-types";
 import { Label } from "../../kit/Label";
 import { Meta } from "../../kit/Meta";
 import { QuoteCard } from "../../kit/QuoteCard";
-import { CATEGORY_LABEL, ORIGIN_LABEL, TRIAGE_TEXT } from "../../labels";
+import { CARD_ORIGIN_LABEL, CATEGORY_LABEL, ORIGIN_LABEL, TRIAGE_TEXT } from "../../labels";
 import { rolePerson } from "../../role";
+import { cardConfirmedBy, citedCard } from "../confirm";
 import { agendaLabel } from "../cases/model";
 import { quoteSource, splitMarkOf, splitQuotes, type QuoteItem } from "./model";
 import styles from "./DivergenceCard.module.css";
@@ -97,10 +98,19 @@ function Quotes({ view, d, shown, hidden, unavailable }: { view: MeetingView; d:
 function Quote({ view, q }: { view: MeetingView; q: QuoteItem }) {
   const rv = q.view;
   const who = rolePerson(view, rv.authorId);
+  // 공유 카드 인용은 카드 주인이 제출로 확정한 것(screens.md "출처 표시": 본인 확정 · 시각). 이름은 윗줄에 이미 있다.
+  const card = citedCard(view, q.ref);
+  const confirmed = card ? cardConfirmedBy(view, card) : null;
   const flags = [rv.kind === "paraphrase" ? quoteSource(rv.kind) : null, rv.stale ? "내용 바뀜" : null].filter(Boolean).join(" · ");
+  const extra = confirmed || flags ? (
+    <>
+      {card && confirmed ? <span className={styles.confirmed}>{CARD_ORIGIN_LABEL[card.origin]} · {confirmed.role} 확정 · {confirmed.at}</span> : null}
+      {flags ? <span className={styles.flag}>{confirmed ? " · " : ""}{flags}</span> : null}
+    </>
+  ) : undefined;
   return (
     <QuoteCard as="li" tone={who.tone} roleLabel={rv.roleLabel} name={rv.authorName} synthetic={who.synthetic}
-      source={rv.kind === "answer" ? "answer" : "card"} extra={flags ? <span className={styles.flag}>{flags}</span> : undefined}>
+      source={rv.kind === "answer" ? "answer" : "card"} extra={extra}>
       {rv.text}
     </QuoteCard>
   );

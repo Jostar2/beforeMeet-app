@@ -23,6 +23,7 @@
 .quotes[hidden] { display: none; }
 .quotes > li { align-content: start; }
 .flag { color: var(--attention-text); }
+.confirmed { color: var(--muted); }
 .moreToggle {
   justify-self: start; min-height: 32px; padding: 0 var(--space-1); margin: 0 calc(-1 * var(--space-1)); border: 0; border-radius: var(--radius-sm);
   background: transparent; color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); text-align: left;
