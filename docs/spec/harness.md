@@ -29,6 +29,7 @@
   - 실행: **빌드가 먼저 돼 있어야 한다**(`npm run build` 뒤 `npm run test:e2e`, `npm run verify`는 이 순서로 돈다). `playwright.config.ts`의 webServer는 `rm -rf .e2e-data && BM_ADMIN=1 BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture BM_DATA_DIR=.e2e-data npx next start -H 127.0.0.1 --port 3020`만 한다. 빌드가 없거나 옛 빌드면 그 빌드로 돈다. `reuseExistingServer`는 끈다(테스트 모드가 아닌 서버를 재사용하지 않게). chromium 하나, 순서대로(`fullyParallel: false`, worker 1).
   - `flow.spec.ts`: 화면만으로 회의 1건 전체. 컨텍스트 4개(여는 사람 PM + 디자인·백엔드·인프라).
   - `a11y.spec.ts`: 회의 단계(created, submitted, revealed, triaged, published, approved)마다 `/`, `/new`, 작업공간 6개 탭(참석자는 분류함 제외), `/casebook`, `/casebook/[code]`, `/settings`를 320px·1280px에서 axe 위반 0, 문서 가로 넘침 0. 회의는 `e2e/helpers.ts`의 `seedMeeting`(scripts/seed-demo.ts와 같은 합성 회의)으로 API에서 만든다.
+  - `demo.spec.ts`: 혼자 체험을 화면만으로 끝까지. 홈(키보드 Tab·Enter로 "혼자 체험해 보기") → 체험 띠 → 다음 행동만 따라 5단계 → 판례. 공개 전 합성 참석자의 답이 `page.content()`와 모든 `/api/*` 응답에 없고 공개 뒤 나타남, "합성 예시" 표시, 화면에 "demo-replay"·"[고정 응답]" 없음, 체험에서 422가 나는 조작이 화면에 없음, 홈으로 돌아오면 "이어서 하기"가 주 행동. 상태: 홈 불러오는 중·429·네트워크 실패와 다시 시도, 꺼짐(enabled false)이면 버튼 없음, 입장 카드 0장, 입장 제출·사례 만들기·결정 초안 실패(route 가로채기)와 다시, 분류함·결정의 빈 상태. 관리자 실행 서버에서도 체험 버튼이 보인다. `a11y.spec.ts`는 체험 단계별 화면과 이어서 하기 홈을 320·1280에서 검사한다(`helpers.seedDemo`).
   - `privacy.spec.ts`: 참석자마다 작업물·제출 전 카드·공개 전 답에 고유 표식을 넣고, 다른 참석자 화면의 `page.content()`와 그 화면이 받은 모든 `/api/*` 응답 본문에 표식이 없는지 본다(제출 전·후, 공개 전·후, 판례 뒤). 본인 화면에는 표식이 있는지도 본다.
   - 판례 코드는 서버 전체에서 차례로 붙으므로, 파일마다 코드 번호를 고정하지 않는다(`flow.spec.ts`는 승인 전 판례집 수 + 1을 기대한다).
 - **평가** (`evals/`): 품질. 테스트가 아니므로 통과/실패 대신 지표를 남긴다.

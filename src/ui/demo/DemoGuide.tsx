@@ -21,6 +21,7 @@ const ghostLink = [buttonStyles.button, buttonStyles.ghost, buttonStyles.small].
 export function jumpTargetOf(p: Pick<DemoProgress, "key" | "targetId">): string | null {
   switch (p.key) {
     case "submit": return "stance-submit";
+    case "triage": return "triage-accept";
     case "publish": return "brief-publish";
     case "approve": return p.targetId ? `decision-approve-${p.targetId}` : null;
     default: return null;

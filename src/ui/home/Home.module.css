@@ -8,7 +8,7 @@
 .headerError { flex: 1 1 100%; }
 
 .welcome { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-card); }
-.welcomeMain { padding: 36px 0 32px 36px; min-width: 0; position: relative; z-index: 1; }
+.welcomeMain { align-self: center; padding: 36px 36px 32px; min-width: 0; position: relative; z-index: 1; }
 .welcomeEyebrow { display: flex; align-items: center; gap: 8px; color: var(--accent-text); font-size: 12px; font-weight: 600; margin-bottom: 20px; }
 .welcomeEyebrow > span { width: 6px; height: 6px; border-radius: 50%; background: var(--brand-coral); }
 .welcomeMain h2 { font-size: 36px; line-height: 1.28; letter-spacing: var(--tracking-display); }

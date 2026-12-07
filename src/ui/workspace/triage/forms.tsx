@@ -105,7 +105,7 @@ export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra }: For
   }
 
   return (
-    <form className={styles.form} onSubmit={submit} noValidate aria-label={mode === "accept" ? "수락: 분류와 경로 확정" : "수락한 항목 고치기"}>
+    <form className={styles.form} onSubmit={submit} noValidate aria-label={mode === "accept" ? "수락: 분류와 경로 확정" : "수락한 항목 고치기"} id={mode === "accept" ? "triage-accept" : undefined}>
       {mode === "edit" ? <p className={styles.formTitle}>수락한 항목 고치기</p> : null}
       <div className={styles.row2}>
         <Select ref={first} id={mode === "accept" ? acceptFieldId(d.id) : `${id}-cat`} label="분류" value={category} options={CATEGORY_OPTIONS} onValueChange={(nextValue) => setCategory(nextValue as DivergenceCategory)} />
