@@ -15,16 +15,13 @@ import styles from "./Stance.module.css";
 
 const PREVIEW = 2;
 
-function CardPreview({ cards, more }: { cards: StanceCard[]; more: string | null }) {
+function CardPreview({ cards }: { cards: StanceCard[] }) {
   return (
-    <div className={styles.roleBody}>
-      <ul className={styles.rolePreview}>
-        {cards.map((c) => (
-          <li key={c.id}><span className={styles.roleKind}>{CARD_KIND_LABEL[c.kind]}</span><span className={styles.roleText}>{c.text}</span></li>
-        ))}
-      </ul>
-      {more ? <p className={styles.help}>{more}</p> : null}
-    </div>
+    <ul className={styles.rolePreview}>
+      {cards.map((c) => (
+        <li key={c.id}><span className={styles.roleKind}>{CARD_KIND_LABEL[c.kind]}</span><span className={styles.roleText}>{c.text}</span></li>
+      ))}
+    </ul>
   );
 }
 
@@ -34,7 +31,9 @@ export function StanceRoles({ view }: { view: MeetingView }) {
   const done = view.participants.filter((p) => p.submittedAt).length;
   const submitted = view.me.submitted;
   const head = !submitted ? STANCE_CARD_TEXT.headBefore : done >= total ? STANCE_CARD_TEXT.headAll : STANCE_CARD_TEXT.headMine;
-  const sub = !submitted ? STANCE_CARD_TEXT.subBefore : done >= total ? null : STANCE_CARD_TEXT.subMine;
+  // 설명 한 줄은 그 설명이 필요한 상태에서만: 내가 내기 전에는 다른 사람이 낸 것이 있을 때(잠긴 카드가 왜 비었는지), 낸 뒤에는 아직 안 낸 사람이 있을 때.
+  const othersDone = view.participants.some((p) => p.id !== me && p.submittedAt);
+  const sub = !submitted ? (othersDone ? STANCE_CARD_TEXT.subBefore : null) : done >= total ? null : STANCE_CARD_TEXT.subMine;
   const ids = roleOrder(view, view.participants.map((p) => p.id), me);
   const myCards = view.myCards.filter((c) => c.status !== "withdrawn");
 
@@ -54,8 +53,9 @@ export function StanceRoles({ view }: { view: MeetingView }) {
             return (
               <RoleCard key={id} {...base} state="mine" footer={submitted ? STANCE_CARD_TEXT.mineShared(shared.length) : STANCE_CARD_TEXT.mineFooterBefore}>
                 {submitted && shared.length > 0
-                  ? <CardPreview cards={shared.slice(0, PREVIEW)} more={shared.length > PREVIEW ? STANCE_CARD_TEXT.mineMore(shared.length - PREVIEW) : null} />
-                  : <p className={styles.help}>{STANCE_CARD_TEXT.mineDraft(myCards.length)}</p>}
+                  ? <CardPreview cards={shared.slice(0, PREVIEW)} />
+                  // 준비 중인 카드가 있을 때만 수를 적는다(없으면 바닥 줄 "제출 전 · 나만 봅니다"만, 쓰는 곳은 바로 아래).
+                  : !submitted && myCards.length > 0 ? <p className={styles.help}>{STANCE_CARD_TEXT.mineDraft(myCards.length)}</p> : null}
               </RoleCard>
             );
           }
@@ -66,7 +66,7 @@ export function StanceRoles({ view }: { view: MeetingView }) {
           if (cards.length === 0) return <RoleCard key={id} {...base} state="locked" />;
           return (
             <RoleCard key={id} {...base} state="revealed" footer={STANCE_CARD_TEXT.othersCount(cards.length)}>
-              <CardPreview cards={cards.slice(0, PREVIEW)} more={cards.length > PREVIEW ? STANCE_CARD_TEXT.othersMore(cards.length - PREVIEW) : null} />
+              <CardPreview cards={cards.slice(0, PREVIEW)} />
             </RoleCard>
           );
         })}

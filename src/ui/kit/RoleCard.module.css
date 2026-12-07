@@ -21,7 +21,7 @@
 .mark { flex: 0 0 auto; align-self: flex-start; margin-left: auto; }
 
 .body { flex: 1 1 auto; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
-.lines { display: grid; flex: 1 1 auto; align-content: start; gap: 10px; padding-block: 6px; }
+.lines { display: grid; flex: 1 1 auto; align-content: start; gap: 8px; padding-block: 4px; }
 .lines > span { display: block; height: 8px; border-radius: 2px; background: var(--sunken); }
 .lines > span:nth-child(2) { width: 84%; }
 .lines > span:nth-child(3) { width: 58%; }
@@ -33,8 +33,7 @@
 .card[data-state="locked"] .foot { color: var(--ink); font-weight: var(--weight-strong); }
 .lock { color: var(--tone-text); }
 
-/* 여러 열: 같은 줄의 카드가 같은 높이. 잠김 카드의 장식 줄이 보일 만큼의 높이를 둔다. */
-@container role-row (width >= 420px) { .card { min-height: 168px; } }
+/* 여러 열: 같은 줄의 카드가 같은 높이(격자가 줄의 가장 긴 카드에 맞춘다). 최소 높이는 두지 않는다(빈 카드만 있는 줄은 낮게). */
 /* 한 열(좁은 화면): 잠김·아직 카드는 머리와 상태를 한 줄로 줄인다(장식 줄 생략). 내용 카드는 그대로 쌓는다. */
 @container role-row (width < 420px) {
   .card[data-state="locked"], .card[data-state="pending"] { flex-direction: row; flex-wrap: wrap; align-items: center; }
