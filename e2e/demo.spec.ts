@@ -273,8 +273,19 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   const done = page.getByRole("region", { name: "체험을 마쳤습니다" });
   await expect(done).toBeVisible({ timeout: 20_000 });
   await expect(done).toContainText("체험 5/5");
-  await expect(done).toContainText("'새 회의 만들기'"); // BM_ADMIN=1: 관리자라 새 회의 안내와 링크
+  // 실제 회의 안내는 접지 않고 띠 아래 한 줄로 보인다(BM_ADMIN=1: 관리자라 문장 가운데 "새 회의 만들기"가 링크)
+  await expect(done.getByText(/^실제 회의는 새 회의 만들기에서 자료와 참석자를 넣어 시작합니다\.$/)).toBeVisible();
+  await expect(done.getByRole("link", { name: "새 회의 만들기", exact: true })).toBeVisible();
   await expect(done.getByRole("button", { name: "처음부터 다시 체험" })).toBeVisible();
+  // 지나온 단계는 접혀 있다가 키보드로 펼치면 띠 아래에 보인다
+  const doneSteps = done.getByText(/판례까지 모두 거쳤습니다\.$/);
+  const stepsToggle = done.getByRole("button", { name: "지나온 단계" });
+  await expect(doneSteps).toBeHidden();
+  await expect(stepsToggle).toHaveAttribute("aria-expanded", "false");
+  await stepsToggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(stepsToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(doneSteps).toBeVisible();
   await expectNoDevTrace(page, "결정 5/5");
   // 결정 근거: 펼치면 입장 카드·공개된 답 인용이 역할 톤 인용(QuoteCard: 역할 · 이름 · 출처 종류)으로 보인다.
   await click(page.getByRole("button", { name: /^근거 · 갈린 지점 \d/ }));
@@ -582,7 +593,7 @@ test("한 걸음 벗어나도 막히지 않는다: 결정 항목을 기각하면
   await expect(guide(page)).toContainText("'게시'를 누르세요");
 });
 
-test("관리자가 아니면 새 회의 버튼이 관리자 토큰 화면으로 보내지 않는다(홈·사이드바·완료 카드)", async ({ page, request }) => {
+test("관리자가 아니면 새 회의 버튼이 관리자 토큰 화면으로 보내지 않는다(홈·사이드바·완료 띠)", async ({ page, request }) => {
   await page.route("**/api/settings", async (route) => {
     const res = await route.fetch();
     const json = (await res.json()) as { settings?: { admin?: boolean; adminVia?: unknown } };
@@ -596,10 +607,11 @@ test("관리자가 아니면 새 회의 버튼이 관리자 토큰 화면으로 
   await expect(page.getByRole("button", { name: "회의 JSON 가져오기" })).toHaveCount(0);
   const done = await seedDemo(request, "done");
   await page.goto(`${done.link}?tab=decisions`);
-  const card = page.getByRole("region", { name: "체험을 마쳤습니다" });
-  await expect(card).toContainText("실제 회의는 관리자가 만들어 참석자에게 링크를 보냅니다.");
-  await expect(card.getByRole("link", { name: "새 회의 만들기" })).toHaveCount(0);
-  await expect(card.getByRole("button", { name: "처음부터 다시 체험" })).toBeVisible();
+  const band = page.getByRole("region", { name: "체험을 마쳤습니다" });
+  // 관리자가 아니면 다음 길을 말하는 문장이 접히지 않고 띠 아래에 늘 보인다
+  await expect(band.getByText("실제 회의는 관리자가 만들어 참석자에게 링크를 보냅니다.", { exact: true })).toBeVisible();
+  await expect(band.getByRole("link", { name: "새 회의 만들기" })).toHaveCount(0);
+  await expect(band.getByRole("button", { name: "처음부터 다시 체험" })).toBeVisible();
   await expect(page.getByRole("link", { name: /회의 준비 시작하기/ })).toHaveCount(0);
 });
 
