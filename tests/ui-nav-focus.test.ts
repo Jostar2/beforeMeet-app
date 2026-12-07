@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { WorkspaceTab } from "@/ui/format";
-import { anchoredScrollDelta, isUserScrollKey, searchWithTab, shouldFallbackFocus, shouldFocusTarget, shouldFollowUrlTab, tabOfSearch, targetScroll } from "@/ui/workspace/navFocus";
+import { anchoredScrollDelta, isUserScrollKey, searchWithTab, watchScrollInput, shouldFallbackFocus, shouldFocusTarget, shouldFollowUrlTab, tabOfSearch, targetScroll } from "@/ui/workspace/navFocus";
 
 const ALL: WorkspaceTab[] = ["overview", "stance", "cases", "triage", "align", "brief", "decisions"];
 const PARTICIPANT: WorkspaceTab[] = ALL.filter((t) => t !== "triage");
@@ -69,4 +69,17 @@ test("isUserScrollKey: 공개를 기다리는 동안 사람이 스크롤했는�
   assert.equal(isUserScrollKey(" ", true), false, "글상자 안의 띄어쓰기");
   assert.equal(isUserScrollKey("Enter", false), false);
   assert.equal(isUserScrollKey("Tab", false), false, "Tab은 포커스 이동(스크롤 입력으로 세지 않는다)");
+});
+
+test("watchScrollInput: 브라우저가 스스로 옮긴 스크롤은 사람의 스크롤로 세지 않고, 사람의 스크롤 입력만 센다", () => {
+  const start = { moved: false, pressed: false };
+  const feed = (...inputs: Parameters<typeof watchScrollInput>[1][]) => inputs.reduce(watchScrollInput, start);
+  assert.equal(feed({ kind: "scroll" }, { kind: "scroll" }).moved, false, "눌리지 않은 때의 스크롤 이벤트(문서 길이가 바뀌어 맨 아래에서 멈춤 등)는 세지 않는다");
+  assert.equal(feed({ kind: "wheel" }).moved, true, "휠");
+  assert.equal(feed({ kind: "touchmove" }).moved, true, "터치 끌기");
+  assert.equal(feed({ kind: "key", key: "PageDown", editable: false }).moved, true, "스크롤 키");
+  assert.equal(feed({ kind: "key", key: "ArrowDown", editable: true }).moved, false, "글상자 안의 화살표는 커서 이동");
+  assert.equal(feed({ kind: "pointerdown" }, { kind: "scroll" }).moved, true, "누른 채 움직인 스크롤바");
+  assert.equal(feed({ kind: "pointerdown" }, { kind: "pointerup" }, { kind: "scroll" }).moved, false, "누름이 끝난 뒤의 스크롤 이벤트는 세지 않는다");
+  assert.equal(feed({ kind: "wheel" }, { kind: "pointerup" }).moved, true, "한 번 센 것은 남는다");
 });

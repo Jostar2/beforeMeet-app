@@ -23,7 +23,7 @@ import styles from "./cases.module.css";
 import { useAction } from "./hooks";
 import { answerColumns, caseLockEntries, caseSplits, clip, firstCaseNeedingMe, personLabel, personOf, splitSummaryParts, submittedCount } from "./model";
 import { settleUnveil, startUnveil, type Unveil } from "./unveil";
-import { isEditableTarget, isUserScrollKey } from "../navFocus";
+import { isEditableTarget, watchScrollInput, type ScrollInput, type ScrollWatch } from "../navFocus";
 import { Note } from "./Note";
 import { noticeStage, useStageNotice } from "../stageNotice";
 import { RevealedAnswers } from "./RevealedAnswers";
@@ -68,34 +68,35 @@ function addRoom(tab: HTMLElement, px: number) {
  * 사람이 옮긴 것으로 잘못 세어 공개 자리 보정을 빼먹었다(느린 기기·CI에서 가끔, E4 3차).
  */
 function useScrollMoved() {
-  const state = useRef<{ moved: boolean; off: () => void } | null>(null);
+  const state = useRef<{ watch: ScrollWatch; off: () => void } | null>(null);
   const stopWatchingScroll = useCallback((): boolean => {
     const s = state.current;
     state.current = null;
     if (!s) return false;
     s.off();
-    return s.moved;
+    return s.watch.moved;
   }, []);
   const watchScroll = useCallback(() => {
     stopWatchingScroll();
-    const s = { moved: false, off: () => {} };
-    let pressed = false;
-    const mark = () => { s.moved = true; };
-    const onKey = (e: KeyboardEvent) => { if (isUserScrollKey(e.key, isEditableTarget(e.target))) mark(); };
-    const onDown = () => { pressed = true; };
-    const onUp = () => { pressed = false; };
-    const onScroll = () => { if (pressed) mark(); };
+    const s = { watch: { moved: false, pressed: false } as ScrollWatch, off: () => {} };
+    const feed = (e: ScrollInput) => { s.watch = watchScrollInput(s.watch, e); };
+    const onWheel = () => feed({ kind: "wheel" });
+    const onTouch = () => feed({ kind: "touchmove" });
+    const onKey = (e: KeyboardEvent) => feed({ kind: "key", key: e.key, editable: isEditableTarget(e.target) });
+    const onDown = () => feed({ kind: "pointerdown" });
+    const onUp = () => feed({ kind: "pointerup" });
+    const onScroll = () => feed({ kind: "scroll" });
     const passive = { passive: true, capture: true } as const;
-    window.addEventListener("wheel", mark, passive);
-    window.addEventListener("touchmove", mark, passive);
+    window.addEventListener("wheel", onWheel, passive);
+    window.addEventListener("touchmove", onTouch, passive);
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("pointerdown", onDown, true);
     window.addEventListener("pointerup", onUp, true);
     window.addEventListener("pointercancel", onUp, true);
     window.addEventListener("scroll", onScroll, { passive: true });
     s.off = () => {
-      window.removeEventListener("wheel", mark, passive);
-      window.removeEventListener("touchmove", mark, passive);
+      window.removeEventListener("wheel", onWheel, passive);
+      window.removeEventListener("touchmove", onTouch, passive);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("pointerup", onUp, true);

@@ -214,9 +214,27 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   // 공개 순간 카드 줄 자리(전환은 카드가 같은 자리에 있을 때만 보인다): 누르는 순간 잠긴 줄 위끝을 페이지 안에서 기록한다.
   // 1280×720에서는 답 양식이 길어 "답 제출"까지 내리면 잠긴 줄 위끝이 화면 위로 나가므로, 탭 머리(다음 행동)를 띠 바로 아래에 둔다.
   // 줄 위끝이 화면 안인 경우(같은 y)는 flow.spec(체험이 아닌 회의)과 아래 움직임 줄이기 테스트가 본다.
+  // 응답을 기다리는 동안 브라우저가 스스로 옮긴 스크롤(사람의 스크롤 입력이 아님)은 사용자가 옮긴 것으로 세지 않는다: 답 명령을 붙잡아 둔 채
+  // 프로그램으로 2px 옮기고(그 스크롤 이벤트가 온 뒤) 놓아도 보정이 돈다. 느린 기기에서 처리 중 모양으로 문서가 줄어 맨 아래에서 멈추며
+  // 생기던 경합(보정을 빼먹어 카드 줄이 화면 맨 위로 감)을 시간 대기 없이 그대로 만든다.
+  let releaseAnswer!: () => void;
+  const answerHeld = new Promise<void>((resolve) => { releaseAnswer = resolve; });
+  let answerArrived!: () => void;
+  const answerSent = new Promise<void>((resolve) => { answerArrived = resolve; });
+  await page.route("**/api/command", async (route) => {
+    if ((route.request().postDataJSON() as { type?: string } | null)?.type === "answer-case") { answerArrived(); await answerHeld; }
+    await route.fallback();
+  });
   await recordRevealAnchor(page);
   await click(page.getByRole("button", { name: "답 제출" }));
+  await answerSent;
+  await page.evaluate(() => new Promise<void>((done) => {
+    window.addEventListener("scroll", () => done(), { once: true });
+    window.scrollBy({ top: -2, behavior: "instant" });
+  }));
+  releaseAnswer();
   await expectStep(page, 3);
+  await page.unroute("**/api/command");
   // 가림 3장(남의 답 카드, 내 카드는 이미 보이던 것)이 같은 순간에 붙어 걷히는 동안에도 답 글자는 DOM에 있고, 끝나면 가림이 빠진다
   await expect.poll(() => page.evaluate(() => (window as unknown as { __reveal: string[] }).__reveal)).toEqual(["playing:3:true", "done:0:true"]);
   await expectRevealAnchored(page, "체험 1280×720");
