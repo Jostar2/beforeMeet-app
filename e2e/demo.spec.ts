@@ -370,9 +370,10 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   const quotes = page.getByRole("list", { name: / 근거$/ }).first().getByRole("listitem");
   await expect(quotes.filter({ hasText: "입장 카드" }).first()).toHaveAttribute("data-role-tone", /^[1-6]$/);
   await expect(quotes.filter({ hasText: "공개된 답" }).first()).toContainText("(합성 예시)");
-  const precedentLink = done.getByRole("link", { name: /^판례 BM-\d+ 보기$/ });
-  await expect(precedentLink).toHaveClass(/primary/); // 주 행동은 판례 보기
-  const code = ((await precedentLink.textContent()) ?? "").match(/BM-\d+/)?.[0];
+  const precedentLink = done.getByRole("link", { name: "판례 보기", exact: true });
+  await expect(precedentLink).toHaveClass(/primary/); // 주 행동은 판례 보기(판례 코드는 승인 표시 한 곳에만)
+  const code = ((await precedentLink.getAttribute("href")) ?? "").match(/BM-\d+$/)?.[0];
+  await expect(page.getByRole("article").getByRole("link", { name: code ?? "BM-" })).toBeVisible();
   expect(code).toBeTruthy();
   await click(precedentLink);
   await expect(page).toHaveURL(new RegExp(`/casebook/${code}$`));
@@ -555,7 +556,9 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   for (let left = 3; left > 0; left -= 1) {
     await expect(guide(page)).toContainText(`갈린 지점 후보 ${left}개`);
     await go(page.getByRole("button", { name: "수락", exact: true }), `수락 ${4 - left}`);
-    await expect(page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
+    // 마지막 후보를 처리하면 결과 문장 대신 다 분류한 화면이 결과를 말한다(분류함 설계). 응답 뷰가 늦게 그려질 때만 문장이 남던 경쟁을 기대지 않는다.
+    if (left > 1) await expect(page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
+    else await expect(page.getByRole("heading", { level: 2, name: "모두 분류했습니다" })).toBeVisible();
   }
   await go(guide(page).getByRole("button", { name: "브리프 탭으로 가기" }), "브리프 탭으로 가기");
   await expectFocusKept(page, "브리프 탭");
@@ -576,7 +579,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   const done = page.getByRole("region", { name: "체험을 마쳤습니다" });
   await expect(done).toBeVisible({ timeout: 20_000 });
   await expectFocusKept(page, "마친 뒤");
-  await go(done.getByRole("link", { name: /^판례 BM-\d+ 보기$/ }), "판례 보기");
+  await go(done.getByRole("link", { name: "판례 보기", exact: true }), "판례 보기");
   await expect(page).toHaveURL(/\/casebook\/BM-\d+$/);
   await expect(banner(page)).toContainText("합성 예시 판례");
   console.log(`[demo-keyboard] 홈에서 판례까지 키 ${keys}번(Tab 포함)`);
@@ -592,9 +595,24 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   // 체험 회의 하나를 단계마다 진행시켜 본다(만들기는 서버 전체 시간당 한도가 있다).
   const demo = await seedDemo(request, "start");
   const advance = (from: DemoStage, to: DemoStage) => advanceDemo(request, demo.token, from, to);
+  // 390 첫 화면(ui-rules 13절, 합격 기준 y ≤ 330): 체험 띠 아래끝(29)에서 탭 머리 문장 위끝까지 301px 이하.
+  // 띠 아래끝을 기준으로 잰다(테스트 모드 띠가 위에 하나 더 있어도 같은 값). 막 연 화면(스크롤 0)에서 잰다.
+  const expectLeadHigh = async (tab: string, label: string) => {
+    const lead = page.locator(`#ws-panel-${tab} h2`).first();
+    await expect(lead).toBeVisible();
+    const gap = await lead.evaluate((el) => {
+      const band = document.querySelector('[role="note"][aria-label="체험 모드"]')!.getBoundingClientRect().bottom;
+      return Math.round(el.getBoundingClientRect().top - band + window.scrollY);
+    });
+    expect(gap, `${label}: 체험 띠 아래끝 → 탭 머리 문장 위끝 ${gap}px`).toBeLessThanOrEqual(301);
+  };
 
   // 1/5 내 입장: 바로 가기 → 제출 버튼
   await page.goto(`${demo.link}?tab=stance`);
+  await expectLeadHigh("stance", "1/5 내 입장");
+  // 540px 이하 작업공간 띠: 제목 문장("합성 예시")과 보관 기한만, 설명 문장은 숨긴다
+  await expect(banner(page).getByText("체험 모드 · 합성 예시 회의입니다.")).toBeVisible();
+  await expect(banner(page).getByText(/다른 참석자 \d+명과/)).toBeHidden();
   await guide(page).getByRole("button", { name: "바로 가기" }).click();
   const submit = page.locator("#stance-submit").getByRole("button", { name: "제출", exact: true });
   await expect(submit).toBeFocused();
@@ -602,12 +620,14 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   // 1/5 다른 탭: 안내의 "내 입장 탭으로 가기"(주 버튼) 하나만. 제출 전 잠금은 같은 곳으로 가는 버튼을 두지 않는다(ui-rules 13절).
   await page.goto(`${demo.link}?tab=cases`);
   await expect(page.getByText(/내 입장을 제출한 뒤에 보입니다/)).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "회의 진행 단계" }), "540px 이하는 단계 줄이 없다").toBeHidden();
   await expect(page.getByRole("button", { name: "내 입장 탭으로 가기" })).toHaveCount(1);
 
   // 2/5 사례: 다른 탭(브리프)에서 안내 → 사례 탭(대상 사례로), 다음 행동(펼쳐진 답 양식의 답 칸)이 보이고 포커스가 거기 있다.
   // 답 양식이 펼쳐져 있으면 탭 머리 "답하기"는 숨는다.
   await advance("start", "cases-open");
   await page.goto(`${demo.link}?tab=brief`);
+  await expectLeadHigh("brief", "2/5 브리프(안내에 탭 이동 주 버튼)");
   // 안내가 다른 탭으로 옮기는 주 버튼을 들고 있으면 게시는 보조다(첫 화면 주 버튼 하나)
   await expect(page.locator("#brief-publish").getByRole("button", { name: "게시" })).toHaveClass(/secondary/);
   await guide(page).getByRole("button", { name: "사례 탭으로 가기" }).click();
@@ -620,17 +640,20 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   // 3/5 공개 뒤: 갈린 지점 찾기
   await advance("cases-open", "revealed");
   await page.goto(`${demo.link}?tab=cases`);
+  await expectLeadHigh("cases", "3/5 사례");
   await inView(page.getByRole("button", { name: "AI로 갈린 지점 찾기" }).first(), "3/5 갈린 지점 찾기");
 
   // 4/5 분류함: 고른 후보의 카드가 목록 위에 있다. 바로 가기는 첫 후보의 카드를 열고 수락 버튼까지 옮긴다
   await advance("revealed", "triage");
   await page.goto(`${demo.link}?tab=triage`);
+  await expectLeadHigh("triage", "4/5 분류함");
   await guide(page).getByRole("button", { name: "바로 가기" }).click();
   await inView(page.getByRole("button", { name: "수락", exact: true }), "4/5 수락");
   await page.getByRole("button", { name: "수락", exact: true }).click();
   await expect(page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
   // 다른 탭(사례)에서 안내 → 분류함(대상 후보 상세의 수락)
   await page.goto(`${demo.link}?tab=cases`);
+  await expectLeadHigh("cases", "4/5 사례(안내에 탭 이동 주 버튼)");
   await guide(page).getByRole("button", { name: "분류함 탭으로 가기" }).click();
   await inView(page.getByRole("button", { name: "수락", exact: true }), "4/5 분류함으로 가기 → 수락");
 
@@ -650,10 +673,46 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   // 5/5 승인: 바로 가기 → 승인 버튼
   await advance("triage", "decide");
   await page.goto(`${demo.link}?tab=decisions`);
+  await expectLeadHigh("decisions", "5/5 결정");
   await guide(page).getByRole("button", { name: "바로 가기" }).click();
   await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
   await inView(page.getByRole("button", { name: "판 1 승인" }), "5/5 승인");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "390 가로 넘침 없음").toBe(true);
+
+  // 마친 뒤: 개요 탭 머리 문장(완료 띠 아래)도 같은 기준. 판례·판례집 띠에도 "합성 예시"가 보인다(설명을 숨기지 않는다).
+  await advance("decide", "done");
+  await page.goto(demo.link);
+  await expectLeadHigh("overview", "마친 뒤 개요");
+  await page.getByRole("region", { name: "체험을 마쳤습니다" }).getByRole("link", { name: "판례 보기", exact: true }).click();
+  await expect(banner(page).getByText(/합성 예시/).first()).toBeVisible();
+  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "판례집" }).click();
+  await expect(page).toHaveURL(/\/casebook(\?|$)/);
+  await expect(banner(page).getByText(/합성 예시/).first()).toBeVisible();
+});
+
+test("체험 결정 초안 없음: 양식은 '직접 쓰기' 뒤에 접히고 탭 머리 '결정 쓰러 가기'를 두지 않는다. 누르면 펼쳐 결정 칸으로 간다", async ({ page, request }) => {
+  const demo = await seedDemo(request, "triage");
+  for (const d of (await getView(request, demo.token)).divergences.filter((x) => x.status === "candidate")) {
+    await cmd(request, demo.token, { type: "triage-divergence", divergenceId: d.id, action: "accept", category: null, route: null, summary: null, inform: d.route === "inform" ? d.inform ?? null : null, reason: null, mergeInto: null });
+  }
+  const lead = page.locator("#decisions-lead");
+  const write = page.getByRole("button", { name: "직접 쓰기", exact: true });
+  // 4/5 수락 뒤(게시 전)와 5/5 게시 직후: 첫 화면 다음 행동은 카드의 "AI 초안 받기" 하나. 탭 머리에는 버튼이 없다.
+  await page.goto(`${demo.link}?tab=decisions`);
+  await expect(lead.getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(lead.getByRole("button")).toHaveCount(0);
+  await expect(write).toHaveAttribute("aria-expanded", "false");
+  const view = await getView(request, demo.token);
+  await cmd(request, demo.token, { type: "publish-brief", organizerNote: null, expectedInputHash: view.brief.draft!.inputHash });
+  await page.goto(`${demo.link}?tab=decisions`);
+  await expect(page.getByRole("button", { name: "AI 초안 받기" })).toHaveClass(/primary/);
+  await expect(lead.getByRole("button")).toHaveCount(0);
+  const statement = page.locator(`[id="decision-statement-new-${view.agenda[0].id}"]`);
+  await expect(statement, "접힌 동안 쓰는 양식이 없다").toHaveCount(0);
+  await expect(write).toHaveAttribute("aria-expanded", "false");
+  await write.click();
+  await expect(statement, "펼치면 결정 칸으로 포커스").toBeFocused();
+  await expect(write, "펼친 뒤에는 접힌 줄 버튼이 없다").toHaveCount(0);
 });
 
 test("한 걸음 벗어나도 막히지 않는다: 결정 항목을 기각하면 안내가 분류함의 그 항목(되돌리기)으로 보낸다", async ({ page, request }) => {
