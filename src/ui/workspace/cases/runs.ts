@@ -7,6 +7,20 @@ import type { TabProps } from "../types";
 export type RunStage = "cases" | "compare";
 const key = (stage: RunStage, agendaId: string) => `${stage}:${agendaId}`;
 
+/**
+ * AI 실행 한 줄을 보일지. 순수 함수.
+ * - 대기·실행 중: 늘 보인다.
+ * - 실패: 그 단계가 아직 다음 할 일일 때(사례는 사례 만들기, 비교는 갈린 지점 찾기)나 이 화면에서 방금 돌렸을 때만.
+ *   다음 단계로 넘어간 뒤에는 옛 실패 문구를 남기지 않는다.
+ * - 성공: 이 화면에서 돌렸을 때만(결과 한 줄).
+ */
+export function runVisible(run: { status: string } | null | undefined, s: { isNext: boolean; watched: boolean }): boolean {
+  if (!run) return false;
+  if (run.status === "queued" || run.status === "running") return true;
+  if (run.status === "failed") return s.isNext || s.watched;
+  return s.watched;
+}
+
 export interface AgendaRuns {
   start: (stage: RunStage, agendaId: string) => void;
   pending: (stage: RunStage, agendaId: string) => boolean;

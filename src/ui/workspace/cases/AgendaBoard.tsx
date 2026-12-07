@@ -18,9 +18,11 @@ import { CARD_KIND_LABEL, CASE_STATUS_LABEL, REVERSIBILITY_LABEL, LOCK_TEXT } fr
 import type { TabProps } from "../types";
 import { CaseRow, type CaseDialog } from "./CaseCard";
 import { CaseEditor } from "./CaseEditor";
+import { isSynthetic } from "../../demo/model";
+import { SyntheticMark } from "../../demo/SyntheticMark";
 import styles from "./cases.module.css";
 import { cardLabel, casesOfAgenda, personLabel, personOf, visibleSharedCards, type AgendaStep } from "./model";
-import type { AgendaRuns, RunStage } from "./runs";
+import { runVisible, type AgendaRuns, type RunStage } from "./runs";
 
 export interface AgendaBoardProps {
   view: MeetingView;
@@ -53,15 +55,17 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
   const run = (stage: RunStage) => (stage === "cases" ? latestRun(view.runs, "cases", agenda.id) : latestRun(view.runs, "compare", agenda.id));
   const busy = (stage: RunStage) => runs.pending(stage, agenda.id) || isBusy(run(stage));
   const start = (stage: RunStage) => { onNotice(null); runs.start(stage, agenda.id); };
-  const showRun = (stage: RunStage) => {
-    const r = run(stage);
-    return !!r && (isBusy(r) || r.status === "failed" || (runs.watched(stage, agenda.id) && r.status === "succeeded"));
-  };
+  // 실패 한 줄은 그 단계가 아직 다음 할 일이거나 이 화면에서 방금 돌렸을 때만(다음 단계로 넘어간 뒤 옛 실패를 남기지 않는다).
+  const showRun = (stage: RunStage) => runVisible(run(stage), {
+    isNext: stage === "cases" ? step.kind === "generate" : step.kind === "compare",
+    watched: runs.watched(stage, agenda.id),
+  });
   const revealed = cases.filter((c) => c.status === "revealed").length;
 
   const tools: OverflowItem[] = org ? [
     { label: "AI로 사례 만들기", hint: "이 안건의 공유된 입장 카드만 씁니다", disabled: busy("cases"), onSelect: () => start("cases") },
-    { label: "사례 직접 추가", onSelect: () => { onNotice(null); setAdding(true); } },
+    // 체험 회의에서는 사례를 직접 만들 수 없다(서버가 거부한다). 메뉴에서 뺀다.
+    ...(view.demo ? [] : [{ label: "사례 직접 추가", onSelect: () => { onNotice(null); setAdding(true); } }]),
     { label: "AI로 갈린 지점 찾기", disabled: revealed === 0 || busy("compare"),
       hint: revealed === 0 ? "공개된 사례가 있어야 찾을 수 있습니다" : `공개된 사례 ${revealed}개의 답과 입장 카드를 비교합니다`, onSelect: () => start("compare") },
   ] : [];
@@ -159,7 +163,7 @@ function StanceCards({ view, agendaId }: { view: MeetingView; agendaId: string }
       <div className={styles.roles}>
         {byPerson.map(({ person, cards: list }) => (
           <div key={person.id} className={styles.role}>
-            <p className={styles.roleName}>{person.roleLabel || "역할 없음"} · {person.name}{person.id === view.me.participantId ? " (나)" : ""}</p>
+            <p className={styles.roleName}>{person.roleLabel || "역할 없음"} · {person.name}{person.id === view.me.participantId ? " (나)" : ""}{isSynthetic(view, person.id) ? <SyntheticMark /> : null}</p>
             <ul className={styles.cardList}>
               {list.map((card) => (
                 <li key={card.id} className={styles.cardItem}>

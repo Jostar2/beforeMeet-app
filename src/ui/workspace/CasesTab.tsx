@@ -19,7 +19,7 @@ import { CaseDialogs, type CaseDialog } from "./cases/CaseCard";
 import styles from "./cases/cases.module.css";
 import { useAction, useFocusTarget } from "./cases/hooks";
 import { agendaStepOf, caseSplits, clip, needsMyAnswer, tabStep, visibleSharedCards, type AgendaStep } from "./cases/model";
-import { useAgendaRuns, type AgendaRuns } from "./cases/runs";
+import { runVisible, useAgendaRuns, type AgendaRuns } from "./cases/runs";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
 
@@ -139,11 +139,13 @@ function GoalComparison({ view, token, send, navigate }: Pick<TabProps, "view" |
   const busy = isBusy(run);
   const goalOwners = new Set(visibleSharedCards(view, null).filter((c) => c.kind === "goal").map((c) => c.participantId)).size;
   const start = () => { setWatch(true); void action.run(() => send({ type: "run-comparison", agendaId: null })); };
-  const showRun = !!run && (busy || run.status === "failed" || (watch && run.status === "succeeded"));
+  // 목적 이해 비교가 한 번이라도 끝났으면 다음 할 일이 아니다. 그 뒤의 옛 실패는 이 화면에서 돌렸을 때만 보인다.
+  const compared = view.runs.some((r) => r.stage === "compare" && r.targetId === null && r.status === "succeeded");
+  const showRun = runVisible(run, { isNext: !compared, watched: watch });
   return (
     <section className={styles.agenda} aria-labelledby="cases-meeting-title">
       <h2 id="cases-meeting-title" className={styles.agendaQuestion}>회의 전체</h2>
-      <Collapsible title="회의 목적 이해 비교" summary={`목적 이해 카드 ${goalOwners}명${run?.status === "succeeded" ? " · 비교함" : ""}`} defaultOpen={busy || run?.status === "failed"}>
+      <Collapsible title="회의 목적 이해 비교" summary={`목적 이해 카드 ${goalOwners}명${compared ? " · 비교함" : ""}`} defaultOpen={busy || (run?.status === "failed" && showRun)}>
         <p id="cases-goal-note" className={styles.muted}>참석자들이 쓴 목적 이해 카드끼리 비교합니다. 차이가 있으면 분류함에 후보로 들어갑니다.</p>
         <div className={styles.actions}>
           <Button size="sm" icon={<Target size={14} aria-hidden="true" />} onClick={start} loading={action.pending || busy} loadingLabel="비교하는 중"
