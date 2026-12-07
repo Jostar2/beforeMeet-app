@@ -31,7 +31,7 @@ export function CasesTab(props: TabProps) {
   if (!view.me.submitted) {
     return (
       <div className={styles.tab}>
-        <SubmitLock navigate={navigate} />
+        <SubmitLock view={view} tab="cases" navigate={navigate} />
       </div>
     );
   }
