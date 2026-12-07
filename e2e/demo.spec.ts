@@ -4,7 +4,7 @@
 // e2e 서버는 BM_ADMIN=1로 뜬다: 체험 버튼은 관리자 여부와 무관하게 보인다(서버의 POST /api/demo는 관리자 검사를 하지 않는다).
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { PAYMENT_DELAY_SCENARIO as SCENARIO } from "../src/server/demo/scenario";
-import { advanceDemo, cmd, getView, seedDemo, type DemoStage } from "./helpers";
+import { advanceDemo, cmd, getView, seedDemo, tabTo, type DemoStage } from "./helpers";
 
 const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" });
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
@@ -366,16 +366,6 @@ test("입장 카드 0장: 초안 카드를 모두 철회하면 제출 대신 이
   await expect(page.getByRole("form", { name: "목적 이해 카드 쓰기" })).toBeVisible();
   await expect(page.locator("#stance-submit").getByRole("button", { name: "제출", exact: true })).toBeDisabled();
 });
-
-/** Tab만 눌러 대상에 포커스가 닿게 한다(마우스·프로그램 focus 없이). 누른 Tab 수를 돌려준다. */
-async function tabTo(page: Page, target: Locator, label: string, max = 120): Promise<number> {
-  await expect(target, label).toBeVisible();
-  for (let i = 0; i < max; i += 1) {
-    if (await target.evaluate((el) => el === document.activeElement)) return i;
-    await page.keyboard.press("Tab");
-  }
-  throw new Error(`Tab ${max}번 안에 닿지 못했다: ${label}`);
-}
 
 /** 포커스가 화면에서 사라지지 않았다(body로 떨어지지 않음). 다른 탭으로 옮긴 직후에 본다. */
 async function expectFocusKept(page: Page, where: string) {

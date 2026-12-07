@@ -21,7 +21,7 @@ export interface SeedView {
   myCards: { id: string; kind: string; status: string; agendaId: string | null }[];
   cases: { id: string; status: string; agendaId: string; answerTargets: string[]; myAnswer: unknown }[];
   divergences: { id: string; status: string; route: string; agendaId: string | null; inform?: { fromId: string; toIds: string[]; what: string } | null }[];
-  decisions: { id: string; agendaId: string; status: string; revision: number }[];
+  decisions: { id: string; agendaId: string; status: string; revision: number; statement: string }[];
   brief: { draft: { inputHash: string } | null };
   runs: { id: string; status: string; error: string | null }[];
 }
@@ -269,4 +269,16 @@ export async function advanceDemo(api: APIRequestContext, token: string, from: D
     const dec = (await getView(api, token)).decisions.find((d) => d.agendaId === agendaId && d.status === "draft")!;
     await cmd(api, token, { type: "approve-decision", decisionId: dec.id, expectedRevision: dec.revision });
   }
+}
+
+// ── 키보드 ──────────────────────────────────────────────
+
+/** Tab만 눌러 대상에 포커스가 닿게 한다(마우스·프로그램 focus 없이). 누른 Tab 수를 돌려준다. */
+export async function tabTo(page: Page, target: Locator, label: string, max = 120): Promise<number> {
+  await expect(target, label).toBeVisible();
+  for (let i = 0; i < max; i += 1) {
+    if (await target.evaluate((el) => el === document.activeElement)) return i;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error(`Tab ${max}번 안에 닿지 못했다: ${label}`);
 }
