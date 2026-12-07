@@ -210,7 +210,8 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
               {allDone ? <span className={styles.muted}>{TRIAGE_TEXT.allDone}</span> : null}
             </p>
             <span className={styles.actions}>
-              {allDone ? <Button size="sm" variant="primary" icon={<ArrowRight size={14} aria-hidden="true" />} onClick={() => navigate("brief")}>브리프 탭으로 가기</Button> : null}
+              {/* 체험에서는 안내가 같은 버튼("브리프 탭으로 가기")을 이미 둔다(같은 이동을 두 번 두지 않는다). */}
+              {allDone && !view.demo ? <Button size="sm" variant="primary" icon={<ArrowRight size={14} aria-hidden="true" />} onClick={() => navigate("brief")}>브리프 탭으로 가기</Button> : null}
               {addButton}
             </span>
           </div>

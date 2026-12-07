@@ -41,15 +41,14 @@ export function informSentence(view: MeetingView, d: Pick<Divergence, "inform">)
   return `${personLabel(personOf(view, d.inform.fromId))} → ${namesOf(view, d.inform.toIds)}: ${d.inform.what}`;
 }
 
-/** 인용 아래 사실 줄: 관련 참석자, 경로(후보면 "AI 제안 경로")와 전달 내용. 서버 값 그대로. */
+/** 인용 아래 사실 줄(12px 두 줄까지): 관련 참석자, 경로(후보면 "제안 경로")와 전달 내용. 서버 값 그대로. */
 function Facts({ view, d }: { view: MeetingView; d: Divergence }) {
   const inform = d.route === "inform" ? informSentence(view, d) : null;
   const people = d.participantIds.map((id) => personLabel(personOf(view, id))).join(", ");
   return (
     <dl className={styles.facts}>
-      {people ? <><dt>관련 참석자</dt><dd>{people}</dd></> : null}
-      <dt>{d.status === "accepted" ? "경로" : "제안 경로"}</dt>
-      <dd><span>{ROUTE_LABEL[d.route]}</span>{inform ? <span className={styles.muted}>{inform}</span> : null}</dd>
+      {people ? <div><dt>관련 참석자</dt><dd>{people}</dd></div> : null}
+      <div><dt>{d.status === "accepted" ? "경로" : "제안 경로"}</dt><dd>{ROUTE_LABEL[d.route]}{inform ? ` · ${inform}` : ""}</dd></div>
     </dl>
   );
 }
