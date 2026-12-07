@@ -277,12 +277,16 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
     if (leadHeight === undefined) leadHeight = h;
     else expect(h, `체험 수락 ${4 - left}: 머리 높이 그대로`).toBe(leadHeight);
     await click(page.getByRole("button", { name: "수락", exact: true }));
-    await expect(triageLead.getByRole("status")).toHaveText("수락했습니다. 브리프에 들어갑니다.");
+    // 처리 결과는 머리 설명 자리에(성공색). 마지막 후보를 처리하면 다 분류한 화면의 요약(서버 값)이 그 자리에 든다.
+    if (left > 1) await expect(triageLead.getByRole("status")).toHaveText("수락했습니다. 브리프에 들어갑니다.");
+    else await expect(triageLead.getByRole("status")).toHaveText(/^회의에서 정함 \d+ · .*정보 공유 \d+$/);
   }
-  // 마지막 후보를 처리한 직후: 빈 패널이 아니라 완료(큰 문장 + 완료 한 줄과 처리됨으로 가는 버튼)
+  // 마지막 후보를 처리한 직후: 빈 패널이 아니라 다 분류한 화면(28/700 큰 문장 + 서버 값 요약 + 처리됨 목록을 바로)
   await expectTriageLeadOnScreen(page, "모두 분류했습니다", "체험 수락 뒤 완료");
-  await expect(page.locator("#triage-queue-done")).toContainText("남은 후보가 없습니다.");
-  await expect(page.locator("#triage-queue-done").getByRole("button", { name: "처리됨 3개 보기" })).toBeVisible();
+  await expect(triageLead.getByRole("heading", { level: 2 })).toHaveCSS("font-size", "28px");
+  await expect(page.locator("#triage-queue-done").getByRole("heading", { name: "처리됨 3개" })).toBeVisible();
+  await expect(page.locator("#triage-queue-done").getByRole("list", { name: "처리한 갈린 지점" }).getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByRole("tablist", { name: "분류함 목록" }), "후보가 0개면 후보/처리됨 전환이 없다").toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(guide(page)).toContainText("'게시'를 누르세요");
   await expect(page.locator("main")).not.toContainText(/직접 추가/);

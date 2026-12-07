@@ -309,6 +309,8 @@ export async function scrollSettled(page: Page): Promise<void> {
 export async function expectAcceptInFirstScreen(page: Page, label: string, margin = 40): Promise<number> {
   const accept = page.locator("#triage-accept-submit");
   await expect(accept, label).toBeVisible();
+  // 수락·기각 뒤 들어온 카드는 한 번 떠오른다(.enter-rise 8px). 전환이 끝난(animationend) 뒤에 잰다.
+  await expect(page.locator("[data-enter]"), `${label}: 카드 등장 전환이 끝난 뒤에 잰다`).toHaveCount(0);
   await scrollSettled(page);
   const height = page.viewportSize()?.height ?? 0;
   const bandEl = page.getByRole("note", { name: "테스트 모드" });
@@ -343,15 +345,26 @@ export async function expectTriageLeadOnScreen(page: Page, text: string, label: 
   expect(box.y + box.height, `${label}: 진행 문장이 화면 아래로 넘치지 않는다`).toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
 }
 
-/** ⋯ 메뉴를 키보드로만 연다: Tab으로 트리거에 닿고 Enter, ↓로 항목에 닿아 Enter. */
+/**
+ * ⋯ 메뉴를 키보드로만 연다: Tab으로 트리거에 닿고 Enter, ↓로 항목에 닿아 Enter.
+ * 메뉴는 열린 다음 프레임에 첫 항목으로 포커스를 옮긴다. 그 전에 ↓를 보내면 키가 트리거로 가거나(포커스 이동과 겹쳐) 한 칸을 건너뛴다.
+ * 그래서 시간으로 기다리지 않고 "메뉴가 열려(트리거 aria-expanded) 메뉴 안 항목에 포커스가 간 것"을 확인한 뒤 키를 보내고,
+ * ↓마다 포커스가 메뉴 안에 남았는지 본다(남지 않으면 제품의 포커스 결함으로 바로 드러난다).
+ */
 export async function chooseByKeyboard(page: Page, trigger: Locator, item: RegExp, label: string): Promise<void> {
   await tabTo(page, trigger, `${label}: ⋯`);
   await page.keyboard.press("Enter");
-  const target = page.getByRole("menuitem", { name: item });
+  await expect(trigger, `${label}: 메뉴 열림`).toHaveAttribute("aria-expanded", "true");
+  const menu = page.getByRole("menu");
+  const focused = menu.locator('[role="menuitem"]:focus');
+  await expect(focused, `${label}: 열린 메뉴의 항목에 포커스`).toHaveCount(1);
+  const target = menu.getByRole("menuitem", { name: item });
   await expect(target, `${label}: 메뉴 항목`).toBeVisible();
-  for (let i = 0; i < 8; i += 1) {
+  const items = await menu.getByRole("menuitem").count();
+  for (let i = 0; i < items; i += 1) {
     if (await target.evaluate((el) => el === document.activeElement)) break;
     await page.keyboard.press("ArrowDown");
+    await expect(focused, `${label}: ↓ 뒤에도 포커스가 메뉴 안`).toHaveCount(1);
   }
   await expect(target, `${label}: ↓로 닿음`).toBeFocused();
   await page.keyboard.press("Enter");

@@ -427,14 +427,16 @@ export const TRIAGE_TEXT = {
   leadOnlySnoozed: "남은 후보는 보류한 것뿐입니다. 목록에서 골라 분류하세요.",
   leadSignals: "바꿔 말하기 거절 신호를 보고 갈린 지점으로 직접 추가할 수 있습니다.",
   leadCreating: "직접 만든 항목은 바로 수락되어 처리됨에 들어갑니다.",
-  leadBriefNext: "수락한 것만 브리프에 들어갑니다. 다음은 브리프 게시입니다.",
-  leadBriefNextDemo: "수락한 것만 브리프에 들어갑니다.",
-  leadRepublish: "게시한 뒤 분류가 바뀌었습니다. 브리프를 다시 게시하세요.",
-  leadBriefCurrent: (version: number) => `게시한 브리프 v${version}에 반영되어 있습니다.`,
+  /** 다 분류한 화면: 한 줄 요약(서버 값으로 센 수, doneSummary) 끝에 붙는 브리프 상태. 게시 전이면 붙이지 않는다(다음 행동이 말한다). */
+  doneBriefCurrent: (version: number) => `브리프 v${version}에 반영됨`,
+  doneRepublish: "게시한 뒤 분류가 바뀜 · 브리프 다시 게시 필요",
   goBrief: "브리프 탭으로 가기",
-  /** 후보 탭이 비었을 때(모두 처리함). 처리됨 목록으로 옮기는 버튼과 함께 */
-  queueEmpty: "남은 후보가 없습니다. 공개된 사례가 늘면 사례 탭에서 갈린 지점 찾기를 다시 돌리세요.",
-  showDone: (n: number) => `처리됨 ${n}개 보기`,
+  /** 탭 머리 오른쪽의 조용한 전환(처리됨이 1개 이상이고 후보가 남았을 때만). 탭 목록 이름과 각 탭 */
+  switchLabel: "분류함 목록",
+  switchQueue: "후보",
+  switchDone: "처리됨",
+  /** 다 분류한 화면의 처리됨 목록 머리 */
+  doneListTitle: (n: number) => `처리됨 ${n}개`,
   /** 상태 4종: 빈(찾기 전·찾았는데 0개), 불러오는 중, 실패 */
   emptyBeforeTitle: "갈린 지점 후보가 없습니다",
   emptyBeforeCompare: "사례 탭에서 공개된 사례로 'AI로 갈린 지점 찾기'를 돌리면 여기에 들어옵니다.",
