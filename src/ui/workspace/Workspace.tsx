@@ -26,6 +26,7 @@ import { WorkspaceHeader } from "./WorkspaceHeader";
 import { useAiEstimateGate } from "./AiEstimateGate";
 import { resolveFocusId } from "./lock";
 import { OwnLinkRotated } from "./OwnLink";
+import { DemoBanner } from "../demo/DemoBanner";
 import { DemoGuide } from "../demo/DemoGuide";
 import type { TabProps } from "./types";
 import styles from "./Workspace.module.css";
@@ -71,7 +72,7 @@ export function Workspace({ token }: { token: string }) {
   }
 
   return (
-    <AppShell testMode={view.testMode} demo={view.demo}>
+    <AppShell testMode={view.testMode} demoBanner={view.demo ? <DemoBanner demo={view.demo} /> : null}>
       <LoadedWorkspace view={view} token={token} send={send} reload={reload} error={error} loadedAt={loadedAt} />
     </AppShell>
   );

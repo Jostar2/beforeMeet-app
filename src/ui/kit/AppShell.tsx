@@ -4,9 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, Inbox, Settings, ArrowUpRight, LockKeyhole } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import type { DemoView } from "@/domain/view-types";
 import { BrandWordmark } from "../brand/BrandWordmark";
-import { DemoBanner } from "../demo/DemoBanner";
 import { useTestMode } from "../store";
 import { TestModeBanner } from "./TestModeBanner";
 import styles from "./AppShell.module.css";
@@ -23,8 +21,8 @@ export interface AppShellProps {
    * 넘기지 않으면 /api/settings 응답(또는 이 탭에서 이미 받은 뷰)의 값을 쓴다.
    */
   testMode?: boolean;
-  /** 혼자 체험 회의 띠(뷰 demo). 있으면 테스트 모드 띠 아래에 함께 그린다. */
-  demo?: DemoView | null;
+  /** 혼자 체험 회의 띠(작업공간이 뷰 demo로 그려 넘긴다). 있으면 테스트 모드 띠 아래에 함께 그린다. */
+  demoBanner?: ReactNode;
 }
 
 type NavKey = "meetings" | "casebook" | "settings";
@@ -48,36 +46,39 @@ function NavLink({ href, active, icon, children, onNavigate }: { href: string; a
   );
 }
 
-export function AppShell({ children, aside, asideLabel = "보조 패널", testMode, demo, onNavigate }: AppShellProps) {
+export function AppShell({ children, aside, asideLabel = "보조 패널", testMode, demoBanner, onNavigate }: AppShellProps) {
   const pathname = usePathname() ?? "/";
   const known = useTestMode();
   const showBanner = testMode ?? known;
   const active = activeNav(pathname);
-  const banners = showBanner || !!demo;
+  const banners = showBanner || !!demoBanner;
   const cls = [styles.shell, banners ? styles.withBanner : "", aside ? styles.hasAside : ""].filter(Boolean).join(" ");
 
-  // 띠(테스트 모드·체험)는 좁은 화면에서 줄을 바꿀 수 있어 높이가 바뀐다. 실제 높이를 재서 고정 위치(--sticky-top)를 맞춘다.
+  // 체험 띠는 좁은 화면에서 줄을 바꿔 높이가 바뀐다. 그때만 띠 묶음의 실제 높이를 재서 고정 위치(--sticky-top)를 맞춘다.
+  // 테스트 모드 띠만 있으면 지금까지처럼 CSS 값(.withBanner)을 쓴다.
   const shellRef = useRef<HTMLDivElement>(null);
   const bannersRef = useRef<HTMLDivElement>(null);
+  const hasDemo = !!demoBanner;
   useLayoutEffect(() => {
     const shell = shellRef.current;
     const el = bannersRef.current;
-    if (!shell || !el) return;
+    if (!shell || !el || !hasDemo) return;
     const set = () => shell.style.setProperty("--sticky-top", `${el.offsetHeight}px`);
     set();
     const observer = new ResizeObserver(set);
     observer.observe(el);
     return () => { observer.disconnect(); shell.style.removeProperty("--sticky-top"); };
-  }, [banners]);
+  }, [banners, hasDemo]);
 
   return (
     <div className={cls} ref={shellRef}>
-      {banners ? (
+      {demoBanner ? (
+        // 체험 띠가 있으면 두 띠를 한 묶음으로 고정한다(테스트 모드 띠만 있으면 지금까지처럼 그 띠 하나가 고정된다).
         <div className={styles.banners} ref={bannersRef}>
           {showBanner ? <TestModeBanner /> : null}
-          {demo ? <DemoBanner demo={demo} /> : null}
+          {demoBanner}
         </div>
-      ) : null}
+      ) : showBanner ? <TestModeBanner /> : null}
       <a href="#main" className={styles.skip}>본문으로 건너뛰기</a>
       <div className={styles.frame}>
         <nav className={styles.sidebar} aria-label="주 메뉴">
