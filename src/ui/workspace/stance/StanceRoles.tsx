@@ -15,16 +15,13 @@ import styles from "./Stance.module.css";
 
 const PREVIEW = 2;
 
-function CardPreview({ cards, more }: { cards: StanceCard[]; more: string | null }) {
+function CardPreview({ cards }: { cards: StanceCard[] }) {
   return (
-    <div className={styles.roleBody}>
-      <ul className={styles.rolePreview}>
-        {cards.map((c) => (
-          <li key={c.id}><span className={styles.roleKind}>{CARD_KIND_LABEL[c.kind]}</span><span className={styles.roleText}>{c.text}</span></li>
-        ))}
-      </ul>
-      {more ? <p className={styles.help}>{more}</p> : null}
-    </div>
+    <ul className={styles.rolePreview}>
+      {cards.map((c) => (
+        <li key={c.id}><span className={styles.roleKind}>{CARD_KIND_LABEL[c.kind]}</span><span className={styles.roleText}>{c.text}</span></li>
+      ))}
+    </ul>
   );
 }
 
@@ -52,9 +49,9 @@ export function StanceRoles({ view }: { view: MeetingView }) {
           if (id === me) {
             const shared = sortCards(myCards.filter((c) => c.status === "shared"), view.agenda);
             return (
-              <RoleCard key={id} {...base} state="mine" footer={submitted ? STANCE_CARD_TEXT.mineShared(shared.length) : STANCE_CARD_TEXT.mineFooterBefore}>
+              <RoleCard key={id} {...base} state="mine" footer={submitted ? STANCE_CARD_TEXT.mineShared(shared.length, PREVIEW) : STANCE_CARD_TEXT.mineFooterBefore}>
                 {submitted && shared.length > 0
-                  ? <CardPreview cards={shared.slice(0, PREVIEW)} more={shared.length > PREVIEW ? STANCE_CARD_TEXT.mineMore(shared.length - PREVIEW) : null} />
+                  ? <CardPreview cards={shared.slice(0, PREVIEW)} />
                   : <p className={styles.help}>{STANCE_CARD_TEXT.mineDraft(myCards.length)}</p>}
               </RoleCard>
             );
@@ -65,8 +62,8 @@ export function StanceRoles({ view }: { view: MeetingView }) {
           const cards = submitted ? sortCards(view.sharedCards.filter((c) => c.participantId === id), view.agenda) : [];
           if (cards.length === 0) return <RoleCard key={id} {...base} state="locked" />;
           return (
-            <RoleCard key={id} {...base} state="revealed" footer={STANCE_CARD_TEXT.othersCount(cards.length)}>
-              <CardPreview cards={cards.slice(0, PREVIEW)} more={cards.length > PREVIEW ? STANCE_CARD_TEXT.othersMore(cards.length - PREVIEW) : null} />
+            <RoleCard key={id} {...base} state="revealed" footer={STANCE_CARD_TEXT.othersCount(cards.length, PREVIEW)}>
+              <CardPreview cards={cards.slice(0, PREVIEW)} />
             </RoleCard>
           );
         })}
