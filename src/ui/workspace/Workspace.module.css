@@ -37,8 +37,8 @@
 .headDetails { display: grid; gap: 2px; min-width: 0; padding-bottom: var(--space-1); }
 .headDetails[hidden] { display: none; }
 .headMeta { min-width: 0; }
-/* 머리 상태(회의 단계): 테두리형 중립 Label의 글자를 ink로(완료는 성공색 그대로) */
-.phase { color: var(--ink); }
+/* 머리 상태(회의 단계): 테두리형 중립 Label의 글자를 ink로(완료는 성공색 그대로). Label .neutral보다 특정도를 높여 CSS 실림 순서에 기대지 않는다. */
+.head .phase { color: var(--ink); }
 /* 좁은 화면: 회의 제목은 16/24(문서 제목). 경로는 바로 위 주 메뉴의 "내 회의"와 같아 숨긴다.
    본문 위 여백이 28이라 머리 위 당김을 -20으로(주 메뉴 아래 8px). */
 @media (max-width: 540px) {
