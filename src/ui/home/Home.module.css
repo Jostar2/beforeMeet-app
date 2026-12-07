@@ -7,8 +7,9 @@
 
 .welcome { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-card); }
 .welcomeMain { align-self: center; padding: 36px 36px 32px; min-width: 0; position: relative; z-index: 1; }
-.welcomeEyebrow { display: flex; align-items: center; gap: 8px; color: var(--accent-text); font-size: 12px; font-weight: 600; margin-bottom: 20px; }
-.welcomeEyebrow > span { width: 6px; height: 6px; border-radius: 50%; background: var(--brand-coral); }
+/* 코랄은 주 버튼·"갈림"·제목의 한 낱말에만(E4 3차 진단 4·10번): 작은 머리글은 muted, 점은 구분점 색. */
+.welcomeEyebrow { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; font-weight: 600; margin-bottom: 20px; }
+.welcomeEyebrow > span { width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong); }
 .welcomeMain h1 { font-size: 36px; line-height: 1.28; letter-spacing: var(--tracking-display); }
 .welcomeMain h1 > span { color: var(--accent); }
 .welcomeDescription { margin-top: 16px; font-size: 16px; line-height: 1.7; color: var(--muted); word-break: keep-all; }
@@ -23,17 +24,16 @@
 .workflow { display: grid; gap: 18px; min-width: 0; }
 .workflowHeading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .workflowHeading h2 { font-size: 20px; letter-spacing: var(--tracking-title); }
-.workflowHeading > span { color: var(--muted); font-size: 12px; }
 .steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0; padding: 0; margin: 0; list-style: none; }
 .steps li { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 0 24px; border-left: 1px solid var(--line-subtle); }
 .steps li:first-child { padding-left: 0; border-left: 0; }
 .steps li:last-child { padding-right: 0; }
-.stepTop { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 14px; color: var(--accent); }
+.stepTop { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 14px; color: var(--ink); }
 .stepTop > span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .steps h3 { font-size: 16px; letter-spacing: var(--tracking-title); margin-bottom: 6px; }
 .steps p { color: var(--muted); font-size: 14px; line-height: 1.75; }
 .stepLabel { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; font-size: 12px; font-weight: 600; color: var(--ink); }
-.stepLabel::before { content: ''; width: 4px; height: 4px; background: var(--brand-coral); border-radius: 50%; }
+.stepLabel::before { content: ''; width: 4px; height: 4px; background: var(--line-strong); border-radius: 50%; }
 
 .meetings { display: grid; gap: 16px; min-width: 0; }
 .sectionHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
@@ -93,7 +93,6 @@
   .steps li + li .stepTop { top: 20px; }
   .steps p br { display: none; }
   .stepLabel { display: none; }
-  .workflowHeading > span { display: none; }
 }
 @media (max-width: 560px) {
   .body { gap: 24px; }

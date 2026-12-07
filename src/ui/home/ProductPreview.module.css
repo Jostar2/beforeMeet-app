@@ -6,17 +6,18 @@
 /* 공개 뒤: 상자 없이(카드 줄이 상자 깊이를 쓴다) */
 .reveal { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-1); }
 .kicker { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
-.kicker svg { color: var(--coral-text); }
+.kicker svg { color: var(--muted); }
 .note { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .split { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .split > :first-child { flex: 0 0 auto; }
 /* 미리보기 줄은 세 사람을 한 줄에(줄 폭 400px 이상). 그 아래는 역할 카드 줄의 기본(한 열)을 따른다. 가장 가까운 컨테이너 = 역할 카드 줄. */
 @container (width >= 400px) { .answers.answers { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.answer { font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
+/* 답 문장은 제품 화면의 본문 크기(14/22). 미리보기가 작은 글씨 덩어리로 보이지 않게(E4 3차 진단 10번). */
+.answer { font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .splitAnswer { font-weight: var(--weight-strong); }
 .splitMark { color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-style: normal; font-weight: var(--weight-strong); white-space: nowrap; }
-/* 좁은 칸이라 카드 안쪽 여백을 12로(역할 카드 기본 16). 두 클래스를 겹쳐 특정도로 이긴다(CSS가 실리는 순서에 기대지 않는다). */
-.previewCard.previewCard { gap: var(--space-2); padding: var(--space-3); }
+/* 카드 안쪽 여백은 역할 카드 기본(16), 칸 사이는 좁은 칸이라 8. 두 클래스를 겹쳐 특정도로 이긴다(CSS가 실리는 순서에 기대지 않는다). */
+.previewCard.previewCard { gap: var(--space-2); padding: var(--space-4); }
 .splitCard.splitCard { border-color: var(--accent-line); }
 @media (max-width: 700px) {
   .preview { padding: var(--space-5); border-left: 0; border-top: 1px solid var(--line-subtle); }
