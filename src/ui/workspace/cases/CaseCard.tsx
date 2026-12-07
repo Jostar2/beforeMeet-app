@@ -114,7 +114,8 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
             <span className={styles.rowQuestion}><span className="sr-only">사례 {index + 1}. </span>{c.question}</span>
             <Meta as="span" items={meta} className={styles.rowMeta} />
             {/* 접힌 행에서도 무엇이 갈렸는지 먼저 읽히게: 갈린 지점 수와 첫 요지 한 줄(서버·AI가 준 값) */}
-            {splitLine ? <span className={styles.rowSplitLine}>{splitLine}</span> : null}
+            {/* 펼치면 요지 목록이 바로 아래에 있어 화면에서는 숨긴다(같은 문장을 두 번 보이지 않는다). 행 이름은 접힘·펼침에서 같게 둔다. */}
+            {splitLine ? <span className={open ? "sr-only" : styles.rowSplitLine}>{splitLine}</span> : null}
           </span>
         }
         actions={right ?? undefined}>

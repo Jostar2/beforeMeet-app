@@ -180,8 +180,21 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect(answerField).toBeFocused();
   await answerField.fill("10초가 지나도 실패 화면 대신 확인 중 화면을 보이고 다시 결제는 막는다.");
   await page.locator("form[aria-label='내 답 내기'] textarea[id$='-reason']").fill("실패로 보이면 사용자가 다시 결제해 두 번 청구된다.");
+  // 공개 순간 전환을 처음부터 기록한다: 전환 상태(data-first-reveal)와 남의 답 카드 위 가림(data-veil) 수, 그때 답 글자가 DOM에 있는지
+  await page.evaluate(() => {
+    const w = window as unknown as { __reveal: string[] };
+    w.__reveal = [];
+    new MutationObserver(() => {
+      const el = document.querySelector("[data-first-reveal]");
+      if (!el) return;
+      const rec = `${el.getAttribute("data-first-reveal")}:${document.querySelectorAll("[data-veil]").length}:${el.querySelectorAll("p").length > 0}`;
+      if (w.__reveal[w.__reveal.length - 1] !== rec) w.__reveal.push(rec);
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-first-reveal"] });
+  });
   await click(page.getByRole("button", { name: "답 제출" }));
   await expectStep(page, 3);
+  // 가림 3장(남의 답 카드, 내 카드는 이미 보이던 것)이 같은 순간에 붙어 걷히는 동안에도 답 글자는 DOM에 있고, 끝나면 가림이 빠진다
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __reveal: string[] }).__reveal)).toEqual(["playing:3:true", "done:0:true"]);
   for (const answer of SYNTHETIC_ANSWERS) await expect(page.getByText(answer, { exact: true }).first()).toBeVisible();
   // 공개 뒤: 같은 카드 줄이 역할별 답으로(합성 참석자 3명은 "합성 예시", 내 카드는 그대로 내 것)
   const answers = page.getByRole("list", { name: "역할별 답" }).first();
@@ -623,4 +636,27 @@ test("보관이 끝난 체험 링크를 직접 열면 체험 보관이 끝났다
   await page.goto("/p/par_gone.x");
   await expect(page.getByRole("heading", { name: "체험 보관이 끝났습니다" })).toBeVisible();
   await expect(page.getByRole("link", { name: "새로 체험 시작" })).toHaveAttribute("href", "/");
+});
+
+test("움직임 줄이기: 공개 순간에도 가림·전환 표시가 붙지 않고 답이 바로 보인다", async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const demo = await seedDemo(request, "cases-open");
+  await page.goto(`${demo.link}?tab=cases`);
+  await page.evaluate(() => {
+    const w = window as unknown as { __marks: number };
+    w.__marks = 0;
+    new MutationObserver(() => { if (document.querySelector("[data-first-reveal], [data-veil]")) w.__marks += 1; })
+      .observe(document.body, { subtree: true, childList: true, attributes: true });
+  });
+  await page.getByRole("button", { name: "답하기" }).click();
+  const form = page.locator("form[aria-label='내 답 내기']");
+  await form.locator("textarea[id$='-answer']").fill("10초가 지나도 실패 화면 대신 확인 중 화면을 보이고 다시 결제는 막는다.");
+  await form.locator("textarea[id$='-reason']").fill("실패로 보이면 사용자가 다시 결제해 두 번 청구된다.");
+  await form.getByRole("button", { name: "답 제출" }).click();
+  await expectStep(page, 3);
+  const answers = page.getByRole("list", { name: "역할별 답" }).first();
+  await expect(answers.locator('[data-state="revealed"]')).toHaveCount(3);
+  for (const answer of SYNTHETIC_ANSWERS) await expect(answers.getByText(answer, { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __marks: number }).__marks), "전환 표시가 한 번도 붙지 않는다").toBe(0);
+  await expect(page.locator("[data-first-reveal], [data-veil]")).toHaveCount(0);
 });
