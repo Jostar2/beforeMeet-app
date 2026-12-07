@@ -20,7 +20,8 @@
 .switchTab:hover { color: var(--ink); }
 .switchTab[aria-selected="true"] { color: var(--accent-text); }
 .switchSep { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
-.muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+/* 회색 안내 문장(빈 목록·힌트·신호 설명). 문장이라 14px(ui-rules 글자: 12px은 메타와 칸 이름만) */
+.muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 
 /* 탭 머리 한 줄 설명: 처리 결과(성공 아이콘 + 문장)가 같은 자리에 바뀌어 든다 */
 /* vertical-align: top — 아이콘이 들어와도 줄 높이(설명 줄 22)가 늘지 않게 기준선 정렬을 쓰지 않는다 */
