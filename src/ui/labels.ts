@@ -404,6 +404,44 @@ export const ROLE_TEXT = {
   quoteToggle: (who: string, open: boolean) => `${who} 인용 ${open ? "접기" : "펼치기"}`,
 } as const;
 
+/** 분류함·갈린 지점 카드 문구(E4 2차). "분류와 확정은 사람이 한다"는 분류함 카드 바닥에 한 번만 쓴다. */
+export const TRIAGE_TEXT = {
+  humanDecides: "AI는 갈렸다고 본 지점과 근거를 제안할 뿐, 분류와 확정은 여는 사람이 합니다.",
+  /** 카드 바닥 문장의 뒤 절. 체험에서는 안내(4/5)가 같은 말("수락한 것만 브리프에 들어가고")을 해서 빼고 쓴다. */
+  notInBrief: "수락하기 전까지는 브리프에 들어가지 않습니다.",
+  /** 탭 머리(StageLead) 큰 문장 */
+  leadProgress: (total: number, classified: number) => `후보 ${total}개 중 ${classified}개 분류함`,
+  leadAllDone: "모두 분류했습니다",
+  leadNone: "갈린 지점 후보가 없습니다",
+  /** 탭 머리 한 줄 설명(처리 결과 문장이 오면 그 자리에 바뀌어 든다. 높이가 늘지 않게 한 줄) */
+  leadNext: "하나를 처리하면 다음 후보가 바로 열립니다.",
+  leadOnlySnoozed: "남은 후보는 보류한 것뿐입니다. 목록에서 골라 분류하세요.",
+  leadSignals: "바꿔 말하기 거절 신호를 보고 갈린 지점으로 직접 추가할 수 있습니다.",
+  leadCreating: "직접 만든 항목은 바로 수락되어 처리됨에 들어갑니다.",
+  leadBriefNext: "수락한 것만 브리프에 들어갑니다. 다음은 브리프 게시입니다.",
+  leadBriefNextDemo: "수락한 것만 브리프에 들어갑니다.",
+  leadRepublish: "게시한 뒤 분류가 바뀌었습니다. 브리프를 다시 게시하세요.",
+  leadBriefCurrent: (version: number) => `게시한 브리프 v${version}에 반영되어 있습니다.`,
+  goBrief: "브리프 탭으로 가기",
+  /** 후보 탭이 비었을 때(모두 처리함). 처리됨 목록으로 옮기는 버튼과 함께 */
+  queueEmpty: "남은 후보가 없습니다. 공개된 사례가 늘면 사례 탭에서 갈린 지점 찾기를 다시 돌리세요.",
+  showDone: (n: number) => `처리됨 ${n}개 보기`,
+  /** 상태 4종: 빈(찾기 전·찾았는데 0개), 불러오는 중, 실패 */
+  emptyBeforeTitle: "갈린 지점 후보가 없습니다",
+  emptyBeforeCompare: "사례 탭에서 공개된 사례로 'AI로 갈린 지점 찾기'를 돌리면 여기에 들어옵니다.",
+  emptyAfterTitle: "찾은 갈린 지점이 없습니다",
+  emptyAfterCompare: "갈린 지점 찾기에서 나온 것이 없었습니다. 공개된 사례가 늘면 사례 탭에서 다시 찾아 보세요.",
+  waiting: "갈린 지점을 찾는 중입니다. 끝나면 후보가 여기에 들어옵니다.",
+  failedTitle: "갈린 지점을 찾지 못했습니다",
+  failedNoMessage: "실패 원인 문장이 없습니다.",
+  retryInCases: "사례 탭에서 다시 찾기",
+  goCases: "사례 탭으로 가기",
+  unavailable: (n: number) => `근거 ${n}개를 볼 수 없음`,
+  /** 인용 묶음 펼치기: 접힌 나머지 인용과 카드 인용의 출처·본인 확정·시각 */
+  detail: (hidden: number) => (hidden > 0 ? `근거 ${hidden}개 더 · 출처 보기` : "근거 출처 보기"),
+  detailClose: "근거 접기",
+} as const;
+
 /**
  * 사례 탭의 역할 카드 줄(화면 2). 공개 전에는 답할 사람마다 잠김·아직·내 카드, 공개 뒤에는 같은 자리에 역할별 답.
  * 수는 뷰의 answerTargets·answeredIds에서 센 값만 넣는다.
