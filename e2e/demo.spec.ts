@@ -4,7 +4,7 @@
 // e2e 서버는 BM_ADMIN=1로 뜬다: 체험 버튼은 관리자 여부와 무관하게 보인다(서버의 POST /api/demo는 관리자 검사를 하지 않는다).
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { PAYMENT_DELAY_SCENARIO as SCENARIO } from "../src/server/demo/scenario";
-import { cmd, getView, seedDemo } from "./helpers";
+import { advanceDemo, cmd, getView, seedDemo, type DemoStage } from "./helpers";
 
 const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" });
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
@@ -168,7 +168,10 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
 
   // 내 답을 비공개로 내면 마지막 답이라 한꺼번에 열린다
   await click(page.getByRole("button", { name: "답하기" }));
-  await page.locator("textarea[id$='-answer']").fill("10초가 지나도 실패 화면 대신 확인 중 화면을 보이고 다시 결제는 막는다.");
+  // "답하기"는 다음 프레임에 답 칸으로 포커스를 옮긴다. 옮긴 뒤에 적는다(먼저 적으면 이유 칸에 쓰던 글이 답 칸으로 간다).
+  const answerField = page.locator("form[aria-label='내 답 내기'] textarea[id$='-answer']");
+  await expect(answerField).toBeFocused();
+  await answerField.fill("10초가 지나도 실패 화면 대신 확인 중 화면을 보이고 다시 결제는 막는다.");
   await page.locator("form[aria-label='내 답 내기'] textarea[id$='-reason']").fill("실패로 보이면 사용자가 다시 결제해 두 번 청구된다.");
   await click(page.getByRole("button", { name: "답 제출" }));
   await expectStep(page, 3);
@@ -270,7 +273,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   expect(before.map((l) => l.token)).not.toContain(after[0].token);
 });
 
-test("홈 체험 시작의 상태: 소개 문장은 바로, 주 행동 자리는 답을 기다리고, 429·네트워크 실패는 서버 문장과 다시 시도", async ({ page }) => {
+test("홈 체험 시작의 상태: 소개 문장은 바로 보이고 주 행동 자리만 답을 기다리며, 만드는 동안 다시 누르지 못한다", async ({ page }) => {
   // 불러오는 중: GET /api/demo를 늦춘다. 소개 문장·미리보기는 바로 보이고, 주 행동 자리는 비워 둔 채(같은 높이) 답을 기다린다
   await page.route("**/api/demo", async (route) => {
     if (route.request().method() === "GET") { await new Promise((r) => setTimeout(r, 1200)); await route.fallback(); }
@@ -290,34 +293,43 @@ test("홈 체험 시작의 상태: 소개 문장은 바로, 주 행동 자리는
     if (route.request().method() === "POST") { posts += 1; await new Promise((r) => setTimeout(r, 800)); }
     await route.fallback();
   });
-  const startButton = page.getByRole("button", { name: "혼자 체험해 보기" });
-  await startButton.click();
+  await page.getByRole("button", { name: "혼자 체험해 보기" }).click();
   await expect(page.getByRole("button", { name: "체험 회의 만드는 중…" })).toBeDisabled();
   await page.getByRole("button", { name: "체험 회의 만드는 중…" }).click({ force: true }).catch(() => undefined);
   await page.waitForURL(/\/p\//);
+  await expect(banner(page)).toBeVisible();
   expect(posts).toBe(1);
-  await page.unroute("**/api/demo");
-  await page.evaluate(() => localStorage.removeItem("beforemeet.links"));
+});
+
+// 새 페이지(저장된 링크 없음)에서 시작한다. 앞 단계에서 연 작업공간이 뷰를 받으면 그 링크를 다시 저장하므로,
+// 같은 페이지에서 링크를 지우고 홈으로 오면 느린 환경에서 "이어서 하기"가 주 행동이 될 수 있다(두 테스트로 나눈 이유).
+test("홈 체험 시작 실패: 429·네트워크 실패는 서버 문장과 다시 시도, 다시 시도하면 만든다", async ({ page }) => {
   await page.goto("/");
+  const start = page.getByRole("button", { name: "혼자 체험해 보기" });
+  await expect(start).toBeVisible();
 
   // 429: 서버 문장 그대로, 다시 시도
   const message = "체험 회의가 잠시 많이 만들어졌습니다. 잠시 뒤 다시 시도해 주세요.";
   await page.route("**/api/demo", (route) => (route.request().method() === "POST"
     ? route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ ok: false, error: { code: "rate_limited", message } }) })
     : route.fallback()));
-  await page.getByRole("button", { name: "혼자 체험해 보기" }).click();
+  await start.click();
   const alert = page.getByRole("alert").filter({ hasText: "체험 회의를 만들지 못했습니다" });
   await expect(alert).toContainText(message);
+  await expect(start).toBeEnabled(); // 실패 뒤 주 행동도 다시 누를 수 있다
+  const retry = alert.getByRole("button", { name: "다시 시도" });
+  await expect(retry).toBeEnabled();
   await page.unroute("**/api/demo");
 
   // 네트워크 실패
   await page.route("**/api/demo", (route) => (route.request().method() === "POST" ? route.abort() : route.fallback()));
-  await alert.getByRole("button", { name: "다시 시도" }).click();
+  await retry.click();
   await expect(alert).toContainText("서버에 연결하지 못했습니다.");
+  await expect(retry).toBeEnabled();
   await page.unroute("**/api/demo");
 
   // 다시 시도하면 만든다
-  await alert.getByRole("button", { name: "다시 시도" }).click();
+  await retry.click();
   await page.waitForURL(/\/p\//);
   await expect(banner(page)).toBeVisible();
 });
@@ -400,7 +412,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   await expect(guide(page)).toContainText("내 답만 남았습니다");
   await go(page.getByRole("button", { name: "답하기" }), "답하기");
   const answer = page.locator("form[aria-label='내 답 내기'] textarea[id$='-answer']");
-  keys += await tabTo(page, answer, "답 칸");
+  await expect(answer).toBeFocused(); // "답하기"가 답 칸으로 포커스를 옮긴다
   await page.keyboard.type("확인 중 화면을 보이고 다시 결제는 막는다.");
   keys += await tabTo(page, page.locator("form[aria-label='내 답 내기'] textarea[id$='-reason']"), "이유 칸");
   await page.keyboard.type("실패로 보이면 두 번 청구된다.");
@@ -449,61 +461,60 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
     await expect(locator, label).toBeVisible();
     await expect(locator, label).toBeInViewport();
   };
+  // 체험 회의 하나를 단계마다 진행시켜 본다(만들기는 서버 전체 시간당 한도가 있다).
+  const demo = await seedDemo(request, "start");
+  const advance = (from: DemoStage, to: DemoStage) => advanceDemo(request, demo.token, from, to);
 
   // 1/5 내 입장: 바로 가기 → 제출 버튼
-  const start = await seedDemo(request, "start");
-  await page.goto(`${start.link}?tab=stance`);
+  await page.goto(`${demo.link}?tab=stance`);
   await guide(page).getByRole("button", { name: "바로 가기" }).click();
   const submit = page.locator("#stance-submit").getByRole("button", { name: "제출", exact: true });
   await expect(submit).toBeFocused();
   await inView(submit, "1/5 제출");
 
   // 2/5 사례: 다른 탭(브리프)에서 안내 → 사례 탭(대상 사례로), 다음 행동(답하기)이 보인다
-  const open = await seedDemo(request, "cases-open");
-  await page.goto(`${open.link}?tab=brief`);
+  await advance("start", "cases-open");
+  await page.goto(`${demo.link}?tab=brief`);
   await guide(page).getByRole("button", { name: "사례 탭으로 가기" }).click();
   await expectFocusKept(page, "390 사례 탭");
   await inView(page.getByRole("button", { name: "답하기" }).first(), "2/5 답하기");
 
   // 3/5 공개 뒤: 갈린 지점 찾기
-  const revealed = await seedDemo(request, "revealed");
-  await page.goto(`${revealed.link}?tab=cases`);
+  await advance("cases-open", "revealed");
+  await page.goto(`${demo.link}?tab=cases`);
   await inView(page.getByRole("button", { name: "AI로 갈린 지점 찾기" }).first(), "3/5 갈린 지점 찾기");
 
-  // 4/5 분류함: 좁은 화면은 목록과 상세를 번갈아 보인다. 바로 가기는 첫 후보의 상세(수락 양식)를 연다
-  const triaging = await seedDemo(request, "triage");
-  await page.goto(`${triaging.link}?tab=triage`);
+  // 4/5 분류함: 좁은 화면은 목록과 상세를 번갈아 보인다. 바로 가기는 첫 후보의 상세를 열고 수락 버튼까지 옮긴다
+  await advance("revealed", "triage");
+  await page.goto(`${demo.link}?tab=triage`);
   await guide(page).getByRole("button", { name: "바로 가기" }).click();
   await inView(page.getByRole("button", { name: "수락", exact: true }), "4/5 수락");
   await page.getByRole("button", { name: "수락", exact: true }).click();
   await expect(page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
-  // 다른 탭(사례)에서 안내 → 분류함(대상 후보 상세)
-  await page.goto(`${triaging.link}?tab=cases`);
+  // 다른 탭(사례)에서 안내 → 분류함(대상 후보 상세의 수락)
+  await page.goto(`${demo.link}?tab=cases`);
   await guide(page).getByRole("button", { name: "분류함 탭으로 가기" }).click();
   await inView(page.getByRole("button", { name: "수락", exact: true }), "4/5 분류함으로 가기 → 수락");
 
-  // 5/5 승인: 바로 가기 → 승인 버튼
-  const deciding = await seedDemo(request, "decide");
-  await page.goto(`${deciding.link}?tab=decisions`);
-  await guide(page).getByRole("button", { name: "바로 가기" }).click();
-  await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
-  await inView(page.getByRole("button", { name: "판 1 승인" }), "5/5 승인");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "390 가로 넘침 없음").toBe(true);
-});
-
-test("390px: 브리프 게시 단계의 바로 가기가 접히는 브리프 정보 안의 게시 버튼에 닿는다", async ({ page, request }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const seeded = await seedDemo(request, "triage");
-  const view = await getView(request, seeded.token);
-  for (const d of view.divergences.filter((x) => x.status === "candidate") as { id: string; route: string; inform?: unknown }[]) {
-    await cmd(request, seeded.token, { type: "triage-divergence", divergenceId: d.id, action: "accept", category: null, route: null, summary: null, inform: d.route === "inform" ? d.inform ?? null : null, reason: null, mergeInto: null });
+  // 4/5 브리프 게시: 남은 후보를 수락하면 바로 가기가 접히는 브리프 정보 안의 게시 버튼에 닿는다
+  const view = await getView(request, demo.token);
+  for (const d of view.divergences.filter((x) => x.status === "candidate")) {
+    await cmd(request, demo.token, { type: "triage-divergence", divergenceId: d.id, action: "accept", category: null, route: null, summary: null, inform: d.route === "inform" ? d.inform ?? null : null, reason: null, mergeInto: null });
   }
-  await page.goto(`${seeded.link}?tab=brief`);
+  await page.goto(`${demo.link}?tab=brief`);
   await expect(guide(page)).toContainText("'게시'를 누르세요");
   await guide(page).getByRole("button", { name: "바로 가기" }).click();
   const publish = page.locator("#brief-publish").getByRole("button", { name: "게시" });
   await expect(publish).toBeFocused();
-  await expect(publish).toBeInViewport();
+  await inView(publish, "4/5 게시");
+
+  // 5/5 승인: 바로 가기 → 승인 버튼
+  await advance("triage", "decide");
+  await page.goto(`${demo.link}?tab=decisions`);
+  await guide(page).getByRole("button", { name: "바로 가기" }).click();
+  await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
+  await inView(page.getByRole("button", { name: "판 1 승인" }), "5/5 승인");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "390 가로 넘침 없음").toBe(true);
 });
 
 test("한 걸음 벗어나도 막히지 않는다: 결정 항목을 기각하면 안내가 분류함의 그 항목(되돌리기)으로 보낸다", async ({ page, request }) => {

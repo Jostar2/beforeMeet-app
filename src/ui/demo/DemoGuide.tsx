@@ -76,6 +76,25 @@ function jump(id: string): boolean {
   return true;
 }
 
+/**
+ * 탭이 대상(targetId)에 포커스를 준 뒤에 그 안의 다음 행동 버튼(followUp)으로 옮긴다. 시간을 정해 기다리지 않고
+ * 화면 상태(대상이 그려져 포커스를 받았는지)를 프레임마다 본다. 3초 안에 대상이 포커스를 받지 못하면 버튼이 있을 때 그대로 옮긴다.
+ */
+function jumpAfterFocus(targetId: string, followUp: string) {
+  let frames = 0;
+  const tick = () => {
+    frames += 1;
+    const target = document.getElementById(targetId);
+    const focused = !!target && document.activeElement === target;
+    if (focused || frames > 180) {
+      if (document.getElementById(followUp)) jump(followUp);
+      return;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 export function DemoGuide({ view, token, tab, navigate }: { view: MeetingView; token: string; tab: WorkspaceTab; navigate: TabProps["navigate"] }) {
   const p = demoProgress(view);
   if (!p) return null;
@@ -89,7 +108,7 @@ export function DemoGuide({ view, token, tab, navigate }: { view: MeetingView; t
   const followUp = p.key === "triage" ? "triage-accept-submit" : null;
   const go = () => {
     navigate(p.tab, p.targetId);
-    if (followUp) window.setTimeout(() => jump(followUp), 250);
+    if (followUp && p.targetId) jumpAfterFocus(p.targetId, followUp);
   };
   let action = null;
   if (overviewLeads) action = null;
