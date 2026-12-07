@@ -4,7 +4,7 @@
 // e2e 서버는 BM_ADMIN=1로 뜬다: 체험 버튼은 관리자 여부와 무관하게 보인다(서버의 POST /api/demo는 관리자 검사를 하지 않는다).
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { PAYMENT_DELAY_SCENARIO as SCENARIO } from "../src/server/demo/scenario";
-import { advanceDemo, cmd, getView, seedDemo, tabTo, type DemoStage } from "./helpers";
+import { advanceDemo, cmd, expectAcceptInFirstScreen, getView, seedDemo, tabTo, type DemoStage } from "./helpers";
 
 const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" });
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
@@ -124,7 +124,8 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
 
   // 빈 상태: 분류함은 갈린 지점이 생기기 전이면 사례 탭으로 안내(점선 상자 없이 다음 행동)
   await page.getByRole("tab", { name: /^분류함/ }).click();
-  await expect(page.getByText("갈린 지점 후보가 없습니다.", { exact: false })).toBeVisible();
+  await expect(page.getByText("갈린 지점 후보가 없습니다", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "사례 탭으로 가기" }), "안내가 같은 이동 버튼을 둔다(빈 상태에 두 번 두지 않는다)").toHaveCount(1);
   await expect(page.locator("main")).not.toContainText(/직접 추가/);
 
   // ② 사례: 안내 → 사례 탭 → AI로 사례 만들기(재생, 처리량 확인 창 없음). 실패하면 서버 문장, 다시 누르면 된다
@@ -218,12 +219,28 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect(page.getByRole("button", { name: "찾는 중" }).first()).toBeDisabled();
   await page.unroute("**/api/command");
   await expectStep(page, 4);
+  // 영상 장면(1440×900): 후보 3개를 잇달아 수락해도 수락 버튼은 매번 첫 화면 안(아래 여백 40px 이상), 처리 결과는 머리 높이를 바꾸지 않는다
+  await page.setViewportSize({ width: 1440, height: 900 });
   await click(guide(page).getByRole("button", { name: "분류함 탭으로 가기" }));
+  const triageLead = page.locator("#triage-lead");
+  let leadHeight: number | undefined;
+  // 안내 버튼은 첫 후보 카드에 포커스를 준 뒤 그 수락 버튼으로 옮긴다(그 뒤에 잰다)
+  await expect(page.locator("#triage-accept-submit")).toBeFocused();
   for (let left = 3; left > 0; left -= 1) {
     await expect(guide(page)).toContainText(`갈린 지점 후보 ${left}개`);
+    await expectAcceptInFirstScreen(page, `체험 수락 ${4 - left}`);
+    // 처리 결과 문장은 머리의 한 줄 설명 자리에 든다: 머리 높이가 그대로다(카드를 밀지 않는다)
+    const h = (await triageLead.boundingBox())?.height;
+    if (leadHeight === undefined) leadHeight = h;
+    else expect(h, `체험 수락 ${4 - left}: 머리 높이 그대로`).toBe(leadHeight);
     await click(page.getByRole("button", { name: "수락", exact: true }));
-    await expect(page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
+    await expect(triageLead.getByRole("status")).toHaveText("수락했습니다. 브리프에 들어갑니다.");
   }
+  // 마지막 후보를 처리한 직후: 빈 패널이 아니라 완료(큰 문장 + 완료 한 줄과 처리됨으로 가는 버튼)
+  await expect(triageLead.getByRole("heading", { level: 2 })).toHaveText("모두 분류했습니다");
+  await expect(page.locator("#triage-queue-done")).toContainText("남은 후보가 없습니다.");
+  await expect(page.locator("#triage-queue-done").getByRole("button", { name: "처리됨 3개 보기" })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await expect(guide(page)).toContainText("'게시'를 누르세요");
   await expect(page.locator("main")).not.toContainText(/직접 추가/);
   await click(guide(page).getByRole("button", { name: "브리프 탭으로 가기" }));
@@ -498,7 +515,7 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   await page.goto(`${demo.link}?tab=cases`);
   await inView(page.getByRole("button", { name: "AI로 갈린 지점 찾기" }).first(), "3/5 갈린 지점 찾기");
 
-  // 4/5 분류함: 좁은 화면은 목록과 상세를 번갈아 보인다. 바로 가기는 첫 후보의 상세를 열고 수락 버튼까지 옮긴다
+  // 4/5 분류함: 고른 후보의 카드가 목록 위에 있다. 바로 가기는 첫 후보의 카드를 열고 수락 버튼까지 옮긴다
   await advance("revealed", "triage");
   await page.goto(`${demo.link}?tab=triage`);
   await guide(page).getByRole("button", { name: "바로 가기" }).click();

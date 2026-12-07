@@ -282,3 +282,58 @@ export async function tabTo(page: Page, target: Locator, label: string, max = 12
   }
   throw new Error(`Tab ${max}번 안에 닿지 못했다: ${label}`);
 }
+
+// ── 분류함 ──────────────────────────────────────────────
+
+/** 부드러운 스크롤(html scroll-behavior: smooth)이 끝날 때까지 기다린다: 스크롤 위치가 6프레임 내리 그대로면 끝. */
+export async function scrollSettled(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    let last = window.scrollY;
+    let still = 0;
+    const tick = () => {
+      if (window.scrollY === last) still += 1;
+      else { still = 0; last = window.scrollY; }
+      if (still >= 6) resolve();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
+}
+
+/**
+ * 분류함 수락 버튼이 첫 화면 안에 있다(영상 장면: 후보를 잇달아 수락): 위가 0 이상, 아래 끝이 화면 아래에서 margin(기본 40px) 이상 떨어져 있고,
+ * 그 아래 단축키 줄도 잘리지 않는다. 수락 버튼의 아래 끝 y(실제 화면 기준)를 돌려준다.
+ * e2e 서버에만 있는 테스트 모드 띠(맨 위 sticky, 실제 화면에는 없다)가 본문을 아래로 민 만큼(스크롤 0이면 띠 높이 전부, 띠 높이 이상
+ * 스크롤했으면 0)은 빼고 잰다: 실제 사용자·영상이 보는 첫 화면과 같은 값이다.
+ */
+export async function expectAcceptInFirstScreen(page: Page, label: string, margin = 40): Promise<number> {
+  const accept = page.locator("#triage-accept-submit");
+  await expect(accept, label).toBeVisible();
+  await scrollSettled(page);
+  const height = page.viewportSize()?.height ?? 0;
+  const bandEl = page.getByRole("note", { name: "테스트 모드" });
+  const band = (await bandEl.count()) > 0 ? (await bandEl.boundingBox())?.height ?? 0 : 0;
+  const testBand = Math.max(0, band - (await page.evaluate(() => window.scrollY)));
+  const box = await accept.boundingBox();
+  if (!box) throw new Error(`${label}: 수락 버튼 위치를 읽지 못했다`);
+  const bottom = box.y + box.height - testBand;
+  expect(box.y, `${label}: 수락 버튼 위가 화면 안`).toBeGreaterThanOrEqual(testBand);
+  expect(bottom, `${label}: 수락 버튼 아래 여백 ${margin}px 이상(아래 끝 ${Math.round(bottom)} / 화면 ${height}, 테스트 띠 ${testBand}px 뺌)`).toBeLessThanOrEqual(height - margin);
+  const keys = await page.locator('[aria-label^="단축키"]').boundingBox();
+  expect(keys ? keys.y + keys.height - testBand : Infinity, `${label}: 단축키 줄이 잘리지 않는다`).toBeLessThanOrEqual(height);
+  return bottom;
+}
+
+/** ⋯ 메뉴를 키보드로만 연다: Tab으로 트리거에 닿고 Enter, ↓로 항목에 닿아 Enter. */
+export async function chooseByKeyboard(page: Page, trigger: Locator, item: RegExp, label: string): Promise<void> {
+  await tabTo(page, trigger, `${label}: ⋯`);
+  await page.keyboard.press("Enter");
+  const target = page.getByRole("menuitem", { name: item });
+  await expect(target, `${label}: 메뉴 항목`).toBeVisible();
+  for (let i = 0; i < 8; i += 1) {
+    if (await target.evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press("ArrowDown");
+  }
+  await expect(target, `${label}: ↓로 닿음`).toBeFocused();
+  await page.keyboard.press("Enter");
+}
