@@ -16,8 +16,9 @@
 .ghost:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--surface-hover); }
 .button:focus-visible { outline-offset: 3px; }
 .ghost:active:not(:disabled):not([aria-disabled="true"]) { background: var(--sunken); }
-/* 눌림: hover보다 한 단 진하게(색만, 움직임 없음). 주 버튼은 기존 coral 글자색에 ink를 조금 섞어 hover(--accent-text)보다 어둡게. */
-.primary:active:not(:disabled):not([aria-disabled="true"]) { background: color-mix(in srgb, var(--accent-text) 86%, var(--ink)); border-color: color-mix(in srgb, var(--accent-text) 86%, var(--ink)); }
+/* 눌림(색만, 움직임 없음, 기존 토큰만): 주·위험 버튼은 hover와 같은 면(터치에서도 누른 표시가 난다), 보조·글자형은 --sunken. */
+.primary:active:not(:disabled):not([aria-disabled="true"]) { background: var(--accent-text); border-color: var(--accent-text); }
+.danger:active:not(:disabled):not([aria-disabled="true"]) { background: var(--danger-wash); border-color: var(--danger-text); }
 .secondary:active:not(:disabled):not([aria-disabled="true"]) { background: var(--sunken); border-color: var(--line-strong); }
 .button:disabled:not([aria-busy="true"]), .button[aria-disabled="true"] { opacity: 1; background: var(--sunken); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
 .ghost:disabled:not([aria-busy="true"]) { background: transparent; border-color: transparent; }

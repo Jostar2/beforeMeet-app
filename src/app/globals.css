@@ -129,7 +129,8 @@ input, select, textarea {
   transition: border-color var(--duration-hover) var(--ease-out), background-color var(--duration-hover) var(--ease-out);
 }
 input:not([type="checkbox"]):not([type="radio"]), select { min-height: var(--control-h); }
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 2px; border-color: var(--accent); }
+/* 포커스는 바깥 2px coral 윤곽선만(테두리는 그대로). 오류(aria-invalid)는 테두리까지 위험색이라 포커스와 구별된다(E4 3차). */
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 2px; }
 input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--danger); }
 input[aria-invalid="true"]:focus-visible, select[aria-invalid="true"]:focus-visible, textarea[aria-invalid="true"]:focus-visible { outline-color: var(--danger); }
 input:disabled, select:disabled, textarea:disabled { background: var(--surface-hover); color: var(--muted); border-color: var(--line); }
@@ -223,16 +224,7 @@ svg { display: block; flex-shrink: 0; }
   --ws-block-gap: var(--space-4);
   --card-pad: var(--space-5);
   --card-pad-sm: var(--space-4);
-  /* 불러오는 중 자리 표시(Skeleton)의 고정 모양 면 */
-  --skeleton: var(--sunken);
+  /* 불러오는 중 자리 표시(Skeleton)의 고정 모양 면. 바탕(--bg)과 구별되게 --line(바탕 대비 1.19:1, E4 3차) */
+  --skeleton: var(--line);
 }
 @media (max-width: 540px) { :root { --card-pad: 20px; --ws-section-gap: var(--space-5); } }
-
-/* E4 3차(2026-12-08): 불러오는 중 자리 표시 면은 바탕(--bg)과 구별되게 --line(바탕 대비 1.19:1)으로. 위 --skeleton 줄을 덮는다. */
-:root { --skeleton: var(--line); }
-
-/* E4 3차(2026-12-08): 입력 칸 포커스는 바깥 2px coral 윤곽선만(테두리는 그대로). 오류(aria-invalid)는 테두리까지 위험색이라 포커스와 구별된다.
-   위 132줄의 border-color: var(--accent)를 덮는다. 체크박스·라디오는 자기 규칙 그대로. */
-input:not([type="checkbox"]):not([type="radio"]):focus-visible:not([aria-invalid="true"]),
-select:focus-visible:not([aria-invalid="true"]),
-textarea:focus-visible:not([aria-invalid="true"]) { border-color: var(--line-strong); }
