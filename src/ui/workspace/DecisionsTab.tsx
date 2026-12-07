@@ -5,6 +5,8 @@
 import { useEffect, useState } from "react";
 import type { PrecedentListItem } from "@/domain/view-types";
 import { errorMessage, getCasebook } from "../api";
+import { guideMoveOf } from "../demo/DemoGuide";
+import { demoProgress } from "../demo/model";
 import { DocColumn } from "../kit/DocColumn";
 import { Button } from "../kit/Button";
 import { EmptyState } from "../kit/EmptyState";
@@ -42,7 +44,7 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
     return () => ac.abort();
   }, [needsList, token, approvedKey]);
 
-  if (!view.me.submitted) return <SubmitLock navigate={navigate} />;
+  if (!view.me.submitted) return <SubmitLock view={view} tab="decisions" navigate={navigate} />;
   if (agenda.length === 0) return <EmptyState title="결정할 안건이 없습니다" message="여는 사람이 개요에서 안건을 추가하면 안건마다 결정 자리가 생깁니다." />;
 
   const people = peopleOf(view);
@@ -58,6 +60,9 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
   // 체험을 마치면 틀이 이 위에 "체험을 마쳤습니다" 완료 띠를 둔다. 같은 말("모든 안건을 결정했습니다")을 거듭하지 않고
   // 결정 문장이 화면 위쪽에 오도록 탭 머리를 그리지 않는다(실제 회의는 그대로 둔다).
   const showLead = !(view.demo && allDecided);
+  // 체험 안내가 이 탭의 같은 다음 행동("바로 가기" → 승인·저장 자리)을 들고 있으면 탭 머리에는 버튼을 두지 않는다(같은 행동 버튼을 두 번 두지 않는다).
+  const guide = view.demo ? demoProgress(view) : null;
+  const guideLeads = !!guide && !guide.done && guide.tab === "decisions" && !!guideMoveOf(guide);
 
   return (
     <DocColumn className={styles.tab}>
@@ -71,7 +76,7 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
           : myOpen > 0 ? "내가 승인할 결정이 남았습니다"
           : "결정권자의 승인을 기다리는 안건이 있습니다"}
         description="AI는 초안까지 쓰고, 확정은 결정권자가 승인으로 합니다."
-        action={nextAgenda ? (
+        action={nextAgenda && !guideLeads ? (
           <Button onClick={() => navigate("decisions", nextAgenda.id)}>{nextHasDraft ? DECISION_TEXT.leadReview : DECISION_TEXT.leadWrite}</Button>
         ) : undefined}
       /> : null}
