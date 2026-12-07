@@ -1,4 +1,4 @@
-// 쓰임새: 완료(ui-rules 10절 상태 4종의 "완료"). 상자 없이 선형 체크 + 짧은 확인 문장 한 줄(+ 이어서 볼 링크 하나).
+// 쓰임새: 완료(ui-rules 11절 상태 4종의 "완료"). 상자 없이 선형 체크 + 짧은 확인 문장 한 줄(+ 이어서 볼 링크 하나).
 // 방금 끝난 일을 알릴 때는 announce로 낭독기에 읽힌다. 축하 그림·움직임은 쓰지 않는다.
 import { CircleCheck } from "lucide-react";
 import type { ReactNode } from "react";

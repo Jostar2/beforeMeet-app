@@ -162,18 +162,28 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
   );
 }
 
+/** 다시 시도할 수 있는 실패의 제목: 연결 실패(응답 없음·형식 오류) / 요청 과다(429) / 그 밖의 서버 오류(5xx 등). */
+function retryableTitle(error: ApiError): string {
+  if (error.code === "network") return FRAME_TEXT.fatalTitle.network;
+  if (error.code === "rate_limited") return FRAME_TEXT.fatalTitle.rate_limited;
+  return FRAME_TEXT.fatalTitle.server;
+}
+
 /**
  * 뷰를 받지 못한 화면(실패). 링크·권한·회의 없음은 다시 시도로 풀리지 않아 다시 시도 없이 다음 행동(내 회의, 링크 지우기)만,
- * 네트워크·서버 오류는 다시 시도. 이 브라우저에 체험 회의로 저장된 링크면 체험 보관이 끝났다고 알리고 새 체험으로 보낸다.
+ * 그 밖(연결 실패·요청 과다·서버 오류)은 종류별 제목 + 서버·연결 단계가 준 문장을 원인으로 그대로 쓰고 다시 시도.
+ * 이 브라우저에 체험 회의로 저장된 링크면 체험 보관이 끝났다고 알리고 새 체험으로 보낸다.
  */
 function FatalScreen({ error, token, onRetry }: { error: ApiError; token: string; onRetry: () => Promise<void> }) {
   const fatal = isFatalViewError(error);
   // 체험 회의 링크는 다시 받을 사람이 없다(체험자가 여는 사람).
   const demoLink = useSavedLinks().find((l) => l.token === token && !!l.demoExpiresAt);
   const known = error.code === "unauthorized" || error.code === "forbidden" || error.code === "not_found" ? FRAME_TEXT.fatal[error.code] : null;
-  const text = fatal && demoLink
-    ? { title: DEMO_TEXT.fatalTitle, cause: DEMO_TEXT.fatalBody }
-    : known ?? FRAME_TEXT.fatal.other;
+  // 정해진 원인 문장이 있을 때만 서버 문장을 회색 줄로 덧붙인다(같은 문장을 두 번 쓰지 않는다).
+  const text: { title: string; cause: string; detail: string | null } = fatal && demoLink
+    ? { title: DEMO_TEXT.fatalTitle, cause: DEMO_TEXT.fatalBody, detail: FRAME_TEXT.fatalDetail(error.message) }
+    : known ? { ...known, detail: FRAME_TEXT.fatalDetail(error.message) }
+    : { title: retryableTitle(error), cause: error.message, detail: null };
   const [removed, setRemoved] = useState(false);
   const [retrying, setRetrying] = useState(false);
   return (
@@ -183,7 +193,7 @@ function FatalScreen({ error, token, onRetry }: { error: ApiError; token: string
         headingLevel={1}
         title={text.title}
         cause={text.cause}
-        detail={FRAME_TEXT.fatalDetail(error.message)}
+        detail={text.detail}
         retryable={!fatal}
         retrying={retrying}
         onRetry={() => { setRetrying(true); void onRetry().finally(() => setRetrying(false)); }}

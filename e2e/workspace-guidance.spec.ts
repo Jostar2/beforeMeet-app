@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { cmd, expectNoHorizontalOverflow, getView, openFold, openTab, seedMeeting } from "./helpers";
+import { cmd, expectNoHorizontalOverflow, getView, openFold, openTab, seedMeeting, type Seeded } from "./helpers";
 
 test("좁은 작업공간에서도 직접 진입·화면 축소·다음 행동으로 고른 현재 탭이 온전히 보인다", async ({ page, request }) => {
   const meeting = await seedMeeting(request, "approved");
@@ -144,35 +144,97 @@ test("Slack 수집 알림의 실패와 미전송·성공 결과를 구분한다"
   expect(calls).toBe(3);
 });
 
-test("작업공간 머리는 낮고, 단계와 탭이 한 덩어리로 현재 위치를 보인다(ui-rules 10절)", async ({ page, request }) => {
-  const meeting = await seedMeeting(request, "approved");
-  const rail = page.getByRole("tablist", { name: "회의 작업공간", exact: true });
-  const stages = page.getByRole("navigation", { name: "회의 진행 단계", exact: true });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  for (const tab of ["overview", "brief", "decisions"] as const) {
-    await page.goto(`${meeting.organizer.link}?tab=${tab}`);
-    await expect(rail.locator(`#ws-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
-    // 화면 위(테스트 모드 띠 1개 포함)부터 탭 줄 아래까지 220px 이하. 회의 제목은 문서 제목(20px), 화면의 큰 문장은 탭 머리 하나.
-    const bottom = await rail.evaluate((el) => el.getBoundingClientRect().bottom);
-    expect(bottom, `${tab}: 머리 높이(탭 아래 ${Math.round(bottom)}px)`).toBeLessThanOrEqual(220);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "20px");
-  }
-  // 넓은 화면: 단계 버튼이 자기 탭들 위에 걸친다(결정 단계 = 결정 탭, 비교 단계 = 사례부터 브리프까지).
-  const box = async (loc: ReturnType<typeof page.locator>) => (await loc.boundingBox())!;
-  const decide = await box(stages.getByRole("button", { name: /결정/ }));
-  const decisionsTab = await box(rail.locator("#ws-tab-decisions"));
-  expect(Math.abs(decide.x - decisionsTab.x), "결정 단계와 결정 탭의 왼쪽이 맞는다").toBeLessThanOrEqual(1);
-  const compare = await box(stages.getByRole("button", { name: /비교/ }));
-  const casesTab = await box(rail.locator("#ws-tab-cases"));
-  const briefTab = await box(rail.locator("#ws-tab-brief"));
-  expect(Math.abs(compare.x - casesTab.x), "비교 단계는 사례 탭에서 시작한다").toBeLessThanOrEqual(1);
-  expect(Math.abs(compare.x + compare.width - (briefTab.x + briefTab.width)), "비교 단계는 브리프 탭에서 끝난다").toBeLessThanOrEqual(1);
-  // 현재 탭(결정)이 속한 단계만 현재 단계로 표시된다.
-  await expect(stages.locator('[aria-current="step"]')).toHaveCount(1);
-  await expect(stages.locator('[aria-current="step"]')).toContainText("결정");
-  await expectNoHorizontalOverflow(page, "1440px 머리");
-  // 좁은 화면: 단계는 탭 위 한 줄, 탭 줄만 가로로 넘긴다.
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expectNoHorizontalOverflow(page, "390px 머리");
-  await expect(rail.locator("#ws-tab-decisions")).toBeVisible();
+// 머리 두 테스트는 회의를 읽기만 하므로 회의 하나를 같이 쓴다(e2e 서버의 회의 만들기 한도: 시간당 30개).
+test.describe("작업공간 머리", () => {
+  let meeting: Seeded;
+  test.beforeAll(async ({ playwright }, info) => {
+    const api = await playwright.request.newContext({ baseURL: info.project.use.baseURL });
+    meeting = await seedMeeting(api, "approved");
+    await api.dispose();
+  });
+
+  test("한 줄 제목이면 탭 아래까지 220px 이하이고, 단계와 탭이 한 덩어리로 현재 위치를 보인다(ui-rules 11절)", async ({ page }) => {
+    const rail = page.getByRole("tablist", { name: "회의 작업공간", exact: true });
+    const stages = page.getByRole("navigation", { name: "회의 진행 단계", exact: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const tab of ["overview", "brief", "decisions"] as const) {
+      await page.goto(`${meeting.organizer.link}?tab=${tab}`);
+      await expect(rail.locator(`#ws-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
+      // 씨앗 회의의 제목은 한 줄이다. 화면 위(테스트 모드 띠 1개 포함)부터 탭 줄 아래까지 220px 이하. 회의 제목은 문서 제목(20px).
+      const bottom = await rail.evaluate((el) => el.getBoundingClientRect().bottom);
+      expect(bottom, `${tab}: 머리 높이(탭 아래 ${Math.round(bottom)}px)`).toBeLessThanOrEqual(220);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "20px");
+    }
+    // 탭 간격은 고르다(단계 표시가 탭 칸을 넓히지 않는다). 선택된 탭도 글자 폭 그대로라 간격이 같다.
+    const gaps = await rail.evaluate((el) => {
+      const tabs = [...el.querySelectorAll<HTMLElement>('[role="tab"]')].map((t) => t.getBoundingClientRect());
+      return tabs.slice(1).map((r, i) => Math.round(r.left - tabs[i].right));
+    });
+    expect(Math.max(...gaps) - Math.min(...gaps), `탭 사이 간격이 고르다: ${gaps.join(", ")}`).toBeLessThanOrEqual(1);
+    // 넓은 화면: 단계 버튼이 자기 탭들 위에 걸친다(준비 = 개요·내 입장, 비교 = 사례~브리프, 결정 = 결정).
+    const box = async (loc: ReturnType<typeof page.locator>) => (await loc.boundingBox())!;
+    const decide = await box(stages.getByRole("button", { name: /결정/ }));
+    const decisionsTab = await box(rail.locator("#ws-tab-decisions"));
+    expect(Math.abs(decide.x - decisionsTab.x), "결정 단계와 결정 탭의 왼쪽이 맞는다").toBeLessThanOrEqual(1);
+    const compare = await box(stages.getByRole("button", { name: /비교/ }));
+    const casesTab = await box(rail.locator("#ws-tab-cases"));
+    const briefTab = await box(rail.locator("#ws-tab-brief"));
+    expect(Math.abs(compare.x - casesTab.x), "비교 단계는 사례 탭에서 시작한다").toBeLessThanOrEqual(1);
+    expect(Math.abs(compare.x + compare.width - (briefTab.x + briefTab.width)), "비교 단계는 브리프 탭에서 끝난다").toBeLessThanOrEqual(1);
+    // 현재 탭(결정)이 속한 단계만 현재 단계로 표시된다.
+    await expect(stages.locator('[aria-current="step"]')).toHaveCount(1);
+    await expect(stages.locator('[aria-current="step"]')).toContainText("결정");
+    await expectNoHorizontalOverflow(page, "1440px 머리");
+
+    // 701~1099px(예: 900px): 단계 줄은 한 줄이고, 개요에서도 세 단계의 진행 수가 모두 보인다.
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.goto(meeting.organizer.link);
+    for (const detail of [/^입장 \d+\/\d+$/, /^(브리프 v\d+|갈린 지점 확인)$/, /^승인 \d+\/\d+$/]) {
+      await expect(stages.getByText(detail), `900px 진행 수 ${detail}`).toBeVisible();
+    }
+    await expectNoHorizontalOverflow(page, "900px 머리");
+
+    // 좁은 화면: 메타·목적은 "회의 정보" 한 줄로 접히고(누르면 펼침) AI 기본법 안내는 보인다. 첫 화면에 탭 머리 큰 문장과 다음 행동이 함께 있다.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(meeting.organizer.link);
+    const lead = page.locator("#overview-todos");
+    await expect(lead.getByRole("heading", { level: 2 })).toBeInViewport();
+    await expect(lead.getByRole("button").first()).toBeInViewport();
+    const head = page.locator("main header").first();
+    await expect(head.getByText("생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다", { exact: true }).filter({ visible: true })).toHaveCount(1);
+    const toggle = head.getByRole("button", { name: "회의 정보", exact: true });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(head.getByText(/^목적 \S/)).toBeHidden();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(head.getByText(/^목적 \S/)).toBeVisible();
+    await expectNoHorizontalOverflow(page, "390px 머리");
+    await expect(rail.locator("#ws-tab-decisions")).toBeVisible();
+  });
+
+  test("두 줄 제목(긴 제목)에서도 제목·메타·동작·단계·탭이 겹치거나 넘치지 않는다", async ({ page }) => {
+    const long = "[합성] 결제 응답이 늦거나 실패했을 때 사용자에게 보이는 화면과 다시 결제 동작, 고객 안내 문구, 운영 알림 기준을 출시 전에 하나로 맞추는 회의";
+    await page.route("**/api/view", async (route) => {
+      const res = await route.fetch();
+      const body = await res.json() as { view?: { meeting?: { title?: string } } };
+      if (body.view?.meeting) body.view.meeting.title = long;
+      await route.fulfill({ response: res, json: body });
+    });
+    const rail = page.getByRole("tablist", { name: "회의 작업공간", exact: true });
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(meeting.organizer.link);
+      const h1 = page.getByRole("heading", { level: 1, name: long });
+      await expect(h1).toBeVisible();
+      const t = (await h1.boundingBox())!;
+      expect(t.height, `${width}px: 제목이 두 줄 이상으로 줄을 바꾼다`).toBeGreaterThan(30);
+      const menu = (await page.getByRole("button", { name: "회의 동작" }).boundingBox())!;
+      expect(t.x + t.width, `${width}px: 제목이 ⋯ 메뉴와 겹치지 않는다`).toBeLessThanOrEqual(menu.x + 1);
+      const tabs = (await rail.boundingBox())!;
+      const law = (await page.locator("main header").first().getByText("생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다", { exact: true }).filter({ visible: true }).boundingBox())!;
+      expect(law.y, `${width}px: 메타 줄은 제목 아래`).toBeGreaterThanOrEqual(t.y + t.height - 1);
+      expect(tabs.y, `${width}px: 탭 줄은 머리 아래`).toBeGreaterThanOrEqual(law.y + law.height - 1);
+      await expectNoHorizontalOverflow(page, `${width}px 두 줄 제목`);
+    }
+  });
 });

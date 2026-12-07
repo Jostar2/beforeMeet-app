@@ -8,7 +8,7 @@
 //   --screens  쉼표로 나눈 화면 이름 접두(예: org-approved-brief, par-, empty). 없으면 전체.
 //   --no-build 이미 있는 .next-audit 빌드를 쓴다(없으면 빌드한다).
 //   --dist     빌드 폴더(기본 .next-audit, .next-<이름> 꼴만).
-//   --port     감사용 서버 포트(기본 3390). 이미 쓰이고 있으면 멈춘다(다른 서버에 붙지 않게).
+//   --port     감사용 서버 포트(기본 3390, BM_E2E_PORT가 있으면 그 값 + 370: 3020→3390, 3021→3391). 이미 쓰이고 있으면 멈춘다(다른 서버에 붙지 않게).
 //   --out      결과 상위 폴더(기본 ui-audit/results).
 //   --rea      REA(rea inspect-web-page)가 있으면 화면마다 접근성 트리 요약을 붙인다.
 //
@@ -28,8 +28,18 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let DIST = ".next-audit"; // --dist로 바꾼다(여러 사람이 동시에 돌릴 때 빌드가 겹치지 않게).
 
 // ── 옵션 ──────────────────────────────────────────────────
+// 여러 작업 사본에서 함께 돌릴 때 e2e 포트(BM_E2E_PORT, playwright.config.ts)에 맞춰 감사 포트도 나눈다.
+// e2e와 같은 포트를 쓰지 않도록 370을 더한다(기본 e2e 3020 → 감사 3390, 지금까지의 기본값과 같다).
+function defaultPort() {
+  const raw = process.env.BM_E2E_PORT;
+  if (!raw) return 3390;
+  const e2e = Number(raw);
+  if (!Number.isInteger(e2e) || e2e < 1024 || e2e > 65535 - 370) throw new Error(`BM_E2E_PORT는 1024~${65535 - 370} 정수여야 합니다: ${raw}`);
+  return e2e + 370;
+}
+
 function parseArgs(argv) {
-  const o = { screens: null, build: true, port: 3390, out: "ui-audit/results", rea: false, dist: ".next-audit" };
+  const o = { screens: null, build: true, port: null, out: "ui-audit/results", rea: false, dist: ".next-audit" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => {
@@ -47,6 +57,7 @@ function parseArgs(argv) {
     else throw new Error(`알 수 없는 옵션: ${a}`);
   }
   if (!/^\.next-[A-Za-z0-9_-]+$/.test(o.dist)) throw new Error("--dist는 .next-<이름> 꼴이어야 합니다(.next는 npm run start가 쓴다).");
+  if (o.port === null) o.port = defaultPort(); // --port가 있으면 BM_E2E_PORT는 보지 않는다
   if (!Number.isInteger(o.port) || o.port < 1024 || o.port > 65535) throw new Error("--port는 1024~65535 정수여야 합니다.");
   return o;
 }
@@ -133,7 +144,7 @@ const pick = (name, prefixes) => !prefixes || prefixes.some((p) => name === p ||
 // ── 브라우저 안 측정(재설계/50_REA_UI/r2_scripts/measure.js를 옮기고 기준 판정에 필요한 값을 더함) ──
 // 상자: 보이는 테두리 3변 이상, 그림자, 또는 부모와 다른 배경 + 모서리 4px 이상(button·input·a·span 제외, 40×24 미만 제외).
 // Label: Label 모듈(.label·.state), 옛 모듈 이름(Badge·StatusLozenge), 또는 생김새(높이 26 이하, 모서리 3 이상, 배경·테두리 있는 14자 이하 span).
-//   Counter(탭 숫자)는 Label이 아니라 뺀다. OriginTag·CitationChip은 이제 상자 없는 글자라 생김새에 걸리지 않으면 세지 않는다.
+//   Counter(탭 숫자)와 RoleToken(역할 머리글자 원)은 Label이 아니라 뺀다. OriginTag·CitationChip은 이제 상자 없는 글자라 생김새에 걸리지 않으면 세지 않는다.
 // 버튼(탭 제외): button·role=button·버튼 모양 링크. 탭, 열린 메뉴 항목, 글자 모양 트리거(List 행 제목, Collapsible 줄, CitationChip)는 뺀다.
 //   뺀 트리거 수는 textTriggersInFold로 따로 남긴다. 같은 이름 버튼 검사에는 탭만 빼고 모두 넣는다.
 function measurePage(clipH) {
@@ -209,7 +220,8 @@ function measurePage(clipH) {
 
   // Label
   const isLabelMod = (m) => /^(Label\.(label|state)|Badge\.badge|StatusLozenge\.)/.test(m) || /\.(badge|chip|tag|pill|lozenge)$/i.test(m);
-  const notLabel = (el) => mods(el).some((m) => /^(Counter\.|Tabs\.|List\.|Collapsible\.|CitationChip\.|OriginTag\.|KeyHint\.)/.test(m)) || el.classList.contains("sr-only");
+  // RoleToken(역할 머리글자 원)은 상태가 아니라 사람 표식이라 Label로 세지 않는다(ui-rules 10절).
+  const notLabel = (el) => mods(el).some((m) => /^(Counter\.|Tabs\.|List\.|Collapsible\.|CitationChip\.|OriginTag\.|KeyHint\.|RoleToken\.)/.test(m)) || el.classList.contains("sr-only");
   const labelsAll = all.filter((el) => {
     if (!isVis(el) || notLabel(el)) return false;
     if (mods(el).some(isLabelMod)) return true;

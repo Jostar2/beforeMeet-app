@@ -45,18 +45,20 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
 
   const people = peopleOf(view);
   const decided = agenda.filter((a) => view.decisions.some((d) => d.agendaId === a.id && d.status === "approved")).length;
-  const mine = agenda.filter((a) => a.ownerId === meId).length;
+  // 내가 결정권자인데 아직 승인되지 않은 안건
+  const myOpen = agenda.filter((a) => a.ownerId === meId && !view.decisions.some((d) => d.agendaId === a.id && d.status === "approved")).length;
 
   return (
     <DocColumn className={styles.tab}>
-      {/* 탭 머리: 이 화면에서 가장 큰 글자는 결정 문장이라 머리 문장은 20/700(StageLead section). */}
+      {/* 탭 머리: 이 화면에서 가장 큰 글자는 결정 문장이라 머리 문장은 20/700(StageLead section).
+          승인 수는 단계 줄("결정 승인 n/m") 한 곳에서만 말한다. 머리 문장은 지금 누가 무엇을 할 차례인지. */}
       <StageLead
         id="decisions-lead"
         size="section"
-        eyebrow={["안건별 결정", `승인 ${decided}/${agenda.length}`, mine > 0 ? `내가 결정권자인 안건 ${mine}개` : null].filter(Boolean).join(" · ")}
+        eyebrow="안건별 결정"
         title={decided === agenda.length ? "모든 안건을 결정했습니다"
-          : decided > 0 ? `안건 ${agenda.length}개 중 ${decided}개를 결정했습니다`
-          : mine > 0 ? `내가 결정권자인 안건이 ${mine}개 있습니다` : "아직 승인된 결정이 없습니다"}
+          : myOpen > 0 ? "내가 승인할 결정이 남았습니다"
+          : "결정권자의 승인을 기다리는 안건이 있습니다"}
         description="AI는 초안까지 쓰고, 확정은 결정권자가 승인으로 합니다."
       />
       {agenda.map((a) => (

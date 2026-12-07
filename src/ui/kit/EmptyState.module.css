@@ -1,4 +1,4 @@
-/* 빈 상태: 상자·점선·면 없이 선형 아이콘 + 문장 + 다음 행동 하나(ui-rules 10절). */
+/* 빈 상태: 상자·점선·면 없이 선형 아이콘 + 문장 + 다음 행동 하나(ui-rules 11절). */
 .empty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); min-width: 0; padding: var(--space-5) 0; }
 .icon { display: inline-flex; align-self: flex-start; align-items: center; justify-content: center; flex: 0 0 24px; height: 24px; color: var(--muted); }
 .text { display: grid; gap: 2px; flex: 1 1 240px; min-width: 0; max-width: 68ch; }

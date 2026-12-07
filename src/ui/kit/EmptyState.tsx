@@ -1,4 +1,4 @@
-// 쓰임새: 영역이 비었을 때 한 문장 + 행동 하나. 상자·점선 없이(ui-rules 1절, 10절 상태 4종의 "빈 상태").
+// 쓰임새: 영역이 비었을 때 한 문장 + 행동 하나. 상자·점선 없이(ui-rules 1절, 11절 상태 4종의 "빈 상태").
 // 첫 사용·검색 결과 없음·아직 오지 않은 단계를 구분해 문장을 고르고, 다음 행동이 있으면 action에 하나만 둔다.
 import type { ReactNode } from "react";
 import { Inbox } from "lucide-react";
