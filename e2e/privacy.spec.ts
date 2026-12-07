@@ -2,7 +2,7 @@
 // 참석자마다 작업물에 고유 표식을 붙여 넣고, 다른 참석자 페이지의 page.content()와 그 페이지가 받은
 // 모든 /api/* 응답 본문에 표식이 없는지 본다. 제출 전·후, 공개 전·후, 판례 뒤.
 // 같은 검사에서 본인 화면에는 표식이 있는지도 본다(검사가 헛돌지 않게).
-import { expect, test, type Browser, type Page, type Response } from "@playwright/test";
+import { expect, test, type Browser, type Page, type Request, type Response, type Route } from "@playwright/test";
 import { call, cmd, confirmAiRun, getView, issuedPeople, waitRun } from "./helpers";
 
 const RUN = Date.now().toString(36);
@@ -23,20 +23,55 @@ interface Person {
   answer: string; // 공개 전 답
 }
 
-/** 페이지가 받은 /api/* 응답 본문을 모은다. */
+const isApi = (url: string | URL) => new URL(url).pathname.startsWith("/api/");
+
+/**
+ * 페이지가 보낸 /api/* 요청을 가로채, 응답 본문을 테스트 쪽에서 먼저 받아(route.fetch) 기록한 뒤 페이지에 그대로 넘긴다.
+ * 응답 이벤트에서 본문을 나중에 읽으면 탭 이동(page.goto)과 겨룬다: 이동 직전에 이전 문서가 보낸 폴링 응답은
+ * 문서가 바뀌면 브라우저가 본문을 버려 읽기가 끝나지 않았다(main CI 47630502453). 이 방식은 문서 수명과 상관없이 본문을 갖는다.
+ * 엄격함은 그대로다: 본문을 받지 못한 요청이 있으면, 또는 페이지가 받은 /api 응답 중 기록되지 않은 것이 있으면 drain이 실패한다.
+ */
 class Watch {
   private pending: Promise<{ url: string; body: string } | null>[] = [];
-  constructor(page: Page) {
+  private recorded = new WeakSet<Request>();
+  private unrecorded: string[] = [];
+
+  static async attach(page: Page): Promise<Watch> {
+    const watch = new Watch();
+    await page.route(isApi, (route) => { watch.pending.push(watch.record(route)); });
+    // 대조: 페이지가 실제로 받은 /api 응답은 모두 위 가로채기를 거쳐 기록돼 있어야 한다.
     page.on("response", (res: Response) => {
-      if (!new URL(res.url()).pathname.startsWith("/api/")) return;
-      this.pending.push(res.text().then((body) => ({ url: res.url(), body }), () => null));
+      if (isApi(res.url()) && !watch.recorded.has(res.request())) watch.unrecorded.push(res.url());
     });
+    return watch;
   }
+
+  private async record(route: Route): Promise<{ url: string; body: string } | null> {
+    const req = route.request();
+    this.recorded.add(req);
+    let response;
+    let body: string;
+    try {
+      response = await route.fetch();
+      body = await response.text();
+    } catch {
+      // 본문을 받지 못했다: 기록은 null(drain이 실패한다). 페이지 요청은 실패로 끝낸다.
+      await route.abort().catch(() => undefined);
+      return null;
+    }
+    // 본문은 이미 기록 대상이다. 그 사이 페이지가 다른 문서로 옮겨 요청이 취소됐으면 넘길 곳이 없을 뿐이다.
+    await route.fulfill({ response }).catch(() => undefined);
+    return { url: req.url(), body };
+  }
+
   async drain(): Promise<{ url: string; body: string }[]> {
     const list = this.pending;
     this.pending = [];
     const got = await Promise.all(list);
     expect(got.filter((x) => x === null), "읽지 못한 /api 응답").toEqual([]);
+    const unrecorded = this.unrecorded;
+    this.unrecorded = [];
+    expect(unrecorded, "가로채기 없이 받은 /api 응답").toEqual([]);
     return got as { url: string; body: string }[];
   }
 }
@@ -82,7 +117,7 @@ async function newPerson(browser: Browser, base: Omit<Person, "page" | "watch" |
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
   return {
-    ...base, page, watch: new Watch(page),
+    ...base, page, watch: await Watch.attach(page),
     art: `${mark("ART", base.key)} 결제 실패 때 이 역할이 먼저 보는 조건이다.`,
     artTail: `${mark("TAIL", base.key)} 내부 메모, 인용되지 않는 줄.`,
     file: `memo-${mark("FILE", base.key)}.md`,
