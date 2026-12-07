@@ -39,7 +39,8 @@ export function OpenRoles({ view, send, c, onRevealed }: { view: MeetingView; se
   );
 }
 
-export function RevealedRoles({ view, c, splits }: { view: MeetingView; c: CaseView; splits: readonly Divergence[] }) {
+/** unveil: 공개 순간 그 한 번(가려져 있던 남의 답 카드만 가림이 걷힌다. 내 카드는 이미 보이던 것이라 그대로). */
+export function RevealedRoles({ view, c, splits, unveil = false }: { view: MeetingView; c: CaseView; splits: readonly Divergence[]; unveil?: boolean }) {
   const me = view.me.participantId;
   const columns = answerColumns(c);
   const ids = roleOrder(view, columns.map((x) => x.participantId), me);
@@ -53,7 +54,7 @@ export function RevealedRoles({ view, c, splits }: { view: MeetingView; c: CaseV
         if (!answer) return <RoleCard key={id} {...base} state={id === me ? "mine" : "pending"} footer={missing ? CASE_CARD_TEXT.missing : CASE_CARD_TEXT.noAnswer} />;
         const mark = answerSplitMark(splits, answer);
         return (
-          <RoleCard key={id} {...base} state={id === me ? "mine" : "revealed"} className={mark ? styles.splitCard : undefined}
+          <RoleCard key={id} {...base} state={id === me ? "mine" : "revealed"} unveil={unveil && id !== me} className={mark ? styles.splitCard : undefined}
             mark={mark ? <em className={styles.splitMark} data-split-mark="">{mark}</em> : undefined}>
             <div className={styles.cardBody}>
               <ClampBody who={ROLE_TEXT.tokenLabel(who.roleLabel, who.name)}>

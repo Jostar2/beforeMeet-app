@@ -1,5 +1,6 @@
 "use client";
-// 사례 한 행(목록 안): 접힌 줄은 질문 + 메타 한 줄 + 오른쪽 상태 1개. 펼치면 상황 전문, 내 답 양식 또는 공개된 답 비교표.
+// 사례 한 행(목록 안): 접힌 줄은 질문 + 메타 한 줄(상황 앞부분) + 오른쪽 상태 1개. 펼치면 질문 바로 아래 역할 카드 줄(공개 전: 잠김·아직·내 답 칸,
+// 공개 뒤: 역할별 답)이 먼저 오고, 상황 전문·판별 이유는 그 아래 한 덩어리(펼친 줄의 메타에서는 상황 앞부분을 빼서 겹치지 않게).
 // 여는 사람 도구(편집·삭제·강제 공개·이미 맞음)는 펼친 행의 ⋯ 메뉴. 대화상자(열기·강제 공개·삭제)는 안건이 하나씩 그린다.
 import { useId, useState } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
@@ -24,6 +25,9 @@ import { Note } from "./Note";
 import { RevealedAnswers } from "./RevealedAnswers";
 import { LockDots } from "./LockBoard";
 import { notTargetReason, unsubmittedParticipants } from "../lock";
+
+/** 움직임 줄이기(브라우저 설정). 서버 렌더에서는 false. */
+const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export type CaseDialog = "open" | "reveal" | "delete";
 
@@ -59,8 +63,14 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const refocus = useRefocusWhenLost();
   const isTarget = c.answerTargets.includes(me);
   const progress = submittedCount(c);
-  // 이 행이 잠긴(공개 전) 상태로 처음 그려졌는지. 그 뒤 공개되면 공개 순간을 이 화면에서 본 것이다(전환 한 번).
-  const [lockedAtMount] = useState(c.status !== "revealed");
+  // 공개 순간 전환: 이전 렌더가 잠김(open)이고 이번 렌더가 공개(revealed)이며 그때 행이 펼쳐져 있을 때 그 한 번만(렌더 중 상태 조정).
+  // 새로고침·탭 이동·직접 주소로 이미 공개된 것을 처음 그릴 때, 접힌 행이 공개될 때, 움직임 줄이기에서는 재생하지 않는다.
+  const [seenStatus, setSeenStatus] = useState(c.status);
+  const [unveil, setUnveil] = useState<"playing" | "done" | null>(null);
+  if (seenStatus !== c.status) {
+    setSeenStatus(c.status);
+    if (seenStatus === "open" && c.status === "revealed" && open && !prefersReducedMotion()) setUnveil("playing");
+  }
 
   async function mark(outcome: "aligned" | null) {
     setNotice(null);
@@ -72,7 +82,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const splits = c.status === "revealed" ? caseSplits(view, c.id) : [];
   const splitLine = splitSummaryLine(splits);
   const meta = [
-    clip(c.scenario, 32),
+    open ? null : clip(c.scenario, 32), // 펼치면 상황 전문이 본문에 있다
     c.status === "open" ? <span key="lock"><LockDots entries={lock} />제출 {formatRatio(progress.done, progress.total)}</span> : null,
     c.status === "revealed" && c.missingAtReveal.length > 0 ? `미제출 ${c.missingAtReveal.length}명` : null,
     c.status === "draft" ? <OriginTag key="origin" origin={c.origin} /> : null,
@@ -109,24 +119,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
         }
         actions={right ?? undefined}>
         <div className={styles.body}>
-          {editing ? (
-            <div className={styles.editor}>
-              <CaseEditor send={send} agendaId={c.agendaId} existing={c} onCancel={() => setEditing(false)}
-                onDone={() => { setEditing(false); setNotice("초안을 고쳤습니다."); }} />
-            </div>
-          ) : (
-            <dl className={styles.facts}>
-              <div className={styles.fact}><dt>상황</dt><dd>{c.scenario}</dd></div>
-              {c.rationale ? <div className={styles.fact}><dt>판별 이유</dt><dd className={styles.reason}>{c.rationale}</dd></div> : null}
-            </dl>
-          )}
-          {!c.discriminating && org && c.status === "draft" ? <p className={styles.muted}>판별력 낮음: 역할마다 답이 비슷하게 나올 수 있습니다. 상황을 더 구체적으로 고치거나 지우세요.</p> : null}
-
-          <div aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
-          {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
-
-          {c.status === "draft" && org && c.predicted && c.predicted.length > 0 ? <Predicted view={view} c={c} /> : null}
-
+          {/* 공개 전·뒤의 역할 카드 줄이 질문 바로 아래(이 사례의 주인공). 초안·편집 중에는 카드 줄이 없다. */}
           {c.status === "open" ? (
             <>
               <OpenRoles view={view} send={send} c={c} onRevealed={(message) => {
@@ -137,8 +130,26 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
               {isTarget ? null : <p className={styles.muted}>{notTargetReason(c, view.participants.find((p) => p.id === me)?.submittedAt ?? null, view.timeline)}</p>}
             </>
           ) : null}
+          {c.status === "revealed" ? <RevealedAnswers view={view} c={c} titleHidden unveil={unveil} onUnveilEnd={() => setUnveil("done")} /> : null}
 
-          {c.status === "revealed" ? <RevealedAnswers view={view} c={c} revealMoment={lockedAtMount} /> : null}
+          <div aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
+          {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
+
+          {editing ? (
+            <div className={styles.editor}>
+              <CaseEditor send={send} agendaId={c.agendaId} existing={c} onCancel={() => setEditing(false)}
+                onDone={() => { setEditing(false); setNotice("초안을 고쳤습니다."); }} />
+            </div>
+          ) : (
+            // 상황 전문·판별 이유는 카드 줄 아래 한 덩어리(초안은 카드 줄이 없어 맨 위).
+            <dl className={[styles.facts, c.status === "draft" ? "" : styles.factsAfter].filter(Boolean).join(" ")}>
+              <div className={styles.fact}><dt>상황</dt><dd>{c.scenario}</dd></div>
+              {c.rationale ? <div className={styles.fact}><dt>판별 이유</dt><dd className={styles.reason}>{c.rationale}</dd></div> : null}
+            </dl>
+          )}
+          {!c.discriminating && org && c.status === "draft" ? <p className={styles.muted}>판별력 낮음: 역할마다 답이 비슷하게 나올 수 있습니다. 상황을 더 구체적으로 고치거나 지우세요.</p> : null}
+
+          {c.status === "draft" && org && c.predicted && c.predicted.length > 0 ? <Predicted view={view} c={c} /> : null}
 
           {org && !editing && (tools.length > 0 || c.status === "draft") ? (
             <div className={styles.actions}>

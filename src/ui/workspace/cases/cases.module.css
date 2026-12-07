@@ -37,6 +37,10 @@
 /* 펼친 사례(목록 안: 여백과 구분선만) */
 .body { display: grid; gap: var(--space-4); min-width: 0; padding-bottom: var(--space-2); }
 .facts { display: grid; gap: var(--space-2); margin: 0; }
+/* 카드 줄 아래의 상황·판별 이유 한 덩어리(구분선 하나) */
+.factsAfter { padding-top: var(--space-3); border-top: 1px solid var(--line-subtle); }
+/* 사례 행의 공개된 답(제목 줄 없이 질문 바로 아래): 갈린 지점 요지 → 카드 줄 */
+.revealed { display: grid; gap: var(--space-2); min-width: 0; }
 .fact { display: grid; gap: 2px; min-width: 0; }
 .fact dt { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
 .fact dd { margin: 0; overflow-wrap: anywhere; }
