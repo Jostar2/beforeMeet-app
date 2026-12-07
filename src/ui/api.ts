@@ -160,6 +160,30 @@ export async function importMeetingJson(bundle: unknown, signal?: AbortSignal): 
   return unwrap<CreatedMeetingResponse>(await request("/api/meetings/import", { method: "POST", body: bundle, signal, admin: true }));
 }
 
+// ── 혼자 체험 ───────────────────────────────────────────
+
+/** GET /api/demo: 혼자 체험을 켰는지(BM_DEMO=0이면 false). 인증 없음. */
+export async function getDemoStatus(signal?: AbortSignal): Promise<boolean> {
+  return unwrap<boolean>(await request("/api/demo", { signal }), "enabled") === true;
+}
+
+export interface CreatedDemoResponse {
+  meetingId: string;
+  /** 방문자 링크 토큰(합성 참석자 링크는 없다). 이 브라우저에 저장한다. */
+  token: string;
+  /** "/p/<token>" */
+  path: string;
+}
+
+/** POST /api/demo: 체험 회의를 하나 만든다. 꺼짐 404, 생성 한도 429(서버 문장 그대로 던진다). */
+export async function createDemo(signal?: AbortSignal): Promise<CreatedDemoResponse> {
+  const body = unwrap<Partial<CreatedDemoResponse>>(await request("/api/demo", { method: "POST", body: {}, signal }));
+  if (typeof body.token !== "string" || typeof body.meetingId !== "string" || typeof body.path !== "string") {
+    throw new ApiError("network", "서버 응답 형식이 맞지 않습니다.", 200);
+  }
+  return { meetingId: body.meetingId, token: body.token, path: body.path };
+}
+
 export async function getView(token: string, signal?: AbortSignal): Promise<MeetingView> {
   return unwrap<MeetingView>(await request("/api/view", { token, signal }), "view");
 }

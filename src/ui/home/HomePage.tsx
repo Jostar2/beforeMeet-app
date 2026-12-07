@@ -1,8 +1,8 @@
 "use client";
 // "/" 내 회의. 명세: docs/spec/screens.md "/ 내 회의". 서버에 회의 목록 API가 없어 이 브라우저에 저장된 링크로 그린다.
-// 처음 방문하면 시작 방법을, 저장된 회의가 있으면 현재 상태와 다음 행동을 먼저 보여 준다.
+// 처음 방문하면(또는 저장된 것이 체험 회의뿐이면) 소개 면과 시작 행동을, 실제 회의가 저장돼 있으면 현재 상태와 다음 행동을 먼저 보여 준다.
+// 서버가 혼자 체험을 켰으면 소개 면의 주 행동은 "혼자 체험해 보기"(이 브라우저에 하던 체험이 있으면 "이어서 하기")다.
 import Link from "next/link";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CalendarDays, CheckCheck, FileText, Link2, MessageSquare, Plus, ShieldCheck, Upload, Users } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from "react";
@@ -19,11 +19,16 @@ import { TextField } from "../kit/Field";
 import { Label } from "../kit/Label";
 import { Overflow } from "../kit/Overflow";
 import { PageHeader } from "../kit/PageHeader";
-import { refreshLinkMeta, removeLink, saveLink, useSavedLinks, type SavedLink } from "../store";
+import { refreshLinkMeta, removeLink, saveLink, useDemoAvailability, useSavedLinks, type SavedLink } from "../store";
+import { DEMO_TEXT } from "../labels";
+import { savedDemoState } from "../demo/model";
 import buttonStyles from "../kit/Button.module.css";
+import { DemoActions, DemoHeaderAction, useDemoEntry, type DemoEntryState } from "./DemoEntry";
+import { ProductPreview } from "./ProductPreview";
 import styles from "./Home.module.css";
 
 const primaryLink = [buttonStyles.button, buttonStyles.primary].join(" ");
+const ghostLink = [buttonStyles.button, buttonStyles.ghost, styles.textAction].join(" ");
 
 const noop = () => () => {};
 /** 첫 hydration이 끝났는지. 저장된 링크는 브라우저에만 있어서, 그 전에는 빈 상태 문장을 보이지 않는다. */
@@ -32,6 +37,11 @@ const useHydrated = () => useSyncExternalStore(noop, () => true, () => false);
 export function HomePage() {
   const links = useSavedLinks();
   const hydrated = useHydrated();
+  const availability = useDemoAvailability();
+  const demo = useDemoEntry(availability, links);
+  // 체험 회의만 저장돼 있으면 아직 실제 회의가 없는 사람이다: 소개 면을 그대로 두고 그 아래에 저장된 체험을 보인다.
+  const demoOnly = links.every((link) => !!link.demoExpiresAt);
+  const ready = hydrated && !(demoOnly && availability === "loading");
   const [removing, setRemoving] = useState<SavedLink | null>(null);
   const headingRef = useRef<HTMLSpanElement>(null);
   const meetingLinks = useRef(new Map<string, HTMLAnchorElement>());
@@ -69,30 +79,39 @@ export function HomePage() {
         eyebrow="나의 워크스페이스"
         meta={<p className={styles.headerNote}>각자의 생각을 모아, 함께 결정할 일을 준비하세요.</p>}
         divider={false}
-        actions={hydrated && links.length > 0 ? <Link href="/new" className={primaryLink}><Plus size={18} aria-hidden="true" />새 회의 만들기</Link> : undefined}
+        actions={ready && !demoOnly ? (
+          <div className={styles.headerActions}>
+            <DemoHeaderAction state={demo} />
+            <Link href="/new" className={primaryLink}><Plus size={18} aria-hidden="true" />새 회의 만들기</Link>
+          </div>
+        ) : undefined}
       />
 
       <div className={styles.body}>
-        {!hydrated ? (
-          <div className={styles.loading} role="status">저장된 회의를 불러오는 중…</div>
-        ) : links.length === 0 ? (
-          <Welcome />
+        {!ready ? (
+          <WelcomeSkeleton />
         ) : (
-          <section aria-labelledby="saved-meetings-heading" className={styles.meetings}>
-            <div className={styles.sectionHeading}>
-              <h2 id="saved-meetings-heading">이어서 준비하기 <span className={styles.count}>{links.length}</span></h2>
-              <p>이 브라우저에 저장된 회의</p>
-            </div>
-            <ul className={styles.meetingList} aria-label="이 브라우저에 저장된 회의">
-              {links.map((link, i) => <SavedRow key={link.token} link={link} index={i} onRemove={() => setRemoving(link)} titleElement={(element) => {
-                if (element) meetingLinks.current.set(link.token, element);
-                else meetingLinks.current.delete(link.token);
-              }} />)}
-            </ul>
-          </section>
+          <>
+            {demoOnly ? <WelcomeHero demo={demo} joinOpen={links.length === 0} /> : null}
+            {links.length > 0 ? (
+              <section aria-labelledby="saved-meetings-heading" className={styles.meetings}>
+                <div className={styles.sectionHeading}>
+                  <h2 id="saved-meetings-heading">이어서 준비하기 <span className={styles.count}>{links.length}</span></h2>
+                  <p>이 브라우저에 저장된 회의</p>
+                </div>
+                <ul className={styles.meetingList} aria-label="이 브라우저에 저장된 회의">
+                  {links.map((link, i) => <SavedRow key={link.token} link={link} index={i} onRemove={() => setRemoving(link)} titleElement={(element) => {
+                    if (element) meetingLinks.current.set(link.token, element);
+                    else meetingLinks.current.delete(link.token);
+                  }} />)}
+                </ul>
+              </section>
+            ) : null}
+            {demoOnly ? <Workflow /> : null}
+          </>
         )}
-        {hydrated ? <OpenByLink folded={links.length > 0} /> : null}
-        {hydrated ? <RestoreMeetingJson /> : null}
+        {ready ? <OpenByLink folded={links.length > 0} /> : null}
+        {ready ? <RestoreMeetingJson /> : null}
         <p className={styles.aiLawNotice}>생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>
       </div>
 
@@ -114,37 +133,56 @@ export function HomePage() {
   );
 }
 
-function Welcome() {
+/** 불러오는 중: 소개 면과 같은 자리·높이를 잡아 둔다(그려진 뒤 배치가 튀지 않게). */
+function WelcomeSkeleton() {
   return (
-    <>
-      <section className={styles.welcome} aria-labelledby="welcome-heading">
-        <div className={styles.welcomeMain}>
-          <p className={styles.welcomeEyebrow}><span aria-hidden="true" />회의 전에 만드는 차이</p>
-          <h2 id="welcome-heading">생각은 각자.<br /><span>결정은 함께.</span></h2>
-          <p className={styles.welcomeDescription}>흩어진 자료가 명확한 안건으로.<br />서로의 생각이 함께 결정할 준비로.</p>
-          <div className={styles.welcomeActions}>
-            <Link href="/new" className={primaryLink}>새 회의 만들기<ArrowRight size={18} aria-hidden="true" /></Link>
-            <Button variant="ghost" icon={<Link2 size={17} aria-hidden="true" />} onClick={() => document.getElementById("join-link")?.focus()}>초대 링크로 참여</Button>
-          </div>
-          <p className={styles.welcomeHint}><ShieldCheck size={14} aria-hidden="true" />내 자료는 비공개, 확인한 내용만 공유</p>
-        </div>
-        <div className={styles.welcomeArt} aria-hidden="true">
-          <Image src="/images/conversation-still-life.webp" alt="" width={1536} height={1024} sizes="(max-width: 700px) 90vw, 45vw" preload />
-          <div className={styles.artCaption}><span />서로 다른 생각, 하나의 출발점</div>
-        </div>
-      </section>
-      <section className={styles.workflow} aria-labelledby="workflow-heading">
-        <div className={styles.workflowHeading}>
-          <h2 id="workflow-heading">좋은 결정을 위한 세 단계</h2>
-          <span>이렇게 함께 준비해요</span>
-        </div>
-        <ol className={styles.steps}>
-          <li><div className={styles.stepTop}><FileText size={20} aria-hidden="true" /><span>01</span></div><h3>자료에서 맥락을 찾고</h3><p>자료를 넣어 안건 초안을 만들고,<br />{" "}공유할 내 입장을 직접 확인해요.</p><span className={styles.stepLabel}>준비</span></li>
-          <li><div className={styles.stepTop}><MessageSquare size={20} aria-hidden="true" /><span>02</span></div><h3>서로의 생각을 비교하고</h3><p>같은 생각과 갈린 지점을 모아,<br />{" "}회의에서 정할 일을 분명히 해요.</p><span className={styles.stepLabel}>비교</span></li>
-          <li><div className={styles.stepTop}><CheckCheck size={20} aria-hidden="true" /><span>03</span></div><h3>결정의 이유를 남기세요</h3><p>함께 내린 결정과 이유가<br />{" "}다음 작업의 기준으로 이어져요.</p><span className={styles.stepLabel}>결정</span></li>
-        </ol>
-      </section>
-    </>
+    <div className={styles.welcomeSkeleton} role="status">
+      <span className={styles.skeletonText}>저장된 회의를 불러오는 중…</span>
+    </div>
+  );
+}
+
+/**
+ * 첫 방문 소개 면: 핵심 문장 → 주 행동(혼자 체험, 서버가 껐으면 새 회의 만들기) → 보조 행동 → 한 줄 안내 | 제품 미리보기(합성 예시).
+ * joinOpen: 아래 "초대 링크로 참여" 입력이 펼쳐져 있는지(그때만 이 면의 참여 버튼이 그 입력으로 옮긴다).
+ */
+function WelcomeHero({ demo, joinOpen }: { demo: DemoEntryState; joinOpen: boolean }) {
+  const withDemo = demo.action !== null;
+  const newMeeting = <Link href="/new" className={withDemo ? ghostLink : primaryLink}>새 회의 만들기{withDemo ? null : <ArrowRight size={18} aria-hidden="true" />}</Link>;
+  const join = joinOpen
+    ? <Button variant="ghost" className={styles.textAction} icon={<Link2 size={17} aria-hidden="true" />} onClick={() => document.getElementById("join-link")?.focus()}>초대 링크로 참여</Button>
+    : null;
+  return (
+    <section className={styles.welcome} aria-labelledby="welcome-heading">
+      <div className={styles.welcomeMain}>
+        <p className={styles.welcomeEyebrow}><span aria-hidden="true" />{DEMO_TEXT.homeEyebrow}</p>
+        <h2 id="welcome-heading">{DEMO_TEXT.homeHeading[0]}<br /><span>{DEMO_TEXT.homeHeading[1]}</span></h2>
+        <p className={styles.welcomeDescription}>{DEMO_TEXT.homeDescription}</p>
+        {withDemo ? <DemoActions state={demo} secondary={<>{newMeeting}{join}</>} /> : (
+          <>
+            <div className={styles.welcomeActions}>{newMeeting}{join}</div>
+            <p className={styles.welcomeHint}><ShieldCheck size={14} aria-hidden="true" />내 자료는 비공개, 확인한 내용만 공유</p>
+          </>
+        )}
+      </div>
+      <ProductPreview />
+    </section>
+  );
+}
+
+function Workflow() {
+  return (
+    <section className={styles.workflow} aria-labelledby="workflow-heading">
+      <div className={styles.workflowHeading}>
+        <h2 id="workflow-heading">좋은 결정을 위한 세 단계</h2>
+        <span>이렇게 함께 준비해요</span>
+      </div>
+      <ol className={styles.steps}>
+        <li><div className={styles.stepTop}><FileText size={20} aria-hidden="true" /><span>01</span></div><h3>자료에서 맥락을 찾고</h3><p>자료를 넣어 안건 초안을 만들고,<br />{" "}공유할 내 입장을 직접 확인해요.</p><span className={styles.stepLabel}>준비</span></li>
+        <li><div className={styles.stepTop}><MessageSquare size={20} aria-hidden="true" /><span>02</span></div><h3>서로의 생각을 비교하고</h3><p>같은 생각과 갈린 지점을 모아,<br />{" "}회의에서 정할 일을 분명히 해요.</p><span className={styles.stepLabel}>비교</span></li>
+        <li><div className={styles.stepTop}><CheckCheck size={20} aria-hidden="true" /><span>03</span></div><h3>결정의 이유를 남기세요</h3><p>함께 내린 결정과 이유가<br />{" "}다음 작업의 기준으로 이어져요.</p><span className={styles.stepLabel}>결정</span></li>
+      </ol>
+    </section>
   );
 }
 
@@ -178,6 +216,9 @@ function SavedRow({ link, index, onRemove, titleElement }: { link: SavedLink; in
   const view = state.status === "ok" ? state.view : null;
   const title = view?.meeting.title ?? link.title;
   const todoCount = view?.todos.length ?? 0;
+  // 체험 회의: 보관 기한이 지났거나 서버가 정리했으면 이어서 할 수 없다. 목록에서 지우도록 안내한다.
+  const demoState = savedDemoState(link, now);
+  const demoClosed = demoState === "expired" || (demoState === "valid" && state.status === "error" && state.dead);
 
   // 오른쪽 한 칸: 내 할 일 수(중립 Label, 사람의 행동이 필요할 때만) 또는 회의 단계 글자. 빨강은 열 수 없는 링크에만.
   let status = null;
@@ -197,7 +238,8 @@ function SavedRow({ link, index, onRemove, titleElement }: { link: SavedLink; in
         <div className={styles.meetingCopy}>
           <Link ref={(element) => { titleRef.current = element; titleElement(element); }} href={meetingPath(link.token)} className={styles.meetingTitle}>{title}</Link>
           <div className={styles.meetingMeta}>
-            <span>{view?.meeting.scheduledAt ? formatDateTime(view.meeting.scheduledAt, now) : "일시 미정"}</span>
+            {demoState !== "not-demo" ? <Label>{DEMO_TEXT.savedTag}</Label> : null}
+            {view?.meeting.scheduledAt ? <span>{formatDateTime(view.meeting.scheduledAt, now)}</span> : demoState === "not-demo" ? <span>일시 미정</span> : null}
             <span>내 역할 {view?.me.roleLabel ?? link.roleLabel}</span>
             {view ? <span><Users size={13} aria-hidden="true" />{view.participants.length}명</span> : null}
           </div>
@@ -205,7 +247,12 @@ function SavedRow({ link, index, onRemove, titleElement }: { link: SavedLink; in
         <span className={styles.meetingStatus}>{status}</span>
         <Overflow label={`${index + 1}번째 회의 동작: ${title}`} items={[{ label: "이 브라우저 목록에서 지우기", tone: "danger", onSelect: onRemove }]} />
       </div>
-      {state.status === "error" ? <div className={styles.meetingError}>
+      {demoClosed ? (
+        <div className={styles.meetingError}>
+          <p>{demoState === "expired" ? DEMO_TEXT.savedExpired : DEMO_TEXT.savedGone}</p>
+          <Button variant="ghost" size="sm" onClick={onRemove}>목록에서 지우기<span className="sr-only">: {title}</span></Button>
+        </div>
+      ) : state.status === "error" ? <div className={styles.meetingError}>
         <p role="alert">{state.message}</p>
         {state.dead ? <p>받은 최신 개인 링크로 다시 참여해 주세요.</p> : <Button variant="ghost" size="sm" onClick={() => {
           // 재시도 버튼이 사라져도 같은 회의 안에서 키보드 위치를 유지한다.

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Command, CommandType } from "@/domain/commands";
 import type { MeetingView, SettingsView } from "@/domain/view-types";
-import { ApiError, getSettings, getView, isApiError, sendCommand } from "./api";
+import { ApiError, getDemoStatus, getSettings, getView, isApiError, sendCommand } from "./api";
 import { participantIdFromToken } from "./format";
 
 // ── 작은 외부 저장소 도구 ────────────────────────────────
@@ -49,6 +49,8 @@ export interface SavedLink {
   title: string;
   roleLabel: string;
   savedAt: string;
+  /** 혼자 체험 회의면 자동 정리 예정 시각(뷰 demo.expiresAt). 체험이 아니면 없다. */
+  demoExpiresAt?: string;
 }
 
 const EMPTY_LINKS: readonly SavedLink[] = Object.freeze([]);
@@ -67,7 +69,9 @@ export function parseLinks(raw: string | null): SavedLink[] {
     if (typeof v !== "object" || v === null) return [];
     const o = v as Record<string, unknown>;
     if (!isStr(o.token) || !o.token || !isStr(o.meetingId) || !isStr(o.title) || !isStr(o.roleLabel) || !isStr(o.savedAt)) return [];
-    return [{ token: o.token, meetingId: o.meetingId, title: o.title, roleLabel: o.roleLabel, savedAt: o.savedAt }];
+    const link: SavedLink = { token: o.token, meetingId: o.meetingId, title: o.title, roleLabel: o.roleLabel, savedAt: o.savedAt };
+    if (isStr(o.demoExpiresAt) && o.demoExpiresAt) link.demoExpiresAt = o.demoExpiresAt;
+    return [link];
   });
 }
 
@@ -99,12 +103,17 @@ export function removeLink(token: string): void {
   if (list.some((l) => l.token === token)) writeLinks(list.filter((l) => l.token !== token));
 }
 
-/** 이미 저장된 링크의 제목·역할을 뷰에 맞춘다. 저장되지 않은 링크는 새로 저장하지 않는다. */
-export function refreshLinkMeta(token: string, meta: { meetingId: string; title: string; roleLabel: string }): void {
+/**
+ * 이미 저장된 링크의 제목·역할(과 체험 보관 기한)을 뷰에 맞춘다. 저장되지 않은 링크는 새로 저장하지 않는다.
+ * demoExpiresAt을 넘기지 않으면 저장된 값을 그대로 둔다.
+ */
+export function refreshLinkMeta(token: string, meta: { meetingId: string; title: string; roleLabel: string; demoExpiresAt?: string }): void {
   const list = getSavedLinks();
   const found = list.find((l) => l.token === token);
-  if (!found || (found.title === meta.title && found.roleLabel === meta.roleLabel && found.meetingId === meta.meetingId)) return;
-  writeLinks(list.map((l) => (l.token === token ? { ...l, ...meta } : l)));
+  if (!found) return;
+  const demoSame = meta.demoExpiresAt === undefined || found.demoExpiresAt === meta.demoExpiresAt;
+  if (found.title === meta.title && found.roleLabel === meta.roleLabel && found.meetingId === meta.meetingId && demoSame) return;
+  writeLinks(list.map((l) => (l.token === token ? { ...l, ...meta, ...(meta.demoExpiresAt === undefined ? { demoExpiresAt: l.demoExpiresAt } : {}) } : l)));
 }
 
 function subscribeLinks(fn: Listener): () => void {
@@ -264,6 +273,32 @@ function subscribeServerSettings(fn: Listener): () => void {
 /** GET /api/settings 한 번 받은 값(이 탭에서 공유). 받기 전에는 null. */
 export function useServerSettings(): SettingsView | null {
   return useSyncExternalStore(subscribeServerSettings, () => serverSettings, () => null);
+}
+
+// ── 혼자 체험을 켰는지 (GET /api/demo) ───────────────────
+// "loading": 아직 모름, "on"/"off": 서버 답, "unknown": 묻지 못함(네트워크 오류). 모르면 홈은 체험 버튼을 그대로 두고
+// 누를 때 서버의 답(꺼짐 404 등)을 그대로 보인다. 꺼졌다고 답했을 때만 버튼을 그리지 않는다.
+
+export type DemoAvailability = "loading" | "on" | "off" | "unknown";
+const demoSignal = createSignal();
+let demoAvailability: DemoAvailability = "loading";
+let demoRequested = false;
+
+function subscribeDemoAvailability(fn: Listener): () => void {
+  const off = demoSignal.subscribe(fn);
+  if (!demoRequested) {
+    demoRequested = true;
+    getDemoStatus().then(
+      (enabled) => { demoAvailability = enabled ? "on" : "off"; demoSignal.emit(); },
+      () => { demoAvailability = "unknown"; demoRequested = false; demoSignal.emit(); },
+    );
+  }
+  return off;
+}
+
+/** 이 서버에서 혼자 체험을 켰는지. 서버 렌더와 첫 hydration에서는 "loading". */
+export function useDemoAvailability(): DemoAvailability {
+  return useSyncExternalStore(subscribeDemoAvailability, () => demoAvailability, () => "loading");
 }
 
 // ── 비공개 영역 가리기 (화면 공유용) ─────────────────────
@@ -451,7 +486,7 @@ export function useMeetingView(token: string | null): MeetingViewState {
   useEffect(() => {
     if (!view || !token) return;
     setKnownTestMode(view.testMode);
-    refreshLinkMeta(token, { meetingId: view.meeting.id, title: view.meeting.title, roleLabel: view.me.roleLabel });
+    refreshLinkMeta(token, { meetingId: view.meeting.id, title: view.meeting.title, roleLabel: view.me.roleLabel, ...(view.demo ? { demoExpiresAt: view.demo.expiresAt } : {}) });
   }, [view, token]);
 
   const send = useCallback(async <R,>(command: Command): Promise<R> => {

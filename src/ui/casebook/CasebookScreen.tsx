@@ -57,8 +57,10 @@ export function CasebookScreen() {
     setImportNotice(null);
     try {
       const parsed: unknown = JSON.parse(await file.text());
-      const imported = links.length > 0
-        ? await withSavedToken(links, (token) => importPrecedentJson(parsed, token)).catch(() => importPrecedentJson(parsed))
+      // 체험 회의의 링크로는 가져올 수 없다(서버가 거부한다). 체험이 아닌 링크만 쓰고, 없으면 관리자 권한으로 보낸다.
+      const importLinks = links.filter((link) => !link.demoExpiresAt);
+      const imported = importLinks.length > 0
+        ? await withSavedToken(importLinks, (token) => importPrecedentJson(parsed, token)).catch(() => importPrecedentJson(parsed))
         : await importPrecedentJson(parsed);
       setImportNotice({
         tone: "success",
