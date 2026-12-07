@@ -6,7 +6,7 @@ import { Label } from "../../kit/Label";
 import { List, ListEmpty, ListRow } from "../../kit/List";
 import { CATEGORY_LABEL, DIVERGENCE_STATUS_LABEL, ROUTE_LABEL } from "../../labels";
 import { agendaLabel } from "../cases/model";
-import { queueButtonId, rolesText } from "./Queue";
+import { queueButtonId, RoleTokens, rolesText } from "./Queue";
 import styles from "./triage.module.css";
 
 export function DoneList({ view, items, selectedId, onSelect }: { view: MeetingView; items: Divergence[]; selectedId: string | null; onSelect: (id: string) => void }) {
@@ -17,6 +17,7 @@ export function DoneList({ view, items, selectedId, onSelect }: { view: MeetingV
       <List label="처리한 갈린 지점">
         {items.length === 0 ? <ListEmpty>처리한 항목이 여기에 남습니다.</ListEmpty> : items.map((d) => (
           <ListRow key={d.id} titleId={queueButtonId(d.id)} selected={d.id === selectedId} onSelect={() => onSelect(d.id)}
+            leading={<RoleTokens view={view} ids={d.participantIds} />}
             title={<span className={styles.clamp}>{d.summary}</span>}
             meta={[uniform ? DIVERGENCE_STATUS_LABEL[d.status] : null, rolesText(view, d.participantIds), agendaLabel(view, d.agendaId), CATEGORY_LABEL[d.category],
               d.status === "accepted" ? ROUTE_LABEL[d.route] : null, d.evidenceChanged ? "근거 변경됨" : null]}

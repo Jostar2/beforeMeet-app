@@ -8,7 +8,9 @@ import type { Divergence } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
 import { Label } from "../../kit/Label";
 import { Meta } from "../../kit/Meta";
+import { QuoteCard } from "../../kit/QuoteCard";
 import { CATEGORY_LABEL, ORIGIN_LABEL, TRIAGE_TEXT } from "../../labels";
+import { rolePerson } from "../../role";
 import { agendaLabel } from "../cases/model";
 import { quoteSource, splitMarkOf, splitQuotes, type QuoteItem } from "./model";
 import styles from "./DivergenceCard.module.css";
@@ -70,13 +72,13 @@ function Quotes({ view, d, shown, hidden, unavailable }: { view: MeetingView; d:
     <div className={styles.quotesWrap}>
       {shown.length > 0 ? (
         <ul className={styles.quotes} aria-label="갈렸다고 본 근거">
-          {shown.map((q) => <li key={q.key}><Quote view={view} q={q} /></li>)}
+          {shown.map((q) => <Quote key={q.key} view={view} q={q} />)}
         </ul>
       ) : null}
       {hidden.length > 0 ? (
         <>
           <ul id={moreId} className={styles.quotes} aria-label="갈렸다고 본 근거(이어서)" hidden={!more}>
-            {hidden.map((q) => <li key={q.key}><Quote view={view} q={q} /></li>)}
+            {hidden.map((q) => <Quote key={q.key} view={view} q={q} />)}
           </ul>
           <button type="button" className={styles.moreToggle} aria-expanded={more} aria-controls={moreId} onClick={() => setMore((v) => !v)}>
             {more ? "근거 접기" : TRIAGE_TEXT.more(hidden.length)}<span className="sr-only">: {d.summary.slice(0, 24)}</span>
@@ -88,16 +90,18 @@ function Quotes({ view, d, shown, hidden, unavailable }: { view: MeetingView; d:
   );
 }
 
-/** 근거 인용 하나. TODO(E4 2차): 에이전트 A의 kit QuoteCard(역할 톤 강조선)가 올라오면 그것으로 바꾼다. */
-function Quote({ q }: { view: MeetingView; q: QuoteItem }) {
+/**
+ * 근거 인용 하나(kit QuoteCard: 역할 톤 강조선, "역할 · 이름 · 입장 카드/공개된 답", 4줄 넘으면 펼치기).
+ * 역할·이름·문장은 서버의 refIndex 값 그대로. 인용 뒤 카드가 바뀌었으면 "내용 바뀜"을 윗줄에 붙인다.
+ */
+function Quote({ view, q }: { view: MeetingView; q: QuoteItem }) {
   const rv = q.view;
+  const who = rolePerson(view, rv.authorId);
+  const flags = [rv.kind === "paraphrase" ? quoteSource(rv.kind) : null, rv.stale ? "내용 바뀜" : null].filter(Boolean).join(" · ");
   return (
-    <figure className={styles.quote}>
-      <figcaption className={styles.quoteMeta}>
-        {rv.roleLabel || "역할 없음"} · {rv.authorName} · {quoteSource(rv.kind)}
-        {rv.stale ? <span className={styles.stale}> · 내용 바뀜</span> : null}
-      </figcaption>
-      <blockquote className={styles.quoteText}>{rv.text}</blockquote>
-    </figure>
+    <QuoteCard as="li" tone={who.tone} roleLabel={rv.roleLabel} name={rv.authorName} synthetic={who.synthetic}
+      source={rv.kind === "answer" ? "answer" : "card"} extra={flags ? <span className={styles.flag}>{flags}</span> : undefined}>
+      {rv.text}
+    </QuoteCard>
   );
 }

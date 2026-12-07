@@ -9,7 +9,9 @@ import { Label } from "../../kit/Label";
 import { List, ListRow } from "../../kit/List";
 import { Meta } from "../../kit/Meta";
 import { OriginTag } from "../../kit/OriginTag";
+import { RoleToken } from "../../kit/RoleToken";
 import { CATEGORY_LABEL, DIVERGENCE_STATUS_LABEL } from "../../labels";
+import { rolePerson } from "../../role";
 import { agendaLabel, personLabel, personOf, visibleSharedCards } from "../cases/model";
 import { termPrefill, type DivergencePrefill } from "./prefill";
 import styles from "./triage.module.css";
@@ -31,6 +33,17 @@ export function buildQueue(view: MeetingView): QueueItem[] {
   ];
 }
 
+/** 행 앞 역할 토큰(관련 참석자, 셋까지 + "+n"). 역할 글자는 메타에 함께 있어 토큰은 장식이다. */
+export function RoleTokens({ view, ids }: { view: MeetingView; ids: string[] }) {
+  if (ids.length === 0) return null;
+  return (
+    <span className={styles.tokens} aria-hidden="true">
+      {ids.slice(0, 3).map((id) => { const p = rolePerson(view, id); return <RoleToken key={id} tone={p.tone} initial={p.initial} size="sm" />; })}
+      {ids.length > 3 ? <span className={styles.tokensMore}>+{ids.length - 3}</span> : null}
+    </span>
+  );
+}
+
 /** 행 메타의 역할 표시: 관련 참석자의 역할(없으면 이름). 셋 넘으면 "외 n". */
 export function rolesText(view: MeetingView, ids: string[]): string | null {
   const names = ids.map((id) => { const p = personOf(view, id); return p.roleLabel || p.name; });
@@ -49,6 +62,7 @@ export function Queue({ view, items, selectedId, onSelect }: {
             const d = item.d;
             return (
               <ListRow key={d.id} titleId={queueButtonId(d.id)} selected={d.id === selectedId} onSelect={() => onSelect(d.id)}
+                leading={<RoleTokens view={view} ids={d.participantIds} />}
                 title={<span className={styles.clamp}>{d.summary}</span>}
                 meta={[CATEGORY_LABEL[d.category], rolesText(view, d.participantIds), agendaLabel(view, d.agendaId), <OriginTag key="o" origin={d.origin} />, d.evidenceChanged ? "근거 변경됨" : null]}
                 status={d.status === "snoozed" ? <Label>{DIVERGENCE_STATUS_LABEL.snoozed}</Label> : undefined} />
