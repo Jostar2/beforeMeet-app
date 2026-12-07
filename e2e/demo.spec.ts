@@ -4,7 +4,7 @@
 // e2e 서버는 BM_ADMIN=1로 뜬다: 체험 버튼은 관리자 여부와 무관하게 보인다(서버의 POST /api/demo는 관리자 검사를 하지 않는다).
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { PAYMENT_DELAY_SCENARIO as SCENARIO } from "../src/server/demo/scenario";
-import { advanceDemo, cmd, expectAcceptInFirstScreen, expectTriageLeadOnScreen, getView, seedDemo, tabTo, type DemoStage } from "./helpers";
+import { advanceDemo, cmd, expectAcceptInFirstScreen, expectRevealAnchored, expectTriageLeadOnScreen, getView, recordRevealAnchor, seedDemo, tabTo, type DemoStage } from "./helpers";
 
 const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" });
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
@@ -121,8 +121,26 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await click(submitDialog.getByRole("button", { name: "제출", exact: true }));
   await expect(submitDialog).toContainText("카드가 바뀌었습니다. 다시 확인하고 제출하세요.");
   await page.unroute("**/api/command");
+  // 제출 순간(사례 공개와 같은 전환): 잠겨 있던 합성 참석자 3명의 카드 위 가림이 한 번 걷히고, 끝나면 빠진다
+  await page.evaluate(() => {
+    const w = window as unknown as { __submitReveal: string[] };
+    w.__submitReveal = [];
+    new MutationObserver(() => {
+      const el = document.querySelector("#stance-roles[data-first-reveal]");
+      if (!el) return;
+      const rec = `${el.getAttribute("data-first-reveal")}:${el.querySelectorAll("[data-veil]").length}`;
+      if (w.__submitReveal[w.__submitReveal.length - 1] !== rec) w.__submitReveal.push(rec);
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-first-reveal"] });
+  });
   await click(submitDialog.getByRole("button", { name: "제출", exact: true }));
   await expectStep(page, 2);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __submitReveal: string[] }).__submitReveal)).toEqual(["playing:3", "done:0"]);
+  // 제출 뒤 포커스·스크롤은 탭 머리(역할 카드 줄)로: 머리 문장, 방금 열린 역할 카드, 안내의 다음 버튼이 한 화면에 있다
+  const stanceHead = page.locator("#stance-roles");
+  await expect(stanceHead).toBeFocused();
+  await expect(stanceHead.getByRole("heading", { level: 2 })).toBeInViewport();
+  for (const card of await stanceHead.locator('[data-state="revealed"]').all()) await expect(card).toBeInViewport({ ratio: 1 });
+  await expect(guide(page).getByRole("button", { name: "사례 탭으로 가기" })).toBeInViewport();
 
   // 빈 상태: 분류함은 갈린 지점이 생기기 전이면 사례 탭으로 안내(점선 상자 없이 다음 행동)
   await page.getByRole("tab", { name: /^분류함/ }).click();
@@ -176,14 +194,37 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expectNoDevTrace(page, "사례 2/5");
 
   // 내 답을 비공개로 내면 마지막 답이라 한꺼번에 열린다
-  await click(page.getByRole("button", { name: "답하기" }));
-  // "답하기"는 다음 프레임에 답 칸으로 포커스를 옮긴다. 옮긴 뒤에 적는다(먼저 적으면 이유 칸에 쓰던 글이 답 칸으로 간다).
+  // 답 양식이 펼쳐져 있는 동안 탭 머리 "답하기"는 숨고(같은 행동 두 번 금지) 양식의 "답 제출"이 주 버튼이다.
+  // 확인 창으로 연 버튼 자리가 없어지므로 포커스는 답 칸으로 온다. 옮긴 뒤에 적는다(먼저 적으면 이유 칸에 쓰던 글이 답 칸으로 간다).
+  await expect(page.getByRole("button", { name: "답하기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "답 제출" })).toHaveClass(/primary/);
   const answerField = page.locator("form[aria-label='내 답 내기'] textarea[id$='-answer']");
   await expect(answerField).toBeFocused();
   await answerField.fill("10초가 지나도 실패 화면 대신 확인 중 화면을 보이고 다시 결제는 막는다.");
   await page.locator("form[aria-label='내 답 내기'] textarea[id$='-reason']").fill("실패로 보이면 사용자가 다시 결제해 두 번 청구된다.");
+  // 공개 순간 전환을 처음부터 기록한다: 전환 상태(data-first-reveal)와 남의 답 카드 위 가림(data-veil) 수, 그때 답 글자가 DOM에 있는지
+  await page.evaluate(() => {
+    const w = window as unknown as { __reveal: string[] };
+    w.__reveal = [];
+    new MutationObserver(() => {
+      const el = document.querySelector("[data-first-reveal]");
+      if (!el) return;
+      const rec = `${el.getAttribute("data-first-reveal")}:${document.querySelectorAll("[data-veil]").length}:${el.querySelectorAll("p").length > 0}`;
+      if (w.__reveal[w.__reveal.length - 1] !== rec) w.__reveal.push(rec);
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-first-reveal"] });
+  });
+  // 공개 순간 카드 줄 자리(전환은 카드가 같은 자리에 있을 때만 보인다): 누르는 순간 잠긴 줄 위끝을 페이지 안에서 기록한다.
+  // 1280×720에서는 답 양식이 길어 "답 제출"까지 내리면 잠긴 줄 위끝이 화면 위로 나가므로, 탭 머리(다음 행동)를 띠 바로 아래에 둔다.
+  // 줄 위끝이 화면 안인 경우(같은 y)는 flow.spec(체험이 아닌 회의)과 아래 움직임 줄이기 테스트가 본다.
+  await recordRevealAnchor(page);
   await click(page.getByRole("button", { name: "답 제출" }));
   await expectStep(page, 3);
+  // 가림 3장(남의 답 카드, 내 카드는 이미 보이던 것)이 같은 순간에 붙어 걷히는 동안에도 답 글자는 DOM에 있고, 끝나면 가림이 빠진다
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __reveal: string[] }).__reveal)).toEqual(["playing:3:true", "done:0:true"]);
+  await expectRevealAnchored(page, "체험 1280×720");
+  await expect(page.getByRole("button", { name: "AI로 갈린 지점 찾기" }), "공개 뒤 다음 행동이 화면 안").toBeInViewport({ ratio: 1 });
+  // 포커스는 공개된 답 묶음으로(스크롤 없이)
+  await expect(page.locator(":focus")).toHaveAccessibleName(/^공개된 답 \d명$/);
   for (const answer of SYNTHETIC_ANSWERS) await expect(page.getByText(answer, { exact: true }).first()).toBeVisible();
   // 공개 뒤: 같은 카드 줄이 역할별 답으로(합성 참석자 3명은 "합성 예시", 내 카드는 그대로 내 것)
   const answers = page.getByRole("list", { name: "역할별 답" }).first();
@@ -272,6 +313,11 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect(page.getByRole("button", { name: "AI 초안 만드는 중" })).toBeDisabled();
   await page.unroute("**/api/command");
   await expect(page.getByText("AI 초안 · 아직 확정 아님", { exact: true })).toBeVisible({ timeout: 20_000 });
+  // 다른 탭에서 안내로 결정 탭에 오면 대상(결정 카드)이 화면보다 길어 위끝을 띠 아래에 맞추므로 "판 1 승인"이 화면 안에 들어온다
+  // (대상 전부가 이미 화면 안일 때만 스크롤하지 않는다). 확인용으로 들른 것이라 클릭 수에 넣지 않는다.
+  await page.getByRole("tab", { name: /^브리프/ }).click();
+  await guide(page).getByRole("button", { name: "결정 탭으로 가기" }).click();
+  await expect(page.getByRole("button", { name: "판 1 승인" })).toBeInViewport();
   await click(guide(page).getByRole("button", { name: "바로 가기" }));
   await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
   await click(page.getByRole("button", { name: "판 1 승인" }));
@@ -463,11 +509,12 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   await go(page.getByRole("button", { name: "열기", exact: true }).first(), "사례 열기");
   await go(page.locator("dialog[open]").getByRole("button", { name: "열기", exact: true }), "열기 확인");
   await expect(guide(page)).toContainText("내 답만 남았습니다");
-  // 확인 창이 닫혀 포커스가 자리 잡은 뒤(연 버튼 자리의 "답하기")에 Tab을 센다. 닫힌 뒤 다른 곳이 포커스를 늦게 빼앗지 않는다.
+  // 확인 창이 닫히면 연 버튼 자리가 없어지므로(답 양식이 펼쳐져 탭 머리 "답하기"를 숨김) 포커스는 답 칸으로 온다.
+  // 닫힌 뒤 다른 곳이 포커스를 늦게 빼앗지 않는다.
   await expect(page.locator("dialog[open]")).toHaveCount(0);
-  await go(page.getByRole("button", { name: "답하기" }), "답하기");
+  await expect(page.getByRole("button", { name: "답하기" })).toHaveCount(0);
   const answer = page.locator("form[aria-label='내 답 내기'] textarea[id$='-answer']");
-  await expect(answer).toBeFocused(); // "답하기"가 답 칸으로 포커스를 옮긴다
+  await expect(answer).toBeFocused();
   await page.keyboard.type("확인 중 화면을 보이고 다시 결제는 막는다.");
   keys += await tabTo(page, page.locator("form[aria-label='내 답 내기'] textarea[id$='-reason']"), "이유 칸");
   await page.keyboard.type("실패로 보이면 두 번 청구된다.");
@@ -531,14 +578,18 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   await expect(page.getByText(/내 입장을 제출한 뒤에 보입니다/)).toBeVisible();
   await expect(page.getByRole("button", { name: "내 입장 탭으로 가기" })).toHaveCount(1);
 
-  // 2/5 사례: 다른 탭(브리프)에서 안내 → 사례 탭(대상 사례로), 다음 행동(답하기)이 보인다
+  // 2/5 사례: 다른 탭(브리프)에서 안내 → 사례 탭(대상 사례로), 다음 행동(펼쳐진 답 양식의 답 칸)이 보이고 포커스가 거기 있다.
+  // 답 양식이 펼쳐져 있으면 탭 머리 "답하기"는 숨는다.
   await advance("start", "cases-open");
   await page.goto(`${demo.link}?tab=brief`);
   // 안내가 다른 탭으로 옮기는 주 버튼을 들고 있으면 게시는 보조다(첫 화면 주 버튼 하나)
   await expect(page.locator("#brief-publish").getByRole("button", { name: "게시" })).toHaveClass(/secondary/);
   await guide(page).getByRole("button", { name: "사례 탭으로 가기" }).click();
   await expectFocusKept(page, "390 사례 탭");
-  await inView(page.getByRole("button", { name: "답하기" }).first(), "2/5 답하기");
+  const answerField390 = page.locator("form[aria-label='내 답 내기'] textarea[id$='-answer']");
+  await expect(answerField390).toBeFocused();
+  await inView(answerField390, "2/5 답 칸");
+  await expect(page.getByRole("button", { name: "답하기" })).toHaveCount(0);
 
   // 3/5 공개 뒤: 갈린 지점 찾기
   await advance("cases-open", "revealed");
@@ -636,4 +687,49 @@ test("보관이 끝난 체험 링크를 직접 열면 체험 보관이 끝났다
   await page.goto("/p/par_gone.x");
   await expect(page.getByRole("heading", { name: "체험 보관이 끝났습니다" })).toBeVisible();
   await expect(page.getByRole("link", { name: "새로 체험 시작" })).toHaveAttribute("href", "/");
+});
+
+test("움직임 줄이기: 공개 순간에도 가림·전환 표시가 붙지 않고 답이 바로 보이며, 카드 줄은 누른 때 자리에 있다(공개 뒤 문서가 창보다 짧은 1440×1300)", async ({ page, request }) => {
+  // 창이 커서 공개 뒤 내용이 창보다 짧아진다(문서 높이가 창 높이 최소값에 묶임). 그래도 카드 줄은 누른 때 자리(±4px)다.
+  await page.setViewportSize({ width: 1440, height: 1300 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const demo = await seedDemo(request, "cases-open");
+  await page.goto(`${demo.link}?tab=cases`);
+  await page.evaluate(() => {
+    const w = window as unknown as { __marks: number };
+    w.__marks = 0;
+    new MutationObserver(() => { if (document.querySelector("[data-first-reveal], [data-veil]")) w.__marks += 1; })
+      .observe(document.body, { subtree: true, childList: true, attributes: true });
+  });
+  const form = page.locator("form[aria-label='내 답 내기']");
+  await form.locator("textarea[id$='-answer']").fill("10초가 지나도 실패 화면 대신 확인 중 화면을 보이고 다시 결제는 막는다.");
+  await form.locator("textarea[id$='-reason']").fill("실패로 보이면 사용자가 다시 결제해 두 번 청구된다.");
+  // 스크롤 위치는 틀 높이와 무관하게 직접 정한다: 문서 맨 아래까지 내린 사람(답 양식이 빠지면 그 자리까지 스크롤할 문서가 모자란다).
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+  expect(await page.evaluate(() => scrollY), "공개 전 문서는 창보다 길다(내려 둔 자리가 있다)").toBeGreaterThan(0);
+  await expect(form.getByRole("button", { name: "답 제출" }), "누르려고 스크롤하지 않는다").toBeInViewport({ ratio: 1 });
+  await recordRevealAnchor(page);
+  await form.getByRole("button", { name: "답 제출" }).click();
+  await expectStep(page, 3);
+  await expect(page.locator(":focus")).toHaveAccessibleName(/^공개된 답 \d명$/);
+  await expectRevealAnchored(page, "체험 1440×1300(공개 뒤 문서가 창보다 짧음)");
+  // 모자란 만큼 탭 끝에 빈 자리(여백, 요소가 아님)를 둔다. 공개 뒤 내용이 창보다 짧아 빈 자리가 화면 아래로 벗어날 수 없으므로
+  // 맨 위까지 올린 순간(없애도 창 높이 최소값 안이라 화면이 움직이지 않는 때) 없어진다. 그 전에는 그대로.
+  const tabRoom = () => page.evaluate(() => Number.parseFloat(document.querySelector<HTMLElement>("[data-cases-tab]")!.style.paddingBottom) || 0);
+  const roomPx = await tabRoom();
+  expect(roomPx, "탭 끝 빈 자리").toBeGreaterThan(0);
+  const atReveal = await page.evaluate(() => scrollY);
+  await page.mouse.wheel(0, -Math.floor(atReveal / 2));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(atReveal);
+  expect(await tabRoom(), "아직 맨 위가 아니면 그대로").toBe(roomPx);
+  await page.mouse.wheel(0, -(atReveal + 900));
+  await expect.poll(tabRoom, "맨 위까지 올리면 없앤다").toBe(0);
+  const settled = await page.evaluate(() => scrollY);
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  expect(await page.evaluate(() => scrollY), "빈 자리를 없애도 화면이 움직이지 않는다").toBe(settled);
+  const answers = page.getByRole("list", { name: "역할별 답" }).first();
+  await expect(answers.locator('[data-state="revealed"]')).toHaveCount(3);
+  for (const answer of SYNTHETIC_ANSWERS) await expect(answers.getByText(answer, { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __marks: number }).__marks), "전환 표시가 한 번도 붙지 않는다").toBe(0);
+  await expect(page.locator("[data-first-reveal], [data-veil]")).toHaveCount(0);
 });

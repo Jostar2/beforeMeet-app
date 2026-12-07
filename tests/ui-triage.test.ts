@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Divergence } from "@/domain/types";
 import type { AiRunView, RefView } from "@/domain/view-types";
-import { noticeStage } from "@/ui/workspace/stageNotice";
+import { noticeStage, reconcileNotice } from "@/ui/workspace/stageNotice";
 import { BRIEF_TEXT, objectParticle } from "@/ui/labels";
 import { allClassified, briefNextOf, compareRunState, doneSummary, progressText, quoteSource, splitMarkOf, splitQuotes, triageProgress } from "@/ui/workspace/triage/model";
 
@@ -109,4 +109,14 @@ test("objectParticle·BRIEF_TEXT.published: 판 번호 받침에 맞춘 조사(0
   assert.equal(BRIEF_TEXT.published(1), "브리프 v1을 게시했습니다. 참석자에게 이 판이 보입니다.");
   assert.equal(BRIEF_TEXT.published(2), "브리프 v2를 게시했습니다. 참석자에게 이 판이 보입니다.");
   assert.equal(BRIEF_TEXT.published(null), "브리프를 게시했습니다. 참석자에게 이 판이 보입니다.");
+});
+
+test("reconcileNotice: 둔 직후 단계를 기억하고, 단계가 바뀌면 지우며, 돌아와도 되살아나지 않는다", () => {
+  const set = { value: "수락했습니다.", stage: null };
+  const kept = reconcileNotice(set, "phase:triage");
+  assert.deepEqual(kept, { value: "수락했습니다.", stage: "phase:triage" });
+  assert.equal(reconcileNotice(kept, "phase:triage"), kept, "같은 단계면 같은 값(다시 그리지 않는다)");
+  const gone = reconcileNotice(kept, "phase:briefed");
+  assert.equal(gone, null, "단계가 바뀌면 지운다");
+  assert.equal(reconcileNotice(gone, "phase:triage"), null, "처음 단계로 돌아와도 되살아나지 않는다");
 });

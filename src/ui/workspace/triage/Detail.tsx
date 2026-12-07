@@ -48,9 +48,10 @@ function informPath(view: MeetingView, inform: NonNullable<Divergence["inform"]>
 
 /**
  * 인용 아래 사실 줄(12px 메타): 관련 참석자, 경로(후보면 "제안 경로")와 정보 공유의 전달 방향. 서버 값 그대로.
- * 전달 문장(무엇을 알릴지)은 "근거 출처 보기"를 펼쳤을 때만 14px 문장으로 보인다(접힌 카드는 경로 한 줄까지).
+ * 정보 공유의 전달 문장(무엇을 알릴지)은 접지 않고 14px 문장으로 늘 보인다: 여는 사람이 수락으로 확정하는 대상이 그 문장이다
+ * (보지 않고 확정하지 않게. 지휘 결정 2026-12-08). 접는 것은 근거 출처뿐이다.
  */
-function Facts({ view, d, open }: { view: MeetingView; d: Divergence; open: boolean }) {
+function Facts({ view, d }: { view: MeetingView; d: Divergence }) {
   const inform = d.route === "inform" ? d.inform : null;
   return (
     <>
@@ -58,13 +59,11 @@ function Facts({ view, d, open }: { view: MeetingView; d: Divergence; open: bool
         {d.participantIds.length > 0 ? <div><dt>관련 참석자</dt><dd><People view={view} ids={d.participantIds} /></dd></div> : null}
         <div><dt>{d.status === "accepted" ? "경로" : "제안 경로"}</dt><dd>{ROUTE_LABEL[d.route]}{inform ? ` · ${informPath(view, inform)}` : ""}</dd></div>
       </dl>
-      {inform && open ? <p className={styles.informWhat}><span className="sr-only">전달할 내용: </span>{inform.what}</p> : null}
+      {inform ? <p className={styles.informWhat}><span className="sr-only">전달할 내용: </span>{inform.what}</p> : null}
     </>
   );
 }
 
-/** 사실 줄에 펼쳐야 보이는 것(정보 공유의 전달 문장)이 있는지 */
-const factsHaveMore = (d: Divergence) => d.route === "inform" && !!d.inform;
 
 /** 카드 아래 접기 줄: 이 항목이 걸린 사례의 공개된 답(이 항목이 인용한 답 칸에만 갈림 표시)과 사례 탭으로 가는 링크. */
 function RelatedCases({ view, token, navigate, d }: Pick<DetailProps, "view" | "token" | "navigate" | "d">) {
@@ -118,9 +117,9 @@ export function Detail({ view, token, send, navigate, d, mode, setMode, onSnooze
   return (
     <section id={d.id} tabIndex={-1} className={[styles.detail, enter ? "enter-rise" : ""].filter(Boolean).join(" ")} aria-labelledby={headingId}
       data-enter={enter ? "playing" : undefined} onAnimationEnd={(e) => { if (enter && e.target === e.currentTarget) onEntered?.(); }}>
-      <DivergenceCard view={view} d={d} size="lg" level={2} headingId={headingId} hasMore={factsHaveMore(d)}
+      <DivergenceCard view={view} d={d} size="lg" level={2} headingId={headingId}
         status={snoozed ? <Label>{DIVERGENCE_STATUS_LABEL.snoozed}</Label> : null} footer={footer}>
-        {(open) => <Facts view={view} d={d} open={open} />}
+        <Facts view={view} d={d} />
       </DivergenceCard>
       <RelatedCases view={view} token={token} navigate={navigate} d={d} />
     </section>
@@ -157,7 +156,7 @@ export function DoneDetail({ view, token, send, navigate, d, onDone }: Pick<Deta
             <AcceptForm mode="edit" view={view} send={send} d={d} onCancel={() => setEditing(false)} onDone={(m) => { setEditing(false); onDone(m); }} />
           </div>
         ) : null}>
-        <Facts view={view} d={d} open />
+        <Facts view={view} d={d} />
         {d.status === "declined" ? <p className={styles.outcome}>기각 사유: {d.declineReason ?? "없음"}</p> : null}
         {d.status === "merged" ? <p className={styles.outcome}>병합 대상: {target ? target.summary : "찾을 수 없는 항목"}</p> : null}
         {reopen.error ? <Note tone="error" onDismiss={reopen.clearError}>{reopen.error}</Note> : null}

@@ -52,6 +52,6 @@ export function useRefocusWhenLost(): (id: string) => void {
  * focusId 요소(id 속성)를 보이게 하고 포커스한다(navFocus 규칙: 들어온 커밋에서 바로, 다음 프레임에 늦게 옮기지 않는다).
  * 다음 프레임에 옮기면 탭을 옮긴 직후 Tab·Enter를 누른 사람의 포커스를 빼앗아 Enter가 엉뚱한 곳에 떨어졌다.
  */
-export function useFocusTarget(focusId: string | null, ready = true): void {
-  useNavigationFocus(focusId, { ready, block: "start" });
+export function useFocusTarget(focusId: string | null, ready = true, block: ScrollLogicalPosition = "start"): void {
+  useNavigationFocus(focusId, { ready, block });
 }

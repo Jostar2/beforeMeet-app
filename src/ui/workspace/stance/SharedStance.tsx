@@ -127,9 +127,7 @@ function SubmitBar({ view, send, onSubmitted }: Pick<TabProps, "view" | "send"> 
           <p className={styles.humanText}>아직 제출할 수 없습니다</p>
           <ul className={styles.blockers}>{blockers.map((b) => <li key={b}>{b}</li>)}</ul>
         </div>
-      ) : (
-        <p className={styles.help}>제출하면 문장 {sharing.length}개가 공유되고 다른 사람의 입장을 볼 수 있습니다.</p>
-      )}
+      ) : null /* 무엇이 공유되고 무엇이 열리는지는 확인 창이 말한다(같은 문장을 두 번 쓰지 않는다) */}
       <div>
         <Button variant={locked ? "secondary" : "primary"} icon={<Send size={14} aria-hidden="true" />} disabled={locked} aria-describedby={locked ? lockId : undefined}
           onClick={() => { action.clear(); setOpen(true); }}>
