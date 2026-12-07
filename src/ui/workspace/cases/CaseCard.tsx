@@ -18,7 +18,7 @@ import type { TabProps } from "../types";
 import { AnswerPanel } from "./AnswerPanel";
 import { CaseEditor } from "./CaseEditor";
 import styles from "./cases.module.css";
-import { useAction } from "./hooks";
+import { useAction, useRefocusWhenLost } from "./hooks";
 import { caseLockEntries, caseSplits, clip, personLabel, personOf, splitSummaryLine, submittedCount } from "./model";
 import { Note } from "./Note";
 import { RevealedAnswers } from "./RevealedAnswers";
@@ -56,6 +56,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const [notice, setNotice] = useState<string | null>(null);
   const action = useAction();
   const headingId = useId();
+  const refocus = useRefocusWhenLost();
   const isTarget = c.answerTargets.includes(me);
   const progress = submittedCount(c);
   // 이 행이 잠긴(공개 전) 상태로 처음 그려졌는지. 그 뒤 공개되면 공개 순간을 이 화면에서 본 것이다(전환 한 번).
@@ -132,8 +133,8 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
               {isTarget ? (
                 <AnswerPanel view={view} send={send} c={c} primary={false} onRevealed={(message) => {
                   setNotice(message);
-                  // 답 양식이 사라지므로 포커스를 사례 행으로 옮긴다(공개된 답이 이어서 읽힌다).
-                  requestAnimationFrame(() => document.getElementById(c.id)?.focus());
+                  // 답 양식이 사라지므로 포커스를 사례 행으로 옮긴다(공개된 답이 이어서 읽힌다). 양식이 사라진 커밋 뒤 한 번, 잃었을 때만.
+                  refocus(c.id);
                 }} />
               ) : <p className={styles.muted}>{notTargetReason(c, view.participants.find((p) => p.id === me)?.submittedAt ?? null, view.timeline)}</p>}
             </>

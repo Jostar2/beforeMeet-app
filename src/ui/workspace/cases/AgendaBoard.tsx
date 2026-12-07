@@ -24,6 +24,7 @@ import { SyntheticMark } from "../../demo/SyntheticMark";
 import styles from "./cases.module.css";
 import { cardLabel, casesOfAgenda, personLabel, personOf, visibleSharedCards, type AgendaStep } from "./model";
 import { runDismissible, runVisible, type AgendaRuns, type RunStage } from "./runs";
+import { useRefocusWhenLost } from "./hooks";
 
 export interface AgendaBoardProps {
   view: MeetingView;
@@ -52,6 +53,8 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
   const headingId = `${agenda.id}-title`;
   const no = index + 1;
   const [adding, setAdding] = useState(false);
+  // 직접 추가한 초안 행으로: 편집기(누른 "추가" 버튼)가 사라진 커밋 뒤 한 번, 포커스를 잃었을 때만.
+  const refocus = useRefocusWhenLost();
 
   const run = (stage: RunStage) => (stage === "cases" ? latestRun(view.runs, "cases", agenda.id) : latestRun(view.runs, "compare", agenda.id));
   const busy = (stage: RunStage) => runs.pending(stage, agenda.id) || isBusy(run(stage));
@@ -112,7 +115,7 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
             onDone={(caseId) => {
               setAdding(false);
               onNotice("초안을 추가했습니다. 열기 전까지 참석자에게 보이지 않습니다.");
-              if (caseId) { setOpen(caseId, true); requestAnimationFrame(() => document.getElementById(caseId)?.focus()); }
+              if (caseId) { setOpen(caseId, true); refocus(caseId); }
             }} />
         </div>
       ) : null}
