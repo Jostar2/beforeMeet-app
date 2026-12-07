@@ -3,13 +3,19 @@
 .fatalDetail { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .fatalActions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
-.tabs { min-width: 0; }
-.meetingHeader > div:first-child { flex-wrap: nowrap; }
+/* 작업공간 머리(경로·제목·메타·3단계·탭)는 낮게: 1440×900 첫 화면에서 탭 아래까지 280px 안쪽. 정보는 빼지 않고 여백·단계 높이만 줄인다.
+   앱 셸의 본문 위 여백(36)과 격자 간격(24)은 다른 화면과 같게 두고, 이 화면에서만 머리와 탭 사이를 당긴다. */
+.tabs { min-width: 0; margin-top: -16px; }
+.tabs [role="tab"] { min-height: var(--control-h); }
+.meetingHeader.meetingHeader { gap: 4px; }
+.meetingHeader > div:first-child { flex-wrap: nowrap; align-items: center; }
+/* ⋯ 버튼(44px)이 제목 줄(34px)을 늘리지 않게 */
+.meetingHeader > div:first-child > div:last-child > * { margin-block: -5px; }
 .meetingHeader > div:first-child > div:first-child { flex: 1 1 0; }
 .meetingHeader > div:first-child > div:last-child { flex-shrink: 0; }
 
 /* 머리 메타 한 줄: 목적은 길면 한 줄로 자른다(전문은 개요의 회의 정보) */
-.headMetaBlock { display: grid; gap: var(--space-2); min-width: 0; flex: 1 1 100%; }
+.headMetaBlock { display: grid; gap: 2px; min-width: 0; flex: 1 1 100%; }
 .headStatus { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
 .headMeta { min-width: 0; }
 /* 목적 한 줄: 길면 자른다(전문은 개요의 회의 정보) */
@@ -27,7 +33,7 @@
 }
 .noticeIcon { align-self: flex-start; margin-top: 3px; color: var(--muted); }
 .noticeText { display: grid; gap: 2px; flex: 1 1 280px; min-width: 0; }
-.noticeTitle { font-size: var(--text-body); line-height: var(--lh-body); }
+.noticeTitle { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); letter-spacing: 0; }
 /* 제목과 설명을 한 흐름으로(넓으면 한 줄) */
 .noticeLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); min-width: 0; }
 .noticeLine > p { min-width: 0; }
@@ -44,30 +50,31 @@
 .estimate dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: var(--weight-strong); }
 .estimateNote { margin: var(--space-2) 0 0; font-size: var(--text-meta); color: var(--muted); }
 
-.workspaceHero { display: grid; gap: 18px; min-width: 0; margin-bottom: 0; }
+.workspaceHero { display: grid; gap: 6px; min-width: 0; margin: -12px 0 0; }
 .breadcrumb { display: flex; gap: 8px; align-items: center; min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .breadcrumb a { color: var(--muted); text-decoration: none; }
 .breadcrumb a:hover { color: var(--coral-text); }
 /* One connected rail keeps the journey distinct from the working documents below. */
-.journey { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; border-top: 1px solid var(--line); }
-.journeyStep { position: relative; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 76px; padding: 12px 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); text-align: left; cursor: pointer; }
+.journey { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 6px; border-top: 1px solid var(--line); }
+.journeyStep { position: relative; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 44px; padding: 6px 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); text-align: left; cursor: pointer; }
 .journeyStep:hover { color: var(--ink); }
 .journeyStep:focus-visible { outline-offset: 3px; border-radius: var(--radius-sm); }
 .journeyStep[aria-current="step"] { color: var(--coral-text); border-bottom-color: var(--coral-text); }
-.journeyNumber { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+.journeyNumber { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
 .journeyStep:hover .journeyNumber { border-color: var(--line-hover); background: var(--surface-soft); }
 .journeyStep[data-complete] .journeyNumber { border-color: var(--accent-line); background: var(--accent-wash); color: var(--coral-text); }
 .journeyStep[aria-current="step"] .journeyNumber { border-color: var(--coral-text); background: var(--coral-text); color: var(--surface); }
-.journeyCopy { display: grid; min-width: 0; gap: 2px; }
+/* 단계 이름과 설명을 한 줄로(좁으면 줄바꿈) */
+.journeyCopy { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; gap: 0 var(--space-2); }
 .journeyCopy strong { font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); letter-spacing: var(--tracking-title); }
 .journeyCopy small { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .journeyConnector { display: flex; align-items: center; flex: 1 0 14px; gap: 0; margin-left: 4px; color: var(--line-strong); }
 .journeyConnector::before { content: ""; flex: 1; height: 1px; background: var(--line); }
 .journeyConnector svg { margin-left: -5px; }
 @media (max-width: 700px) {
-  .workspaceHero { gap: 14px; }
+  .workspaceHero { gap: 6px; }
   .journey { gap: 12px; }
-  .journeyStep { gap: 8px; min-height: 56px; padding: 10px 0; }
+  .journeyStep { gap: 8px; min-height: 44px; padding: 6px 0; }
   .journeyCopy small, .journeyConnector { display: none; }
   .journeyNumber { width: 26px; height: 26px; }
   .journeyCopy strong { font-size: var(--text-body); line-height: var(--lh-body); }

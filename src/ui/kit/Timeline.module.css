@@ -3,8 +3,8 @@
 .timeline::before { content: ""; position: absolute; top: 14px; bottom: 14px; left: 9px; width: 1px; background: var(--line); }
 .item { position: relative; display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 8px 0; }
 .marker { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 20px; height: 22px; color: var(--muted); }
-.dot { width: 8px; height: 8px; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 3px var(--bg); }
-.marker > svg { width: 14px; height: 14px; background: var(--bg); box-shadow: 0 0 0 3px var(--bg); }
+.dot { width: 8px; height: 8px; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--bg); outline: 3px solid var(--bg); }
+.marker > svg { width: 14px; height: 14px; background: var(--bg); outline: 3px solid var(--bg); }
 .body { flex: 1 1 auto; min-width: 0; color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .actor { color: var(--ink); font-weight: var(--weight-strong); }
 .time { color: var(--muted); font-size: var(--text-meta); white-space: nowrap; font-variant-numeric: tabular-nums; }

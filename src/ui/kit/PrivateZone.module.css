@@ -11,7 +11,7 @@ h3.title { font-size: var(--text-body); line-height: var(--lh-body); letter-spac
 .toggle {
   display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-h-sm); padding: 5px 10px; border: 1px solid var(--line);
   border-radius: 8px; background: var(--surface); color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap;
-  transition: background .16s, color .16s, border-color .16s;
+  transition: background var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out), border-color var(--duration-hover) var(--ease-out);
 }
 .toggle:hover { background: var(--surface-hover); border-color: var(--line-hover); color: var(--ink); }
 .toggle[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }

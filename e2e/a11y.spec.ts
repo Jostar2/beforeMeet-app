@@ -3,7 +3,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalOverflow, expectTestModeBanner, seedMeeting, type Stage } from "./helpers";
 
-const STAGES: Stage[] = ["created", "submitted", "revealed", "triaged", "published", "approved"];
+// cases-open: 공개 전 현황(개요)·잠긴 사례의 공개 전 상태판(사례). triaged 이후: 갈린 사례 행을 펼친 답 표까지 검사한다.
+const STAGES: Stage[] = ["created", "submitted", "cases-open", "revealed", "triaged", "published", "approved"];
 const WIDTHS = [320, 1280] as const;
 const TABS = ["overview", "stance", "cases", "triage", "brief", "decisions"] as const;
 
@@ -12,6 +13,17 @@ async function settle(page: Page) {
   await expect(page.locator("main")).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: /불러오는 중|확인 중/ })).toHaveCount(0);
   await expect(page.getByText(/불러오는 중|상태 확인 중/)).toHaveCount(0);
+}
+
+/** 갈린 지점이 걸린 사례 행(요지 한 줄 "갈린 지점 n · …")을 모두 펼친다. 펼친 답 표·요지 목록까지 axe·넘침 검사에 넣는다. */
+async function expandSplitCases(page: Page) {
+  const rows = page.getByRole("list", { name: /^안건 \d+의 사례$/ }).getByRole("listitem").filter({ hasText: /갈린 지점 \d+ · / });
+  await expect(rows.first()).toBeVisible();
+  for (const row of await rows.all()) {
+    const toggle = row.locator("button[aria-expanded]").first();
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await expect(row.getByRole("list", { name: "이 사례의 갈린 지점" })).toBeVisible();
+  }
 }
 
 async function check(page: Page, label: string) {
@@ -63,6 +75,7 @@ for (const stage of STAGES) {
           label: `${who.roleLabel} 작업공간 ${t}`,
           ready: async (p: Page) => {
             await expect(p.locator(`#ws-tab-${t}`)).toHaveAttribute("aria-selected", "true");
+            if (t === "cases" && STAGES.indexOf(stage) >= STAGES.indexOf("triaged")) await expandSplitCases(p);
           },
         })),
       ];
@@ -108,8 +121,8 @@ for (const stage of STAGES) {
       if (stage !== "created") {
         await page.goto(`${who.link}?tab=cases`);
         const revealed = STAGES.indexOf(stage) >= STAGES.indexOf("revealed");
-        // 공개 뒤: 목록 머리 "사례 n개 · 모두 공개됨". 그 전: 사례가 없는 안건의 "사례 없음"(잠금이 풀린 사례 탭).
-        await expect(page.getByText(revealed ? /^사례 \d+개 · 모두 공개됨$/ : /사례 없음/).first()).toBeVisible();
+        // 공개 뒤: 목록 머리 "사례 n개 · 모두 공개됨". 열린 단계: "사례 n개 · 모두 잠김". 그 전: 사례가 없는 안건의 "사례 없음".
+        await expect(page.getByText(revealed ? /^사례 \d+개 · 모두 공개됨$/ : stage === "cases-open" ? /^사례 \d+개 · 모두 잠김$/ : /사례 없음/).first()).toBeVisible();
       }
 
       for (const width of WIDTHS) {

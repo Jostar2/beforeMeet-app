@@ -5,6 +5,7 @@ import type { MeetingView, Todo } from "@/domain/view-types";
 import { Button } from "../kit/Button";
 import { Collapsible } from "../kit/Collapsible";
 import { NextAction } from "../kit/NextAction";
+import { LOCK_TEXT } from "../labels";
 import { useHidePrivate } from "../store";
 import { useFocusTarget } from "./overview/hooks";
 import { useExtraction } from "./stance/ArtifactPanel";
@@ -120,7 +121,7 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
           <h3>{view.me.name}<span>{view.me.roleLabel}</span></h3>
           {legacyComplete ? <div className={styles.completionCount}><strong>제출 완료</strong><span>공유 카드 {view.myCards.filter((c) => c.status === "shared").length}개</span></div> : <div className={styles.completionCount}><strong>{done}</strong><span>/ {view.agenda.length} 안건 제출</span></div>}
           <div className={styles.completionTrack} aria-hidden="true"><span style={{ width: `${view.me.submitted ? 100 : view.agenda.length ? done / view.agenda.length * 100 : 0}%` }} /></div>
-          <p>{view.me.submitted ? "다른 사람의 입장을 볼 수 있습니다." : `${remaining}개 안건이 남았습니다. 모든 안건을 제출하면 다른 사람의 입장이 열립니다.`}</p>
+          <p>{view.me.submitted ? LOCK_TEXT.stanceOpen : LOCK_TEXT.stanceRemaining(remaining)}</p>
           {!view.me.submitted ? <OthersLocked view={view} /> : null}
           <div className={styles.privacyNote}><LockKeyhole size={18} aria-hidden="true" /><p>작업물 원문과 AI 후보는 나만 봅니다. 직접 제출한 답변과 카드만 공유됩니다.</p></div>
           <Button size="sm" variant="ghost" aria-pressed={hidden} icon={hidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />} onClick={() => setHidden(!hidden)}>비공개 영역 가리기</Button>

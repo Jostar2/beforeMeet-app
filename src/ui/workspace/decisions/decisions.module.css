@@ -1,7 +1,7 @@
 /* 결정 탭: 본문 한 열(DocColumn), 안건마다 위 구분선으로 나눈 섹션(상자 없음). 상자는 NextAction·후속 작업 List·Alert 1단만 */
 .tab { display: grid; gap: 0; min-width: 0; }
 .tabHead { display: grid; gap: 2px; padding-bottom: var(--space-4); }
-.tabTitle { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-strong); }
+.tabTitle { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); }
 .muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-body); line-height: var(--lh-body); }
 .code { font-family: var(--font-mono); font-weight: var(--weight-regular); color: inherit; text-underline-offset: 3px; }
@@ -12,8 +12,10 @@
 .agenda { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; padding: var(--space-5) 0; border-top: 1px solid var(--line); }
 .agenda:focus-visible { outline: var(--focus); outline-offset: 2px; }
 .agendaHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); margin-bottom: -8px; }
-/* 안건 질문(h3)이 섹션의 기준점(16/600 ink), 그 아래 결정문(h4)은 14/600. 여러 결정을 훑을 때 무엇의 결정인지 먼저 보인다 */
-.agendaTitle { flex: 1 1 260px; min-width: 0; font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+/* 안건(맥락): "안건 n" 12 + 질문 h3 16/600. 이 아래 결정 문장이 가장 큰 글자다(승인되면 28/700). */
+.agendaTitles { display: grid; gap: 2px; flex: 1 1 260px; min-width: 0; }
+.agendaNo { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.agendaTitle { min-width: 0; font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 
 /* 한 안건의 결정 여러 건: 건 사이는 가는 구분선, 건 제목은 14/600 */
 .block { display: grid; gap: var(--space-3); min-width: 0; }
@@ -26,10 +28,22 @@
 .divItem { display: grid; gap: 2px; padding: var(--space-2) 0; }
 .divItem + .divItem, .divPick + .divPick { border-top: 1px solid var(--line-subtle); }
 
-/* 결정 읽기 */
-.read { display: grid; gap: var(--space-2); min-width: 0; }
-.statement { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
-.statement:focus-visible { outline: var(--focus); outline-offset: 2px; }
+/* 결정 읽기: 승인된 결정 문장 20/25·700(한 화면의 28/700은 작업공간 제목 하나), 승인 전 16/24·600 + "초안 · 승인 전" Label. 이유는 16/24. */
+.read { display: grid; gap: var(--space-3); min-width: 0; padding-top: var(--space-2); }
+.kicker { color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); margin-bottom: -8px; }
+.kickerLabel { margin-bottom: -4px; }
+.statement { font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
+.statementApproved { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
+.statement:focus-visible, .statementApproved:focus-visible { outline: var(--focus); outline-offset: 2px; }
+.rationale { max-width: 68ch; color: var(--ink); font-size: var(--text-md); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 결정 경로: 작성(AI 초안) → 확정(사람의 승인). 화살표는 장식, 순서는 목록이 말한다. */
+.trail { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); margin: 0; padding: var(--space-3) 0 0; border-top: 1px solid var(--line-subtle); list-style: none; font-size: var(--text-body); line-height: var(--lh-body); }
+.trailStep { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); min-width: 0; color: var(--muted); }
+.trailArrow { align-self: center; margin-right: var(--space-1); color: var(--line-strong); }
+.trailDone { color: var(--ink); }
+.trailWho { color: var(--ink); font-weight: var(--weight-strong); }
+.trailMeta { color: var(--muted); }
+.remainKey { color: var(--ink); font-weight: var(--weight-strong); }
 .readList { display: grid; gap: var(--space-2); margin: 0; font-size: var(--text-body); }
 .readList > div { display: grid; gap: 2px var(--space-3); grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 640px) { .readList > div { grid-template-columns: 8rem minmax(0, 1fr); } }

@@ -21,6 +21,7 @@ import { CATEGORY_LABEL, REVERSIBILITY_LABEL, ROUTE_LABEL } from "../../labels";
 import { ConcernThread } from "../brief/ConcernThread";
 import type { People } from "../brief/shared";
 import type { TabProps } from "../types";
+import { agendaLabel } from "../cases/model";
 import { ActionList } from "./ActionList";
 import { DecisionEditor } from "./DecisionEditor";
 import { DecisionRead } from "./DecisionRead";
@@ -86,7 +87,10 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
   return (
     <article id={agenda.id} tabIndex={-1} className={styles.agenda} aria-labelledby={titleId}>
       <div className={styles.agendaHead}>
-        <h3 id={titleId} className={styles.agendaTitle}>{agenda.question}</h3>
+        <div className={styles.agendaTitles}>
+          <p className={styles.agendaNo}>{agendaLabel(view, agenda.id)}</p>
+          <h3 id={titleId} className={styles.agendaTitle}>{agenda.question}</h3>
+        </div>
         {singleDecision ? decisionLabel(singleDecision, view, precedents, isOwner) : decisions.length === 0 && !isOwner && ownerPresent ? <Label>결정문 없음</Label> : null}
       </div>
       <Meta
@@ -214,6 +218,14 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
   const available = divergences.filter((d) => decision.divergenceIds.includes(d.id) || (!others.all && !others.ids.has(d.id)));
   const linked = divergences.filter((d) => decision.divergenceIds.includes(d.id));
   const label = multiple ? decisionLabel(decision, view, precedents, isOwner, approved) : null;
+  // 남은 것: 반영되지 않은 후속 작업, 이 결정에 걸린 열린 이의(있을 때만)
+  const actions = view.actions.filter((x) => x.decisionId === decision.id);
+  const unreflected = actions.filter((x) => x.status !== "reflected").length;
+  const openConcerns = view.concerns.filter((c) => c.status === "open" && c.targetType === "decision" && c.targetId === decision.id).length;
+  const remaining = [
+    unreflected > 0 ? `후속 작업 반영 ${actions.length - unreflected}/${actions.length}` : null,
+    openConcerns > 0 ? `열린 이의 ${openConcerns}` : null,
+  ].filter((x): x is string => !!x);
 
   return (
     <section className={index > 0 ? styles.newBlock : styles.block} aria-label={multiple ? `결정 ${index + 1}: ${decision.statement || "작성 중"}` : undefined}>
@@ -251,6 +263,7 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
           people={people}
           supersedesCode={supersedesCode}
           headingRef={readHeading}
+          remaining={remaining}
           evidence={<DivergenceList divergences={linked} view={view} />}
         />
       )}

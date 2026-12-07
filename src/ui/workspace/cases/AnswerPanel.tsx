@@ -7,7 +7,7 @@ import { Button } from "../../kit/Button";
 import { CitationChip, CitationList } from "../../kit/CitationChip";
 import { Checkbox, TextArea } from "../../kit/Field";
 import { Meta } from "../../kit/Meta";
-import { ANSWER_STANCE_LABEL, CARD_KIND_LABEL } from "../../labels";
+import { ANSWER_STANCE_LABEL, CARD_KIND_LABEL, LOCK_TEXT } from "../../labels";
 import type { TabProps } from "../types";
 import styles from "./cases.module.css";
 import { useAction } from "./hooks";
@@ -38,9 +38,9 @@ export function AnswerPanel({ view, send, c, onRevealed, primary }: AnswerPanelP
       {editing ? (
         <AnswerForm view={view} send={send} c={c} primary={primary}
           onDone={(revealed) => {
-            if (revealed) { onRevealed("답을 냈습니다. 모두 답해 사례가 공개되었습니다."); return; }
+            if (revealed) { onRevealed(LOCK_TEXT.answeredAndOpened); return; }
             setEditing(false);
-            setNotice("답을 냈습니다. 공개 전까지 고칠 수 있습니다.");
+            setNotice(LOCK_TEXT.answered);
           }}
           onCancel={mine ? () => setEditing(false) : undefined} />
       ) : mine ? (
@@ -48,7 +48,7 @@ export function AnswerPanel({ view, send, c, onRevealed, primary }: AnswerPanelP
           <Meta items={[
             "제출함",
             mine.stance === "not-mine" ? ANSWER_STANCE_LABEL["not-mine"] : null,
-            <span key="lock" className={styles.lockNote}><Lock size={12} aria-hidden="true" />공개 전까지 나만 봅니다</span>,
+            <span key="lock" className={styles.lockNote}><Lock size={12} aria-hidden="true" />{LOCK_TEXT.mineOnly}</span>,
           ]} />
           {mine.stance === "answer" ? <p className={styles.answerText}>{mine.answer}</p> : null}
           {mine.reason ? <p className={styles.reason}>이유: {mine.reason}</p> : null}
@@ -141,7 +141,7 @@ function AnswerForm({ view, send, c, onDone, onCancel, primary }: AnswerPanelPro
       <div className={styles.actions}>
         <Button type="submit" variant={primary ? "primary" : "secondary"} loading={action.pending}>{mine ? "다시 제출" : "답 제출"}</Button>
         {onCancel ? <Button variant="ghost" onClick={onCancel} disabled={action.pending}>취소</Button> : null}
-        <span className={styles.muted}>공개 전까지 다른 사람은 내 답을 보지 못합니다.</span>
+        <span className={styles.muted}>{LOCK_TEXT.formNote}</span>
       </div>
     </form>
   );

@@ -47,7 +47,7 @@
 
 /* 섹션 */
 .section { display: grid; gap: var(--space-2); min-width: 0; }
-.sectionTitle { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-strong); }
+.sectionTitle { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); }
 .items { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .items > li + li { border-top: 1px solid var(--line-subtle); }
 .items > li > .item { padding: var(--space-3) 0; }
