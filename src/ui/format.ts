@@ -163,6 +163,26 @@ export function isoToLocalInput(value: string | null): string {
   return `${p.year}-${pad2(p.month)}-${pad2(p.day)}T${pad2(p.hour)}:${pad2(p.minute)}`;
 }
 
+// ── 사람 표기 ───────────────────────────────────────────
+
+/**
+ * 역할 머리글자(상태판의 원 안 글자). 규칙 하나: 역할 이름의 첫 한글 글자, 한글이 없으면 첫 글자(대문자),
+ * 역할이 비었으면 이름의 첫 글자. "CS 운영" → "운", "기획(PM)" → "기", "QA" → "Q". 한 줄에 한글과 영문 머리글자가 섞이지 않게 한다.
+ */
+export function roleInitial(roleLabel: string, name: string): string {
+  const role = roleLabel.trim();
+  const hangul = role.match(/[가-힣]/u)?.[0];
+  if (hangul) return hangul;
+  const first = Array.from(role || name.trim())[0];
+  return first ? first.toUpperCase() : "?";
+}
+
+/** "이름(역할)". 역할에 이미 괄호가 있으면 겹괄호 대신 안쪽 괄호를 띄어쓰기로 바꾼다: "체험자(기획 PM)". */
+export function personShort(name: string, roleLabel: string): string {
+  const role = roleLabel.replace(/\s*\(([^()]*)\)/g, " $1").replace(/\s+/g, " ").trim();
+  return role ? `${name}(${role})` : name;
+}
+
 // ── 앱 안 경로 ──────────────────────────────────────────
 
 export type WorkspaceTab = Todo["tab"];

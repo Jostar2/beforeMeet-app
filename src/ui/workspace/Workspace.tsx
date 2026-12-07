@@ -7,14 +7,14 @@ import { useCallback, useEffect, useState, type ComponentType } from "react";
 import type { MeetingView } from "@/domain/view-types";
 import type { ApiError } from "../api";
 import type { WorkspaceTab } from "../format";
-import { TAB_LABEL, TAB_ORDER } from "../labels";
+import { DEMO_TEXT, TAB_LABEL, TAB_ORDER } from "../labels";
 import { AppShell } from "../kit/AppShell";
 import { Alert } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Card } from "../kit/Card";
 import { Tabs, type TabItem } from "../kit/Tabs";
 import buttonStyles from "../kit/Button.module.css";
-import { isFatalViewError, removeLink, saveLink, useMeetingView } from "../store";
+import { isFatalViewError, removeLink, saveLink, useMeetingView, useSavedLinks } from "../store";
 import { BriefTab } from "./BriefTab";
 import { CasesTab } from "./CasesTab";
 import { DecisionsTab } from "./DecisionsTab";
@@ -72,7 +72,7 @@ export function Workspace({ token }: { token: string }) {
   }
 
   return (
-    <AppShell testMode={view.testMode} demoBanner={view.demo ? <DemoBanner demo={view.demo} /> : null}>
+    <AppShell testMode={view.testMode} demoBanner={view.demo ? <DemoBanner expiresAt={view.demo.expiresAt} detail={DEMO_TEXT.bannerDetail(view.demo.syntheticParticipantIds.length)} /> : null}>
       <LoadedWorkspace view={view} token={token} send={send} reload={reload} error={error} loadedAt={loadedAt} />
     </AppShell>
   );
@@ -100,12 +100,14 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
     setTab(fromUrl);
   }
   const [focus, setFocus] = useState<{ id: string | null; seq: number }>({ id: null, seq: 0 });
+  const [navSeq, setNavSeq] = useState(0);
   const decisions = view.decisions;
 
   const changeTab = useCallback((next: WorkspaceTab, rawTarget: string | null = null) => {
     const targetId = resolveFocusId({ decisions }, next, rawTarget);
     setTab(next);
     setSeenUrlTab(next);
+    setNavSeq((n) => n + 1);
     setFocus((f) => ({ id: targetId, seq: targetId ? f.seq + 1 : f.seq }));
     const params = new URLSearchParams(searchParams.toString());
     if (next === "overview") params.delete("tab");
@@ -115,6 +117,19 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
   }, [router, pathname, searchParams, decisions]);
 
   const navigate = useCallback<TabProps["navigate"]>((next, targetId) => changeTab(next, targetId ?? null), [changeTab]);
+
+  // 화면 안 버튼(다음 행동·체험 안내)으로 탭을 옮기면 누른 버튼이 사라진다. 옮겨 간 탭이 대상에 포커스를 주지 않았으면
+  // 키보드 위치를 잃지 않게 체험 안내(있으면) 또는 탭 내용으로 옮긴다. 탭 줄에서 옮길 때는 탭 버튼에 포커스가 남아 있어 건드리지 않는다.
+  useEffect(() => {
+    if (navSeq === 0) return;
+    const timer = window.setTimeout(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      const target = document.querySelector<HTMLElement>("[data-demo-step]") ?? document.getElementById(`ws-panel-${tab}`);
+      target?.focus({ preventScroll: true });
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [navSeq, tab]);
 
   const todoCount = (t: WorkspaceTab) => view.todos.filter((x) => x.tab === t).length;
   const items: TabItem<WorkspaceTab>[] = allowed.map((t) => {
@@ -135,7 +150,7 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
       ) : null}
       <div className={styles.tabs}>
         <Tabs items={items} value={tab} onChange={(v) => changeTab(v)} label="회의 작업공간" idPrefix="ws">
-          {view.demo ? <DemoGuide view={view} tab={tab} navigate={navigate} /> : null}
+          {view.demo ? <DemoGuide view={view} token={token} tab={tab} navigate={navigate} /> : null}
           <Content key={`${tab}:${focus.seq}`} view={view} token={token} send={send} navigate={navigate} focusId={focus.id} />
         </Tabs>
       </div>
@@ -152,7 +167,11 @@ const FATAL_TEXT: Partial<Record<ApiError["code"], { title: string; body: string
 
 function FatalScreen({ error, token, onRetry }: { error: ApiError; token: string; onRetry: () => Promise<void> }) {
   const fatal = isFatalViewError(error);
-  const text = FATAL_TEXT[error.code] ?? { title: "회의를 불러오지 못했습니다", body: "잠시 뒤 다시 시도하세요." };
+  // 이 브라우저에 체험 회의로 저장된 링크면, 링크를 다시 받을 사람이 없다(체험자가 여는 사람). 보관이 끝났다고 알리고 새 체험으로 보낸다.
+  const demoLink = useSavedLinks().find((l) => l.token === token && !!l.demoExpiresAt);
+  const text = fatal && demoLink
+    ? { title: DEMO_TEXT.fatalTitle, body: DEMO_TEXT.fatalBody }
+    : FATAL_TEXT[error.code] ?? { title: "회의를 불러오지 못했습니다", body: "잠시 뒤 다시 시도하세요." };
   const [removed, setRemoved] = useState(false);
   return (
     <AppShell>
@@ -161,7 +180,7 @@ function FatalScreen({ error, token, onRetry }: { error: ApiError; token: string
         <p>{text.body}</p>
         <p className={styles.fatalDetail}>서버 응답: {error.message}</p>
         <div className={styles.fatalActions}>
-          <Link href="/" className={homeLink}>내 회의로 가기</Link>
+          <Link href="/" className={homeLink}>{fatal && demoLink ? DEMO_TEXT.fatalAction : "내 회의로 가기"}</Link>
           {fatal ? (
             <Button onClick={() => { removeLink(token); setRemoved(true); }} disabled={removed}>
               {removed ? "목록에서 지웠습니다" : "이 링크를 내 회의에서 지우기"}

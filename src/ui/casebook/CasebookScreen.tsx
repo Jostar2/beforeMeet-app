@@ -16,10 +16,13 @@ import { List, ListRow } from "../kit/List";
 import { PageHeader } from "../kit/PageHeader";
 import { SelectControl } from "../kit/SelectControl";
 import { TooltipText, useTooltip } from "../kit/Tooltip";
-import { CATEGORY_LABEL } from "../labels";
-import { useSavedLinks } from "../store";
+import { CATEGORY_LABEL, DEMO_TEXT } from "../labels";
+import { useSavedLinks, type SavedLink } from "../store";
 import buttonStyles from "../kit/Button.module.css";
-import { accessErrorMessage, NoValidLinkError, useHydrated, withSavedToken } from "./access";
+import { AppShell } from "../kit/AppShell";
+import { DemoBanner } from "../demo/DemoBanner";
+import { SyntheticMark } from "../demo/SyntheticMark";
+import { accessErrorMessage, firstAcceptedToken, NoValidLinkError, useHydrated, withSavedToken } from "./access";
 import styles from "./Casebook.module.css";
 
 const CATEGORIES: DivergenceCategory[] = ["term", "constraint", "priority", "goal", "owner"];
@@ -28,10 +31,23 @@ const secondaryLink = [buttonStyles.button, buttonStyles.secondary, buttonStyles
 
 type Load =
   | { state: "loading" }
-  | { state: "ready"; key: string; items: PrecedentListItem[] }
+  | { state: "ready"; key: string; items: PrecedentListItem[]; demo: boolean }
   | { state: "error"; key: string; message: string; noLink: boolean };
 
+/**
+ * 판례집. 셸(AppShell)까지 여기서 그린다: 판례집은 처음 통한 저장 링크의 회의 범위로 보이므로,
+ * 그 링크가 체험 회의면 맨 위에 체험 띠를 두고 행마다 "합성 예시"를 붙인다.
+ */
 export function CasebookScreen() {
+  const [demoLink, setDemoLink] = useState<SavedLink | null>(null);
+  return (
+    <AppShell demoBanner={demoLink ? <DemoBanner expiresAt={demoLink.demoExpiresAt ?? null} title={DEMO_TEXT.casebookBannerTitle} detail={DEMO_TEXT.casebookBannerDetail} /> : null}>
+      <CasebookBody onDemo={setDemoLink} />
+    </AppShell>
+  );
+}
+
+function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) {
   const hydrated = useHydrated();
   const links = useSavedLinks();
   const [status, setStatus] = useState<StatusFilter>("active");
@@ -87,14 +103,22 @@ export function CasebookScreen() {
   useEffect(() => {
     if (!hydrated || !hasLinks) return;
     const ac = new AbortController();
-    withSavedToken(links, (token) => getCasebook(token, { status, category: category || undefined, q: q || undefined }, ac.signal)).then(
-      (items) => { if (!ac.signal.aborted) setLoad({ state: "ready", key: requestKey, items }); },
+    firstAcceptedToken(links, (token) => getCasebook(token, { status, category: category || undefined, q: q || undefined }, ac.signal)).then(
+      ({ value: items, token }) => {
+        if (ac.signal.aborted) return;
+        const demoLink = links.find((l) => l.token === token && !!l.demoExpiresAt) ?? null;
+        setLoad({ state: "ready", key: requestKey, items, demo: !!demoLink });
+        onDemo(demoLink);
+      },
       (e) => {
         if (ac.signal.aborted) return;
+        onDemo(null);
         setLoad({ state: "error", key: requestKey, message: accessErrorMessage(e), noLink: e instanceof NoValidLinkError });
       },
     );
     return () => ac.abort();
+    // onDemo는 부모의 setState라 바뀌지 않는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, hasLinks, links, status, category, q, requestKey]);
 
   // 새 조건의 응답이 오기 전에는 지난 결과를 새 검색 결과처럼 보여 주지 않는다.
@@ -186,7 +210,7 @@ export function CasebookScreen() {
             <p id={`${id}-count`} className={styles.count} role="status">
               {items.length > 0 ? `판례 ${items.length}건` : filtered ? "조건에 맞는 판례가 없습니다. 거르기를 넓혀 보세요." : "결정권자가 결정을 승인하면 여기에 판례가 쌓입니다."}
             </p>
-            {items.length > 0 ? <PrecedentList items={items} /> : (
+            {items.length > 0 ? <PrecedentList items={items} demo={load.demo} /> : (
               <div className={styles.empty}>
                 {filtered ? <Search size={32} aria-hidden="true" /> : <BookOpen size={32} aria-hidden="true" />}
                 <h2>{filtered ? "검색 범위를 넓혀 보세요" : "다시 꺼내 볼 첫 결정을 기다립니다"}</h2>
@@ -211,7 +235,7 @@ function statusOf(p: PrecedentListItem) {
   return null;
 }
 
-function PrecedentList({ items }: { items: PrecedentListItem[] }) {
+function PrecedentList({ items, demo }: { items: PrecedentListItem[]; demo: boolean }) {
   // 같은 해면 연도를 뺀다. 기준 시각은 처음 그릴 때 한 번 정한다.
   const [now] = useState(() => Date.now());
   return (
@@ -224,6 +248,7 @@ function PrecedentList({ items }: { items: PrecedentListItem[] }) {
           href={casebookPath(p.code)}
           title={<><span className={styles.code}>{p.code}</span> <span className={styles.statement}>{p.statement}</span></>}
           meta={[
+            demo ? <SyntheticMark key="demo" bare /> : null,
             p.categories.length > 0 ? p.categories.map((c) => CATEGORY_LABEL[c]).join("·") : null,
             `결정권자 ${p.owner.name} · ${p.owner.roleLabel}`,
             p.actionsTotal > 0 ? `작업반영 ${p.actionsReflected}/${p.actionsTotal}` : null,

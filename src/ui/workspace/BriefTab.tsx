@@ -89,7 +89,7 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
       <aside className={styles.aside} aria-label="브리프 정보">
         {wide ? panel : (
           // 체험 회의에서 아직 게시 전이면 게시가 다음 행동이라 좁은 화면에서도 펼쳐 둔다.
-          <Collapsible title="브리프 정보" summary={panelSummary} defaultOpen={!!view.demo && isOrganizer && !!draft && !published}>
+          <Collapsible title="브리프 정보" summary={panelSummary} defaultOpen={!!view.demo && isOrganizer && !!draft && (!published || view.brief.draftDiffersFromPublished)}>
             {panel}
           </Collapsible>
         )}
@@ -209,7 +209,7 @@ function PublishField({ view, token, send, navigate, onPublished }: { view: Meet
       {published && !formOpen ? (
         <>
           <p className={styles.muted}>{same ? "초안이 게시본과 같습니다." : "게시 후 바뀐 초안이 있습니다."}</p>
-          <Button size="sm" className={styles.publishOpen} aria-expanded={false} onClick={() => setFormOpen(true)}>새 판 게시</Button>
+          <Button id="brief-publish-open" size="sm" className={styles.publishOpen} aria-expanded={false} onClick={() => setFormOpen(true)}>새 판 게시</Button>
         </>
       ) : null}
       {showForm ? (

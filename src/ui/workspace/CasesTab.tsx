@@ -2,7 +2,7 @@
 // 담당: B2. 명세: docs/spec/screens.md "사례" (Example Mapping 보드, FigJam 비공개 투표, Polis 참여 화면)
 // 화면 규칙(ui-rules 1·6절): 탭 맨 위에 "지금 상태 한 줄 + 다음 행동 1개"(진한 주 버튼은 이것 하나), 아래에 안건별 섹션.
 // 다른 안건의 할 일은 그 안건 안에 상자 없는 한 줄과 보조 버튼으로. 참고 자료(입장 카드, 회의 목적 비교)는 접는다.
-import { Sparkles, Search, Target } from "lucide-react";
+import { ListPlus, Search, Target } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Alert, LiveRegion } from "../kit/Alert";
@@ -12,6 +12,7 @@ import { EmptyState } from "../kit/EmptyState";
 import { NextAction } from "../kit/NextAction";
 import { RunStatus } from "../kit/RunStatus";
 import { latestRun } from "../format";
+import { dismissRun, useRunDismissed } from "../store";
 import { LOCK_TEXT } from "../labels";
 import { answerFieldId } from "./cases/AnswerPanel";
 import { AgendaBoard, isBusy, TriageLink } from "./cases/AgendaBoard";
@@ -19,7 +20,7 @@ import { CaseDialogs, type CaseDialog } from "./cases/CaseCard";
 import styles from "./cases/cases.module.css";
 import { useAction, useFocusTarget } from "./cases/hooks";
 import { agendaStepOf, caseSplits, clip, needsMyAnswer, tabStep, visibleSharedCards, type AgendaStep } from "./cases/model";
-import { runVisible, useAgendaRuns, type AgendaRuns } from "./cases/runs";
+import { runDismissible, runVisible, useAgendaRuns, type AgendaRuns } from "./cases/runs";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
 
@@ -79,7 +80,8 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
         <AgendaBoard key={a.id} view={view} token={token} send={send} navigate={navigate} agenda={a} index={i} step={stepOf(a.id)}
           isTop={top.agendaId === a.id} runs={runs} isOpen={isOpen} setOpen={setOpen} onDialog={openDialog} onNotice={setNotice} />
       ))}
-      {org ? <GoalComparison view={view} token={token} send={send} navigate={navigate} /> : null}
+      {/* 체험 회의에는 목적 이해 비교에 재생할 결과가 없다(만든 0개). 그리지 않는다. */}
+      {org && !view.demo ? <GoalComparison view={view} token={token} send={send} navigate={navigate} /> : null}
       {org ? (
         <CaseDialogs view={view} send={send} target={dialog} onClose={() => setDialog(null)}
           onDone={(message, caseId) => {
@@ -109,7 +111,7 @@ function topAction({ view, top, runs, token, navigate, onAnswer, onOpenDraft, on
         action: <Button variant="primary" size="sm" onClick={onAnswer}>답하기</Button> };
     case "generate":
       return { status: `${where}사례 없음 · 다음: AI로 사례 만들기`, detail: `${question} · 이 안건의 공유된 입장 카드만 씁니다.`, tone: "default",
-        action: <Button variant="primary" size="sm" icon={<Sparkles size={14} aria-hidden="true" />} onClick={() => start("cases")} loading={busy("cases")} loadingLabel="사례 만드는 중">AI로 사례 만들기</Button> };
+        action: <Button variant="primary" size="sm" icon={<ListPlus size={14} aria-hidden="true" />} onClick={() => start("cases")} loading={busy("cases")} loadingLabel="사례 만드는 중">AI로 사례 만들기</Button> };
     case "open":
       return { status: `${where}초안 ${step.drafts}개 · 다음: 열어서 답 받기`, detail: `${question} · 열기 전에는 참석자에게 보이지 않고, 연 뒤에는 고칠 수 없습니다.`, tone: "default",
         action: <Button variant="primary" size="sm" onClick={() => onOpenDraft(step.firstDraftId)}>열기</Button> };
@@ -141,7 +143,8 @@ function GoalComparison({ view, token, send, navigate }: Pick<TabProps, "view" |
   const start = () => { setWatch(true); void action.run(() => send({ type: "run-comparison", agendaId: null })); };
   // 목적 이해 비교가 한 번이라도 끝났으면 다음 할 일이 아니다. 그 뒤의 옛 실패는 이 화면에서 돌렸을 때만 보인다.
   const compared = view.runs.some((r) => r.stage === "compare" && r.targetId === null && r.status === "succeeded");
-  const showRun = runVisible(run, { isNext: !compared, watched: watch });
+  const dismissed = useRunDismissed(run?.id);
+  const showRun = runVisible(run, { isNext: !compared, watched: watch, dismissed });
   return (
     <section className={styles.agenda} aria-labelledby="cases-meeting-title">
       <h2 id="cases-meeting-title" className={styles.agendaQuestion}>회의 전체</h2>
@@ -153,7 +156,7 @@ function GoalComparison({ view, token, send, navigate }: Pick<TabProps, "view" |
           {run?.status === "succeeded" ? <TriageLink token={token} navigate={navigate} /> : null}
         </div>
         {action.error ? <Alert tone="error" onDismiss={action.clearError}>{action.error}</Alert> : null}
-        {showRun ? <RunStatus run={run} onRetry={start} retrying={action.pending} /> : null}
+        {showRun && run ? <RunStatus run={run} onRetry={start} retrying={action.pending} onDismiss={runDismissible(run, !compared) ? () => dismissRun(run.id) : undefined} /> : null}
       </Collapsible>
     </section>
   );

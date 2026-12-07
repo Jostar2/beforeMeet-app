@@ -14,6 +14,7 @@ import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { RunStatus } from "../../kit/RunStatus";
 import { cardConfirmedBy } from "../confirm";
 import { latestRun, meetingPath } from "../../format";
+import { dismissRun, useRunDismissed } from "../../store";
 import { CARD_KIND_LABEL, CASE_STATUS_LABEL, REVERSIBILITY_LABEL, LOCK_TEXT } from "../../labels";
 import type { TabProps } from "../types";
 import { CaseRow, type CaseDialog } from "./CaseCard";
@@ -22,7 +23,7 @@ import { isSynthetic } from "../../demo/model";
 import { SyntheticMark } from "../../demo/SyntheticMark";
 import styles from "./cases.module.css";
 import { cardLabel, casesOfAgenda, personLabel, personOf, visibleSharedCards, type AgendaStep } from "./model";
-import { runVisible, type AgendaRuns, type RunStage } from "./runs";
+import { runDismissible, runVisible, type AgendaRuns, type RunStage } from "./runs";
 
 export interface AgendaBoardProps {
   view: MeetingView;
@@ -56,10 +57,9 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
   const busy = (stage: RunStage) => runs.pending(stage, agenda.id) || isBusy(run(stage));
   const start = (stage: RunStage) => { onNotice(null); runs.start(stage, agenda.id); };
   // 실패 한 줄은 그 단계가 아직 다음 할 일이거나 이 화면에서 방금 돌렸을 때만(다음 단계로 넘어간 뒤 옛 실패를 남기지 않는다).
-  const showRun = (stage: RunStage) => runVisible(run(stage), {
-    isNext: stage === "cases" ? step.kind === "generate" : step.kind === "compare",
-    watched: runs.watched(stage, agenda.id),
-  });
+  const isNext = (stage: RunStage) => (stage === "cases" ? step.kind === "generate" : step.kind === "compare");
+  const dismissed = { cases: useRunDismissed(run("cases")?.id), compare: useRunDismissed(run("compare")?.id) };
+  const showRun = (stage: RunStage) => runVisible(run(stage), { isNext: isNext(stage), watched: runs.watched(stage, agenda.id), dismissed: dismissed[stage] });
   const revealed = cases.filter((c) => c.status === "revealed").length;
 
   const tools: OverflowItem[] = org ? [
@@ -94,7 +94,13 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
           {inline.action}
         </div>
       ) : null}
-      {(["cases", "compare"] as const).map((stage) => (showRun(stage) ? <RunStatus key={stage} run={run(stage)} onRetry={org ? () => start(stage) : undefined} retrying={runs.pending(stage, agenda.id)} /> : null))}
+      {(["cases", "compare"] as const).map((stage) => {
+        const r = run(stage);
+        return showRun(stage) && r ? (
+          <RunStatus key={stage} run={r} onRetry={org ? () => start(stage) : undefined} retrying={runs.pending(stage, agenda.id)}
+            onDismiss={runDismissible(r, isNext(stage)) ? () => dismissRun(r.id) : undefined} />
+        ) : null;
+      })}
       {(["cases", "compare"] as const).map((stage) => {
         const e = runs.error(stage, agenda.id);
         return e ? <Alert key={stage} tone="error" onDismiss={() => runs.clearError(stage, agenda.id)}>{e}</Alert> : null;

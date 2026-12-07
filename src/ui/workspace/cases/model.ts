@@ -2,7 +2,7 @@
 import { refKey } from "@/domain/ids";
 import type { CaseAnswer, Divergence, Ref, StanceCard } from "@/domain/types";
 import type { CaseView, MeetingView, RefView } from "@/domain/view-types";
-import { latestRun } from "../../format";
+import { latestRun, roleInitial } from "../../format";
 
 export interface Person {
   id: string;
@@ -74,8 +74,8 @@ export interface LockEntry {
   synthetic?: boolean;
 }
 
-/** 머리글자: 역할 첫 글자(이름은 성이 겹치기 쉽다). 역할이 없으면 이름 첫 글자. */
-export const initialOf = (e: Pick<LockEntry, "name" | "roleLabel">) => Array.from((e.roleLabel || e.name).trim())[0] ?? "?";
+/** 머리글자: 역할 이름의 첫 한글 글자(이름은 성이 겹치기 쉽다). 규칙은 format.ts roleInitial 한 곳. */
+export const initialOf = (e: Pick<LockEntry, "name" | "roleLabel">) => roleInitial(e.roleLabel, e.name);
 
 /**
  * 잠긴 사례의 답할 사람과 낸 사람(답 내용 없음). 분모는 답할 사람(answerTargets)만이다(일부만 답하는 사례도 맞게).

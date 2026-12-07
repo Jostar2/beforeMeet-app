@@ -14,6 +14,8 @@ const who = (e: LockEntry) => (e.roleLabel ? `${e.roleLabel} ${e.name}` : e.name
 /** 이름 줄: "역할 이름 · 역할 이름". 합성 참석자는 이름 뒤에 "합성 예시"를 붙인다. */
 function Names({ list }: { list: LockEntry[] }) {
   if (!list.some((e) => e.synthetic)) return <>{list.map(who).join(" · ")}</>;
+  // 모두 합성 참석자면 표시를 끝에 한 번만("나래 · 다온 · 라온 (모두 합성 예시)"). 섞여 있으면 합성인 이름마다 붙인다.
+  if (list.every((e) => e.synthetic)) return <>{list.map(who).join(" · ")}<SyntheticMark all={list.length > 1} /></>;
   return (
     <>
       {list.map((e, i) => (

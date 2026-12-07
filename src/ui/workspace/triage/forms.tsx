@@ -118,7 +118,7 @@ export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra }: For
       {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
       <div className={styles.actions}>
         {mode === "accept" ? (
-          <Button type="submit" variant="primary" loading={action.pending} aria-keyshortcuts="A">수락</Button>
+          <Button id="triage-accept-submit" type="submit" variant="primary" loading={action.pending} aria-keyshortcuts="A">수락</Button>
         ) : (
           <>
             <Button type="submit" variant="primary" loading={action.pending}>고친 내용 저장</Button>

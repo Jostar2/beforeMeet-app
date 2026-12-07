@@ -10,14 +10,14 @@ const key = (stage: RunStage, agendaId: string) => `${stage}:${agendaId}`;
 /**
  * AI 실행 한 줄을 보일지. 순수 함수.
  * - 대기·실행 중: 늘 보인다.
- * - 실패: 그 단계가 아직 다음 할 일일 때(사례는 사례 만들기, 비교는 갈린 지점 찾기)나 이 화면에서 방금 돌렸을 때만.
- *   다음 단계로 넘어간 뒤에는 옛 실패 문구를 남기지 않는다.
+ * - 실패(그 단계의 최신 실행이라 뒤에 성공이 없다): 닫기 전까지 보인다(탭을 옮겼다 와도 실패를 놓치지 않게).
+ *   그 단계가 아직 다음 할 일이면 닫을 수 없다(다시 시도가 필요하다). 다음 단계로 넘어간 뒤의 옛 실패는 닫아 치운다.
  * - 성공: 이 화면에서 돌렸을 때만(결과 한 줄).
  */
-export function runVisible(run: { status: string } | null | undefined, s: { isNext: boolean; watched: boolean }): boolean {
+export function runVisible(run: { status: string } | null | undefined, s: { isNext: boolean; watched: boolean; dismissed?: boolean }): boolean {
   if (!run) return false;
   if (run.status === "queued" || run.status === "running") return true;
-  if (run.status === "failed") return s.isNext || s.watched;
+  if (run.status === "failed") return s.isNext || !s.dismissed;
   return s.watched;
 }
 
@@ -54,3 +54,6 @@ export function useAgendaRuns(send: TabProps["send"]): AgendaRuns {
     watched: (s, a) => !!watched[key(s, a)],
   };
 }
+
+/** 실패 한 줄에 닫기 버튼을 둘지: 다음 할 일이 아닌 단계의 실패만(다음 할 일이면 다시 시도해야 한다). */
+export const runDismissible = (run: { status: string } | null | undefined, isNext: boolean): boolean => run?.status === "failed" && !isNext;

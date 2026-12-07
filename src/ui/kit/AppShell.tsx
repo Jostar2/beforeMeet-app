@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { BookOpen, Inbox, Settings, ArrowUpRight, LockKeyhole } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { BrandWordmark } from "../brand/BrandWordmark";
-import { useTestMode } from "../store";
+import { useServerSettings, useTestMode } from "../store";
 import { TestModeBanner } from "./TestModeBanner";
 import styles from "./AppShell.module.css";
 
@@ -50,6 +50,9 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
   const pathname = usePathname() ?? "/";
   const known = useTestMode();
   const showBanner = testMode ?? known;
+  // 새 회의 바로가기: 관리자일 때만(관리자 토큰 화면으로 보내지 않게). 체험 중에는 두지 않는다.
+  const settings = useServerSettings();
+  const showNewLink = settings?.admin === true && !demoBanner;
   const active = activeNav(pathname);
   const banners = showBanner || !!demoBanner;
   const cls = [styles.shell, banners ? styles.withBanner : "", aside ? styles.hasAside : ""].filter(Boolean).join(" ");
@@ -98,7 +101,7 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
                 <span className={styles.noteMark} aria-hidden="true"><LockKeyhole size={16} /></span>
                 <p>생각을 나눌 때도,<br />공유는 내 손으로.</p>
                 <span className={styles.noteDetail}>내 자료는 비공개로 보관해요.</span>
-                <Link href="/new" onNavigate={(event) => onNavigate?.("/new", event)}>회의 준비 시작하기 <ArrowUpRight size={14} aria-hidden="true" /></Link>
+                {showNewLink ? <Link href="/new" onNavigate={(event) => onNavigate?.("/new", event)}>회의 준비 시작하기 <ArrowUpRight size={14} aria-hidden="true" /></Link> : null}
               </div>
               <ul className={styles.navList}>
               <NavLink href="/settings" active={active === "settings"} icon={<Settings size={18} aria-hidden="true" />} onNavigate={onNavigate}>설정</NavLink>

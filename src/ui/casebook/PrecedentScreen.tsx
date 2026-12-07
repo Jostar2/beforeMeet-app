@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import type { PrecedentDetail } from "@/domain/view-types";
 import { getPrecedent, getPrecedentMarkdown, isApiError } from "../api";
-import { casebookPath, formatDate, formatDateTime } from "../format";
+import { casebookPath, formatDate, formatDateTime, personShort } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { EmptyState } from "../kit/EmptyState";
@@ -21,8 +21,12 @@ import { DecisionOriginTag } from "../kit/OriginTag";
 import { PageHeader } from "../kit/PageHeader";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
 import { ACTION_STATUS_LABEL, ANSWER_STANCE_LABEL, CATEGORY_LABEL, DECISION_ORIGIN_LABEL, PRECEDENT_STATUS_LABEL, ROUTE_LABEL } from "../labels";
-import { useSavedLinks } from "../store";
-import { accessErrorMessage, downloadText, NoValidLinkError, useHydrated, withSavedToken } from "./access";
+import { useSavedLinks, type SavedLink } from "../store";
+import { DEMO_TEXT } from "../labels";
+import { AppShell } from "../kit/AppShell";
+import { DemoBanner } from "../demo/DemoBanner";
+import { SyntheticMark } from "../demo/SyntheticMark";
+import { accessErrorMessage, downloadText, firstAcceptedToken, NoValidLinkError, useHydrated } from "./access";
 import buttonStyles from "../kit/Button.module.css";
 import styles from "./Precedent.module.css";
 
@@ -33,12 +37,25 @@ const secondaryLink = [buttonStyles.button, buttonStyles.secondary, buttonStyles
 
 type Load =
   | { state: "loading" }
-  | { state: "ready"; detail: PrecedentDetail }
+  | { state: "ready"; detail: PrecedentDetail; token: string }
   | { state: "error"; message: string; kind: "no-link" | "not-found" | "other" };
 
+/**
+ * 판례 상세. 셸(AppShell)까지 여기서 그린다: 체험 링크로 연 판례면 맨 위에 체험 띠를 둔다.
+ * 판례는 토큰마다 보이는 범위가 달라서(체험 판례는 그 체험 토큰으로만) 404면 저장된 다음 링크로 다시 묻는다.
+ */
 export function PrecedentScreen({ code }: { code: string }) {
-  const hydrated = useHydrated();
   const links = useSavedLinks();
+  const [demoLink, setDemoLink] = useState<SavedLink | null>(null);
+  return (
+    <AppShell demoBanner={demoLink ? <DemoBanner expiresAt={demoLink.demoExpiresAt ?? null} title={DEMO_TEXT.precedentBannerTitle} detail={DEMO_TEXT.precedentBannerDetail} /> : null}>
+      <PrecedentBody code={code} links={links} onToken={(token) => setDemoLink(links.find((l) => l.token === token && !!l.demoExpiresAt) ?? null)} />
+    </AppShell>
+  );
+}
+
+function PrecedentBody({ code, links, onToken }: { code: string; links: readonly SavedLink[]; onToken: (token: string | null) => void }) {
+  const hydrated = useHydrated();
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [retry, setRetry] = useState(0);
   const hasLinks = links.length > 0;
@@ -46,15 +63,18 @@ export function PrecedentScreen({ code }: { code: string }) {
   useEffect(() => {
     if (!hydrated || !hasLinks) return;
     const ac = new AbortController();
-    withSavedToken(links, (token) => getPrecedent(token, code, ac.signal)).then(
-      (detail) => { if (!ac.signal.aborted) setLoad({ state: "ready", detail }); },
+    firstAcceptedToken(links, (token) => getPrecedent(token, code, ac.signal), { nextOnNotFound: true }).then(
+      ({ value: detail, token }) => { if (!ac.signal.aborted) { setLoad({ state: "ready", detail, token }); onToken(token); } },
       (e) => {
         if (ac.signal.aborted) return;
+        onToken(null);
         const kind = e instanceof NoValidLinkError ? "no-link" : isApiError(e) && e.code === "not_found" ? "not-found" : "other";
         setLoad({ state: "error", message: accessErrorMessage(e), kind });
       },
     );
     return () => ac.abort();
+    // onToken은 부모가 매번 새로 만든다. 다시 부를 조건에 넣지 않는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, hasLinks, links, code, retry]);
 
   const back = <Link href={casebookPath()} className={styles.back}><ArrowLeft size={16} aria-hidden="true" />판례집으로</Link>;
@@ -91,7 +111,8 @@ export function PrecedentScreen({ code }: { code: string }) {
       </>
     );
   }
-  return <Detail detail={load.detail} links={links} back={back} />;
+  const demo = links.some((l) => l.token === load.token && !!l.demoExpiresAt);
+  return <Detail detail={load.detail} token={load.token} demo={demo} back={back} />;
 }
 
 /** 본문 한 칸: h2 + 내용. 내용이 없으면 그리지 않는다(빈 영역을 만들지 않는다, ui-rules 1절). */
@@ -110,8 +131,10 @@ const text = (value: string | null) => (value && value.trim() ? <p className={st
 
 const isWebLink = (link: string) => /^https?:\/\//i.test(link.trim());
 
-function Detail({ detail, links, back }: { detail: PrecedentDetail; links: ReturnType<typeof useSavedLinks>; back: ReactNode }) {
+function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token: string; demo: boolean; back: ReactNode }) {
   const s = detail.snapshot;
+  // 체험 판례: 방문자(결정권자)만 실제 사람이고 나머지 참석자는 합성 예시다.
+  const synthetic = (a: { name: string; roleLabel: string }) => demo && !(a.name === s.owner.name && a.roleLabel === s.owner.roleLabel);
   const d = s.decision;
   const [busy, setBusy] = useState<"md" | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -120,7 +143,7 @@ function Detail({ detail, links, back }: { detail: PrecedentDetail; links: Retur
     setBusy("md");
     setExportError(null);
     try {
-      const md = await withSavedToken(links, (token) => getPrecedentMarkdown(token, detail.code));
+      const md = await getPrecedentMarkdown(token, detail.code);
       downloadText(`${detail.code}.md`, md, "text/markdown;charset=utf-8");
     } catch (e) {
       setExportError(accessErrorMessage(e));
@@ -168,7 +191,7 @@ function Detail({ detail, links, back }: { detail: PrecedentDetail; links: Retur
               <li className={styles.trailStep}>{DECISION_ORIGIN_LABEL[d.origin]}</li>
               <li className={styles.trailStep}>
                 <ArrowRight size={14} className={styles.trailArrow} aria-hidden="true" />
-                <span><span className={styles.strong}>{s.owner.name}({s.owner.roleLabel}) 승인</span><span className={styles.muted}> · {formatDateTime(s.approvedAt)}</span></span>
+                <span><span className={styles.strong}>{personShort(s.owner.name, s.owner.roleLabel)} 승인</span><span className={styles.muted}> · {formatDateTime(s.approvedAt)}</span></span>
               </li>
             </ol>
           </section>
@@ -189,7 +212,7 @@ function Detail({ detail, links, back }: { detail: PrecedentDetail; links: Retur
                           <tbody>
                             {c.answers.map((a, j) => (
                               <tr key={j}>
-                                <th scope="row">{a.roleLabel}<span className={styles.sub}>{a.name}</span></th>
+                                <th scope="row">{a.roleLabel}<span className={styles.sub}>{a.name}{synthetic(a) ? <SyntheticMark /> : null}</span></th>
                                 <td>{a.stance === "not-mine" ? <span className={styles.muted}>{ANSWER_STANCE_LABEL["not-mine"]}</span> : a.answer}</td>
                                 <td className={styles.reason}>{a.reason || <span className={styles.muted}>이유 없음</span>}</td>
                               </tr>

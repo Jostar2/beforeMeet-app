@@ -2,8 +2,6 @@
 .headerNote { color: var(--muted); font-size: var(--text-base, 16px); line-height: 1.65; }
 .loading { padding: 48px 24px; color: var(--muted); text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); }
 /* 불러오는 중: 소개 면과 같은 자리·높이(그려진 뒤 배치가 튀지 않게). 움직임 없음. */
-.welcomeSkeleton { display: grid; place-items: center; min-height: 460px; padding: 48px 24px; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); }
-.skeletonText { font-size: var(--text-body); line-height: var(--lh-body); }
 .headerActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .headerError { flex: 1 1 100%; }
 
@@ -11,9 +9,11 @@
 .welcomeMain { align-self: center; padding: 36px 36px 32px; min-width: 0; position: relative; z-index: 1; }
 .welcomeEyebrow { display: flex; align-items: center; gap: 8px; color: var(--accent-text); font-size: 12px; font-weight: 600; margin-bottom: 20px; }
 .welcomeEyebrow > span { width: 6px; height: 6px; border-radius: 50%; background: var(--brand-coral); }
-.welcomeMain h2 { font-size: 36px; line-height: 1.28; letter-spacing: var(--tracking-display); }
-.welcomeMain h2 > span { color: var(--accent); }
+.welcomeMain h1 { font-size: 36px; line-height: 1.28; letter-spacing: var(--tracking-display); }
+.welcomeMain h1 > span { color: var(--accent); }
 .welcomeDescription { margin-top: 16px; font-size: 16px; line-height: 1.7; color: var(--muted); word-break: keep-all; }
+/* 주 행동 자리: 저장된 링크·체험 상태를 알기 전에 같은 높이를 잡아 둔다(행 44 + 위 24 + 안내 줄 약 38). */
+.actionSlot { min-height: 106px; }
 .welcomeActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 24px; }
 .welcomeActions > .primaryAction { gap: 20px; }
 .welcomeHint { display: flex; align-items: center; gap: 6px; margin-top: 18px; font-size: 12px; line-height: 1.6; color: var(--muted); }
@@ -84,7 +84,7 @@
 @media (max-width: 700px) {
   .welcome { grid-template-columns: minmax(0, 1fr); }
   .welcomeMain { padding: 28px; }
-  .welcomeMain h2 { font-size: 36px; }
+  .welcomeMain h1 { font-size: 36px; }
   .joinSection.joinSection { grid-template-columns: minmax(0,1fr); }
   .steps { grid-template-columns: minmax(0,1fr); gap: 20px; }
   .steps li, .steps li:first-child, .steps li:last-child { padding: 0 0 0 42px; border: 0; }
@@ -98,7 +98,7 @@
 @media (max-width: 560px) {
   .body { gap: 24px; }
   .welcomeMain { padding: 24px; }
-  .welcomeMain h2 { font-size: 28px; }
+  .welcomeMain h1 { font-size: 28px; }
   .welcomeEyebrow { margin-bottom: 14px; }
   .welcomeDescription { font-size: 14px; }
   .welcomeActions { align-items: stretch; }

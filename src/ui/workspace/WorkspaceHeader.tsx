@@ -122,8 +122,9 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
                 className={styles.headMeta}
                 items={[
                   meeting.scheduledAt ? <span key="when"><span className="sr-only">일시 </span>{formatDateTime(meeting.scheduledAt)}</span> : null,
-                  organizer ? <span key="org">여는 사람 {organizer.name}</span> : null,
-                  <span key="me">{me.name} · {me.roleLabel}</span>,
+                  // 여는 사람이 나면 한 번만 적는다("체험자 · 기획(PM) · 여는 사람").
+                  organizer && organizer.id !== me.participantId ? <span key="org">여는 사람 {organizer.name}</span> : null,
+                  <span key="me">{me.name} · {me.roleLabel}{organizer && organizer.id === me.participantId ? " · 여는 사람" : ""}</span>,
                   onReload ? <Refreshed key="refresh" loadedAt={loadedAt} /> : null,
                   <span key="ai-law">생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다</span>,
                 ]}

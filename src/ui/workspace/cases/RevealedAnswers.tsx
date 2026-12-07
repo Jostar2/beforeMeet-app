@@ -26,11 +26,13 @@ export interface RevealedAnswersProps {
   only?: Divergence;
   /** 갈린 지점 요지를 표 위에 보일지(분류함 상세는 제목이 이미 요지라 끈다) */
   showSplits?: boolean;
+  /** 공개 순간을 이 화면에서 봤는지(사례 행이 잠긴 상태로 그려진 뒤 공개됐을 때만). 그때 한 번 전환한다. */
+  revealMoment?: boolean;
 }
 
-export function RevealedAnswers({ view, c, title = "공개된 답", only, showSplits = true }: RevealedAnswersProps) {
+export function RevealedAnswers({ view, c, title = "공개된 답", only, showSplits = true, revealMoment = false }: RevealedAnswersProps) {
   const columns = answerColumns(c);
-  const firstReveal = useFirstReveal(view.me.participantId, c.id);
+  const firstReveal = useRevealMoment(c.id, revealMoment);
   const many = columns.length > COLUMN_MAX;
   const [listMode, setListMode] = useState(many);
   const titleId = useId();
@@ -122,19 +124,16 @@ export function RevealedAnswers({ view, c, title = "공개된 답", only, showSp
 }
 
 /**
- * 공개 순간 전환(ui-rules "움직임"): 그 사람이 그 사례의 공개된 답을 처음 볼 때 한 번만, 답 표 전체가 한꺼번에 떠오른다
- * (전역 토큰 .enter-rise: 8px·240ms·ease-out, 투명도 그대로, prefers-reduced-motion이면 없음). 본 사례는 이 브라우저에 적어 두고
- * 다시 그리거나 펼칠 때는 재생하지 않는다. 처음 그릴 때의 값만 쓴다.
+ * 공개 순간 전환(ui-rules "움직임"): 사례 탭에서 잠긴 사례가 눈앞에서 공개될 때 한 번만, 답 표 전체가 한꺼번에 떠오른다
+ * (전역 토큰 .enter-rise: 8px·240ms·ease-out, 투명도 그대로, prefers-reduced-motion이면 없음).
+ * 이미 공개된 사례를 펼치거나 다시 불러올 때, 분류함 상세에서는 움직이지 않는다. 한 번 재생한 사례는 이 탭에서 다시 재생하지 않는다(저장하지 않는다).
  */
-export const revealSeenKey = (participantId: string, caseId: string) => `beforemeet.revealSeen.${participantId}.${caseId}`;
+const played = new Set<string>();
 
-function useFirstReveal(participantId: string, caseId: string): boolean {
-  const key = revealSeenKey(participantId, caseId);
-  const [first] = useState(() => {
-    try { return typeof window !== "undefined" && window.localStorage.getItem(key) === null; } catch { return false; }
-  });
+function useRevealMoment(caseId: string, revealMoment: boolean): boolean {
+  const [first] = useState(() => revealMoment && !played.has(caseId));
   useEffect(() => {
-    try { window.localStorage.setItem(key, "1"); } catch { /* 저장이 막히면 다음에 한 번 더 움직일 뿐이다 */ }
-  }, [key]);
+    if (first) played.add(caseId);
+  }, [first, caseId]);
   return first;
 }

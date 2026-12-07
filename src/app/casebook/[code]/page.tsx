@@ -2,7 +2,6 @@
 // 판례는 링크 토큰(이 브라우저의 localStorage)으로만 열 수 있어 내용은 클라이언트에서 불러온다.
 import type { Metadata } from "next";
 import { PrecedentScreen } from "@/ui/casebook/PrecedentScreen";
-import { AppShell } from "@/ui/kit/AppShell";
 
 interface Props {
   params: Promise<{ code: string }>;
@@ -20,9 +19,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PrecedentPage({ params }: Props) {
   const { code } = await params;
-  return (
-    <AppShell>
-      <PrecedentScreen code={decode(code)} />
-    </AppShell>
-  );
+  // 셸은 화면이 그린다(체험 링크로 연 판례면 체험 띠를 함께 그린다).
+  return <PrecedentScreen code={decode(code)} />;
 }

@@ -123,7 +123,7 @@ function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
         tone={first ? "default" : "done"}
         status={first && action ? <>지금: {progress} · 다음: {action.text}</> : <>지금: {progress}</>}
         detail={first ? todoTarget(first)
-          : view.me.submitted ? "지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다." : "지금 할 일이 없습니다."}
+          : view.me.submitted && !view.demo ? "지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다." : "지금 할 일이 없습니다."}
         action={first && action ? (
           <Button variant="primary" onClick={() => go(first)} aria-label={action.ariaLabel} icon={<ArrowRight size={16} aria-hidden="true" />}>{action.text}</Button>
         ) : undefined}

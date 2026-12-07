@@ -13,3 +13,4 @@
 .done { padding: var(--space-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-layer, 16px); }
 .doneTitle { margin: 2px 0 4px; color: var(--ink); font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
 @media (max-width: 420px) { .action { flex: 1 1 100%; } .action > * { flex: 1 1 auto; } }
+.doneError { flex: 1 1 100%; }

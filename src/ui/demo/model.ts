@@ -1,7 +1,9 @@
 // 혼자 체험(product.md "혼자 체험")의 화면 판단. 순수 함수만 둔다(tests/ui-demo.test.ts).
 // 단계·진행은 서버가 준 뷰(MeetingView)의 실제 상태로만 정한다. 화면이 진행을 지어내지 않는다.
+import { isContentDecision, uncoveredTargets } from "@/domain/decision-basis";
 import type { CaseView, MeetingView } from "@/domain/view-types";
-import type { WorkspaceTab } from "../format";
+import { latestRun, type WorkspaceTab } from "../format";
+import { blockingConcerns } from "../workspace/decisions/model";
 
 // ── 합성 참석자 ──────────────────────────────────────────
 
@@ -28,15 +30,17 @@ export function resumableDemo<L extends { token: string; demoExpiresAt?: string 
   return links.find((l) => savedDemoState(l, now) === "valid" && !gone.has(l.token)) ?? null;
 }
 
-export type HomeDemoAction = "start" | "resume" | null;
+export type HomeDemoAction = "start" | "resume" | "finished" | null;
 
 /**
  * 홈의 체험 주 행동. 서버가 꺼졌다고 답했으면(off) 그리지 않는다. 묻지 못했으면(unknown) 버튼을 두고 누를 때 서버 답을 보인다.
  * 유효한 체험 링크가 있으면 새로 만들지 않고 이어서 하기(생성 한도가 서버 전체 공용이라 불필요한 생성을 줄인다).
+ * 그 체험을 이미 마쳤으면(finished) 주 행동은 처음부터 다시 체험, 보조는 마친 체험 다시 보기.
  */
-export function homeDemoAction(availability: "loading" | "on" | "off" | "unknown", hasResumable: boolean): HomeDemoAction {
+export function homeDemoAction(availability: "loading" | "on" | "off" | "unknown", hasResumable: boolean, finished = false): HomeDemoAction {
   if (availability === "off" || availability === "loading") return null;
-  return hasResumable ? "resume" : "start";
+  if (!hasResumable) return "start";
+  return finished ? "finished" : "resume";
 }
 
 // ── 체험 안내(다음 할 일) ────────────────────────────────
@@ -45,8 +49,8 @@ export type DemoStepKey =
   | "submit"
   | "generate" | "open" | "answer" | "wait"
   | "compare"
-  | "triage" | "accept-needed" | "publish"
-  | "draft" | "approve";
+  | "triage" | "reopen" | "reroute" | "publish" | "republish"
+  | "draft" | "write" | "resave" | "concern" | "approve";
 
 export interface DemoProgress {
   /** 1~5. done이면 5 */
@@ -108,15 +112,51 @@ export function demoProgress(view: MeetingView): DemoProgress | null {
   const toCompare = [...revealedAgendas].find((id) => !compared(id));
   if (toCompare) return at(3, "compare", "cases", toCompare);
 
-  if (!view.brief.published) {
-    counts.candidates = view.divergences.filter((d) => d.status === "candidate" || d.status === "snoozed").length;
-    if (view.divergences.some((d) => d.status === "candidate")) return at(4, "triage", "triage");
-    if (!view.divergences.some((d) => d.status === "accepted")) return at(4, counts.candidates > 0 ? "triage" : "accept-needed", "triage");
-    return at(4, "publish", "brief");
+  // ④·⑤: 안내가 가리키는 행동은 언제나 지금 실행할 수 있어야 한다(서버가 받는 조건만 본다).
+  // 분류할 후보가 남았으면 분류부터(브리프를 먼저 게시했어도). 처리 경로가 결정인 항목이 없으면 그 항목을 되살리는 길로 보낸다.
+  const divs = view.divergences.filter((d) => d.agendaId === null || agendaIds.has(d.agendaId));
+  const candidates = divs.filter((d) => d.status === "candidate");
+  const snoozed = divs.filter((d) => d.status === "snoozed");
+  counts.candidates = candidates.length + snoozed.length;
+  if (candidates[0]) return at(4, "triage", "triage", candidates[0].id);
+
+  const undecided = view.agenda.find((a) => view.readiness.agendas.find((r) => r.agendaId === a.id)?.decision !== "approved") ?? view.agenda[0];
+  if (!undecided) return at(5, "write", "decisions", null);
+  const agendaDecisions = view.decisions.filter((d) => d.agendaId === undecided.id);
+  const draftDecision = agendaDecisions.find((d) => d.status === "draft") ?? null;
+  const accepted = divs.filter((d) => d.status === "accepted" && d.agendaId === undecided.id);
+  const targets = uncoveredTargets(accepted, agendaDecisions);
+
+  if (!draftDecision && targets.length === 0) {
+    // 결정할 내용 항목이 없다: 보류 → 기각한 결정 항목 되돌리기 → 수락한 항목 경로 고치기 → 기각한 다른 항목 되돌리기 순으로 되살린다.
+    if (snoozed[0]) return at(4, "triage", "triage", snoozed[0].id);
+    const declined = divs.filter((d) => d.status === "declined" && d.agendaId === undecided.id);
+    const declinedDecide = declined.find((d) => isContentDecision(d));
+    if (declinedDecide) return at(4, "reopen", "triage", declinedDecide.id);
+    const reroutable = accepted.find((d) => d.category !== "owner" && d.category !== "goal") ?? accepted[0];
+    if (reroutable) return at(4, "reroute", "triage", reroutable.id);
+    if (declined[0]) return at(4, "reopen", "triage", declined[0].id);
+    // 되살릴 항목도 없다(병합만 남음 등): 결정은 직접 쓴다.
   }
 
-  const draft = view.decisions.find((d) => d.status === "draft" && agendaIds.has(d.agendaId));
-  if (draft) return at(5, "approve", "decisions", draft.id);
-  const undecided = view.readiness.agendas.find((a) => agendaIds.has(a.agendaId) && a.decision !== "approved");
-  return at(5, "draft", "decisions", undecided?.agendaId ?? view.agenda[0]?.id ?? null);
+  if (!view.brief.published) return at(4, "publish", "brief");
+  if (view.brief.draftDiffersFromPublished) return at(4, "republish", "brief");
+
+  if (draftDecision) {
+    const blocking = blockingConcerns(view.concerns, draftDecision, view.alignments.filter((a) => a.agendaId === undecided.id).map((a) => a.id));
+    if (blocking.total > 0) {
+      const todo = view.todos.find((t) => t.kind === "resolve-concern");
+      return at(5, "concern", todo?.tab ?? "decisions", todo?.targetId ?? draftDecision.id);
+    }
+    const acceptedIds = new Set(divs.filter((d) => d.status === "accepted").map((d) => d.id));
+    const staleBasis = draftDecision.divergenceIds.some((id) => !id.startsWith("aln_") && !acceptedIds.has(id));
+    if (draftDecision.evidenceChanged || staleBasis || !draftDecision.statement.trim() || !draftDecision.rationale.trim()) {
+      return at(5, "resave", "decisions", draftDecision.id);
+    }
+    return at(5, "approve", "decisions", draftDecision.id);
+  }
+  if (targets.length === 0) return at(5, "write", "decisions", undecided.id);
+  // AI 초안을 받지 못했으면(재생할 초안이 없는 항목 등) 직접 쓰기로 안내한다. 버튼은 그대로 다시 누를 수 있다.
+  const run = latestRun(view.runs, "decision-draft", undecided.id);
+  return at(5, run?.status === "failed" ? "write" : "draft", "decisions", undecided.id);
 }

@@ -92,7 +92,7 @@ async function request(path: string, options: RequestOptions = {}): Promise<unkn
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e;
-    throw new ApiError("network", "서버에 연결하지 못했습니다. 앱이 실행 중인지 확인하세요.", 0);
+    throw new ApiError("network", "서버에 연결하지 못했습니다. 네트워크 연결을 확인하고 다시 시도하세요.", 0);
   }
 
   const contentType = res.headers.get("content-type") ?? "";
@@ -102,7 +102,7 @@ async function request(path: string, options: RequestOptions = {}): Promise<unkn
     const body: unknown = isJson ? await res.json().catch(() => null) : null;
     const err = isObject(body) && isObject(body.error) ? body.error : null;
     const code = typeof err?.code === "string" && KNOWN_CODES.has(err.code) ? (err.code as ErrorCode) : STATUS_CODE[res.status] ?? "internal";
-    const message = typeof err?.message === "string" && err.message ? err.message : `요청이 실패했습니다(HTTP ${res.status}).`;
+    const message = typeof err?.message === "string" && err.message ? err.message : `서버가 요청을 처리하지 못했습니다(HTTP ${res.status}). 잠시 뒤 다시 시도하세요.`;
     throw new ApiError(code, message, res.status);
   }
 

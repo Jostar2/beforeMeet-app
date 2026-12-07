@@ -7,8 +7,11 @@ import type { MeetingView } from "@/domain/view-types";
 import {
   demoProgress, homeDemoAction, isReplayedRun, isSynthetic, resumableDemo, savedDemoState,
 } from "@/ui/demo/model";
-import { runVisible } from "@/ui/workspace/cases/runs";
-import { agendaStep, caseLockEntries } from "@/ui/workspace/cases/model";
+import { runDismissible, runVisible } from "@/ui/workspace/cases/runs";
+import { agendaStep, caseLockEntries, initialOf } from "@/ui/workspace/cases/model";
+import { personShort, roleInitial } from "@/ui/format";
+import { ApiError } from "@/ui/api";
+import { firstAcceptedToken, preferToken, withSavedToken } from "@/ui/casebook/access";
 import { timelineLines } from "@/ui/workspace/overview/timeline";
 import { DEMO_TEXT, LOCK_TEXT } from "@/ui/labels";
 import { parseLinks } from "@/ui/store";
@@ -40,6 +43,9 @@ function demoView(over: Over = {}): MeetingView {
     cases: [],
     divergences: [],
     decisions: [],
+    concerns: [],
+    alignments: [],
+    todos: [],
     runs: [],
     timeline: [],
     brief: { published: null, draft: null, draftDiffersFromPublished: false },
@@ -54,7 +60,7 @@ const openCase = (answeredIds: string[], myAnswer: unknown = null) => ({
 });
 const revealedCase = { id: "case_1", agendaId: AGENDA, status: "revealed", answerTargets: [ME, ...SYN], answeredIds: [ME, ...SYN], myAnswer: {}, answers: [] };
 const draftCase = { id: "case_2", agendaId: AGENDA, status: "draft", answerTargets: [], answeredIds: [], myAnswer: null, answers: null };
-const div = (id: string, status: string) => ({ id, agendaId: AGENDA, status, caseIds: ["case_1"], citations: [] });
+const div = (id: string, status: string, route = "decide", category = "priority") => ({ id, agendaId: AGENDA, status, route, category, caseIds: ["case_1"], citations: [] });
 
 describe("체험 단계 판정(view → n/5와 다음 행동)", () => {
   test("체험이 아니거나 여는 사람이 아니면 없다", () => {
@@ -77,8 +83,9 @@ describe("체험 단계 판정(view → n/5와 다음 행동)", () => {
     assert.deepEqual(pick(demoProgress(demoView({ ...submitted, cases: [draftCase] as never }))!), { step: 2, key: "open", tab: "cases", targetId: "case_2" });
     const answer = demoProgress(demoView({ ...submitted, cases: [openCase(SYN)] as never }))!;
     assert.deepEqual(pick(answer), { step: 2, key: "answer", tab: "cases", targetId: "case_1" });
-    assert.deepEqual([answer.counts.answered, answer.counts.targets], [3, 4], "잠김 3/4");
+    assert.deepEqual([answer.counts.answered, answer.counts.targets], [3, 4], "뷰에서 센 수");
     assert.match(DEMO_TEXT.detail.answer(3, 4), /내 답만 남았습니다/);
+    assert.doesNotMatch(DEMO_TEXT.detail.answer(3, 4), /3\/4/, "n/m은 상태판이 보인다(같은 수를 세 번 쓰지 않는다)");
     assert.doesNotMatch(DEMO_TEXT.detail.answer(2, 4), /내 답만 남았습니다/, "남은 사람이 더 있으면 다른 문장");
     const wait = demoProgress(demoView({ ...submitted, cases: [openCase([ME, "par_de"], { id: "ans" })] as never }))!;
     assert.equal(wait.key, "wait");
@@ -89,14 +96,30 @@ describe("체험 단계 판정(view → n/5와 다음 행동)", () => {
     assert.deepEqual(pick(p), { step: 3, key: "compare", tab: "cases", targetId: AGENDA });
   });
 
-  test("4/5: 후보가 있으면 분류함, 수락한 것이 있으면 브리프 게시, 모두 기각이면 되돌려 수락하라는 안내", () => {
+  test("4/5: 후보가 있으면 첫 후보를 대상으로 분류함, 결정 항목을 수락했으면 브리프 게시", () => {
     const base = { me: { submitted: true }, cases: [revealedCase] as never };
     const triage = demoProgress(demoView({ ...base, divergences: [div("d1", "candidate"), div("d2", "candidate"), div("d3", "accepted")] as never }))!;
-    assert.deepEqual(pick(triage), { step: 4, key: "triage", tab: "triage", targetId: null });
+    assert.deepEqual(pick(triage), { step: 4, key: "triage", tab: "triage", targetId: "d1" }, "좁은 화면에서 상세를 열 대상(바로 가기)");
     assert.equal(triage.counts.candidates, 2);
-    assert.equal(demoProgress(demoView({ ...base, divergences: [div("d1", "accepted"), div("d2", "declined")] as never }))!.key, "publish");
-    assert.equal(demoProgress(demoView({ ...base, divergences: [div("d1", "declined")] as never }))!.key, "accept-needed");
-    assert.equal(demoProgress(demoView({ ...base, divergences: [div("d1", "snoozed")] as never }))!.key, "triage", "보류만 남으면 분류함");
+    assert.equal(demoProgress(demoView({ ...base, divergences: [div("d1", "accepted"), div("d2", "declined", "inform")] as never }))!.key, "publish");
+    assert.deepEqual(pick(demoProgress(demoView({ ...base, divergences: [div("d1", "snoozed")] as never }))!), { step: 4, key: "triage", tab: "triage", targetId: "d1" }, "보류만 남으면 분류함");
+  });
+
+  test("4/5 막다른 길 없음: 결정 항목을 기각하면 되돌리기, 수락한 것이 알림뿐이면 경로 고치기(분류함 처리됨)", () => {
+    const base = { me: { submitted: true }, cases: [revealedCase] as never };
+    const declinedDecide = demoProgress(demoView({ ...base, divergences: [div("d1", "accepted", "inform", "constraint"), div("d2", "declined"), div("d3", "accepted", "inform", "term")] as never }))!;
+    assert.deepEqual(pick(declinedDecide), { step: 4, key: "reopen", tab: "triage", targetId: "d2" });
+    const onlyInform = demoProgress(demoView({ ...base, divergences: [div("d1", "accepted", "inform", "constraint"), div("d2", "merged")] as never }))!;
+    assert.deepEqual(pick(onlyInform), { step: 4, key: "reroute", tab: "triage", targetId: "d1" });
+    const allDeclined = demoProgress(demoView({ ...base, divergences: [div("d1", "declined", "inform"), div("d2", "declined")] as never }))!;
+    assert.deepEqual(pick(allDeclined), { step: 4, key: "reopen", tab: "triage", targetId: "d2" }, "결정 항목을 먼저 되살린다");
+  });
+
+  test("4/5: 브리프를 먼저 게시했어도 후보가 남았으면 분류부터, 분류 뒤 바뀐 브리프는 다시 게시", () => {
+    const published = { published: { version: 1 }, draft: { inputHash: "h2" }, draftDiffersFromPublished: true } as never;
+    const base = { me: { submitted: true }, cases: [revealedCase] as never, brief: published };
+    assert.equal(demoProgress(demoView({ ...base, divergences: [div("d1", "candidate")] as never }))!.key, "triage");
+    assert.equal(demoProgress(demoView({ ...base, divergences: [div("d1", "accepted")] as never }))!.key, "republish");
   });
 
   test("5/5: 게시 뒤 결정 초안 → 승인, 모든 안건 승인과 판례가 있으면 마침", () => {
@@ -105,16 +128,33 @@ describe("체험 단계 판정(view → n/5와 다음 행동)", () => {
       brief: { published: { version: 1 }, draft: null, draftDiffersFromPublished: false } as never,
     };
     assert.deepEqual(pick(demoProgress(demoView(base))!), { step: 5, key: "draft", tab: "decisions", targetId: AGENDA });
-    const approve = demoProgress(demoView({ ...base, decisions: [{ id: "dec_1", agendaId: AGENDA, status: "draft", precedentCode: null }] as never }))!;
+    const decision = { id: "dec_1", agendaId: AGENDA, status: "draft", precedentCode: null, divergenceIds: ["d1"], statement: "결정", rationale: "이유", evidenceChanged: false };
+    const approve = demoProgress(demoView({ ...base, decisions: [decision] as never }))!;
     assert.deepEqual(pick(approve), { step: 5, key: "approve", tab: "decisions", targetId: "dec_1" });
     const done = demoProgress(demoView({
       ...base,
-      decisions: [{ id: "dec_1", agendaId: AGENDA, status: "approved", precedentCode: "BM-0007" }] as never,
+      decisions: [{ ...decision, status: "approved", precedentCode: "BM-0007" }] as never,
       readiness: { phase: "done", submitted: 4, participants: 4, agendas: [{ agendaId: AGENDA, decision: "approved" }] } as never,
     }))!;
     assert.equal(done.done, true);
     assert.equal(done.step, 5);
     assert.deepEqual(done.precedentCodes, ["BM-0007"]);
+  });
+
+  test("5/5 막다른 길 없음: 초안 실패면 직접 쓰기, 연결 항목이 빠졌으면 다시 저장, 열린 이의면 이의 처리", () => {
+    const base = {
+      me: { submitted: true }, cases: [revealedCase] as never, divergences: [div("d1", "accepted")] as never,
+      brief: { published: { version: 1 }, draft: null, draftDiffersFromPublished: false } as never,
+    };
+    const failed = { id: "run_1", stage: "decision-draft", targetId: AGENDA, status: "failed", startedAt: "2026-12-07T00:00:00Z" };
+    assert.equal(demoProgress(demoView({ ...base, runs: [failed] as never }))!.key, "write");
+    const decision = { id: "dec_1", agendaId: AGENDA, status: "draft", precedentCode: null, divergenceIds: ["d1"], statement: "결정", rationale: "이유", evidenceChanged: false };
+    const stale = demoProgress(demoView({ ...base, divergences: [div("d1", "declined"), div("d2", "accepted")] as never, decisions: [decision] as never }))!;
+    assert.deepEqual(pick(stale), { step: 5, key: "resave", tab: "decisions", targetId: "dec_1" });
+    const concern = { id: "con_1", status: "open", targetType: "decision", targetId: "dec_1" };
+    const todo = { kind: "resolve-concern", label: "내가 건 이의", tab: "decisions", targetId: "con_1" };
+    const blocked = demoProgress(demoView({ ...base, decisions: [decision] as never, concerns: [concern] as never, todos: [todo] as never }))!;
+    assert.deepEqual(pick(blocked), { step: 5, key: "concern", tab: "decisions", targetId: "con_1" });
   });
 });
 
@@ -160,6 +200,7 @@ describe("저장된 체험 링크(유효/만료)와 홈의 주 행동", () => {
     assert.equal(homeDemoAction("loading", false), null, "답을 받기 전에는 그리지 않는다");
     assert.equal(homeDemoAction("on", false), "start");
     assert.equal(homeDemoAction("on", true), "resume");
+    assert.equal(homeDemoAction("on", true, true), "finished", "마친 체험이면 처음부터 다시 체험이 주 행동");
     assert.equal(homeDemoAction("unknown", false), "start");
   });
 
@@ -194,27 +235,72 @@ describe("합성 표시", () => {
   });
 });
 
-describe("사례 탭 AI 실행 표시(넘겨받은 결함): 실패는 그 단계가 다음 할 일이거나 방금 돌렸을 때만", () => {
+describe("사례 탭 AI 실행 표시: 실패는 닫기 전까지 보이고, 다음 할 일이면 닫을 수 없다", () => {
   test("실행 중은 늘 보인다", () => {
     assert.equal(runVisible({ status: "running" }, { isNext: false, watched: false }), true);
     assert.equal(runVisible({ status: "queued" }, { isNext: false, watched: false }), true);
   });
-  test("실패: 다음 단계로 넘어간 뒤에는 옛 실패를 숨긴다", () => {
-    assert.equal(runVisible({ status: "failed" }, { isNext: true, watched: false }), true, "아직 다음 할 일");
-    assert.equal(runVisible({ status: "failed" }, { isNext: false, watched: true }), true, "이 화면에서 방금 돌림");
-    assert.equal(runVisible({ status: "failed" }, { isNext: false, watched: false }), false, "성공해 다음 단계로 넘어감");
+  test("실패: 탭을 옮겨(watched 없음) 돌아와도 보이고, 다음 단계로 넘어간 옛 실패는 닫으면 사라진다", () => {
+    assert.equal(runVisible({ status: "failed" }, { isNext: true, watched: false, dismissed: true }), true, "아직 다음 할 일이면 닫았어도 보인다");
+    assert.equal(runVisible({ status: "failed" }, { isNext: false, watched: false }), true, "다시 돌린 비교가 실패: 탭을 옮겨도 보인다");
+    assert.equal(runVisible({ status: "failed" }, { isNext: false, watched: false, dismissed: true }), false, "닫은 옛 실패");
+    assert.equal(runDismissible({ status: "failed" }, false), true);
+    assert.equal(runDismissible({ status: "failed" }, true), false, "다음 할 일이면 닫기 대신 다시 시도");
+    assert.equal(runDismissible({ status: "succeeded" }, false), false);
   });
   test("성공은 이 화면에서 돌렸을 때만, 실행이 없으면 없음", () => {
     assert.equal(runVisible({ status: "succeeded" }, { isNext: true, watched: false }), false);
     assert.equal(runVisible({ status: "succeeded" }, { isNext: false, watched: true }), true);
     assert.equal(runVisible(null, { isNext: true, watched: true }), false);
   });
-  test("AgendaBoard·CasesTab이 이 조건을 쓴다(늘 실패를 보이던 식이 남아 있지 않다)", () => {
+  test("AgendaBoard·CasesTab이 이 조건과 닫기를 쓴다", () => {
     for (const f of ["src/ui/workspace/cases/AgendaBoard.tsx", "src/ui/workspace/CasesTab.tsx"]) {
       const src = readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
       assert.match(src, /runVisible\(/, f);
-      assert.doesNotMatch(src, /\|\| r(un)?\??\.status === "failed" \|\|/, f);
+      assert.match(src, /useRunDismissed\(/, f);
+      assert.match(src, /dismissRun\(/, f);
     }
+  });
+});
+
+describe("사람 표기", () => {
+  test("역할 머리글자: 역할 이름의 첫 한글 글자, 한글이 없으면 첫 글자(대문자), 역할이 없으면 이름", () => {
+    assert.equal(roleInitial("CS 운영", "라온"), "운");
+    assert.equal(roleInitial("기획(PM)", "체험자"), "기");
+    assert.equal(roleInitial("디자인", "나래"), "디");
+    assert.equal(roleInitial("QA", "x"), "Q");
+    assert.equal(roleInitial("pm", "x"), "P");
+    assert.equal(roleInitial("", "보라"), "보");
+    assert.equal(initialOf({ name: "라온", roleLabel: "CS 운영" }), "운", "상태판이 같은 규칙을 쓴다");
+  });
+  test("이름(역할): 역할에 괄호가 있으면 겹괄호 대신 띄어쓰기", () => {
+    assert.equal(personShort("체험자", "기획(PM)"), "체험자(기획 PM)");
+    assert.equal(personShort("나래", "디자인"), "나래(디자인)");
+    assert.equal(personShort("나래", ""), "나래");
+  });
+});
+
+describe("판례 상세 접근(체험을 두 번 해도 판례 보기가 열린다)", () => {
+  const links = [{ token: "A" }, { token: "B" }] as never;
+  const notFound = () => Promise.reject(new ApiError("not_found", "판례를 찾지 못했습니다.", 404));
+  test("판례 상세는 404면 저장된 다음 토큰으로 넘어간다(마지막으로 통한 토큰이 다른 체험이어도)", async () => {
+    preferToken("A");
+    const tried: string[] = [];
+    const out = await firstAcceptedToken(links, (t) => { tried.push(t); return t === "B" ? Promise.resolve("판례 B") : notFound(); }, { nextOnNotFound: true });
+    assert.deepEqual(tried, ["A", "B"]);
+    assert.deepEqual(out, { value: "판례 B", token: "B" });
+  });
+  test("모든 토큰이 404면 찾지 못했다는 오류 그대로, 목록(기본)은 404에서 멈춘다", async () => {
+    await assert.rejects(firstAcceptedToken(links, notFound, { nextOnNotFound: true }), (e: unknown) => e instanceof ApiError && e.code === "not_found");
+    const tried: string[] = [];
+    await assert.rejects(withSavedToken(links, (t) => { tried.push(t); return notFound(); }));
+    assert.equal(tried.length, 1);
+  });
+  test("완료 카드가 고른 토큰(그 회의)을 먼저 쓴다", async () => {
+    preferToken("B");
+    const tried: string[] = [];
+    await withSavedToken(links, (t) => { tried.push(t); return Promise.resolve(t); });
+    assert.deepEqual(tried, ["B"]);
   });
 });
 

@@ -1,6 +1,6 @@
 "use client";
 // 쓰임새: AI 실행 상태 한 줄(실행 중·완료는 상자 없이, 실패만 옅은 빨간 상자와 다시 시도).
-import { CircleCheck, CircleX, Clock, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleX, Clock, LoaderCircle, RotateCw, TriangleAlert, X } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import type { AiRun } from "@/domain/types";
 import { elapsedBetween, formatElapsed, runResultSummary } from "../format";
@@ -32,10 +32,12 @@ export interface RunStatusProps {
   /** 실패했을 때 "다시 시도". 넘기지 않으면 버튼이 없다. */
   onRetry?: () => void;
   retrying?: boolean;
+  /** 실패 한 줄 닫기. 넘기지 않으면 닫기 버튼이 없다. */
+  onDismiss?: () => void;
 }
 
 /** AI 실행 상태(screens.md): 대기·실행 중(모델명, 경과 초), 실패(오류 문장 그대로, 다시 시도), 성공(만든 수, 버린 근거 수, 건너뛴 수). */
-export function RunStatus({ run, onRetry, retrying }: RunStatusProps) {
+export function RunStatus({ run, onRetry, retrying, onDismiss }: RunStatusProps) {
   const active = !!run && (run.status === "queued" || run.status === "running");
   const now = useNow(active);
   if (!run) return null;
@@ -52,6 +54,7 @@ export function RunStatus({ run, onRetry, retrying }: RunStatusProps) {
           <span className={styles.meta}>{model}</span>
           <span className={styles.spacer} />
           {onRetry ? <Button size="sm" icon={<RotateCw size={13} aria-hidden="true" />} onClick={onRetry} loading={retrying}>다시 시도</Button> : null}
+          {onDismiss ? <Button size="sm" variant="ghost" icon={<X size={13} aria-hidden="true" />} onClick={onDismiss}>닫기<span className="sr-only">: {stage} 실패</span></Button> : null}
         </div>
         <p className={styles.error}>{run.error ?? "오류 문장이 없습니다."}</p>
       </div>

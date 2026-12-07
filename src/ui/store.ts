@@ -258,15 +258,19 @@ const serverSettingsSignal = createSignal();
 let serverSettings: SettingsView | null = null;
 let serverSettingsRequested = false;
 
+/** GET /api/settings를 이 탭에서 한 번만 부른다(설정·테스트 모드·관리자 여부가 같은 응답을 쓴다). */
+function requestServerSettings(): void {
+  if (serverSettingsRequested || serverSettings !== null) return;
+  serverSettingsRequested = true;
+  getSettings().then(
+    (s) => { serverSettings = s; setKnownTestMode(s.testMode); serverSettingsSignal.emit(); },
+    () => { serverSettingsRequested = false; },
+  );
+}
+
 function subscribeServerSettings(fn: Listener): () => void {
   const off = serverSettingsSignal.subscribe(fn);
-  if (!serverSettingsRequested && serverSettings === null) {
-    serverSettingsRequested = true;
-    getSettings().then(
-      (s) => { serverSettings = s; setKnownTestMode(s.testMode); serverSettingsSignal.emit(); },
-      () => { serverSettingsRequested = false; },
-    );
-  }
+  requestServerSettings();
   return off;
 }
 
@@ -301,6 +305,38 @@ export function useDemoAvailability(): DemoAvailability {
   return useSyncExternalStore(subscribeDemoAvailability, () => demoAvailability, () => "loading");
 }
 
+// ── 닫은 AI 실패 한 줄 ──────────────────────────────────
+// 단계의 최신 실행이 실패면 그 한 줄은 닫을 때까지 보인다(탭을 옮겨도). 닫은 실행 id만 이 브라우저에 둔다(최근 100개).
+
+export const DISMISSED_RUNS_KEY = "beforemeet.dismissedRuns";
+const dismissedSignal = createSignal();
+let dismissedRaw: string | null = null;
+let dismissedCache: readonly string[] = [];
+
+function getDismissedRuns(): readonly string[] {
+  const raw = readStorage("local", DISMISSED_RUNS_KEY);
+  if (raw === dismissedRaw) return dismissedCache;
+  dismissedRaw = raw;
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    dismissedCache = Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch { dismissedCache = []; }
+  return dismissedCache;
+}
+
+export function dismissRun(runId: string): void {
+  const next = [...getDismissedRuns().filter((id) => id !== runId), runId].slice(-100);
+  writeStorage("local", DISMISSED_RUNS_KEY, JSON.stringify(next));
+  dismissedSignal.emit();
+}
+
+/** 이 실행의 실패 한 줄을 닫았는지. 서버 렌더에서는 false. */
+export function useRunDismissed(runId: string | null | undefined): boolean {
+  const list = useSyncExternalStore(dismissedSignal.subscribe, getDismissedRuns, () => EMPTY_IDS);
+  return !!runId && list.includes(runId);
+}
+const EMPTY_IDS: readonly string[] = [];
+
 // ── 비공개 영역 가리기 (화면 공유용) ─────────────────────
 
 // 같은 탭에서 새로 고쳐도 유지되도록 sessionStorage에 둔다. 탭을 닫으면 풀린다.
@@ -324,7 +360,6 @@ export function useHidePrivate(): [boolean, (hidden: boolean) => void] {
 
 const testModeSignal = createSignal();
 let testModeKnown: boolean | null = null;
-let testModeRequested = false;
 
 /** 뷰나 설정 응답으로 알게 된 테스트 모드 값을 전역에 알린다. */
 export function setKnownTestMode(value: boolean): void {
@@ -335,10 +370,7 @@ export function setKnownTestMode(value: boolean): void {
 
 function subscribeTestMode(fn: Listener): () => void {
   const off = testModeSignal.subscribe(fn);
-  if (!testModeRequested && testModeKnown === null) {
-    testModeRequested = true;
-    getSettings().then((s) => setKnownTestMode(s.testMode), () => { testModeRequested = false; });
-  }
+  if (testModeKnown === null) requestServerSettings();
   return off;
 }
 

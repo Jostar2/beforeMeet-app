@@ -7,8 +7,11 @@ import styles from "./SyntheticMark.module.css";
 export interface SyntheticMarkProps {
   /** 괄호 없이 글자만(Meta 항목처럼 이미 따로 떨어진 자리). */
   bare?: boolean;
+  /** 이름 목록 끝에 한 번만 붙일 때("(모두 합성 예시)"). */
+  all?: boolean;
 }
 
-export function SyntheticMark({ bare = false }: SyntheticMarkProps) {
-  return <span className={styles.mark}>{bare ? DEMO_TEXT.synthetic : ` (${DEMO_TEXT.synthetic})`}</span>;
+export function SyntheticMark({ bare = false, all = false }: SyntheticMarkProps) {
+  const text = all ? DEMO_TEXT.syntheticAll : DEMO_TEXT.synthetic;
+  return <span className={styles.mark}>{bare ? text : ` (${text})`}</span>;
 }

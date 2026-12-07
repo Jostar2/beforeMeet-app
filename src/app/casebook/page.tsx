@@ -1,14 +1,10 @@
 // /casebook 판례집. 담당: B3. 명세: docs/spec/screens.md "/casebook"
 import type { Metadata } from "next";
 import { CasebookScreen } from "@/ui/casebook/CasebookScreen";
-import { AppShell } from "@/ui/kit/AppShell";
 
 export const metadata: Metadata = { title: "판례집 — beforeMeet" };
 
 export default function CasebookPage() {
-  return (
-    <AppShell>
-      <CasebookScreen />
-    </AppShell>
-  );
+  // 셸은 화면이 그린다(체험 링크의 판례집이면 체험 띠를 함께 그린다).
+  return <CasebookScreen />;
 }

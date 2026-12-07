@@ -3,27 +3,42 @@
 // 단계는 뷰의 실제 상태로만 정한다(demoProgress). 다음 행동이 다른 탭에 있으면 그 탭으로 옮기는 버튼이 되고,
 // 이 탭에 있으면 그 탭의 기존 다음 행동 버튼을 쓴다(체험 전용 명령을 만들지 않는다). 아래에 가려진 버튼이면 "바로 가기"로 스크롤한다.
 import Link from "next/link";
-import { ArrowRight, BookOpen } from "lucide-react";
+import { ArrowRight, BookOpen, RotateCw } from "lucide-react";
 import type { MeetingView } from "@/domain/view-types";
+import { preferToken } from "../casebook/access";
 import { casebookPath, type WorkspaceTab } from "../format";
 import { DEMO_TEXT, TAB_LABEL } from "../labels";
+import { Alert } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import buttonStyles from "../kit/Button.module.css";
 import { useServerSettings } from "../store";
 import type { TabProps } from "../workspace/types";
 import { demoProgress, type DemoProgress } from "./model";
+import { useDemoStart } from "./useDemoStart";
 import styles from "./DemoGuide.module.css";
 
+const primaryLink = [buttonStyles.button, buttonStyles.primary, buttonStyles.small].join(" ");
 const secondaryLink = [buttonStyles.button, buttonStyles.secondary, buttonStyles.small].join(" ");
 const ghostLink = [buttonStyles.button, buttonStyles.ghost, buttonStyles.small].join(" ");
 
-/** 이 탭 안에서 버튼이 아래에 있을 수 있는 단계의 스크롤 대상(id). 탭 맨 위 다음 행동이 곧 버튼인 단계는 없다. */
-export function jumpTargetOf(p: Pick<DemoProgress, "key" | "targetId">): string | null {
+/**
+ * 같은 탭 안에서 다음 행동으로 옮기는 방법. 탭 맨 위 다음 행동이 곧 버튼인 단계는 null.
+ * - jump: 그 요소로 스크롤하고 포커스를 옮긴다.
+ * - focus: 그 탭을 대상과 함께 다시 연다(분류함은 좁은 화면에서 목록 대신 상세가 열린다).
+ */
+export type GuideMove = { kind: "jump"; id: string } | { kind: "focus"; targetId: string };
+
+export function guideMoveOf(p: Pick<DemoProgress, "key" | "targetId">): GuideMove | null {
+  const jumpTo = (id: string): GuideMove => ({ kind: "jump", id });
   switch (p.key) {
-    case "submit": return "stance-submit";
-    case "triage": return "triage-accept";
-    case "publish": return "brief-publish";
-    case "approve": return p.targetId ? `decision-approve-${p.targetId}` : null;
+    case "submit": return jumpTo("stance-submit");
+    case "triage": case "reopen": case "reroute": case "concern":
+      return p.targetId ? { kind: "focus", targetId: p.targetId } : null;
+    case "publish": return jumpTo("brief-publish");
+    case "republish": return jumpTo("brief-publish-open"); // 게시본이 있으면 "새 판 게시"로 양식을 연다
+    case "write": return p.targetId ? jumpTo(`decision-statement-new-${p.targetId}`) : null;
+    case "resave": return p.targetId ? jumpTo(`decision-statement-${p.targetId}`) : null;
+    case "approve": return p.targetId ? jumpTo(`decision-approve-${p.targetId}`) : null;
     default: return null;
   }
 }
@@ -35,42 +50,63 @@ function detailOf(p: DemoProgress): string {
     case "generate": return d.generate;
     case "open": return d.open;
     case "answer": return d.answer(p.counts.answered, p.counts.targets);
-    case "wait": return d.wait(p.counts.answered, p.counts.targets);
+    case "wait": return d.wait();
     case "compare": return d.compare;
     case "triage": return d.triage(p.counts.candidates);
-    case "accept-needed": return d.acceptNeeded;
+    case "reopen": return d.reopen;
+    case "reroute": return d.reroute;
     case "publish": return d.publish;
+    case "republish": return d.republish;
     case "draft": return d.draft;
+    case "write": return d.write;
+    case "resave": return d.resave;
+    case "concern": return d.concern;
     case "approve": return d.approve;
     default: return "";
   }
 }
 
-function jump(id: string) {
+function jump(id: string): boolean {
   const el = document.getElementById(id);
-  if (!el) return;
+  if (!el) return false;
   el.scrollIntoView({ block: "center" });
-  const focusable = el.matches("button, a, input, textarea, [tabindex]") ? el : el.querySelector<HTMLElement>("button:not([disabled]), a");
+  // 상자 안이면 버튼을 먼저(양식의 첫 입력칸보다 그 단계의 버튼이 다음 행동이다).
+  const focusable = el.matches("button, a, input, textarea, [tabindex]") ? el : el.querySelector<HTMLElement>("button:not([disabled])") ?? el.querySelector<HTMLElement>("a, textarea, input");
   focusable?.focus({ preventScroll: true });
+  return true;
 }
 
-export function DemoGuide({ view, tab, navigate }: { view: MeetingView; tab: WorkspaceTab; navigate: TabProps["navigate"] }) {
+export function DemoGuide({ view, token, tab, navigate }: { view: MeetingView; token: string; tab: WorkspaceTab; navigate: TabProps["navigate"] }) {
   const p = demoProgress(view);
   if (!p) return null;
-  if (p.done) return <DemoDone p={p} />;
+  if (p.done) return <DemoDone p={p} token={token} />;
   const title = DEMO_TEXT.steps[p.step - 1];
-  const target = jumpTargetOf(p);
+  const move = guideMoveOf(p);
   // 개요의 "지금 상태 + 다음 행동"이 이미 같은 탭으로 보내면(서버 할 일 첫째) 같은 이동 버튼을 하나 더 두지 않는다.
   const overviewLeads = tab === "overview" && view.todos[0]?.tab === p.tab;
-  const action = overviewLeads ? null : p.tab !== tab
-    ? <Button size="sm" icon={<ArrowRight size={14} aria-hidden="true" />} onClick={() => navigate(p.tab, p.targetId)}>{DEMO_TEXT.goTab(TAB_LABEL[p.tab])}</Button>
-    : target ? <Button size="sm" variant="ghost" onClick={() => jump(target)}>{DEMO_TEXT.jump}</Button> : null;
+  // 다른 탭으로 옮긴 뒤 포커스는 그 탭이 대상(targetId)에 주고, 대상이 없으면 작업공간이 이 안내로 옮긴다.
+  // 분류는 대상 후보의 상세가 열린 뒤 그 아래 "수락" 버튼까지 옮긴다(좁은 화면에서 상세 위쪽만 보이고 끝나지 않게).
+  const followUp = p.key === "triage" ? "triage-accept-submit" : null;
+  const go = () => {
+    navigate(p.tab, p.targetId);
+    if (followUp) window.setTimeout(() => jump(followUp), 250);
+  };
+  let action = null;
+  if (overviewLeads) action = null;
+  else if (p.tab !== tab) {
+    action = <Button size="sm" icon={<ArrowRight size={14} aria-hidden="true" />} onClick={go}>{DEMO_TEXT.goTab(TAB_LABEL[p.tab])}</Button>;
+  } else if (move) {
+    // 대상이 아직 없으면(양식이 이미 열려 있는 등) 같은 단계의 다른 자리로: 다시 게시는 열린 양식으로.
+    const onJump = move.kind === "focus" ? go : () => { if (!jump(move.id) && !(move.id === "brief-publish-open" && jump("brief-publish"))) go(); };
+    action = <Button size="sm" variant="ghost" onClick={onJump}>{DEMO_TEXT.jump}</Button>;
+  }
   return (
-    <section className={styles.guide} aria-label={DEMO_TEXT.guideLabel} data-demo-step={p.step}>
-      <div className={styles.text}>
+    <section tabIndex={-1} className={styles.guide} aria-label={DEMO_TEXT.guideLabel} data-demo-step={p.step} data-demo-key={p.key ?? undefined}>
+      <div className={styles.text} aria-live="polite" aria-atomic="true">
         <p className={styles.title}>
-          <span className={styles.progress}>{DEMO_TEXT.progress(p.step, p.total)}</span>
-          <span aria-hidden="true" className={styles.sep}> · </span><span className="sr-only">, </span>
+          <span className={styles.progress} aria-hidden="true">{DEMO_TEXT.progress(p.step, p.total)}</span>
+          <span className="sr-only">{`${DEMO_TEXT.guideLabel} ${DEMO_TEXT.progressSpoken(p.step, p.total)}, `}</span>
+          <span aria-hidden="true" className={styles.sep}> · </span>
           {title}
         </p>
         <p className={styles.detail}>{detailOf(p)}</p>
@@ -80,11 +116,16 @@ export function DemoGuide({ view, tab, navigate }: { view: MeetingView; tab: Wor
   );
 }
 
-/** 마친 뒤: 만들어진 판례 링크, 새 회의 안내(운영자 권한이 필요한 서버면 그 사실). */
-function DemoDone({ p }: { p: DemoProgress }) {
+/**
+ * 마친 뒤: 주 행동 "판례 보기"(이 회의의 토큰으로 연다), 보조 "처음부터 다시 체험".
+ * 새 회의 안내는 관리자 여부에 맞춘다: 관리자면 새 회의 만들기 링크, 아니면 관리자가 만든다는 안내만(관리자 토큰 화면으로 보내지 않는다).
+ */
+function DemoDone({ p, token }: { p: DemoProgress; token: string }) {
   const settings = useServerSettings();
+  const { start, pending, error, clearError } = useDemoStart();
+  const [first, ...rest] = p.precedentCodes;
   return (
-    <section className={[styles.guide, styles.done].join(" ")} aria-labelledby="demo-done-title" data-demo-step="done">
+    <section tabIndex={-1} className={[styles.guide, styles.done].join(" ")} aria-labelledby="demo-done-title" data-demo-step="done">
       <div className={styles.text}>
         <p className={styles.progress}>{DEMO_TEXT.progress(p.total, p.total)}</p>
         <h2 id="demo-done-title" className={styles.doneTitle}>{DEMO_TEXT.doneTitle}</h2>
@@ -92,11 +133,23 @@ function DemoDone({ p }: { p: DemoProgress }) {
         {settings ? <p className={styles.detail}>{settings.admin ? DEMO_TEXT.doneNewMeeting : DEMO_TEXT.doneNeedsAdmin}</p> : null}
       </div>
       <div className={styles.action}>
-        {p.precedentCodes.map((code) => (
-          <Link key={code} href={casebookPath(code)} className={secondaryLink}><BookOpen size={14} aria-hidden="true" />{DEMO_TEXT.donePrecedent(code)}</Link>
+        {first ? (
+          <Link href={casebookPath(first)} className={primaryLink} onClick={() => preferToken(token)}><BookOpen size={14} aria-hidden="true" />{DEMO_TEXT.donePrecedent(first)}</Link>
+        ) : null}
+        {rest.map((code) => (
+          <Link key={code} href={casebookPath(code)} className={secondaryLink} onClick={() => preferToken(token)}><BookOpen size={14} aria-hidden="true" />{DEMO_TEXT.donePrecedent(code)}</Link>
         ))}
-        <Link href="/new" className={ghostLink}>{DEMO_TEXT.newMeeting}</Link>
+        <Button size="sm" icon={<RotateCw size={14} aria-hidden="true" />} onClick={start} loading={pending} loadingLabel={DEMO_TEXT.starting}>{DEMO_TEXT.startAgain}</Button>
+        {settings?.admin ? <Link href="/new" className={ghostLink}>{DEMO_TEXT.newMeeting}</Link> : null}
       </div>
+      {error ? (
+        <div className={styles.doneError}>
+          <Alert tone="error" title={DEMO_TEXT.startFailed} onDismiss={clearError}
+            action={<Button size="sm" icon={<RotateCw size={14} aria-hidden="true" />} onClick={start} loading={pending}>{DEMO_TEXT.retry}</Button>}>
+            {error}
+          </Alert>
+        </div>
+      ) : null}
     </section>
   );
 }

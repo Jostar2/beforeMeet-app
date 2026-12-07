@@ -19,7 +19,7 @@ import { TextField } from "../kit/Field";
 import { Label } from "../kit/Label";
 import { Overflow } from "../kit/Overflow";
 import { PageHeader } from "../kit/PageHeader";
-import { refreshLinkMeta, removeLink, saveLink, useDemoAvailability, useSavedLinks, type SavedLink } from "../store";
+import { refreshLinkMeta, removeLink, saveLink, useDemoAvailability, useSavedLinks, useServerSettings, type SavedLink } from "../store";
 import { DEMO_TEXT } from "../labels";
 import { savedDemoState } from "../demo/model";
 import buttonStyles from "../kit/Button.module.css";
@@ -38,12 +38,15 @@ export function HomePage() {
   const links = useSavedLinks();
   const hydrated = useHydrated();
   const availability = useDemoAvailability();
+  const settings = useServerSettings();
+  // 새 회의는 관리자만 만든다(관리자 토큰 또는 이 컴퓨터 전용 관리자 실행). 관리자가 아니면 새 회의 버튼을 두지 않는다(관리자 토큰 화면으로 보내지 않는다).
+  const admin = settings?.admin === true;
   const demo = useDemoEntry(availability, links);
-  // 체험 회의만 저장돼 있으면 아직 실제 회의가 없는 사람이다: 소개 면을 그대로 두고 그 아래에 저장된 체험을 보인다.
+  // 체험 회의만 저장돼 있으면(처음 방문 포함) 아직 실제 회의가 없는 사람이다: 소개 면이 화면의 첫 제목(h1)이고, 그 아래에 저장된 체험을 보인다.
+  // 서버 렌더에서는 저장된 링크를 모르므로 처음 방문으로 그린다(소개 문장과 미리보기는 바로 보이고, 주 행동 자리만 응답을 기다린다).
   const demoOnly = links.every((link) => !!link.demoExpiresAt);
-  const ready = hydrated && !(demoOnly && availability === "loading");
   const [removing, setRemoving] = useState<SavedLink | null>(null);
-  const headingRef = useRef<HTMLSpanElement>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
   const meetingLinks = useRef(new Map<string, HTMLAnchorElement>());
   const focusAfterRemoval = useRef<{ token: string | null } | null>(null);
 
@@ -57,7 +60,7 @@ export function HomePage() {
       const link = target.token ? meetingLinks.current.get(target.token) : undefined;
       if (link) link.focus();
       else {
-        const heading = headingRef.current?.closest("h1");
+        const heading = headingRef.current ?? document.querySelector<HTMLElement>("main h1");
         if (heading) { heading.tabIndex = -1; heading.focus(); }
       }
     });
@@ -74,44 +77,40 @@ export function HomePage() {
 
   return (
     <AppShell>
-      <PageHeader
-        title={<span ref={headingRef}>내 회의</span>}
-        eyebrow="나의 워크스페이스"
-        meta={<p className={styles.headerNote}>각자의 생각을 모아, 함께 결정할 일을 준비하세요.</p>}
-        divider={false}
-        actions={ready && !demoOnly ? (
-          <div className={styles.headerActions}>
-            <DemoHeaderAction state={demo} />
-            <Link href="/new" className={primaryLink}><Plus size={18} aria-hidden="true" />새 회의 만들기</Link>
-          </div>
-        ) : undefined}
-      />
+      {demoOnly ? null : (
+        <PageHeader
+          title={<span ref={(el) => { headingRef.current = el?.closest("h1") ?? null; }}>내 회의</span>}
+          eyebrow="나의 워크스페이스"
+          meta={<p className={styles.headerNote}>각자의 생각을 모아, 함께 결정할 일을 준비하세요.</p>}
+          divider={false}
+          actions={(
+            <div className={styles.headerActions}>
+              <DemoHeaderAction state={demo} />
+              {admin ? <Link href="/new" className={primaryLink}><Plus size={18} aria-hidden="true" />새 회의 만들기</Link> : null}
+            </div>
+          )}
+        />
+      )}
 
       <div className={styles.body}>
-        {!ready ? (
-          <WelcomeSkeleton />
-        ) : (
-          <>
-            {demoOnly ? <WelcomeHero demo={demo} joinOpen={links.length === 0} /> : null}
-            {links.length > 0 ? (
-              <section aria-labelledby="saved-meetings-heading" className={styles.meetings}>
-                <div className={styles.sectionHeading}>
-                  <h2 id="saved-meetings-heading">이어서 준비하기 <span className={styles.count}>{links.length}</span></h2>
-                  <p>이 브라우저에 저장된 회의</p>
-                </div>
-                <ul className={styles.meetingList} aria-label="이 브라우저에 저장된 회의">
-                  {links.map((link, i) => <SavedRow key={link.token} link={link} index={i} onRemove={() => setRemoving(link)} titleElement={(element) => {
-                    if (element) meetingLinks.current.set(link.token, element);
-                    else meetingLinks.current.delete(link.token);
-                  }} />)}
-                </ul>
-              </section>
-            ) : null}
-            {demoOnly ? <Workflow /> : null}
-          </>
-        )}
-        {ready ? <OpenByLink folded={links.length > 0} /> : null}
-        {ready ? <RestoreMeetingJson /> : null}
+        {demoOnly ? <WelcomeHero demo={demo} admin={admin} settingsKnown={settings !== null} ready={hydrated && availability !== "loading" && !demo.checking} joinOpen={links.length === 0} headingRef={headingRef} /> : null}
+        {hydrated && links.length > 0 ? (
+          <section aria-labelledby="saved-meetings-heading" className={styles.meetings}>
+            <div className={styles.sectionHeading}>
+              <h2 id="saved-meetings-heading">이어서 준비하기 <span className={styles.count}>{links.length}</span></h2>
+              <p>이 브라우저에 저장된 회의</p>
+            </div>
+            <ul className={styles.meetingList} aria-label="이 브라우저에 저장된 회의">
+              {links.map((link, i) => <SavedRow key={link.token} link={link} index={i} onRemove={() => setRemoving(link)} titleElement={(element) => {
+                if (element) meetingLinks.current.set(link.token, element);
+                else meetingLinks.current.delete(link.token);
+              }} />)}
+            </ul>
+          </section>
+        ) : null}
+        {demoOnly ? <Workflow /> : null}
+        {hydrated ? <OpenByLink folded={links.length > 0} /> : null}
+        {hydrated && admin ? <RestoreMeetingJson /> : null}
         <p className={styles.aiLawNotice}>생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>
       </div>
 
@@ -133,37 +132,41 @@ export function HomePage() {
   );
 }
 
-/** 불러오는 중: 소개 면과 같은 자리·높이를 잡아 둔다(그려진 뒤 배치가 튀지 않게). */
-function WelcomeSkeleton() {
-  return (
-    <div className={styles.welcomeSkeleton} role="status">
-      <span className={styles.skeletonText}>저장된 회의를 불러오는 중…</span>
-    </div>
-  );
-}
-
 /**
- * 첫 방문 소개 면: 핵심 문장 → 주 행동(혼자 체험, 서버가 껐으면 새 회의 만들기) → 보조 행동 → 한 줄 안내 | 제품 미리보기(합성 예시).
+ * 첫 방문 소개 면: 핵심 문장(화면의 h1) → 주 행동(혼자 체험, 서버가 껐으면 새 회의 만들기 또는 초대 링크로 참여) → 보조 행동 → 한 줄 안내 | 제품 미리보기(합성 예시).
+ * 문장과 미리보기는 서버 렌더부터 그린다. 주 행동은 저장된 링크·체험 상태를 안 뒤에 채우고, 그 전에는 같은 높이의 자리만 잡아 둔다.
  * joinOpen: 아래 "초대 링크로 참여" 입력이 펼쳐져 있는지(그때만 이 면의 참여 버튼이 그 입력으로 옮긴다).
  */
-function WelcomeHero({ demo, joinOpen }: { demo: DemoEntryState; joinOpen: boolean }) {
+function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, headingRef }: {
+  demo: DemoEntryState; admin: boolean; settingsKnown: boolean; ready: boolean; joinOpen: boolean; headingRef: { current: HTMLHeadingElement | null };
+}) {
   const withDemo = demo.action !== null;
-  const newMeeting = <Link href="/new" className={withDemo ? ghostLink : primaryLink}>새 회의 만들기{withDemo ? null : <ArrowRight size={18} aria-hidden="true" />}</Link>;
+  const newMeeting = admin ? <Link href="/new" className={withDemo ? ghostLink : primaryLink}>새 회의 만들기{withDemo ? null : <ArrowRight size={18} aria-hidden="true" />}</Link> : null;
+  // 체험도 새 회의도 없으면(체험 꺼짐 + 관리자 아님) 초대 링크로 참여가 주 행동이다.
+  const joinPrimary = !withDemo && !admin;
   const join = joinOpen
-    ? <Button variant="ghost" className={styles.textAction} icon={<Link2 size={17} aria-hidden="true" />} onClick={() => document.getElementById("join-link")?.focus()}>초대 링크로 참여</Button>
+    ? <Button variant={joinPrimary ? "primary" : "ghost"} className={joinPrimary ? undefined : styles.textAction} icon={<Link2 size={17} aria-hidden="true" />} onClick={() => document.getElementById("join-link")?.focus()}>초대 링크로 참여</Button>
     : null;
+  let actions;
+  if (!ready || (!withDemo && !settingsKnown)) {
+    actions = <div className={styles.actionSlot} aria-hidden="true" />;
+  } else if (withDemo) {
+    actions = <DemoActions state={demo} secondary={<>{newMeeting}{join}</>} />;
+  } else {
+    actions = (
+      <>
+        <div className={styles.welcomeActions}>{newMeeting}{join}</div>
+        <p className={styles.welcomeHint}><ShieldCheck size={14} aria-hidden="true" />{admin ? "내 자료는 비공개, 확인한 내용만 공유" : DEMO_TEXT.newMeetingAdminOnly}</p>
+      </>
+    );
+  }
   return (
     <section className={styles.welcome} aria-labelledby="welcome-heading">
       <div className={styles.welcomeMain}>
         <p className={styles.welcomeEyebrow}><span aria-hidden="true" />{DEMO_TEXT.homeEyebrow}</p>
-        <h2 id="welcome-heading">{DEMO_TEXT.homeHeading[0]}<br /><span>{DEMO_TEXT.homeHeading[1]}</span></h2>
+        <h1 id="welcome-heading" ref={headingRef}>{DEMO_TEXT.homeHeading[0]}<br /><span>{DEMO_TEXT.homeHeading[1]}</span></h1>
         <p className={styles.welcomeDescription}>{DEMO_TEXT.homeDescription}</p>
-        {withDemo ? <DemoActions state={demo} secondary={<>{newMeeting}{join}</>} /> : (
-          <>
-            <div className={styles.welcomeActions}>{newMeeting}{join}</div>
-            <p className={styles.welcomeHint}><ShieldCheck size={14} aria-hidden="true" />내 자료는 비공개, 확인한 내용만 공유</p>
-          </>
-        )}
+        {actions}
       </div>
       <ProductPreview />
     </section>
