@@ -227,3 +227,6 @@ svg { display: block; flex-shrink: 0; }
   --skeleton: var(--sunken);
 }
 @media (max-width: 540px) { :root { --card-pad: 20px; --ws-section-gap: var(--space-5); } }
+
+/* E4 3차(2026-12-08): 불러오는 중 자리 표시 면은 바탕(--bg)과 구별되게 --line(바탕 대비 1.19:1)으로. 위 --skeleton 줄을 덮는다. */
+:root { --skeleton: var(--line); }

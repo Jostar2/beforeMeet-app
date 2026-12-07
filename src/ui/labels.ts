@@ -158,6 +158,8 @@ export const DEMO_TEXT = {
   bannerLabel: "체험 모드",
   bannerTitle: "체험 모드 · 합성 예시 회의입니다.",
   bannerDetail: (n: number) => `다른 참석자 ${n}명과 AI 결과는 미리 준비한 예시입니다.`,
+  /** 뷰를 받기 전(불러오는 중)의 체험 띠: 참석자 수를 아직 모른다 */
+  bannerDetailPending: "다른 참석자와 AI 결과는 미리 준비한 예시입니다.",
   keepUntil: (date: string) => `${date}까지 다시 열 수 있습니다.`,
   precedentBannerTitle: "체험 모드 · 합성 예시 판례입니다.",
   precedentBannerDetail: "혼자 체험에서 만든 판례입니다. 다른 참석자의 답과 AI 결과는 미리 준비한 예시입니다.",
