@@ -1,0 +1,51 @@
+/* 갈린 지점 카드: 윗줄 → 갈림 문장(가장 큼) → 근거 인용 카드 → 바닥.
+   lg(분류함 상세)는 흰 면 1px 테두리 카드(그림자 없음), md(사례 탭 요지 목록)는 상자 없이 둔다(안쪽 인용 카드까지 상자 깊이 2). */
+.card { display: grid; gap: var(--space-3); min-width: 0; }
+.lg { padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); container-type: inline-size; }
+.md { gap: var(--space-2); }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
+.category { color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
+.meta { min-width: 0; }
+.status { margin-left: auto; display: inline-flex; }
+
+/* 문장과 오른쪽 동작(처리됨의 고치기·⋯). 문장 폭이 260px보다 좁아지면(390) 동작은 문장 아래 줄로 내려간다(문장 폭을 지킨다). */
+.titleRow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.sentence { flex: 1 1 260px; min-width: 0; margin: 0; color: var(--ink); overflow-wrap: anywhere; word-break: keep-all; }
+.lg .sentence { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
+.md .sentence { font-size: var(--text-md); line-height: 1.5; font-weight: var(--weight-strong); }
+.titleAction { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; margin-left: auto; }
+
+.warn { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
+
+/* 근거 인용: 넓으면 나란히(시안처럼 한 줄에 셋), 좁으면 세로로 */
+.quotesWrap { display: grid; gap: var(--space-2); min-width: 0; }
+.quotes { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.quotes[hidden] { display: none; }
+.quotes > li { align-content: start; }
+.flag { color: var(--attention-text); }
+.confirmed { color: var(--muted); }
+.moreToggle {
+  --toggle-h: 32px;
+  justify-self: start; min-height: var(--toggle-h); padding: 0 var(--space-1); margin: 0 calc(-1 * var(--space-1)); border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); text-align: left;
+  transition: color var(--duration-hover) var(--ease-out);
+}
+.moreToggle:hover { text-decoration: underline; text-underline-offset: 2px; }
+.unavailable { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+
+/* 인용 아래 한 줄: 사실 줄(왼쪽) + 근거 펼치기(오른쪽). 좁으면 줄 바꿈. */
+.under { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-1) var(--space-4); min-width: 0; }
+.underMain { flex: 1 1 320px; min-width: 0; }
+.underSide { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); flex: 0 1 auto; margin-left: auto; }
+/* 누름 영역(32)은 지키고 글자 줄을 사실 줄 첫 줄(12/18)에 맞춘다: 위로 (32 - 18) / 2 */
+.underSide .moreToggle { margin: calc((var(--lh-meta) - var(--toggle-h)) / 2) 0 0; }
+
+/* 바닥: 사람이 하는 일. lg는 구분선 위 */
+.footer { display: grid; gap: var(--space-3); min-width: 0; }
+.lg .footer { padding-top: var(--space-3); border-top: 1px solid var(--line-subtle); }
+
+/* 좁은 화면(390): 카드 안쪽 여백을 줄여 문장과 인용 폭을 지킨다 */
+@media (max-width: 520px) {
+  .lg { padding: var(--space-4); border-radius: var(--radius-control); }
+}

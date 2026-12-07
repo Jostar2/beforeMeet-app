@@ -67,12 +67,27 @@ function detailOf(p: DemoProgress): string {
   }
 }
 
+/**
+ * 요소가 화면 안에 다 보이지 않을 때만 가장 적게 움직여 보이게 한다(block "nearest"와 같은 규칙). 맨 위에 붙은 띠(체험·테스트 모드,
+ * AppShell의 --sticky-top) 아래를 화면 위 끝으로 본다: 띠에 가린 요소는 보이는 것으로 치지 않고, 위로 옮길 때도 띠 아래에 맞춘다.
+ * 화면보다 크면 위 끝을 맞춘다. 이미 다 보이면 스크롤하지 않는다(탭 머리·진행 문장이 화면 밖으로 밀리지 않게).
+ */
+function revealNearest(el: HTMLElement) {
+  const inset = Number.parseFloat(getComputedStyle(el).getPropertyValue("--sticky-top")) || 0;
+  const r = el.getBoundingClientRect();
+  const bottom = window.innerHeight;
+  if (r.top >= inset && r.bottom <= bottom) return;
+  const delta = r.top < inset || r.height > bottom - inset ? r.top - inset : r.bottom - bottom;
+  window.scrollBy({ top: delta });
+}
+
+/** 다음 행동으로 옮긴다: 포커스 받을 요소가 화면 밖일 때만 스크롤하고(revealNearest), 포커스는 늘 옮긴다. */
 function jump(id: string): boolean {
   const el = document.getElementById(id);
   if (!el) return false;
-  el.scrollIntoView({ block: "center" });
   // 상자 안이면 버튼을 먼저(양식의 첫 입력칸보다 그 단계의 버튼이 다음 행동이다).
   const focusable = el.matches("button, a, input, textarea, [tabindex]") ? el : el.querySelector<HTMLElement>("button:not([disabled])") ?? el.querySelector<HTMLElement>("a, textarea, input");
+  revealNearest(focusable ?? el);
   focusable?.focus({ preventScroll: true });
   return true;
 }
