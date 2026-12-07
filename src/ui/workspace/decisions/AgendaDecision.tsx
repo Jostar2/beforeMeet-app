@@ -6,8 +6,8 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { refKey } from "@/domain/ids";
 import { coveredByLive, isContentDecision, uncoveredTargets } from "@/domain/decision-basis";
-import type { AgendaItem, AiRun, Decision, Divergence } from "@/domain/types";
-import type { MeetingView, PrecedentListItem } from "@/domain/view-types";
+import type { AgendaItem, Decision, Divergence } from "@/domain/types";
+import type { AiRunView, MeetingView, PrecedentListItem } from "@/domain/view-types";
 import { casebookPath, latestRun } from "../../format";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
@@ -200,7 +200,7 @@ interface DecisionBlockProps {
   /** 결정이 여러 건이면 건마다 제목을 붙인다 */
   multiple: boolean;
   /** 이 결정을 만든 AI 초안 실행(작성 중인 AI 초안일 때만) */
-  run: AiRun | null;
+  run: AiRunView | null;
 }
 
 /** 결정 한 건: 작성(결정권자)·읽기, 이의, 후속 작업. 결정마다 따로 승인한다. */

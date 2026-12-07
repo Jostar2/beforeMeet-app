@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import {
   casebookPath, elapsedBetween, formatDate, formatDateTime, formatElapsed, formatLatency, formatLineRange, formatRefreshedAgo, formatRelative,
   formatTime, formatUsd, isValidCalendarDate, isoToLocalInput, latestRun, localInputToIso, meetingPath, participantIdFromToken, readinessLabel,
-  runResultSummary, shortenPath, tokenFromLink, truncatedEvidenceNote,
+  runFailureControls, runResultSummary, shortenPath, tokenFromLink, truncatedEvidenceNote,
 } from "@/ui/format";
 import {
   ACTION_STATUS_LABEL, CARD_KIND_LABEL, CARD_ORIGIN_LABEL, CATEGORY_LABEL, DECISION_ORIGIN_LABEL, ROUTE_LABEL, TAB_LABEL, TAB_ORDER,
@@ -20,7 +20,7 @@ import {
   setAdminToken, testClaudeAuth,
 } from "@/ui/api";
 import type { CreateMeetingInput } from "@/domain/commands";
-import type { MeetingView, ParticipantView, PrecedentListItem, Readiness } from "@/domain/view-types";
+import type { AiRunView, MeetingView, ParticipantView, PrecedentListItem, Readiness } from "@/domain/view-types";
 import type { AiRun, Divergence, DomainEvent, StanceCard } from "@/domain/types";
 import { actorName, describeEvent, systemActorName, timelineLines } from "@/ui/workspace/overview/timeline";
 import { cardConfirmedBy, citedCard, divergenceConfirmedBy } from "@/ui/workspace/confirm";
@@ -207,10 +207,10 @@ describe("준비도 배지", () => {
 });
 
 describe("AI 실행", () => {
-  const run = (over: Partial<AiRun>): AiRun => ({
+  const run = (over: Partial<AiRunView>): AiRunView => ({
     id: "run_1", meetingId: "mtg_1", stage: "extract", targetId: null, model: "gpt-6-sol", effort: "low", status: "succeeded",
     error: null, actorId: "par_1", privateTo: "par_1", inputHash: "h", staleInput: false, created: 3, dropped: 1, skipped: 0, inputChars: 0, usage: null,
-    startedAt: "2026-11-01T00:00:00.000Z", finishedAt: "2026-11-01T00:00:10.000Z", ...over,
+    startedAt: "2026-11-01T00:00:00.000Z", finishedAt: "2026-11-01T00:00:10.000Z", retryable: true, ...over,
   });
 
   test("대기·실행 중이 있으면 다시 불러온다", () => {
@@ -500,7 +500,7 @@ describe("LAN 안내(#30)", () => {
 });
 
 describe("기다리는 동안 갱신(#31)", () => {
-  const view = (status: AiRun["status"] | null) => ({ runs: status ? [{ status } as AiRun] : [] });
+  const view = (status: AiRun["status"] | null) => ({ runs: status ? [{ status } as AiRunView] : [] });
   const base = { hasToken: true, visible: true, sending: false, error: null };
   test("AI 실행이 없어도 탭이 보이면 10초마다, 실행 중이면 1.5초마다", () => {
     assert.equal(IDLE_POLL_MS, 10_000);
@@ -713,6 +713,22 @@ describe("AI 실행 결과·근거 표시(#28·#29)", () => {
     assert.equal(runResultSummary({ created: 3, dropped: 1, skipped: 0 }), "만든 3개 · 근거 검증에서 버린 1개");
     assert.equal(runResultSummary({ created: 0, dropped: 0, skipped: 2 }), "만든 0개 · 이미 있는 것과 같아 건너뜀 2개", "버린 0개는 쓰지 않는다");
     assert.equal(runResultSummary({ created: 2, dropped: 0 }), "만든 2개");
+  });
+  test("실패 한 줄의 버튼: 다시 시도 불가(retryable false)면 다시 시도 없이 닫기만, 아니면 넘긴 대로", () => {
+    const both = { retry: true, dismiss: true };
+    const retryOnly = { retry: true, dismiss: false };
+    assert.deepEqual(runFailureControls({ retryable: false }, retryOnly), { retry: false, dismiss: true }, "닫기를 넘기지 않았어도 닫기를 둔다");
+    assert.deepEqual(runFailureControls({ retryable: false }, both), { retry: false, dismiss: true });
+    assert.deepEqual(runFailureControls({ retryable: false }, { retry: false, dismiss: false }), { retry: false, dismiss: true });
+    assert.deepEqual(runFailureControls({ retryable: true }, retryOnly), retryOnly);
+    assert.deepEqual(runFailureControls({ retryable: true }, both), both);
+    assert.deepEqual(runFailureControls({}, retryOnly), retryOnly, "필드가 없으면 다시 시도 가능");
+    // 실패 안내 부품은 문장을 비교하지 않고 이 함수로 버튼을 정한다.
+    const src = readFileSync(new URL("../src/ui/kit/RunStatus.tsx", import.meta.url), "utf8");
+    assert.match(src, /runFailureControls\(run,/);
+    assert.match(src, /controls\.retry \?/);
+    assert.match(src, /controls\.dismiss \?/);
+    assert.doesNotMatch(src, /운영자에게|includes\(/, "문구 비교 없음");
   });
   test("길이 제한으로 줄인 근거", () => {
     assert.equal(truncatedEvidenceNote({ startLine: 3, endLine: 22, requestedEndLine: 40 }), "원래 3~40줄 중 3~22줄만 보입니다");

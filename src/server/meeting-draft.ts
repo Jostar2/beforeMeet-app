@@ -8,7 +8,7 @@ import { toStrictJsonSchema } from "@/ai/schemas";
 import { AiStageError, callValidated } from "@/ai/stages/shared";
 import { cutQuote } from "@/ai/stages/extract";
 import { createDefaultTransport, type AiTransport, type AiUsage } from "@/ai/transport";
-import { describeAiFailure, failureLogTag } from "@/ai/failure";
+import { AiFailedError, describeAiFailure, failureLogTag, isRetryable } from "@/ai/failure";
 import { assertServerCapacity } from "@/ai/jobs";
 import type { Ctx } from "./context";
 import { transaction } from "./db";
@@ -135,10 +135,11 @@ export async function generateMeetingDraft(ctx: Ctx, input: MeetingDraftInput, a
     if (error instanceof DomainError && !(error instanceof AiStageError)) throw error;
     if (!(error instanceof AiStageError)) {
       console.error(`[meeting-draft] 내부 오류: ${error instanceof Error ? error.name : typeof error}`);
-      throw new DomainError("ai_failed", "회의 초안을 만들지 못했습니다. 다시 시도해도 계속되면 운영자에게 알려 주세요.");
+      throw new AiFailedError("회의 초안을 만들지 못했습니다. 다시 시도해도 계속되면 운영자에게 알려 주세요.", true);
     }
     console.error(`[meeting-draft] 실패(${failureLogTag(error)}), 호출 ${error.calls}회`);
-    throw new DomainError("ai_failed", `회의 초안을 만들지 못했습니다. ${describeAiFailure(error).message}`);
+    const notice = describeAiFailure(error);
+    throw new AiFailedError(`회의 초안을 만들지 못했습니다. ${notice.message}`, isRetryable(notice.action));
   } finally {
     ctx.db.prepare("UPDATE meetingDraftRuns SET status = ?, inputChars = ?, usage = ?, finishedAt = ? WHERE id = ?")
       .run(succeeded ? "succeeded" : "failed", sentChars, usage ? JSON.stringify(usage) : null, ctx.now(), approval.requestId);

@@ -13,7 +13,7 @@ import { meetingChars, monthChars } from "@/server/usage";
 import { judgeUsage, modelUsageWeight, weightedChars, type UsageEstimate } from "@/domain/plan";
 import { AI_LIMITS } from "@/server/limits";
 import { createDefaultTransport, type AiTransport, type AiUsage } from "./transport";
-import { AI_BUSY_MESSAGE, AI_FAILURE_MESSAGES, describeAiFailure, failureLogTag } from "./failure";
+import { AI_BUSY_MESSAGE, AI_FAILURE_MESSAGES, describeAiFailure, failureLogTag, isRetryable } from "./failure";
 import { DEMO_REPLAY_MODEL, DemoReplayTransport } from "./demo-replay";
 import { DEMO_MEETING_IDS_SQL, DEMO_NOT_PREPARED_MESSAGE, DEMO_REPLAYABLE_STAGES, DEMO_UNSUPPORTED_MESSAGE, getDemoMarker, isDemoMeeting } from "@/server/demo/marker";
 import { PROMPT_VERSION } from "./prompts";
@@ -668,11 +668,13 @@ function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean
  * aiRuns.error와 ai.failed 이벤트에 남길 문장. AI 단계 실패는 본인 전용·공유 실행 모두 분류 문장만 쓴다
  * (src/ai/failure.ts: 다시 시도할 실패와 운영자 조치가 필요한 실패를 나눈다. 원응답·제공사 본문·키·주소를 넣지 않는다).
  * 그 밖의 DomainError(실행 중 입력 변경 등)는 앱이 만든 문장이라 그대로 둔다.
+ * retryable은 ai.failed 이벤트에 남겨 뷰의 실행 기록이 "다시 시도"를 숨길지 정한다(운영자 조치 실패만 false).
  */
-function failureMessage(error: unknown): string {
-  if (!(error instanceof DomainError)) return AI_FAILURE_MESSAGES.internal;
-  if (!(error instanceof AiStageError)) return error.message;
-  return describeAiFailure(error).message;
+function failureNotice(error: unknown): { message: string; retryable: boolean } {
+  if (!(error instanceof DomainError)) return { message: AI_FAILURE_MESSAGES.internal, retryable: true };
+  if (!(error instanceof AiStageError)) return { message: error.message, retryable: true };
+  const notice = describeAiFailure(error);
+  return { message: notice.message, retryable: isRetryable(notice.action) };
 }
 
 async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<void> {
@@ -720,7 +722,7 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
     });
   } catch (error) {
     if (error instanceof AiStageError) usage = addUsage(usage, error.usage);
-    const message = failureMessage(error);
+    const { message, retryable } = failureNotice(error);
     if (!(error instanceof DomainError)) console.error(`[ai] ${run.id} 내부 오류: ${error instanceof Error ? error.name : typeof error}`);
     else if (error instanceof AiStageError) {
       // 서버 로그에는 종류·상태 코드·제공사 오류 코드만 남긴다(본문·키·주소·원응답 없음).
@@ -732,7 +734,7 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
         update(ctx.db, "aiRuns", { id: run.id }, { status: "failed", error: message, usage, inputChars: sentChars, finishedAt: ctx.now() });
         emit(ctx, {
           meetingId: run.meetingId, actorId: null, type: "ai.failed", targetType: "aiRun", targetId: run.id,
-          payload: { stage: run.stage, error: message, calls }, privateTo: run.privateTo,
+          payload: { stage: run.stage, error: message, calls, retryable }, privateTo: run.privateTo,
         });
       });
     } catch {

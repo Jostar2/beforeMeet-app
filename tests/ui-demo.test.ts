@@ -248,6 +248,14 @@ describe("사례 탭 AI 실행 표시: 실패는 닫기 전까지 보이고, 다
     assert.equal(runDismissible({ status: "failed" }, true), false, "다음 할 일이면 닫기 대신 다시 시도");
     assert.equal(runDismissible({ status: "succeeded" }, false), false);
   });
+  test("다시 시도할 수 없는 실패(retryable false)는 다음 할 일이어도 닫을 수 있고, 닫으면 사라진다", () => {
+    const operator = { status: "failed", retryable: false };
+    assert.equal(runDismissible(operator, true), true);
+    assert.equal(runVisible(operator, { isNext: true, watched: false }), true, "닫기 전에는 보인다");
+    assert.equal(runVisible(operator, { isNext: true, watched: false, dismissed: true }), false);
+    assert.equal(runDismissible({ status: "failed", retryable: true }, true), false, "다시 시도할 수 있으면 지금처럼");
+    assert.equal(runVisible({ status: "failed", retryable: true }, { isNext: true, watched: false, dismissed: true }), true);
+  });
   test("성공은 이 화면에서 돌렸을 때만, 실행이 없으면 없음", () => {
     assert.equal(runVisible({ status: "succeeded" }, { isNext: true, watched: false }), false);
     assert.equal(runVisible({ status: "succeeded" }, { isNext: false, watched: true }), true);
