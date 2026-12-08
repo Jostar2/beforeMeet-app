@@ -4,7 +4,7 @@
 // e2e 서버는 BM_ADMIN=1로 뜬다: 체험 버튼은 관리자 여부와 무관하게 보인다(서버의 POST /api/demo는 관리자 검사를 하지 않는다).
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { PAYMENT_DELAY_SCENARIO as SCENARIO } from "../src/server/demo/scenario";
-import { advanceDemo, cmd, expectAcceptInFirstScreen, expectRevealAnchored, expectTriageLeadOnScreen, getView, recordRevealAnchor, seedDemo, tabTo, type DemoStage } from "./helpers";
+import { advanceDemo, cmd, expectAcceptInFirstScreen, expectDoneLine, expectRevealAnchored, expectTriageLeadOnScreen, getView, recordRevealAnchor, seedDemo, tabTo, type DemoStage } from "./helpers";
 
 const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" });
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
@@ -176,6 +176,8 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   const openDialog = page.locator("dialog[open]");
   await click(openDialog.getByRole("button", { name: "열기", exact: true }));
   await expect(guide(page)).toContainText("내 답만 남았습니다");
+  // 사례 탭의 성공 알림은 상자 없는 한 줄(체크 아이콘 + 문장, E4 3차)
+  await expectDoneLine(page.getByRole("tabpanel"), /^사례를 열었습니다/, "2/5 사례를 연 뒤");
   // 공개 전 역할 카드: 합성 참석자 3명이 비공개로 냈고(이름 옆 합성 예시), 내 카드에서 답을 쓴다. 답 내용은 화면과 응답 어디에도 없다
   const board = page.getByRole("list", { name: "안건 1의 사례" }).getByRole("listitem").first();
   await expect(board).toContainText("3/4");
@@ -244,6 +246,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   // 2/5에 둔 "사례를 열었습니다" 알림은 단계가 바뀌면(3/5) 지운다. 사례 탭의 성공 알림은 닫기 달린 상자가 아니다(E4 3차).
   await expect(page.getByText(/^사례를 열었습니다/)).toHaveCount(0);
   await expect(page.getByRole("tabpanel").getByRole("button", { name: "알림 닫기" })).toHaveCount(0);
+  await expectDoneLine(page.getByRole("tabpanel"), /^답을 냈습니다\. 모두 답해 사례가 공개되었습니다/, "3/5 내 답으로 공개된 뒤");
   // 포커스는 공개된 답 묶음으로(스크롤 없이)
   await expect(page.locator(":focus")).toHaveAccessibleName(/^공개된 답 \d명$/);
   for (const answer of SYNTHETIC_ANSWERS) await expect(page.getByText(answer, { exact: true }).first()).toBeVisible();
