@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   casebookPath, elapsedBetween, formatDate, formatDateTime, formatElapsed, formatLatency, formatLineRange, formatRefreshedAgo, formatRelative,
-  formatTime, formatUsd, isValidCalendarDate, isoToLocalInput, latestRun, localInputToIso, meetingPath, participantIdFromToken, readinessLabel,
+  formatTime, formatUsd, isValidCalendarDate, isoToLocalInput, latestRun, localInputToIso, meetingPath, participantIdFromToken, readinessLabel, headPhase,
   runFailureControls, runResultParts, runResultSummary, shortenPath, tokenFromLink, truncatedEvidenceNote,
 } from "@/ui/format";
 import {
@@ -203,6 +203,27 @@ describe("준비도 배지", () => {
     assert.equal(readinessLabel(base("triage"), null), "분류 중");
     assert.equal(readinessLabel(base("briefed"), { version: 2 }), "브리프 v2 게시");
     assert.equal(readinessLabel(base("deciding", ["approved", "draft", "none"]), { version: 2 }), "결정 1/3");
+  });
+
+  test("머리 칩: 서버가 완료여도 승인된 결정이 없는 안건(결정권자 없음 등)이 남으면 결정 중", () => {
+    const r = base("done", ["approved", "none"]);
+    r.agendas[1].hasOwner = false;
+    assert.deepEqual(headPhase(r, true), { label: "결정 중", done: false });
+    assert.deepEqual(headPhase(base("done", ["approved", "approved"]), true), { label: "완료", done: true });
+  });
+
+  test("머리 칩: 분류를 끝내고 게시 전이면 비교 중이 아니라 브리프 준비 중", () => {
+    const triaged = base("comparing");
+    triaged.agendas[0].accepted = 2;
+    assert.deepEqual(headPhase(triaged, false), { label: "브리프 준비 중", done: false });
+    // 남은 후보가 있으면(서버는 분류 중) 또는 수락한 항목이 없으면(비교 전·결과 없음) 그대로
+    const left = base("comparing");
+    left.agendas[0].accepted = 1;
+    left.agendas[1].candidates = 1;
+    assert.equal(headPhase(left, false).label, "비교 중");
+    assert.equal(headPhase(base("comparing"), false).label, "비교 중");
+    assert.equal(headPhase(triaged, true).label, "비교 중");
+    assert.equal(headPhase(base("triage"), false).label, "분류 중");
   });
 });
 

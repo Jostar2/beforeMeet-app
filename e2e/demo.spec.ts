@@ -666,7 +666,7 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   // 1/5 다른 탭: 안내의 "내 입장 탭으로 가기"(주 버튼) 하나만. 제출 전 잠금은 같은 곳으로 가는 버튼을 두지 않는다(ui-rules 13절).
   await page.goto(`${demo.link}?tab=cases`);
   await expect(page.getByText(/내 입장을 제출한 뒤에 보입니다/)).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "회의 진행 단계" }), "540px 이하는 단계 줄이 없다").toBeHidden();
+  await expect(page.getByRole("navigation", { name: "회의 진행 단계" }), "단계 줄이 없다(회의 단계는 머리 상태 하나)").toHaveCount(0);
   await expect(page.getByRole("button", { name: "내 입장 탭으로 가기" })).toHaveCount(1);
 
   // 2/5 사례: 다른 탭(브리프)에서 안내 → 사례 탭(대상 사례로), 다음 행동(펼쳐진 답 양식의 답 칸)이 보이고 포커스가 거기 있다.

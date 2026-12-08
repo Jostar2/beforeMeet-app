@@ -337,6 +337,8 @@ export const PHASE_LABEL: Record<Phase, string> = {
   deciding: "결정 중",
   done: "완료",
 };
+/** 머리 칩: 분류를 끝내고 게시 전(서버 단계는 "비교 중"으로 돌아간다). format.headPhase */
+export const PHASE_BRIEF_PREPARING = "브리프 준비 중";
 
 export const TAB_LABEL: Record<Todo["tab"], string> = {
   overview: "개요",

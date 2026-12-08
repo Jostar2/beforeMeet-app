@@ -22,7 +22,8 @@
   min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; text-decoration: none;
   font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere;
 }
-a.title:hover, button.title:hover { color: var(--accent-text); }
+/* 호버는 글자 ink 그대로(행 면이 호버를 보인다). 코랄은 주 버튼·갈림·글자 링크·선택 탭에만(ui-rules 13절) */
+a.title:hover, button.title:hover { color: var(--ink); }
 /* 행 전체를 누를 수 있게 제목의 ::after를 행 크기로 늘린다(탭 정지는 제목 하나) */
 .title.stretch::after { content: ""; position: absolute; inset: 0; }
 .title:focus-visible { outline: none; }

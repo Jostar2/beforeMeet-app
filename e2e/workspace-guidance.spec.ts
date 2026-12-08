@@ -46,7 +46,7 @@ test("좁은 작업공간에서도 직접 진입·화면 축소·다음 행동�
     }).toBeLessThanOrEqual(1);
   }
 
-  // 탐색은 탭 한 줄이다(단계 줄 없음). 탭 줄이 가장 빠듯한 541px에서 탭 줄의 "결정"을 눌러 옮겨도 현재 탭이 온전히 보이고 세로 위치가 그대로다.
+  // 탐색은 탭 한 줄이다(단계 줄 없음). 541px에서 탭 줄의 "결정"을 눌러 옮겨도 현재 탭이 온전히 보이고 세로 위치가 그대로다.
   await page.setViewportSize({ width: 541, height: 844 });
   await page.goto(meeting.organizer.link);
   await expect(page.getByRole("navigation", { name: "회의 진행 단계" })).toHaveCount(0);
@@ -164,7 +164,7 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
   test("한 줄 제목이면 탭 아래까지 133px 이하이고, 회의 단계는 머리 상태 하나, 현재 위치는 선택된 탭 하나로 보인다(ui-rules 13절)", async ({ page }) => {
     const rail = page.getByRole("tablist", { name: "회의 작업공간", exact: true });
     const head = page.locator("main header").first();
-    const PHASE = /^(준비 중|입장 수집 중|비교 중|분류 중|브리프 게시|결정 중|완료)$/;
+    const PHASE = /^(준비 중|입장 수집 중|비교 중|분류 중|브리프 준비 중|브리프 게시|결정 중|완료)$/;
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const tab of ["overview", "brief", "decisions"] as const) {
       await page.goto(`${meeting.organizer.link}?tab=${tab}`);
