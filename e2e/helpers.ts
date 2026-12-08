@@ -385,6 +385,15 @@ export async function chooseByKeyboard(page: Page, trigger: Locator, item: RegEx
 
 // ── 공개 순간 카드 줄 자리(사례 탭, E4 3차) ─────────────────────────
 
+/**
+ * 누르기 전에 대상을 즉시(instant) 화면에 넣는다. 이미 화면 안이면 움직이지 않는다(block "nearest"). 시간 대기는 없다.
+ * 왜: 앱의 html은 `scroll-behavior: smooth`라 Playwright가 누르기 전에 대상을 화면에 넣는 스크롤도 부드럽게 돈다. 느린 기기(CPU 10배)에서는
+ * 그 움직임이 누름 뒤까지 이어져 공개 순간 자리 보정과 겹치고, 카드 줄이 목표에서 10px 안팎 어긋난다(제품 동작이 아니라 테스트의 누르기 방식 때문).
+ */
+export async function bringIntoViewInstant(target: Locator): Promise<void> {
+  await target.evaluate((el) => el.scrollIntoView({ block: "nearest", behavior: "instant" }));
+}
+
 /** "답 제출"을 누르는 그 순간(누를 때 생기는 스크롤까지 반영) 잠긴 카드 줄 위끝을 페이지 안에서 기록한다. 누르기 직전에 부른다. */
 export async function recordRevealAnchor(page: Page): Promise<void> {
   await page.evaluate(() => {
