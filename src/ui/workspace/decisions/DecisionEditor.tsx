@@ -468,7 +468,7 @@ function ApprovePanel({ decision, reasons, busy, confirming, setConfirming, onAp
     <div className={styles.approve} id={`decision-approve-${decision.id}`}>
       <div className={styles.actionsRow}>
         <Button variant="primary" icon={<Check size={16} aria-hidden="true" />} disabled={locked} aria-describedby={locked ? reasonId : undefined} onClick={() => setConfirming(true)}>
-          {`판 ${decision.revision} 승인`}
+          {DECISION_TEXT.approve}
         </Button>
         {edit}
         {statusMenu}
@@ -481,8 +481,8 @@ function ApprovePanel({ decision, reasons, busy, confirming, setConfirming, onAp
       ) : null}
       <Dialog
         open={confirming}
-        title={`판 ${decision.revision}을 승인할까요?`}
-        description="승인하면 지금 내용으로 판례가 만들어집니다. 판례는 고칠 수 없고, 바꾸려면 새 결정으로 대체해야 합니다."
+        title={DECISION_TEXT.approveConfirmTitle}
+        description={DECISION_TEXT.approveConfirmBody(decision.revision)}
         confirmLabel="승인"
         loading={busy}
         onConfirm={onApprove}

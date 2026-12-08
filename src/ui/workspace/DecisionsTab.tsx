@@ -16,7 +16,7 @@ import { latestRun } from "../format";
 import { DECISION_TEXT } from "../labels";
 import { peopleOf, useFocusTarget } from "./brief/shared";
 import { AgendaDecision, concernsId, type ConcernNoticeFor } from "./decisions/AgendaDecision";
-import { precedentCodeOf } from "./decisions/model";
+import { decisionsLead, precedentCodeOf } from "./decisions/model";
 import { resolveFocusId } from "./lock";
 import { focusIfLost } from "./navFocus";
 import { noticeStage, useStageNotice } from "./stageNotice";
@@ -74,12 +74,13 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
   const decided = agenda.filter((a) => view.decisions.some((d) => d.agendaId === a.id && d.status === "approved")).length;
   // 내가 결정권자인데 아직 승인되지 않은 안건
   const myOpenAgenda = agenda.filter((a) => a.ownerId === meId && !view.decisions.some((d) => d.agendaId === a.id && d.status === "approved"));
-  const myOpen = myOpenAgenda.length;
   // 다음 행동 1개(좁은 화면에서도 첫 화면에): 내 첫 안건으로. 저장된 초안이 있으면 읽고 승인, 없으면 쓰기.
   const nextAgenda = myOpenAgenda[0] ?? null;
   const nextHasDraft = !!nextAgenda && view.decisions.some((d) => d.agendaId === nextAgenda.id && d.status === "draft" && d.statement.trim());
 
   const allDecided = decided === agenda.length;
+  // 머리 큰 문장: 남은 안건이 모두 결정권자 없음이면 "승인을 기다린다"고 하지 않는다(누구의 승인도 기다리지 않는다).
+  const lead = decisionsLead(agenda, view.decisions, view.participants.map((p) => p.id), meId);
   // 체험을 마치면 틀이 이 위에 "체험을 마쳤습니다" 완료 띠를 둔다. 같은 말("모든 안건을 결정했습니다")을 거듭하지 않고
   // 결정 문장이 화면 위쪽에 오도록 탭 머리를 그리지 않는다(실제 회의는 그대로 둔다).
   const showLead = !(view.demo && allDecided);
@@ -100,9 +101,7 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
         id="decisions-lead"
         size="section"
         eyebrow={DECISION_TEXT.leadApproved(decided, agenda.length)}
-        title={allDecided ? "모든 안건을 결정했습니다"
-          : myOpen > 0 ? "내가 승인할 결정이 남았습니다"
-          : "결정권자의 승인을 기다리는 안건이 있습니다"}
+        title={DECISION_TEXT.lead[lead]}
         description="AI는 초안까지 쓰고, 확정은 결정권자가 승인으로 합니다."
         action={nextAgenda && !guideLeads && !nextFolded ? (
           <Button onClick={() => navigate("decisions", nextAgenda.id)}>{nextHasDraft ? DECISION_TEXT.leadReview : DECISION_TEXT.leadWrite}</Button>

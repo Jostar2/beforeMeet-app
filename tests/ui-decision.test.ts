@@ -100,3 +100,23 @@ test("승인 전 Label과 결정 기록: 출처 + 아직 확정 아님, 적은 �
   assert.equal(recordSummary(decision({}), null), "");
   assert.equal(DECISION_TEXT.trailOrigin.manual, "결정권자가 직접");
 });
+
+test("결정 탭 머리 큰 문장: 남은 안건이 모두 결정권자 없음이면 '결정권자를 정하지 않은 안건', 결정권자가 있는 안건이 남았을 때만 '승인을 기다리는'", async () => {
+  const { decisionsLead } = await import("@/ui/workspace/decisions/model");
+  const people = ["org", "pm", "dev"];
+  const agenda = [{ id: "a1", ownerId: "pm" }, { id: "a2", ownerId: null }];
+  const approved = (agendaId: string) => ({ agendaId, status: "approved" as const });
+  // 안건 1 승인, 안건 2 결정권자 없음: 여는 사람·참석자·안건 1 결정권자 누구에게나 "결정권자를 정하지 않은"
+  for (const me of people) assert.equal(decisionsLead(agenda, [approved("a1")], people, me), "no-owner");
+  assert.equal(DECISION_TEXT.lead["no-owner"], "결정권자를 정하지 않은 안건이 있습니다");
+  // 결정권자가 있는 안건이 남았으면 그 사람에게는 "내가 승인할", 다른 사람에게는 "승인을 기다리는"(결정권자 없는 안건이 함께 남아도)
+  assert.equal(decisionsLead(agenda, [], people, "pm"), "mine");
+  assert.equal(decisionsLead(agenda, [], people, "dev"), "waiting-owner");
+  assert.equal(decisionsLead(agenda, [{ agendaId: "a1", status: "draft" }], people, "org"), "waiting-owner");
+  // 결정권자가 회의에서 빠졌으면(뷰 participants에 없음) 결정권자 없음으로 본다(카드의 "결정을 쓸 수 없습니다"와 같은 판정)
+  assert.equal(decisionsLead(agenda, [], ["org", "dev"], "dev"), "no-owner");
+  assert.equal(decisionsLead(agenda, [approved("a1"), approved("a2")], people, "dev"), "all-decided");
+  // 승인 주 버튼은 "이 결정 승인", 어느 판인지는 확인 창 설명이 말한다
+  assert.equal(DECISION_TEXT.approve, "이 결정 승인");
+  assert.match(DECISION_TEXT.approveConfirmBody(3), /판 3의 내용/);
+});

@@ -107,6 +107,8 @@
 .noticeLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); min-width: 0; }
 .noticeLine > p { min-width: 0; }
 .noticeBody { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+/* 제목 없이 문장 하나로 말하는 알림(내 링크 안내): 문장 크기(14/22) */
+.noticeSentence { font-size: var(--text-body); line-height: var(--lh-body); }
 .noticeWarn { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .noticeError { color: var(--danger-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .noticeActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); flex: 0 0 auto; }

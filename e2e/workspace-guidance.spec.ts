@@ -339,7 +339,7 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
       await expect(card.getByText(key, { exact: true }), `결정 기록 ${key}`).toBeVisible();
       await expect(card.getByText(value, { exact: typeof value === "string" ? true : undefined }), `결정 기록 ${key} 값`).toBeVisible();
     }
-    const approve = card.getByRole("button", { name: /^판 \d+ 승인$/ });
+    const approve = card.getByRole("button", { name: "이 결정 승인", exact: true });
     await expect(approve).toBeVisible();
     const lastRecord = (await card.getByText(/^2027년 1월 15일/).boundingBox())!;
     expect((await approve.boundingBox())!.y, "승인 버튼은 결정 기록 아래").toBeGreaterThan(lastRecord.y + lastRecord.height);
