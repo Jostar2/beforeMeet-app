@@ -417,10 +417,12 @@ export const ROLE_TEXT = {
   quoteToggle: (who: string, open: boolean) => `${who} 인용 ${open ? "접기" : "펼치기"}`,
 } as const;
 
-/** 분류함·갈린 지점 카드 문구(E4 2차). "분류와 확정은 사람이 한다"는 분류함 카드 바닥에 한 번만 쓴다. */
+/**
+ * 분류함·갈린 지점 카드 문구(E4 2차). 카드 안 설명은 바닥 한 문장(notInBrief)뿐이다(E4 4차).
+ * "AI가 제안하고 사람이 확정한다"는 카드 머리 출처("AI 제안")·수락·기각 버튼과 작업공간 머리의 AI 기본법 안내가 말한다.
+ */
 export const TRIAGE_TEXT = {
-  humanDecides: "AI는 갈렸다고 본 지점과 근거를 제안할 뿐, 분류와 확정은 여는 사람이 합니다.",
-  /** 카드 바닥 문장의 뒤 절. 체험·일반 회의 모두 붙인다(수락 전 화면에서 이 뜻을 말하는 곳은 여기 하나). */
+  /** 카드 바닥 문장. 체험·일반 회의 모두(수락 전 화면에서 이 뜻을 말하는 곳은 여기 하나). 분류함은 여는 사람에게만 있다. */
   notInBrief: "수락하기 전까지는 브리프에 들어가지 않습니다.",
   /** 탭 머리(StageLead) 큰 문장 */
   leadProgress: (total: number, classified: number) => `후보 ${total}개 중 ${classified}개 분류함`,
@@ -610,4 +612,143 @@ export const BRIEF_TEXT = {
   lead: (decide: number, settled: boolean) => (decide > 0
     ? (settled ? `회의에서는 ${decide}개만 정하면 됩니다` : `지금까지 회의에서 정할 것은 ${decide}개입니다`)
     : (settled ? "회의에서 따로 정할 것이 없습니다" : "회의에서 정할 것은 아직 정리되지 않았습니다")),
+} as const;
+
+/**
+ * 개요 "직접 답변 수집"(E4 4차). 집계 범위("직접 작성해 제출한 답변만")는 섹션 설명 한 곳에서만 말한다(한 사실은 한 곳).
+ * 입장 카드로 준비한 회의는 카드를 어디서 비교하는지를 같은 설명 한 문장에 넣는다(따로 떨어진 줄을 두지 않는다). 합계 문장은 행의 수와 같은 말이라 두지 않는다.
+ */
+export const COLLECTION_TEXT = {
+  scope: "안건에 직접 작성해 제출한 답변만 집계합니다.",
+  /** 입장 카드를 낸 사람이 있는 회의 */
+  scopeWithCards: "카드로 준비한 입장은 사례에서 비교하고, 여기서는 안건에 직접 작성해 제출한 답변만 집계합니다.",
+  /** 모두 냈을 때 접힘 줄 요약 */
+  allIn: (ratio: string) => `직접 답변 ${ratio} · 모두 제출`,
+} as const;
+
+/**
+ * 개요 탭 머리(E4 4차 #44 2차 검토). 내 할 일이 있으면 큰 문장·설명·주 버튼을 모두 그 첫 할 일 하나에서 고른다(큰 문장과 버튼이
+ * 다른 일을 가리키지 않게). 큰 문장 = 무엇을 할 차례인지, 설명 = 그 대상(안건·사례·후속 작업), 버튼 = 짧은 동사.
+ */
+export const TODO_TITLE: Record<Todo["kind"], string> = {
+  "review-candidates": "입장 후보를 확인할 차례입니다",
+  "submit-stance": "내 입장을 낼 차례입니다",
+  "answer-case": "사례에 답할 차례입니다",
+  "respond-paraphrase": "바꿔 말한 문장을 확인할 차례입니다",
+  triage: "갈린 지점을 분류할 차례입니다",
+  "publish-brief": "브리프를 게시할 차례입니다",
+  "approve-decision": "결정을 승인할 차례입니다",
+  "accept-action": "후속 작업을 수락할 차례입니다",
+  "reflect-action": "후속 작업에 반영 링크를 남길 차례입니다",
+  "resolve-concern": "이의를 확인할 차례입니다",
+  "assign-owner": "결정권자를 정할 차례입니다",
+  "generate-cases": "사례를 만들 차례입니다",
+  "run-comparison": "갈린 지점을 찾을 차례입니다",
+  "run-align": "정렬을 실행할 차례입니다",
+  "write-decision": "결정문을 쓸 차례입니다",
+};
+/** 같은 종류인데 할 일 문장이 다른 경우의 큰 문장(다시 게시·다시 정렬·남은 결정) */
+export const TODO_TITLE_AGAIN = {
+  republish: "바뀐 브리프를 다시 게시할 차례입니다",
+  realign: "다시 정렬할 차례입니다",
+  remainingDecision: "남은 결정을 쓸 차례입니다",
+} as const;
+/**
+ * 개요 주 버튼 글자. 기본은 내 입장 탭과 같은 nextTodo.ts의 NEXT_ACTION이고, 거기에 없는 종류와 게시만 여기서.
+ * 게시는 큰 문장("게시할 차례")·체험 안내("'게시'를 누르세요")와 같은 낱말로 이끈다.
+ */
+export const LEAD_ACTION: Partial<Record<Todo["kind"], string>> = {
+  "review-candidates": "후보 확인하기",
+  "submit-stance": "내 입장 쓰기",
+  "respond-paraphrase": "바꿔 말하기 확인",
+  "publish-brief": "게시하러 가기",
+};
+
+/** 할 일이 없을 때 개요 큰 문장(지금 상태, 비교 단계는 COMPARING_TEXT)과 설명 줄 */
+export const OVERVIEW_STATE_TEXT = {
+  waitStances: "다른 사람의 입장을 기다리는 중",
+  triage: "갈린 지점 분류 중",
+  briefed: "회의에서 정할 것이 정리됐습니다",
+  deciding: "안건별 결정을 승인하는 중",
+  allDecided: "모든 안건을 결정했습니다",
+  undecidedLeft: "결정하지 않은 안건이 남았습니다",
+  noTodo: "지금 할 일이 없습니다.",
+  noTodoWaiting: "지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다.",
+} as const;
+
+/**
+ * 할 일이 없을 때 개요 큰 문장 중 비교 단계(모두 낸 뒤 ~ 브리프 게시 전). 한 문장("사례 답 비교 중")으로 두면 사례가 0개일 때도,
+ * 분류를 마친 뒤에도 같은 말이라 지금 상태를 말하지 못한다. 안건별 사례·수락 수로 가른다. 수는 쓰지 않는다.
+ */
+export const COMPARING_TEXT = {
+  /** 수락된 갈린 지점이 있고 아직 게시 전(참석자는 게시할 수 없다) */
+  waitBrief: "브리프 게시를 기다리는 중",
+  /** 공개된 사례가 있다 */
+  revealed: "사례 답이 열렸습니다",
+  /** 열린 사례에 다른 사람의 답을 기다린다 */
+  waitAnswers: "사례 답을 기다리는 중",
+  /** 여는 사람: 만든 사례 초안을 아직 열지 않았다(서버 할 일이 없다). 주 버튼은 사례 탭으로 */
+  openDrafts: "사례 초안을 열 차례입니다",
+  openDraftsAction: "사례 탭으로 가기",
+  /** 사례가 아직 없다 */
+  allIn: "입장이 모두 모였습니다",
+} as const;
+
+/**
+ * 개요 오른쪽 열의 회의 목적 전문(E4 4차 후속). 머리의 "회의 정보"(나·여는 사람·일시·목적 한 줄)와 이름이 겹치지 않게 내용대로 부른다.
+ * 목적 칸 이름은 머리와 같은 "목적". 요약 메타는 제목과 겹치므로 고치는 중일 때만.
+ */
+export const MEETING_PURPOSE_TEXT = {
+  title: "목적과 성공 기준",
+  goal: "목적",
+  nonGoals: "비목표",
+  success: "성공 기준",
+  editing: "고치는 중",
+} as const;
+
+/**
+ * 개요 탭 머리 설명 한 줄: 첫 할 일의 대상(할 일 문장이 "동사: 대상"일 때). 무엇을 할지는 큰 문장이 말하므로 여기서는 어디에(안건·사례·후속 작업)만.
+ * 대상이 없으면 null(큰 문장과 같은 말을 거듭하지 않는다).
+ */
+export function nextTodoText(kind: Todo["kind"], target: string | null): string | null {
+  if (!target) return null;
+  switch (kind) {
+    case "answer-case": return `사례 “${target}”`;
+    case "accept-action":
+    case "reflect-action": return `후속 작업 “${target}”`;
+    default: return `안건 “${target}”`;
+  }
+}
+
+/** AI 단계 이름 + 목적격 조사 */
+const STAGE_OBJECT: Record<AiStage, string> = {
+  extract: "입장 후보 뽑기를",
+  cases: "사례 만들기를",
+  compare: "갈린 지점 찾기를",
+  "decision-draft": "결정 초안 쓰기를",
+  compress: "자료 압축을",
+  align: "정렬을",
+};
+
+/** 만든 수가 있는 AI 실행의 결과 문장(단계마다 무엇을 만들었는지). 0개는 "…를 마쳤습니다(…없음)". */
+const AI_DONE: Record<AiStage, (n: number) => string> = {
+  extract: (n) => (n > 0 ? `입장 후보 ${n}개를 뽑았습니다` : "입장 후보 뽑기를 마쳤습니다(뽑은 후보 없음)"),
+  cases: (n) => (n > 0 ? `사례 초안 ${n}개를 만들었습니다` : "사례 만들기를 마쳤습니다(만든 사례 없음)"),
+  compare: (n) => (n > 0 ? `갈린 지점 후보 ${n}개를 찾았습니다` : "갈린 지점 후보 없이 비교를 마쳤습니다"),
+  "decision-draft": () => "결정 초안을 썼습니다",
+  compress: () => "자료 압축을 마쳤습니다",
+  align: (n) => (n > 0 ? `정렬 제안 ${n}개를 만들었습니다` : "정렬을 마쳤습니다"),
+};
+
+/**
+ * 타임라인의 AI 실행 줄(E4 4차 후속). "AI 작업을 마쳤습니다: 갈린 지점 찾기 (1개 만듦)" 대신 무엇을 몇 개 만들었는지 사람 말로.
+ * 요청한 사람이 행위자 자리에 오면(끝난 실행은 요청 줄과 묶인다) "AI로 …"라고 써서 만든 것이 AI임을 밝힌다. 행위자가 "AI"면 그대로.
+ */
+const stageObject = (stage: AiStage | null) => (stage ? STAGE_OBJECT[stage] : "작업을");
+export const AI_TIMELINE_TEXT = {
+  queued: (stage: AiStage | null) => `AI에게 ${stageObject(stage)} 맡겼습니다`,
+  /** created: 보는 사람이 그 수를 볼 수 있을 때만(뷰는 후보·초안 수를 여는 사람에게만 준다). null이면 수 없이 "…를 마쳤습니다" */
+  succeeded: (stage: AiStage | null, created: number | null, byPerson: boolean) =>
+    `${byPerson ? "AI로 " : ""}${stage && created !== null ? AI_DONE[stage](created) : `${stageObject(stage)} 마쳤습니다`}`,
+  failed: (stage: AiStage | null, byPerson: boolean) => `${byPerson ? "AI로 " : ""}${stageObject(stage)} 마치지 못했습니다`,
 } as const;

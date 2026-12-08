@@ -4,7 +4,7 @@
 // e2e 서버는 BM_ADMIN=1로 뜬다: 체험 버튼은 관리자 여부와 무관하게 보인다(서버의 POST /api/demo는 관리자 검사를 하지 않는다).
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { PAYMENT_DELAY_SCENARIO as SCENARIO } from "../src/server/demo/scenario";
-import { advanceDemo, bringIntoViewInstant, cmd, expectAcceptInFirstScreen, expectDoneLine, expectRevealAnchored, expectTriageLeadOnScreen, getView, recordRevealAnchor, seedDemo, tabTo, waitRun, type DemoStage } from "./helpers";
+import { advanceDemo, bringIntoViewInstant, cmd, expectAcceptInFirstScreen, expectDoneLine, expectFocusNotLost, expectRevealAnchored, expectTriageLeadOnScreen, getView, recordRevealAnchor, seedDemo, tabTo, waitRun, type DemoStage } from "./helpers";
 
 const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" });
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
@@ -550,11 +550,6 @@ test("입장 카드 0장: 초안 카드를 모두 철회하면 제출 대신 이
   await expect(page.locator("#stance-submit").getByRole("button", { name: "제출", exact: true })).toBeDisabled();
 });
 
-/** 포커스가 화면에서 사라지지 않았다(body로 떨어지지 않음). 다른 탭으로 옮긴 직후에 본다. */
-async function expectFocusKept(page: Page, where: string) {
-  await expect.poll(() => page.evaluate(() => !!document.activeElement && document.activeElement !== document.body), { message: `${where}: 포커스가 body로 떨어졌다` }).toBe(true);
-}
-
 test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글자 입력만, 마우스 없음)", async ({ page }) => {
   test.setTimeout(240_000);
   let keys = 0;
@@ -568,7 +563,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
 
   // ① 개요의 다음 행동 → 내 입장 탭(포커스 유지) → 안내 "바로 가기" → 제출 → 확인 창 "제출"
   await go(page.getByRole("button", { name: "내 입장 쓰기" }), "내 입장 쓰기");
-  await expectFocusKept(page, "내 입장 탭");
+  await expectFocusNotLost(page, "내 입장 탭");
   await go(guide(page).getByRole("button", { name: "바로 가기" }), "1/5 바로 가기");
   await expect(page.locator("#stance-submit").getByRole("button", { name: "제출", exact: true })).toBeFocused();
   await press("Enter");
@@ -577,7 +572,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
 
   // ② 안내 → 사례 탭 → AI로 사례 만들기 → 열기 → 확인 창 열기 → 답하기 → 답·이유 입력 → 답 제출(Space로 누른다)
   await go(guide(page).getByRole("button", { name: "사례 탭으로 가기" }), "사례 탭으로 가기");
-  await expectFocusKept(page, "사례 탭");
+  await expectFocusNotLost(page, "사례 탭");
   await go(page.getByRole("button", { name: "AI로 사례 만들기" }), "AI로 사례 만들기");
   await expect(page.getByText("사례 초안 2개가 아직 열리지 않았습니다", { exact: true })).toBeVisible({ timeout: 20_000 });
   await go(page.getByRole("button", { name: "열기", exact: true }).first(), "사례 열기");
@@ -599,7 +594,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   await go(page.getByRole("button", { name: "AI로 갈린 지점 찾기" }), "AI로 갈린 지점 찾기");
   await expectStep(page, 4);
   await go(guide(page).getByRole("button", { name: "분류함 탭으로 가기" }), "분류함 탭으로 가기");
-  await expectFocusKept(page, "분류함 탭");
+  await expectFocusNotLost(page, "분류함 탭");
   for (let left = 3; left > 0; left -= 1) {
     await expect(guide(page)).toContainText(`갈린 지점 후보 ${left}개`);
     await go(page.getByRole("button", { name: "수락", exact: true }), `수락 ${4 - left}`);
@@ -608,7 +603,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
     else await expect(page.getByRole("heading", { level: 2, name: "모두 분류했습니다" })).toBeVisible();
   }
   await go(guide(page).getByRole("button", { name: "브리프 탭으로 가기" }), "브리프 탭으로 가기");
-  await expectFocusKept(page, "브리프 탭");
+  await expectFocusNotLost(page, "브리프 탭");
   await go(guide(page).getByRole("button", { name: "바로 가기" }), "4/5 바로 가기");
   await expect(page.locator("#brief-publish").getByRole("button", { name: "게시" })).toBeFocused();
   await press("Enter");
@@ -616,7 +611,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
 
   // ⑤ 안내 → 결정 탭 → AI 초안 받기 → 안내 "바로 가기"(승인 버튼에 포커스) → 승인 → 확인 창 승인 → 판례 보기
   await go(guide(page).getByRole("button", { name: "결정 탭으로 가기" }), "결정 탭으로 가기");
-  await expectFocusKept(page, "결정 탭");
+  await expectFocusNotLost(page, "결정 탭");
   await go(page.getByRole("button", { name: "AI 초안 받기" }), "AI 초안 받기");
   await expect(page.getByText("AI 초안 · 아직 확정 아님", { exact: true })).toBeVisible({ timeout: 20_000 });
   await go(guide(page).getByRole("button", { name: "바로 가기" }), "5/5 바로 가기");
@@ -625,7 +620,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   await go(page.locator("dialog[open]").getByRole("button", { name: "승인", exact: true }), "승인 확인");
   const done = page.getByRole("region", { name: "체험을 마쳤습니다" });
   await expect(done).toBeVisible({ timeout: 20_000 });
-  await expectFocusKept(page, "마친 뒤");
+  await expectFocusNotLost(page, "마친 뒤");
   await go(done.getByRole("link", { name: "판례 보기", exact: true }), "판례 보기");
   await expect(page).toHaveURL(/\/casebook\/BM-\d+$/);
   await expect(banner(page)).toContainText("합성 예시 판례");
@@ -710,7 +705,7 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   // 안내가 다른 탭으로 옮기는 주 버튼을 들고 있으면 게시는 보조다(첫 화면 주 버튼 하나)
   await expect(page.locator("#brief-publish").getByRole("button", { name: "게시" })).toHaveClass(/secondary/);
   await guide(page).getByRole("button", { name: "사례 탭으로 가기" }).click();
-  await expectFocusKept(page, "390 사례 탭");
+  await expectFocusNotLost(page, "390 사례 탭");
   const answerField390 = page.locator("form[aria-label='내 답 내기'] textarea[id$='-answer']");
   await expect(answerField390).toBeFocused();
   await inView(answerField390, "2/5 답 칸");
@@ -735,6 +730,12 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   await expectLeadHigh("cases", "4/5 사례(안내에 탭 이동 주 버튼)");
   await guide(page).getByRole("button", { name: "분류함 탭으로 가기" }).click();
   await inView(page.getByRole("button", { name: "수락", exact: true }), "4/5 분류함으로 가기 → 수락");
+
+  // 4/5 분류 전 브리프: 게시 칸에 "남은 후보는 브리프에 들어가지 않는다"는 사실은 남긴다. 같은 이동("분류함으로")은 안내 버튼이 들고 있어 두지 않는다.
+  await page.goto(`${demo.link}?tab=brief`);
+  const publishField = page.locator("#brief-publish").locator("xpath=..");
+  await expect(publishField.getByText(/^분류함에 남은 후보 \d+개는 브리프에 들어가지 않습니다\.$/)).toBeVisible();
+  await expect(publishField.getByRole("link", { name: "분류함으로" })).toHaveCount(0);
 
   // 4/5 브리프 게시: 남은 후보를 수락하면 바로 가기가 접히는 브리프 정보 안의 게시 버튼에 닿는다
   const view = await getView(request, demo.token);
@@ -929,9 +930,22 @@ test("한 걸음 벗어나도 막히지 않는다: 결정 항목을 기각하면
   await detail.getByRole("button", { name: "이 처리 항목 다른 동작" }).click();
   await page.getByRole("menuitem", { name: /되돌리기/ }).click();
   await expect(guide(page)).toContainText("갈린 지점 후보 1개");
+  // 처리됨 카드(누른 ⋯ 메뉴)가 사라져도 포커스는 body로 떨어지지 않고, 후보로 돌아온 그 항목의 카드로 간다(다시 수락할 자리)
+  await expectFocusNotLost(page, "되돌리기 뒤");
+  await expect(page.getByRole("tab", { name: /^후보/ })).toHaveAttribute("aria-selected", "true");
+  await expect(detail).toBeFocused();
+  await expect(detail.getByRole("button", { name: "수락", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: /^후보/ }).click();
   await page.getByRole("button", { name: "수락", exact: true }).click();
   await expect(guide(page)).toContainText("'게시'를 누르세요");
+
+  // 처리됨 항목을 고친 뒤: 양식(누른 "고친 내용 저장")이 닫혀도 포커스는 같은 카드로
+  await page.locator(`[id="${declinedId}-q"]`).click();
+  await expect(detail).toBeVisible();
+  await detail.getByRole("button", { name: "고치기", exact: true }).click();
+  await page.getByRole("button", { name: "고친 내용 저장", exact: true }).click();
+  await expectFocusNotLost(page, "처리됨 고친 뒤");
+  await expect(detail, "고친 뒤 같은 카드로").toBeFocused();
 });
 
 test("관리자가 아니면 새 회의 버튼이 관리자 토큰 화면으로 보내지 않는다(홈·사이드바·완료 띠)", async ({ page, request }) => {

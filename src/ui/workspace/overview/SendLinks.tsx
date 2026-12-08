@@ -18,7 +18,8 @@ import { RotateLinkDialog } from "./RotateLink";
 import notice from "../Workspace.module.css";
 import styles from "./Overview.module.css";
 
-export const LAN_NOTICE = "이 서버는 이 컴퓨터에서만 열립니다. 팀원에게 보내려면 npm run start:lan으로 다시 실행하고, 그 주소로 연 뒤 링크를 복사하세요.";
+// 사용자 말로(E4 4차 일반 회의 비평 5번): 실행 명령 대신 무엇을 해야 하는지. 팀에 여는 방법(npm run start:lan)은 docs/spec/architecture.md
+export const LAN_NOTICE = "이 주소는 이 컴퓨터에서만 열립니다. 팀원과 쓰려면 서버를 팀에 연 주소로 다시 열고, 그 주소에서 링크를 복사하세요.";
 export const LINK_ONCE_NOTICE = "링크는 발급할 때 한 번만 보입니다. 잃어버린 링크는 재발급하세요.";
 
 /** 발급 링크 주소(이 서버 기준 절대 URL). 없거나 옛것이면 null. */
@@ -37,7 +38,7 @@ export function LanNotice() {
   const hostname = useHostname();
   if (!needsLanNotice(settings?.lan ?? null, hostname)) return null;
   return (
-    <p className={[notice.noticeWarn, styles.lan].join(" ")}>
+    <p className={[notice.noticeWarn, styles.lan, styles.sentence].join(" ")}>
       <TriangleAlert size={14} aria-hidden="true" />
       <span><span className={styles.strong}>팀원이 이 링크를 열 수 없습니다.</span> {LAN_NOTICE}</span>
     </p>
@@ -68,7 +69,7 @@ export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["s
       <div className={notice.noticeText}>
         <div className={notice.noticeLine}>
           <h2 id="send-links-title" className={notice.noticeTitle}>참석자에게 링크를 보내세요</h2>
-          <p className={notice.noticeBody}>아직 입장을 내지 않은 {targets.length}명. 링크마다 그 참석자로 행동하니 본인에게만 따로 보내세요.</p>
+          <p className={[notice.noticeBody, styles.sentence].join(" ")}>아직 입장을 내지 않은 {targets.length}명. 링크마다 그 참석자로 행동하니 본인에게만 따로 보내세요.</p>
         </div>
         <LanNotice />
       </div>
@@ -80,7 +81,7 @@ export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["s
         </div>
       ) : null}
       <Collapsible title="참석자별 링크" summary={summary} defaultOpen={ready.length > 0} className={styles.linkFold}>
-        {missing.length > 0 ? <p className={notice.noticeBody}>{LINK_ONCE_NOTICE}</p> : null}
+        {missing.length > 0 ? <p className={[notice.noticeBody, styles.sentence].join(" ")}>{LINK_ONCE_NOTICE}</p> : null}
         <ul className={styles.linkRows}>
           {ready.map(({ p, url }) => {
             const inputId = `send-link-${p.id}`;
