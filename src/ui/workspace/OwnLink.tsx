@@ -1,7 +1,7 @@
 "use client";
 // 본인 링크 새로 받기(rotate-own-link). 여는 사람이 보낸 링크는 여는 사람도 갖고 있다.
 // 새로 받으면 옛 링크(여는 사람이 가진 사본 포함)는 열리지 않고, 나만 이 화면을 연다.
-// - 여는 사람이 아닌 참석자가 처음 열면 개요 맨 위 알림 한 줄(OwnLinkNotice). 닫으면 참석자별로 기억한다(localStorage).
+// - 여는 사람이 아닌 참석자가 처음 열면 개요 큰 문장 아래 알림 한 줄(OwnLinkNotice, 문장 14/22). 닫으면 참석자별로 기억한다(localStorage).
 // - 닫은 뒤에도 머리의 ⋯ 메뉴(회의 동작)에서 같은 동작을 확인 대화상자(OwnLinkRotateDialog)와 함께 쓴다.
 // - 새로 받은 직후 새 주소에서 "새 링크를 복사·북마크하세요"(OwnLinkRotated).
 import { Check, Copy, KeyRound } from "lucide-react";
@@ -20,7 +20,8 @@ import { absoluteUrl, useAction, useCopy } from "./overview/hooks";
 import type { TabProps } from "./types";
 import styles from "./Workspace.module.css";
 
-export const OWN_LINK_NOTICE = "이 링크는 회의를 연 사람도 받은 링크입니다. 내 링크를 새로 받으면 나만 이 화면을 열 수 있습니다.";
+export const OWN_LINK_TITLE = "내 링크 안내";
+export const OWN_LINK_NOTICE = "이 링크는 여는 사람도 갖고 있습니다. 새로 받으면 나만 열 수 있습니다.";
 export const OWN_LINK_BUTTON = "내 링크 새로 받기";
 
 /** rotate-own-link → 새 토큰 저장, 옛 링크 저장 삭제, 새 주소로 이동(탭 유지). */
@@ -44,7 +45,7 @@ function useRotateOwnLink(view: MeetingView, token: string, send: TabProps["send
   return { run, pending: action.pending, error: action.error, clear: action.clear };
 }
 
-/** 개요 맨 위 알림 한 줄: 처음 연 참석자에게 한 번. 상자 1단(안에 상자를 넣지 않는다). */
+/** 개요 큰 문장 아래 알림 한 줄: 처음 연 참석자에게 한 번. 상자 1단(안에 상자를 넣지 않는다). 제목 글자 없이 열쇠 아이콘 + 문장, 영역 이름은 "내 링크 안내". */
 export function OwnLinkNotice({ view, token, send }: Pick<TabProps, "view" | "token" | "send">) {
   const me = view.me.participantId;
   const dismissed = useOwnLinkNoticeDismissed(me);
@@ -52,13 +53,10 @@ export function OwnLinkNotice({ view, token, send }: Pick<TabProps, "view" | "to
   const rotate = useRotateOwnLink(view, token, send);
   if (view.me.isOrganizer || dismissed || justRotated) return null;
   return (
-    <section aria-labelledby="own-link-title" className={styles.notice}>
+    <section aria-label={OWN_LINK_TITLE} className={styles.notice}>
       <KeyRound size={16} className={styles.noticeIcon} aria-hidden="true" />
       <div className={styles.noticeText}>
-        <div className={styles.noticeLine}>
-          <h2 id="own-link-title" className={styles.noticeTitle}>내 링크 안내</h2>
-          <p className={styles.noticeBody}>{OWN_LINK_NOTICE}</p>
-        </div>
+        <p className={styles.noticeSentence}>{OWN_LINK_NOTICE}</p>
         {rotate.error ? <p className={styles.noticeError} role="alert">{rotate.error}</p> : null}
       </div>
       <div className={styles.noticeActions}>

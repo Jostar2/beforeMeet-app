@@ -52,7 +52,7 @@ export function OpenRoles({ view, send, c, onRevealed, primary = false, beforeSu
 
 /**
  * unveil: 공개 순간 그 한 번(가려져 있던 남의 답 카드만 가림이 걷힌다. 내 카드는 이미 보이던 것이라 그대로).
- * ownCitations: 답한 사람 자신의 근거 카드를 "근거 카드 #3"/"근거 카드 n장"으로(사례 탭). 끄면 모든 인용이 "역할 · 이름 · #번호" 칩(분류함 상세).
+ * ownCitations: 답한 사람 자신의 근거 카드를 "근거 카드 n장"으로(사례 탭). 끄면 모든 인용이 "역할 · 이름 · #번호" 칩(분류함 상세).
  */
 export function RevealedRoles({ view, c, splits, unveil = false, ownCitations = false, id: rowId }: {
   view: MeetingView; c: CaseView; splits: readonly Divergence[]; unveil?: boolean; ownCitations?: boolean;

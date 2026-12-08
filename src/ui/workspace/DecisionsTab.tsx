@@ -2,7 +2,7 @@
 // 결정 탭. 담당: B3. 명세: docs/spec/screens.md "결정" (DACI, rfcbot, MADR)
 // 결정권자 판정·승인 조건은 서버가 정한다. 화면은 잠금 이유를 미리 보이고, 거부 문장을 그대로 보인다.
 // 화면 규칙: 본문 한 열(DocColumn) + 안건별 섹션(ui-rules 8절).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { uncoveredTargets } from "@/domain/decision-basis";
 import type { PrecedentListItem } from "@/domain/view-types";
 import { errorMessage, getCasebook } from "../api";
@@ -15,9 +15,10 @@ import { StageLead } from "../kit/StageLead";
 import { latestRun } from "../format";
 import { DECISION_TEXT } from "../labels";
 import { peopleOf, useFocusTarget } from "./brief/shared";
-import { AgendaDecision, type ConcernNoticeFor } from "./decisions/AgendaDecision";
-import { precedentCodeOf } from "./decisions/model";
+import { AgendaDecision, concernsId, type ConcernNoticeFor } from "./decisions/AgendaDecision";
+import { decisionsLead, precedentCodeOf } from "./decisions/model";
 import { resolveFocusId } from "./lock";
+import { focusIfLost } from "./navFocus";
 import { noticeStage, useStageNotice } from "./stageNotice";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
@@ -28,9 +29,21 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
   // 이의 처리 성공 알림은 결정 탭 전체에 하나: 마지막으로 처리한 결정에만 그린다(한 화면에 같은 뜻의 성공 문장 하나, 브리프와 같은 계약).
   // 단계가 바뀌면 그리지 않는다(useStageNotice).
   const [concernNoticeState, setConcernNotice] = useStageNotice<{ key: string; text: string }>(noticeStage(view));
+  // 이의를 걸거나 해결·기각하면 누른 버튼(양식의 "이의 걸기", "해결", "사유 남기고 기각")이 사라진다. 성공을 둔 커밋에서 그 결정의
+  // 이의 영역으로 한 번 옮긴다(포커스를 잃었을 때만, 스크롤 없음: 결과는 누른 자리에 그려진다).
+  const concernFocus = useRef<string | null>(null);
   const concernNotice: ConcernNoticeFor = (key) => ({
     text: concernNoticeState?.key === key ? concernNoticeState.text : null,
-    set: (text) => setConcernNotice(text ? { key, text } : null),
+    set: (text) => {
+      if (text) concernFocus.current = key;
+      setConcernNotice(text ? { key, text } : null);
+    },
+  });
+  useEffect(() => {
+    const key = concernFocus.current;
+    if (!key) return;
+    concernFocus.current = null;
+    focusIfLost(document.getElementById(concernsId(key)));
   });
   const meId = view.me.participantId;
   const agenda = [...view.agenda].sort((a, b) => a.position - b.position);
@@ -61,12 +74,13 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
   const decided = agenda.filter((a) => view.decisions.some((d) => d.agendaId === a.id && d.status === "approved")).length;
   // 내가 결정권자인데 아직 승인되지 않은 안건
   const myOpenAgenda = agenda.filter((a) => a.ownerId === meId && !view.decisions.some((d) => d.agendaId === a.id && d.status === "approved"));
-  const myOpen = myOpenAgenda.length;
   // 다음 행동 1개(좁은 화면에서도 첫 화면에): 내 첫 안건으로. 저장된 초안이 있으면 읽고 승인, 없으면 쓰기.
   const nextAgenda = myOpenAgenda[0] ?? null;
   const nextHasDraft = !!nextAgenda && view.decisions.some((d) => d.agendaId === nextAgenda.id && d.status === "draft" && d.statement.trim());
 
   const allDecided = decided === agenda.length;
+  // 머리 큰 문장: 남은 안건이 모두 결정권자 없음이면 "승인을 기다린다"고 하지 않는다(누구의 승인도 기다리지 않는다).
+  const lead = decisionsLead(agenda, view.decisions, view.participants.map((p) => p.id), meId);
   // 체험을 마치면 틀이 이 위에 "체험을 마쳤습니다" 완료 띠를 둔다. 같은 말("모든 안건을 결정했습니다")을 거듭하지 않고
   // 결정 문장이 화면 위쪽에 오도록 탭 머리를 그리지 않는다(실제 회의는 그대로 둔다).
   const showLead = !(view.demo && allDecided);
@@ -82,14 +96,12 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
   return (
     <DocColumn className={styles.tab}>
       {/* 탭 머리: 이 화면에서 가장 큰 글자는 결정 문장이라 머리 문장은 16/700(StageLead section). AI 초안 문장은 20, 승인 문장은 28.
-          승인 수는 단계 줄("결정 승인 n/m") 한 곳에서만 말한다. 머리 문장은 지금 누가 무엇을 할 차례인지. */}
+          승인 수는 설명 줄 맨 앞("안건 n개 중 m개 승인") 한 곳에서 말한다(작업공간 머리에는 회의 단계 하나). 머리 문장은 지금 누가 무엇을 할 차례인지. */}
       {showLead ? <StageLead
         id="decisions-lead"
         size="section"
-        eyebrow="안건별 결정"
-        title={allDecided ? "모든 안건을 결정했습니다"
-          : myOpen > 0 ? "내가 승인할 결정이 남았습니다"
-          : "결정권자의 승인을 기다리는 안건이 있습니다"}
+        eyebrow={DECISION_TEXT.leadApproved(decided, agenda.length)}
+        title={DECISION_TEXT.lead[lead]}
         description="AI는 초안까지 쓰고, 확정은 결정권자가 승인으로 합니다."
         action={nextAgenda && !guideLeads && !nextFolded ? (
           <Button onClick={() => navigate("decisions", nextAgenda.id)}>{nextHasDraft ? DECISION_TEXT.leadReview : DECISION_TEXT.leadWrite}</Button>

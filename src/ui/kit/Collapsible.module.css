@@ -8,6 +8,7 @@
   transition: background var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
 }
 .toggle:hover { background: var(--surface-hover); }
+/* 호버·펼친 화살표는 ink(코랄은 주 버튼·갈림·글자 링크·선택 탭에만, ui-rules 13절). 호버는 면으로도 보인다 */
 .toggle:hover .title, .toggle:focus-visible .title { color: var(--ink); }
 .toggle:focus-visible { outline-offset: -2px; }
 .chevron { align-self: center; color: var(--muted); transition: transform var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out); }

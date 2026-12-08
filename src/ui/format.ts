@@ -2,7 +2,7 @@
 // 표시 시간대는 서울(UTC+9, 1988년 이후 일광절약 없음)로 고정한다. 서버 렌더와 브라우저 렌더가 같은 글자를 내야
 // hydration이 어긋나지 않고, 참석자마다 다른 시각을 보지 않는다.
 import type { BriefVersionView, Readiness, Todo } from "@/domain/view-types";
-import { PHASE_LABEL } from "./labels";
+import { PHASE_BRIEF_PREPARING, PHASE_LABEL } from "./labels";
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
@@ -211,6 +211,22 @@ export function tokenFromLink(input: string): string | null {
 export const participantIdFromToken = (token: string) => token.split(".")[0] ?? token;
 
 // ── 준비도 배지 ─────────────────────────────────────────
+
+/**
+ * 작업공간 머리의 회의 단계 칩(회의 단계를 말하는 유일한 자리, ui-rules 13절). 서버 단계(readiness.phase)를 그대로 쓰되
+ * 뷰의 값으로 사실과 어긋나는 두 경우만 고친다(서버 규칙은 바꾸지 않는다).
+ * - 서버는 결정권자가 있는 안건이 모두 승인되면 "완료"다. 결정권자 없는 안건처럼 승인된 결정이 없는 안건이 남았으면 "결정 중".
+ * - 분류를 끝내고 게시 전이면 서버 단계는 "비교 중"으로 돌아간다. 수락한 항목이 있고 남은 후보가 없으며 게시 전이면 "브리프 준비 중".
+ */
+export function headPhase(readiness: Readiness, published: boolean): { label: string; done: boolean } {
+  const undecided = readiness.agendas.some((a) => a.decision !== "approved");
+  if (readiness.phase === "done" && undecided) return { label: PHASE_LABEL.deciding, done: false };
+  if (readiness.phase === "comparing" && !published
+    && readiness.agendas.some((a) => a.accepted > 0) && readiness.agendas.every((a) => a.candidates === 0)) {
+    return { label: PHASE_BRIEF_PREPARING, done: false };
+  }
+  return { label: PHASE_LABEL[readiness.phase], done: readiness.phase === "done" };
+}
 
 /**
  * 회의 목록·속성줄의 준비도 배지 글자(screens.md):

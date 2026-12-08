@@ -26,6 +26,9 @@ import { DecisionRead, RecordRows, recordSummary } from "./DecisionRead";
 import { blockingConcerns, decisionsOfAgenda, precedentCodeOf } from "./model";
 import styles from "./decisions.module.css";
 
+/** 결정 한 건의 이의 영역 id. 이의 동작으로 누른 버튼이 사라지면 DecisionsTab이 이 영역으로 포커스를 옮긴다. */
+export const concernsId = (decisionId: string) => `decision-concerns-${decisionId}`;
+
 /** 결정 대상(결정 id)마다 이의 성공 알림 한 줄을 그릴 글자와 바꾸는 함수(결정 탭 전체에 하나, DecisionsTab이 든다). */
 export type ConcernNoticeFor = (key: string) => NonNullable<ConcernThreadProps["notice"]>;
 
@@ -84,6 +87,9 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
   const draftCount = decisions.filter((d) => d.status === "draft").length;
   // 결정이 한 건뿐이면 라벨을 안건 제목 줄에 둔다(여럿이면 건마다 자기 제목 줄에).
   const singleDecision = decisions.length === 1 && !showNew ? decisions[0] : null;
+  // 초안 없음 양식에서 AI 초안을 받으면 초안이 온 뒤 새 결정 카드가 양식을 대신한다(누른 버튼이 사라진다).
+  // 요청 때 있던 결정을 기억해 두고, 그 뒤 처음 그려지는 결정 카드는 결정 문장으로 포커스를 옮긴다(포커스를 잃었을 때만).
+  const [draftFrom, setDraftFrom] = useState<string[] | null>(null);
   const titleId = `${agenda.id}-title`;
   const label = agendaLabel(view, agenda.id);
   // 이 화면(결정 탭)에 보이는 승인된 결정 수: 하나일 때만 결정 문장 28/700(한 화면에 28/700 하나)
@@ -98,7 +104,7 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
             items={[
               DECISION_TEXT.cardEyebrow(label),
               ownerPresent ? `결정권자 ${people.short(agenda.ownerId)}${isOwner ? " · 나" : ""}` : null,
-              REVERSIBILITY_LABEL[agenda.reversibility],
+              agenda.reversibility === "unknown" ? null : REVERSIBILITY_LABEL[agenda.reversibility],
               decisions.length > 1 ? `결정 ${decisions.length}건 · 승인 ${approvedCount}건${draftCount > 0 ? ` · 작성 중 ${draftCount}건` : ""}` : null,
               decisions.length > 0 && left.length > 0 ? `아직 결정에 연결되지 않은 내용 결정 항목 ${left.length}개` : null,
             ]}
@@ -138,6 +144,7 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
               approvedOnScreen={approvedOnScreen}
               label={label}
               concernNotice={concernNotice}
+              focusStatement={draftFrom !== null && !draftFrom.includes(decision.id)}
             />
           ))}
 
@@ -158,6 +165,7 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
                 onApproved={() => undefined}
                 people={people}
                 label={label}
+                onDraftRequested={() => setDraftFrom(decisions.map((d) => d.id))}
               />
             </section>
           ) : null}
@@ -212,10 +220,12 @@ interface DecisionBlockProps {
   /** 버튼 이름의 안건 구분(예: "안건 1") */
   label: string;
   concernNotice: ConcernNoticeFor;
+  /** AI 초안을 받아 새로 생긴 결정이면 처음 그릴 때 결정 문장으로 포커스(DecisionEditor focusStatement) */
+  focusStatement: boolean;
 }
 
 /** 결정 한 건: 작성(결정권자)·읽기, 이의, 후속 작업. 결정마다 따로 승인한다. */
-function DecisionBlock({ decision, index, agenda, view, send, navigate, people, precedents, precedentsError, isOwner, divergences, decisions, multiple, run, approvedOnScreen, label: agendaName, concernNotice }: DecisionBlockProps) {
+function DecisionBlock({ decision, index, agenda, view, send, navigate, people, precedents, precedentsError, isOwner, divergences, decisions, multiple, run, approvedOnScreen, label: agendaName, concernNotice, focusStatement }: DecisionBlockProps) {
   const [approved, setApproved] = useState<string | null>(null);
   const readHeading = useRef<HTMLHeadingElement>(null);
   const approvedDecision = decision.status === "approved" ? decision : null;
@@ -269,6 +279,7 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
           people={people}
           supersedesCode={supersedesCode}
           label={name}
+          focusStatement={focusStatement}
         />
       ) : (
         <DecisionRead
@@ -317,7 +328,7 @@ function DecisionConcerns({ decision, view, send, navigate, people, isOwner, con
   // 승인된 결정에는 이의를 걸 수 없다. 남은 기록이 없으면 이 영역을 그리지 않는다.
   if (approved && own.length === 0) return null;
   return (
-    <section className={styles.concerns} aria-label={`이의: ${decision.statement || "결정문 없음"}`}>
+    <section id={concernsId(decision.id)} className={styles.concerns} aria-label={`이의: ${decision.statement || "결정문 없음"}`}>
       <ConcernThread
         concerns={own}
         target={{ type: "decision", id: decision.id }}

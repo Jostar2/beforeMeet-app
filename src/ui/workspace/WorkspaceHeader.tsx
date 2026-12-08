@@ -10,8 +10,8 @@ import { useId, useState, useSyncExternalStore } from "react";
 import type { MeetingView } from "@/domain/view-types";
 import { errorMessage, exportMeetingJson } from "../api";
 import { downloadText } from "../casebook/access";
-import { formatDateTime, formatRefreshedAgo } from "../format";
-import { FRAME_TEXT, PHASE_LABEL } from "../labels";
+import { formatDateTime, formatRefreshedAgo, headPhase } from "../format";
+import { FRAME_TEXT } from "../labels";
 import { Alert } from "../kit/Alert";
 import { Label } from "../kit/Label";
 import { Meta } from "../kit/Meta";
@@ -45,10 +45,10 @@ function Refreshed({ loadedAt }: { loadedAt: number | null }) {
   return label ? <span className={styles.refreshAgo}>{label}</span> : null;
 }
 
-/** 주 상태(회의 단계) 1개: 테두리형 중립 Label(ink 글자). 끝났을 때만 성공색. 코랄은 행동·갈림에만 쓴다. */
-function PhaseLabel({ phase }: { phase: MeetingView["readiness"]["phase"] }) {
-  const done = phase === "done";
-  return <Label tone={done ? "success" : "neutral"} title="회의 단계" className={done ? styles.phaseSlot : `${styles.phaseSlot} ${styles.phase}`}>{PHASE_LABEL[phase]}</Label>;
+/** 주 상태(회의 단계) 1개: 테두리형 중립 Label(ink 글자). 끝났을 때만 성공색. 코랄은 행동·갈림에만 쓴다. 글자는 format.headPhase. */
+function PhaseLabel({ view }: { view: MeetingView }) {
+  const { label, done } = headPhase(view.readiness, !!view.brief.published);
+  return <Label tone={done ? "success" : "neutral"} title="회의 단계" className={done ? styles.phaseSlot : `${styles.phaseSlot} ${styles.phase}`}>{label}</Label>;
 }
 
 export interface WorkspaceHeaderProps {
@@ -105,7 +105,7 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
             {/* 좁은 화면에서는 바로 위 주 메뉴의 "내 회의"가 같은 일을 해서 경로를 숨긴다 */}
             <span className={styles.breadcrumb}><Link href="/">내 회의</Link><ChevronRight size={12} aria-hidden="true" /></span>
             <h1 className={styles.title}>{meeting.title}</h1>
-            <PhaseLabel phase={view.readiness.phase} />
+            <PhaseLabel view={view} />
             {/* 목적은 "회의 정보" 안(전문). 없으면 접지 않고 여기 늘 보인다. */}
             {goal ? null : <p className={styles.noGoal}>목적 미정</p>}
           </div>

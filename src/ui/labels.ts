@@ -337,6 +337,8 @@ export const PHASE_LABEL: Record<Phase, string> = {
   deciding: "결정 중",
   done: "완료",
 };
+/** 머리 칩: 분류를 끝내고 게시 전(서버 단계는 "비교 중"으로 돌아간다). format.headPhase */
+export const PHASE_BRIEF_PREPARING = "브리프 준비 중";
 
 export const TAB_LABEL: Record<Todo["tab"], string> = {
   overview: "개요",
@@ -383,12 +385,8 @@ export const FRAME_TEXT = {
   staleTitle: "최신 상태를 불러오지 못했습니다",
   staleBody: (message: string) => `${message} 화면은 마지막으로 받은 상태입니다.`,
   reload: "다시 불러오기",
-  /** 좁은 화면에서 메타·목적을 접은 한 줄 */
+  /** 머리 오른쪽(⋯ 왼쪽)의 펼침: 메타·목적 */
   headDetails: "회의 정보",
-  /** 단계 옆 진행 사실 */
-  stagePrepare: (submitted: number, total: number) => `입장 ${submitted}/${total}`,
-  stageCompare: (version: number | null) => (version ? `브리프 v${version}` : "갈린 지점 확인"),
-  stageDecide: (approved: number, total: number) => `승인 ${approved}/${total}`,
 } as const;
 
 /**
@@ -475,7 +473,7 @@ export const CASE_CARD_TEXT = {
   answerLess: "접기",
   answerToggle: (who: string, open: boolean) => `${who} 답 ${open ? "접기" : "더 보기"}`,
   /** 답 카드 안에서 카드 주인 자신의 입장 카드를 가리키는 인용(역할·이름은 카드 머리에 있어 뺀다. 누르면 펼침. E4 3차) */
-  ownCards: (count: number, label: string) => (count === 1 ? `근거 카드 ${label}` : `근거 카드 ${count}장`),
+  ownCards: (count: number) => `근거 카드 ${count}장`,
 } as const;
 
 /**
@@ -514,6 +512,8 @@ export const STANCE_CARD_TEXT = {
 
 /** 결정·판례(E4 2차): 승인 전(초안 없음·초안 있음·고치는 중)과 승인 뒤를 나누는 문구. AI는 초안까지, 확정은 사람. */
 export const DECISION_TEXT = {
+  /** 결정 탭 머리 설명 줄 맨 앞(굵게): 승인된 안건 수. 회의 전체의 승인 수는 여기 한 곳에서 말한다(머리에는 회의 단계 하나). */
+  leadApproved: (approved: number, total: number) => `안건 ${total}개 중 ${approved}개 승인`,
   cardEyebrow: (agendaLabel: string) => `결정 · ${agendaLabel}`,
   none: "결정문 없음",
   /** 승인 전 결정의 Label: 출처 + 아직 확정 아님 */
@@ -531,6 +531,17 @@ export const DECISION_TEXT = {
   statementMore: "더 보기",
   statementLess: "접기",
   statementToggle: (label: string, open: boolean) => `${label} ${open ? "접기" : "더 보기"}`,
+  /** 결정 탭 머리 큰 문장(decisions/model.ts decisionsLead): 누가 무엇을 할 차례인지 */
+  lead: {
+    "all-decided": "모든 안건을 결정했습니다",
+    mine: "내가 승인할 결정이 남았습니다",
+    "waiting-owner": "결정권자의 승인을 기다리는 안건이 있습니다",
+    "no-owner": "결정권자를 정하지 않은 안건이 있습니다",
+  } as const,
+  /** 승인 주 버튼: 버튼은 "이 결정", 어느 판인지는 확인 창 설명과 결정 경로("확정 … 승인 · 시각 · 판 n")에 남는다 */
+  approve: "이 결정 승인",
+  approveConfirmTitle: "이 결정을 승인할까요?",
+  approveConfirmBody: (revision: number) => `저장된 판 ${revision}의 내용으로 판례가 만들어집니다. 판례는 고칠 수 없고, 바꾸려면 새 결정으로 대체해야 합니다.`,
   /** 결정 탭 머리의 다음 행동(좁은 화면에서도 첫 화면에): 내가 결정권자인 안건으로 */
   leadReview: "초안 읽고 승인하기",
   leadWrite: "결정 쓰러 가기",

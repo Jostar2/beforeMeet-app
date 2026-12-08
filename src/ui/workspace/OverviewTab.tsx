@@ -41,10 +41,12 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
   return (
     <div className={styles.overview}>
       {/* 체험 회의: 합성 참석자에게는 링크가 없고(발급·재발급은 서버가 거부한다) 방문자 혼자 진행하므로 링크 보내기를 두지 않는다. */}
-      {view.demo ? null : view.me.isOrganizer ? <SendLinks view={view} send={send} /> : <OwnLinkNotice view={view} token={token} send={send} />}
+      {view.demo || !view.me.isOrganizer ? null : <SendLinks view={view} send={send} />}
       <div className={styles.cols}>
         <div className={styles.main}>
           <TodoSection view={view} navigate={navigate} />
+          {/* 참석자의 내 링크 안내는 큰 문장 아래(첫 화면 안). 처음 읽는 것은 지금 상태와 다음 행동이다. */}
+          {view.demo || view.me.isOrganizer ? null : <OwnLinkNotice view={view} token={token} send={send} />}
           <LockSection view={view} />
           {/* 직접 답변 수집·정렬·Slack 알림은 체험 회의에서 쓰지 않는다(체험은 입장 카드와 사례로 진행). */}
           {view.demo ? null : <CollectionSection view={view} send={send} navigate={navigate} />}

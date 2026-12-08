@@ -6,6 +6,7 @@ import { useId, useState, type FormEvent } from "react";
 import type { AgendaItem, DivergenceCategory, Reversibility } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
 import type { TabProps } from "../types";
+import { personShort } from "../../format";
 import { CATEGORY_LABEL, REVERSIBILITY_LABEL } from "../../labels";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
@@ -111,7 +112,7 @@ export function AgendaSection({ view, send, adding, onAddingChange }: Pick<TabPr
               id={a.id}
               title={<><span className="sr-only">{label}: </span>{a.question}</>}
               meta={[
-                owner ? `결정권자 ${owner.name} · ${owner.roleLabel}` : <Label key="no-owner" tone="human">결정권자 없음</Label>,
+                owner ? `결정권자 ${personShort(owner.name, owner.roleLabel)}` : <Label key="no-owner" tone="human">결정권자 없음</Label>,
                 a.reversibility === "unknown" ? "되돌림 모름" : REVERSIBILITY_LABEL[a.reversibility],
               ]}
               status={<AgendaStage view={view} agenda={a} />}
