@@ -302,6 +302,9 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
   await test.step("여는 사람이 개요의 할 일 '사례 만들기'로 사례 탭에 가서 AI 사례를 만들고 연다", async () => {
     await refresh(pm.page);
     await openTab(pm.page, "개요");
+    // 탭 머리 설명은 다음 할 일 한 문장(대상 안건을 따옴표로, 앞에 "지금 · " 없이)
+    await expect(pm.page.locator("#overview-todos").getByText(`다음: “${AGENDA_OWNED}” 안건의 사례 만들기`, { exact: true })).toBeVisible();
+    await expect(pm.page.locator("#overview-todos")).not.toContainText("지금 · ");
     const todo = pm.page.locator("#overview-todos").getByRole("button", { name: new RegExp(`^사례 만들기: ${AGENDA_OWNED.replace(/[?]/g, "\\?")}`) });
     await todo.click();
     await expect(pm.page.locator("#ws-tab-cases")).toHaveAttribute("aria-selected", "true");

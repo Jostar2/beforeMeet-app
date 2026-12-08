@@ -69,8 +69,18 @@ test("카드 제출과 직접 답변을 구분하고 완료한 참석자에게 �
   await page.goto(meeting.organizer.link);
   const collection = page.locator("#overview-collection");
   await expect(collection.getByRole("heading", { name: "직접 답변 수집" })).toBeVisible();
-  // 섹션 설명은 읽어야 하는 문장이라 14/22(12px은 메타·칸 이름만)
-  await expect(collection.getByText("안건에 직접 작성해 제출한 답변만 집계합니다.", { exact: true })).toHaveCSS("font-size", "14px");
+  // 섹션 설명은 읽어야 하는 문장이라 14/22(12px은 메타·칸 이름만). 카드로 준비한 회의는 카드를 어디서 비교하는지를 같은 한 문장에.
+  await expect(collection.getByText("카드로 준비한 입장은 사례에서 비교하고, 여기서는 안건에 직접 작성해 제출한 답변만 집계합니다.", { exact: true })).toHaveCSS("font-size", "14px");
+  // 카드로 준비한 회의에서 직접 답변(0/n)은 곁가지라 회의 본문(안건·참석자) 아래에 있다.
+  const bottomOf = async (id: string) => page.locator(id).evaluate((el) => el.getBoundingClientRect().bottom);
+  const topOf = async (id: string) => page.locator(id).evaluate((el) => el.getBoundingClientRect().top);
+  expect(await topOf("#overview-collection"), "직접 답변 수집은 참석자 아래").toBeGreaterThanOrEqual(await bottomOf("#overview-people"));
+  expect(await bottomOf("#overview-agenda"), "안건은 참석자 위").toBeLessThanOrEqual(await topOf("#overview-people"));
+  // 타임라인 시각("방금")은 다음 줄 맨 앞에 홀로 떨어지지 않는다(줄이 넘치면 마지막 낱말과 함께 내려간다).
+  const times = page.locator("#overview-timeline time").filter({ visible: true });
+  expect(await times.count(), "보이는 타임라인 줄").toBeGreaterThan(5);
+  const alone = await times.evaluateAll((els) => els.filter((t) => Math.abs(t.getBoundingClientRect().left - t.closest("p")!.getBoundingClientRect().left) < 1).map((t) => t.closest("p")!.textContent));
+  expect(alone, "줄 맨 앞에 홀로 떨어진 시각").toEqual([]);
   await expect(collection.getByRole("button", { name: /안건별 직접 답변.*0\/8개 제출/ })).toBeVisible();
   await expect(collection.getByRole("list", { name: "안건별 직접 답변 제출 현황" })).toBeHidden();
   await openFold(page, "안건별 직접 답변", collection);

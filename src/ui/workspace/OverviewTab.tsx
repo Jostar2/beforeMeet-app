@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import type { MeetingView, Todo } from "@/domain/view-types";
 import { formatDateTime, formatRatio, formatRelative } from "../format";
 import { ApiError, sendNowNotify } from "../api";
-import { COLLECTION_TEXT, LOCK_TEXT, TAB_LABEL } from "../labels";
+import { COLLECTION_TEXT, LOCK_TEXT, TAB_LABEL, nextTodoText } from "../labels";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
@@ -37,6 +37,8 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
   const [editingMeeting, setEditingMeeting] = useState(intent === INTENT_EDIT_MEETING);
   const [addingAgenda, setAddingAgenda] = useState(intent === INTENT_ADD_AGENDA);
   const [addingPerson, setAddingPerson] = useState(intent === INTENT_ADD_PERSON);
+  const collectionLast = byCards(view);
+  const collection = <CollectionSection view={view} send={send} navigate={navigate} />;
 
   return (
     <div className={styles.overview}>
@@ -46,10 +48,12 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
         <div className={styles.main}>
           <TodoSection view={view} navigate={navigate} />
           <LockSection view={view} />
-          {/* 직접 답변 수집·정렬·Slack 알림은 체험 회의에서 쓰지 않는다(체험은 입장 카드와 사례로 진행). */}
-          {view.demo ? null : <CollectionSection view={view} send={send} navigate={navigate} />}
+          {/* 직접 답변 수집·정렬·Slack 알림은 체험 회의에서 쓰지 않는다(체험은 입장 카드와 사례로 진행).
+              입장 카드로 준비한 회의에서는 곁가지(직접 답변 0/n)라 회의의 본문인 안건·참석자 아래에 둔다(E4 4차 후속). */}
+          {view.demo || collectionLast ? null : collection}
           <AgendaSection view={view} send={send} adding={addingAgenda} onAddingChange={setAddingAgenda} />
           <ParticipantsSection view={view} send={send} adding={addingPerson} onAddingChange={setAddingPerson} />
+          {!view.demo && collectionLast ? collection : null}
         </div>
         <div className={styles.side}>
           <MeetingInfo view={view} send={send} editing={editingMeeting} onEditingChange={setEditingMeeting} />
@@ -112,14 +116,15 @@ function shortAction(t: Todo): { text: string; ariaLabel?: string } {
   return { text: TODO_ACTION[t.kind] };
 }
 
-/** 할 일의 대상 한 줄(상태 줄 아래 회색). "동사: 대상"일 때만(그 밖의 할 일 문장은 버튼 글자와 같은 말이라 다시 쓰지 않는다). */
+/** 할 일의 대상(안건 질문·사례 질문·후속 작업). "동사: 대상"일 때만. */
 function todoTarget(t: Todo): string | null {
   const i = t.label.indexOf(":");
   return i >= 0 ? t.label.slice(i + 1).trim() || null : null;
 }
 
 /**
- * 탭 머리(StageLead): 큰 문장 = 지금 진행 정도, 한 줄 설명 = 다음 할 일, 주 버튼 1개. 나머지 할 일은 "다른 할 일 n개"로 접는다.
+ * 탭 머리(StageLead): 큰 문장 = 지금 진행 정도, 한 줄 설명 = 다음 할 일 한 문장, 주 버튼 1개. 나머지 할 일은 "다른 할 일 n개"로 접는다.
+ * 설명 앞에 맥락 머리글("지금 · ")을 붙이지 않는다: "지금 · 다음: 사례 만들기 · 질문"처럼 점으로 이은 세 조각이 되어 한 번에 읽히지 않는다(E4 4차 후속).
  * 체험 안내(n/5)는 작업공간 틀이 이 바로 위에 붙인다(개요의 다음 행동이 같은 탭으로 보내면 안내에는 버튼을 두지 않는다).
  */
 function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
@@ -127,19 +132,16 @@ function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
   const progress = progressText(view);
   const go = (t: Todo) => navigate(t.tab, t.targetId);
   const action = first ? shortAction(first) : null;
-  const target = first ? todoTarget(first) : null;
-  // 모든 안건을 결정해 회의를 마쳤으면 큰 문장("모든 안건을 결정했습니다")만: "지금" 머리글과 "지금 할 일이 없습니다."는 같은 뜻을 거듭 말한다.
+  // 모든 안건을 결정해 회의를 마쳤으면 큰 문장("모든 안건을 결정했습니다")만: "지금 할 일이 없습니다."는 같은 뜻을 거듭 말한다.
   const finished = view.readiness.phase === "done" && allDecided(view) && !first;
   // 큰 문장이 이미 "내 입장을 낼 차례입니다"이면 설명 "다음: 내 입장을 제출하세요"는 같은 말이다(버튼 "내 입장 쓰기"도 같은 행동). 설명 줄을 두지 않는다.
   const repeatsTitle = first?.kind === "submit-stance" && (view.readiness.phase === "setup" || view.readiness.phase === "collecting");
   return (
     <section id="overview-todos" aria-label="내 할 일" className={styles.todos}>
       <StageLead
-        // 할 일이 없으면 맥락 "지금"을 붙이지 않는다("지금 · 지금 할 일이 없습니다."가 되지 않게, #35 검토 낮음 5)
-        eyebrow={first && !repeatsTitle ? "지금" : undefined}
         title={progress}
         description={repeatsTitle ? undefined
-          : first && action ? `다음: ${target ? `${action.text} · ${target}` : first.label}`
+          : first && action ? nextTodoText(first.kind, action.text, todoTarget(first), first.label)
           : finished ? undefined
           : view.me.submitted && !view.demo ? "지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다." : "지금 할 일이 없습니다."}
         action={first && action ? (
@@ -225,10 +227,10 @@ function TimelineSection({ view }: Pick<TabProps, "view">) {
         <p className={styles.muted}>아직 기록이 없습니다.</p>
       ) : (
         <>
-          <Timeline label="최근 기록">{recent.map(item)}</Timeline>
+          <Timeline label="최근 기록" className={styles.timeline}>{recent.map(item)}</Timeline>
           {older.length > 0 ? (
             <Collapsible title="모두 보기" summary={`이전 기록 ${olderCount}개`}>
-              <Timeline label="이전 기록">{older.map(item)}</Timeline>
+              <Timeline label="이전 기록" className={styles.timeline}>{older.map(item)}</Timeline>
             </Collapsible>
           ) : null}
         </>
@@ -237,9 +239,14 @@ function TimelineSection({ view }: Pick<TabProps, "view">) {
   );
 }
 
+/** 입장 카드로 준비한 회의인지: 입장을 낸 사람 가운데 직접 답변을 내지 않은 사람이 있다(카드는 사례에서 비교한다). */
+const byCards = (view: MeetingView) =>
+  view.readiness.submitted > 0 && view.collection.agendas.some((a) => a.submitterCount < view.readiness.submitted);
+
 /**
  * 수집 현황. 답변 제출률과 미제출자 이름을 보인다(아키텍처.md 4.1 — 미제출자 명단은 어느 모드에서나 표시).
  * 여는 사람에게는 정렬 실행 버튼을 준다. 참석자에게는 진행 상황만 보인다.
+ * 카드로 준비한 회의에서는 곁가지라 안건·참석자 아래에 두고(OverviewTab), 안건별 세부 집계는 접는다.
  */
 function CollectionSection({ view, send, navigate }: Pick<TabProps, "view" | "send" | "navigate">) {
   const { pending, error, clearError, run } = useAction();
@@ -250,7 +257,8 @@ function CollectionSection({ view, send, navigate }: Pick<TabProps, "view" | "se
 
   const totalSubmit = c.agendas.reduce((n, a) => n + a.submitterCount, 0);
   const totalPeople = c.agendas.reduce((n, a) => n + a.participantCount, 0);
-  const cardComparison = view.readiness.submitted > 0 && c.agendas.some((a) => a.submitterCount < view.readiness.submitted);
+  const cardComparison = byCards(view);
+  const closes = c.closesAt ? `직접 답변 마감 ${formatDateTime(c.closesAt, view.meeting.createdAt)}` : null;
   const rows = (
     <List label="안건별 직접 답변 제출 현황">
       {c.agendas.map((a) => (
@@ -277,10 +285,9 @@ function CollectionSection({ view, send, navigate }: Pick<TabProps, "view" | "se
       id="overview-collection"
       title="직접 답변 수집"
       description={
-        c.closesAt
-          ? `직접 답변 마감 ${formatDateTime(c.closesAt, view.meeting.createdAt)}`
-          // 읽어야 하는 문장이라 14/22(마감 시각은 메타라 12 그대로)
-          : <span className={styles.sentence}>{COLLECTION_TEXT.scope}</span>
+        // 읽어야 하는 문장이라 14/22(마감 시각은 메타라 12 그대로). 카드로 준비한 회의는 카드를 어디서 비교하는지를 같은 한 문장에(마감은 접기 줄 요약에).
+        cardComparison ? <span className={styles.sentence}>{COLLECTION_TEXT.scopeWithCards}</span>
+          : closes ?? <span className={styles.sentence}>{COLLECTION_TEXT.scope}</span>
       }
       actions={
         view.me.isOrganizer ? (
@@ -304,11 +311,7 @@ function CollectionSection({ view, send, navigate }: Pick<TabProps, "view" | "se
     >
       {error && <Alert tone="error" onDismiss={clearError}>{error}</Alert>}
       {cardComparison ? (
-        <>
-          {/* 집계 범위는 섹션 설명이 말한다. 여기서는 카드를 어디서 비교하는지만 */}
-          <p className={styles.muted}>{COLLECTION_TEXT.cardsInCases} {view.me.submitted ? <Button size="sm" variant="ghost" onClick={() => navigate("cases")}>사례 진행 보기</Button> : null}</p>
-          <Collapsible title="안건별 직접 답변" summary={`${formatRatio(totalSubmit, totalPeople)}개 제출`}>{rows}</Collapsible>
-        </>
+        <Collapsible title="안건별 직접 답변" summary={[`${formatRatio(totalSubmit, totalPeople)}개 제출`, closes].filter(Boolean).join(" · ")}>{rows}</Collapsible>
       ) : rows}
       {view.me.isOrganizer && !view.me.submitted && c.agendas.some((a) => a.canRunAlign) ? (
         <p className={styles.muted}>정렬을 실행하려면 먼저 내 입장을 제출하세요. <Button size="sm" variant="ghost" onClick={() => navigate("stance")}>내 입장 쓰기</Button></p>

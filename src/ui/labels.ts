@@ -598,11 +598,57 @@ export const BRIEF_TEXT = {
 
 /**
  * 개요 "직접 답변 수집"(E4 4차). 집계 범위("직접 작성해 제출한 답변만")는 섹션 설명 한 곳에서만 말한다(한 사실은 한 곳).
- * 입장 카드로 준비한 회의의 안내와 아래 합계 줄은 그 말을 되풀이하지 않는다.
+ * 입장 카드로 준비한 회의는 카드를 어디서 비교하는지를 같은 설명 한 문장에 넣는다(따로 떨어진 줄을 두지 않는다). 아래 합계 줄은 범위를 되풀이하지 않는다.
  */
 export const COLLECTION_TEXT = {
   scope: "안건에 직접 작성해 제출한 답변만 집계합니다.",
-  /** 입장 카드를 낸 사람이 있는 회의: 카드는 어디서 비교하는지만 */
-  cardsInCases: "카드로 준비한 입장은 사례에서 비교합니다.",
+  /** 입장 카드를 낸 사람이 있는 회의 */
+  scopeWithCards: "카드로 준비한 입장은 사례에서 비교하고, 여기서는 안건에 직접 작성해 제출한 답변만 집계합니다.",
   total: (ratio: string) => `직접 답변 ${ratio}개 제출`,
+} as const;
+
+/**
+ * 개요 탭 머리 설명 한 문장(E4 4차 후속): 다음 할 일과 그 대상. 할 일 문장이 "동사: 대상"이면 대상을 따옴표로 묶고
+ * 무엇(안건·사례·후속 작업)인지 붙여 한 문장으로 쓴다("다음: “재시도는 …?” 안건의 사례 만들기"). 대상이 없으면 할 일 문장 그대로.
+ */
+export function nextTodoText(kind: Todo["kind"], action: string, target: string | null, label: string): string {
+  if (!target) return `다음: ${label}`;
+  switch (kind) {
+    case "answer-case": return `다음: “${target}” 사례에 답하기`;
+    case "accept-action": return `다음: 후속 작업 “${target}” 수락`;
+    case "reflect-action": return `다음: 후속 작업 “${target}”의 반영 링크 남기기`;
+    default: return `다음: “${target}” 안건의 ${action}`;
+  }
+}
+
+/** AI 단계 이름 + 목적격 조사 */
+const STAGE_OBJECT: Record<AiStage, string> = {
+  extract: "입장 후보 뽑기를",
+  cases: "사례 만들기를",
+  compare: "갈린 지점 찾기를",
+  "decision-draft": "결정 초안 쓰기를",
+  compress: "자료 압축을",
+  align: "정렬을",
+};
+
+/** 만든 수가 있는 AI 실행의 결과 문장(단계마다 무엇을 만들었는지). 0개는 "…를 마쳤습니다(…없음)". */
+const AI_DONE: Record<AiStage, (n: number) => string> = {
+  extract: (n) => (n > 0 ? `입장 후보 ${n}개를 뽑았습니다` : "입장 후보 뽑기를 마쳤습니다(뽑은 후보 없음)"),
+  cases: (n) => (n > 0 ? `사례 초안 ${n}개를 만들었습니다` : "사례 만들기를 마쳤습니다(만든 사례 없음)"),
+  compare: (n) => (n > 0 ? `갈린 지점 후보 ${n}개를 찾았습니다` : "갈린 지점 후보 없이 비교를 마쳤습니다"),
+  "decision-draft": () => "결정 초안을 썼습니다",
+  compress: () => "자료 압축을 마쳤습니다",
+  align: (n) => (n > 0 ? `정렬 결과 ${n}개를 만들었습니다` : "정렬을 마쳤습니다"),
+};
+
+/**
+ * 타임라인의 AI 실행 줄(E4 4차 후속). "AI 작업을 마쳤습니다: 갈린 지점 찾기 (1개 만듦)" 대신 무엇을 몇 개 만들었는지 사람 말로.
+ * 요청한 사람이 행위자 자리에 오면(끝난 실행은 요청 줄과 묶인다) "AI로 …"라고 써서 만든 것이 AI임을 밝힌다. 행위자가 "AI"면 그대로.
+ */
+const stageObject = (stage: AiStage | null) => (stage ? STAGE_OBJECT[stage] : "작업을");
+export const AI_TIMELINE_TEXT = {
+  queued: (stage: AiStage | null) => `AI에게 ${stageObject(stage)} 맡겼습니다`,
+  succeeded: (stage: AiStage | null, created: number | null, byPerson: boolean) =>
+    `${byPerson ? "AI로 " : ""}${stage && created !== null ? AI_DONE[stage](created) : `${stageObject(stage)} 마쳤습니다`}`,
+  failed: (stage: AiStage | null, byPerson: boolean) => `${byPerson ? "AI로 " : ""}${stageObject(stage)} 마치지 못했습니다`,
 } as const;

@@ -585,6 +585,20 @@ describe("타임라인 행위자(#33): actorId null을 종류별로", () => {
     const lines = timelineLines(v);
     assert.deepEqual(lines.map((l) => l.id), ["e4", "e3", "e1"]);
     assert.deepEqual(lines.map((l) => l.actor), ["가람(나)", "가람(나)", "AI"]);
+    // 사람 말로(E4 4차 후속): 행위자가 요청한 사람이면 "AI로 …", 행위자가 AI면 주어 없이
+    assert.deepEqual(lines.map((l) => l.text), ["AI에게 갈린 지점 찾기를 맡겼습니다", "AI로 사례 초안 2개를 만들었습니다", "사례 만들기를 마치지 못했습니다"]);
+  });
+  test("AI 실행 끝 문장: 단계마다 무엇을 몇 개 만들었는지", () => {
+    const v = miniView();
+    const done = (stage: string, created?: number, byPerson = false) =>
+      describeEvent(event({ type: "ai.succeeded", targetType: "aiRun", payload: created === undefined ? { stage } : { stage, created } }), v, byPerson);
+    assert.equal(done("compare", 1, true), "AI로 갈린 지점 후보 1개를 찾았습니다");
+    assert.equal(done("compare", 0), "갈린 지점 후보 없이 비교를 마쳤습니다");
+    assert.equal(done("extract", 3), "입장 후보 3개를 뽑았습니다");
+    assert.equal(done("decision-draft", 1, true), "AI로 결정 초안을 썼습니다");
+    assert.equal(done("cases"), "사례 만들기를 마쳤습니다");
+    assert.equal(done("unknown-stage", 2), "작업을 마쳤습니다");
+    assert.doesNotMatch(done("cases", 2), /만듦|AI 작업을/);
   });
   test("본인이 링크를 새로 받은 기록", () => {
     const v = miniView();
