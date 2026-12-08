@@ -143,7 +143,7 @@ export function recordSummary(decision: Decision, supersedesCode: string | null)
   return names.join(" · ");
 }
 
-export function DecisionRead({ decision, divergences, people, view, code, supersedesCode, headingRef, approvedOnScreen, label, justApproved = false }: {
+export function DecisionRead({ decision, divergences, people, view, code, supersedesCode, headingRef, approvedOnScreen, label, justApproved = false, afterStatement }: {
   decision: Decision;
   /** 이 안건의 수락된 갈린 지점·정렬 항목(연결한 것만 근거로 쓴다) */
   divergences: Divergence[];
@@ -159,6 +159,8 @@ export function DecisionRead({ decision, divergences, people, view, code, supers
   label: string;
   /** 이 화면에서 방금 승인했으면 승인 표시가 "승인했습니다 · BM-xxxx"로 알린다(완료 줄을 따로 두지 않는다) */
   justApproved?: boolean;
+  /** 결정 문장 바로 아래 한 줄(AI 초안을 만든 실행이 끝났을 때의 실행 줄). 결정 문장이 위로 올라온다. */
+  afterStatement?: ReactNode;
 }) {
   const d = decision;
   const linked = divergences.filter((x) => d.divergenceIds.includes(x.id));
@@ -182,6 +184,7 @@ export function DecisionRead({ decision, divergences, people, view, code, supers
           label={`${label} 결정 문장`}
         />
       </div>
+      {afterStatement}
       {d.rationale.trim() ? <Rationale text={d.rationale} clamp={approved} label={label} /> : null}
       <DecisionFacts decision={d} linked={linked} people={people} view={view} />
       {/* 승인 전: AI가 쓴 나머지 칸도 펼친 채(승인 버튼은 이 아래) */}

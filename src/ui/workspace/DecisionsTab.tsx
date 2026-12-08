@@ -15,15 +15,23 @@ import { StageLead } from "../kit/StageLead";
 import { latestRun } from "../format";
 import { DECISION_TEXT } from "../labels";
 import { peopleOf, useFocusTarget } from "./brief/shared";
-import { AgendaDecision } from "./decisions/AgendaDecision";
+import { AgendaDecision, type ConcernNoticeFor } from "./decisions/AgendaDecision";
 import { precedentCodeOf } from "./decisions/model";
 import { resolveFocusId } from "./lock";
+import { noticeStage, useStageNotice } from "./stageNotice";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
 import styles from "./decisions/decisions.module.css";
 
 export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps) {
   useFocusTarget(resolveFocusId(view, "decisions", focusId));
+  // 이의 처리 성공 알림은 결정 탭 전체에 하나: 마지막으로 처리한 결정에만 그린다(한 화면에 같은 뜻의 성공 문장 하나, 브리프와 같은 계약).
+  // 단계가 바뀌면 그리지 않는다(useStageNotice).
+  const [concernNoticeState, setConcernNotice] = useStageNotice<{ key: string; text: string }>(noticeStage(view));
+  const concernNotice: ConcernNoticeFor = (key) => ({
+    text: concernNoticeState?.key === key ? concernNoticeState.text : null,
+    set: (text) => setConcernNotice(text ? { key, text } : null),
+  });
   const meId = view.me.participantId;
   const agenda = [...view.agenda].sort((a, b) => a.position - b.position);
 
@@ -97,6 +105,7 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
           people={people}
           precedents={list.items}
           precedentsError={list.error}
+          concernNotice={concernNotice}
         />
       ))}
     </DocColumn>

@@ -191,6 +191,9 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     await expect(switcher, "처리됨이 0개면 후보/처리됨 전환을 그리지 않는다").toHaveCount(0);
     await recordEnter();
     const top0 = await cardTop();
+    // 수락 전 화면에서 "수락해야 브리프에 들어간다"는 카드 바닥 문장 한 곳에만
+    await expect(page.getByText(/브리프에 들어/), "수락 전: 브리프에 들어가는 조건은 한 번").toHaveCount(1);
+    await expect(page.getByText("수락하기 전까지는 브리프에 들어가지 않습니다.", { exact: false })).toBeVisible();
     for (let n = 1; n <= 3; n += 1) {
       // 둘째 수락은 움직임 줄이기(prefers-reduced-motion)에서: 다음 카드가 떠오르지 않는다
       await page.emulateMedia({ reducedMotion: n === 2 ? "reduce" : "no-preference" });

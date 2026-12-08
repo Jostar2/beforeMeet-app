@@ -286,6 +286,11 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(design.page.getByRole("button", { name: "내 입장 탭으로 가기" })).toBeVisible();
 
     for (const p of [design, backend, infra]) await submitStance(p);
+    // 모두 낸 뒤 참석자는 할 일이 없다: 개요 탭 머리 설명에 맥락 "지금"을 붙이지 않는다("지금 · 지금 할 일이 없습니다."가 되지 않게)
+    await openTab(design.page, "개요");
+    const todosLead = design.page.locator("#overview-todos");
+    await expect(todosLead.getByText("지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다.", { exact: false })).toBeVisible();
+    await expect(todosLead).not.toContainText("지금 · ");
     // 제출한 뒤에는 다른 사람 카드가 보인다.
     await expect(infra.page.locator("#stance-others").getByText(`${pm.role}가 보기에 결제 실패 때의 동작을 하나로 맞추는 회의다.`, { exact: false })).toBeVisible();
   });
@@ -534,7 +539,9 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     const statement = card.getByRole("textbox", { name: "결정", exact: true });
     await statement.fill(`${await statement.inputValue()} 진행 표시는 10초까지 보인다.`);
     await card.getByRole("button", { name: "저장", exact: true }).click();
-    await expect(card.getByText("저장했습니다.")).toBeVisible();
+    // 성공 알림은 상자 없는 한 줄(체크 + 문장, 닫기 버튼 없음, ui-rules 11절 성공 알림 공통 규칙). 실패·주의만 닫을 수 있는 알림이다.
+    await expectDoneLine(card, "저장했습니다.", "결정 저장");
+    await expect(card.getByRole("button", { name: "알림 닫기" })).toHaveCount(0);
     // 저장하면 다시 읽기로 돌아가고, 결정 경로의 작성 칸이 "AI 초안 → 본인 수정"으로 바뀐다.
     await expect(card.getByRole("list", { name: "결정 경로" })).toContainText("AI 초안 → 본인 수정");
     await expect(card.getByRole("heading", { level: 4, name: /진행 표시는 10초까지 보인다\.$/ })).toBeVisible();
