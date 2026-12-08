@@ -1,5 +1,6 @@
-/* 묶음 사이 24(소개 면 → 세 단계 → 초대 링크). 1440×900 첫 방문에서 초대 링크 카드까지 첫 화면에 들게(E4 3차, 미리보기가 커진 만큼 줄임). */
-.body { display: grid; gap: 24px; min-width: 0; width: 100%; }
+/* 묶음 사이 20(소개 면 → 세 단계 → 초대 링크). 1440×900 첫 방문에서 초대 링크 카드까지, 1280×720에서 세 단계 설명까지 첫 화면에 들게
+   (E4 3차 24 → E4 4차 20. 좁은 화면은 아래 24). */
+.body { display: grid; gap: 20px; min-width: 0; width: 100%; }
 .headerNote { color: var(--muted); font-size: var(--text-base, 16px); line-height: 1.65; }
 .loading { padding: 48px 24px; color: var(--muted); text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); }
 /* 불러오는 중: 소개 면과 같은 자리·높이(그려진 뒤 배치가 튀지 않게). 움직임 없음. */
@@ -14,24 +15,25 @@
 .welcomeMain h1 { font-size: 36px; line-height: 1.28; letter-spacing: var(--tracking-display); }
 .welcomeMain h1 > span { color: var(--accent); }
 .welcomeDescription { margin-top: 16px; font-size: 16px; line-height: 1.7; color: var(--muted); word-break: keep-all; }
-/* 주 행동 자리: 저장된 링크·체험 상태를 알기 전에 같은 높이를 잡아 둔다(행 44 + 위 24 + 안내 줄 약 38). */
-.actionSlot { min-height: 106px; }
+/* 주 행동 자리: 채우기 전·후 같은 최소 높이(E4 4차). 위 24 + 버튼 줄 + 안내 줄 위 여백 + 안내 두 줄. 상태 중 가장 긴 것(이어서 하기·마친 체험의 두 줄 안내) 기준.
+   1200 이상: 버튼 한 줄 → 124. 그 아래 두 열: 버튼이 두 줄로 → 176. 한 열(560 이하): 주 버튼이 한 줄을 다 써 → 170. */
+.actionArea { display: flow-root; min-height: 124px; }
 .welcomeActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 24px; }
 .welcomeActions > .primaryAction { gap: 20px; }
 .welcomeHint { display: flex; align-items: center; gap: 6px; margin-top: 18px; font-size: 12px; line-height: 1.6; color: var(--muted); }
 /* 글자형 보조 행동(초대 링크로 참여, 체험이 켜졌을 때의 새 회의 만들기) */
 .textAction { flex: 0 0 auto; }
 .welcomeMain [role="alert"] { margin-top: 16px; }
-.workflow { display: grid; gap: 14px; min-width: 0; }
+.workflow { display: grid; gap: 10px; min-width: 0; }
 .workflowHeading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .workflowHeading h2 { font-size: 20px; letter-spacing: var(--tracking-title); }
 .steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0; padding: 0; margin: 0; list-style: none; }
 .steps li { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 0 24px; border-left: 1px solid var(--line-subtle); }
 .steps li:first-child { padding-left: 0; border-left: 0; }
 .steps li:last-child { padding-right: 0; }
-.stepTop { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 14px; color: var(--ink); }
+.stepTop { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 8px; color: var(--ink); }
 .stepTop > span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.steps h3 { font-size: 16px; letter-spacing: var(--tracking-title); margin-bottom: 6px; }
+.steps h3 { font-size: 16px; letter-spacing: var(--tracking-title); margin-bottom: 4px; }
 .steps p { color: var(--muted); font-size: 14px; line-height: 1.75; }
 .stepLabel { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 12px; font-weight: 600; color: var(--ink); }
 .stepLabel::before { content: ''; width: 4px; height: 4px; background: var(--line-strong); border-radius: 50%; }
@@ -53,7 +55,8 @@
 .meetingTitle:hover { color: var(--coral-text, #b94336); text-decoration: underline; text-underline-offset: 4px; }
 .meetingMeta { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); font-size: var(--text-sm, 14px); line-height: 1.5; }
 .meetingMeta > span { display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
-.meetingStatus { color: var(--muted); font-size: var(--text-sm, 14px); line-height: 1.5; }
+/* 상태 칸은 "상태 확인 중…" 글자(21)와 뒤에 오는 Label(24)이 같은 높이를 쓰게(좁은 화면에서 이 칸이 한 줄을 차지해 아래를 밀지 않게). */
+.meetingStatus { display: inline-flex; align-items: center; min-height: 24px; color: var(--muted); font-size: var(--text-sm, 14px); line-height: 1.5; }
 .meetingFooter { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; background: var(--surface-soft); border-top: 1px solid var(--line-subtle); padding: 13px 24px 13px 84px; }
 .progress { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--text-sm, 14px); line-height: 1.6; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .progressTrack { width: 64px; height: 4px; background: var(--sunken); overflow: hidden; border-radius: 4px; }
@@ -77,6 +80,7 @@
 
 @media (max-width: 1199px) {
   .welcomeMain { padding: 28px 24px; }
+  .actionArea { min-height: 176px; }
   .steps li { padding-inline: 16px; }
   .meetingMain { gap: 12px; padding: 20px; }
   .meetingFooter { padding-left: 76px; padding-right: 20px; }
@@ -101,6 +105,7 @@
   .welcomeMain h1 { font-size: 28px; }
   .welcomeEyebrow { margin-bottom: 14px; }
   .welcomeDescription { font-size: 14px; }
+  .actionArea { min-height: 170px; }
   .welcomeActions { align-items: stretch; }
   .welcomeActions > .primaryAction { flex: 1 1 100%; justify-content: space-between; }
   .welcomeHint { margin-top: 12px; }
@@ -109,8 +114,14 @@
   .meetingCopy { grid-column: 1; grid-row: 1; }
   .meetingMain > :last-child { grid-column: 2; grid-row: 1; align-self: start; }
   .meetingStatus { grid-column: 1 / -1; grid-row: 2; }
+  /* 머리 보조 행동(체험 시작·이어서 하기, 관리자의 새 회의 만들기)은 체험 상태·설정 응답 뒤에 채워진다. 좁으면 제목 아래 한 줄이므로
+     비어 있을 때도 그 줄(44)을 잡아 둔다(감싼 PageHeader 동작 칸이 한 줄을 다 쓰게). */
+  div:has(> .headerActions) { flex: 1 1 100%; }
+  .headerActions { flex: 1 1 100%; justify-content: flex-start; min-height: 44px; }
   .meetingTitle { font-size: 20px; }
   .meetingMeta { gap: 4px 12px; }
+  /* 일시는 뷰를 받은 뒤 "일시 미정"에서 날짜로 길어진다. 좁으면 늘 혼자 한 줄을 써서 메타 줄 수가 받기 전·후 같다. */
+  .meetingMeta > .meetingWhen { flex-basis: 100%; }
   .meetingFooter { align-items: flex-start; flex-direction: column; gap: 4px; padding: 12px 20px; }
   .nextLink { text-align: left; justify-content: flex-start; min-height: 40px; }
   .meetingError { padding: 0 20px 20px; }
@@ -118,5 +129,8 @@
   .openForm > button { width: 100%; margin-top: 0; }
 }
 
-.aiLawNotice { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+/* 읽어야 하는 안내 문장은 본문 14/22(E4 4차): AI 고지, 초대 링크 카드 설명. */
+.aiLawNotice { margin: 0; color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
+/* 두 줄이면 줄 길이를 고르게(둘째 줄이 "있습니다." 한 낱말로 남지 않게) */
+.joinDesc { display: block; font-size: var(--text-body); line-height: var(--lh-body); text-wrap: balance; }
 @media (prefers-reduced-motion: reduce) { .meetingCard { transition: none; } }

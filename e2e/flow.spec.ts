@@ -125,7 +125,8 @@ async function submitStance(p: Person) {
   await expect(dlg.getByText("원문과 후보는 공유되지 않습니다.", { exact: false })).toBeVisible();
   await dlg.getByRole("button", { name: "제출", exact: true }).click();
   await expect(dlg).toHaveCount(0);
-  await expect(page.locator("#stance-share").getByText("준비를 마쳤습니다")).toBeVisible();
+  // 낸 뒤 탭 머리(#stance-share)의 큰 문장은 낸 상태 셋 중 하나("준비를 마쳤습니다" 줄은 E4 4차에 뺐다)
+  await expect(page.locator("#stance-share").getByRole("heading", { level: 2 })).toHaveText(/^(모두 냈습니다|낸 사람의 입장이 보입니다|아직 나만 냈습니다)/);
 }
 
 /** 열린 사례 중 첫 번째에 답한다. */
@@ -292,8 +293,14 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     const todosLead = design.page.locator("#overview-todos");
     await expect(todosLead.getByText("지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다.", { exact: false })).toBeVisible();
     await expect(todosLead).not.toContainText("지금 · ");
-    // 제출한 뒤에는 다른 사람 카드가 보인다.
-    await expect(infra.page.locator("#stance-others").getByText(`${pm.role}가 보기에 결제 실패 때의 동작을 하나로 맞추는 회의다.`, { exact: false })).toBeVisible();
+    // 제출한 뒤에는 다른 사람 카드가 보인다: 맨 위 역할 카드 줄에 바로. 아래 사람별 목록은 방금 제출했어도 접힌 채다
+    // (E4 4차: 같은 문장을 두 번 펼쳐 보이지 않는다). 펼치면 목록에도 있다.
+    const pmPurpose = `${pm.role}가 보기에 결제 실패 때의 동작을 하나로 맞추는 회의다.`;
+    await expect(infra.page.locator("#stance-roles").getByText(pmPurpose, { exact: false })).toBeVisible();
+    const pmFold = infra.page.locator("#stance-others").locator("button[aria-expanded]").filter({ hasText: pm.name });
+    await expect(pmFold, "방금 제출해도 사람별 목록은 접혀 있다").toHaveAttribute("aria-expanded", "false");
+    await pmFold.click();
+    await expect(infra.page.locator("#stance-others").getByText(pmPurpose, { exact: false })).toBeVisible();
   });
 
   await test.step("여는 사람이 개요의 할 일 '사례 만들기'로 사례 탭에 가서 AI 사례를 만들고 연다", async () => {
