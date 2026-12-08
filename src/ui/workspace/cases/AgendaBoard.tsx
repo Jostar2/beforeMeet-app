@@ -98,9 +98,9 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
   // 탭 머리 큰 문장과 같은 말이고 버튼도 없으면 안건 아래에 다시 쓰지 않는다(E4 4차: "잠긴 사례 n개 · 답을 기다리는 중"이 28px·14px로 두 번).
   const inline = stepLine && !(stepLine.text === headText && !stepLine.action) ? stepLine : null;
 
-  // 결정권자는 "이름(역할)" 한 꼴(개요·브리프·결정과 같다), 되돌림을 모르면 메타에서 뺀다(ui-rules 5절 "미정은 표시하지 않는다". E4 4차).
   const agendaMeta = [
     owner ? `결정권자 ${personShort(owner.name, owner.roleLabel)}` : <span key="owner" className={styles.human}>결정권자 없음</span>,
+    // 되돌림 "모름"은 미정이라 메타에 쓰지 않는다(ui-rules 5절). 개요 안건 행만 설정 값으로 "되돌림 모름"을 보인다.
     agenda.reversibility === "unknown" ? null : REVERSIBILITY_LABEL[agenda.reversibility],
   ];
   const toolsId = `${agenda.id}-tools`;

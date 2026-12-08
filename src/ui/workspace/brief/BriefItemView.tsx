@@ -71,7 +71,7 @@ export function BriefItemView({ item, view, token, people, send, navigate, markR
   const meta: ReactNode[] = [];
   const word = (t: string) => <span className={styles.nowrap}>{t}</span>;
   if ((item.section === "decide" || item.section === "owner") && item.ownerId) meta.push(word(`결정권자 ${who(item.ownerId)}`));
-  if ((item.section === "decide" || item.section === "owner") && item.reversibility) meta.push(word(REVERSIBILITY_LABEL[item.reversibility]));
+  if ((item.section === "decide" || item.section === "owner") && item.reversibility && item.reversibility !== "unknown") meta.push(word(REVERSIBILITY_LABEL[item.reversibility]));
   if (item.section !== "owner" && item.section !== "goal") for (const c of item.categories) meta.push(word(CATEGORY_LABEL[c]));
   if (hasPanel) {
     meta.push(

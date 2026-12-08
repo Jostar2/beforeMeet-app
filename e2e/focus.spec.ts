@@ -99,7 +99,7 @@ test("키보드 포커스 자리(CPU 4배 감속): 탭을 옮긴 그 자리에�
     expect(statement.length).toBeGreaterThan(0);
     await page.goto(`${decide.link}?tab=decisions`);
     await press(page, guide(page).getByRole("button", { name: "바로 가기" }), "5/5 바로 가기");
-    await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "이 결정 승인", exact: true })).toBeFocused();
     await page.keyboard.press("Enter");
     await press(page, openDialog(page).getByRole("button", { name: "승인", exact: true }), "승인 확인");
     await expect(openDialog(page)).toHaveCount(0);

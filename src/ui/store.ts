@@ -195,7 +195,7 @@ export function issuedLinkStale(
 }
 
 // ── 본인 링크 새로 받기 안내 ────────────────────────────
-// 여는 사람이 아닌 참석자가 처음 열면 "회의를 연 사람도 받은 링크" 안내를 보인다. 닫으면 참석자별로 기억한다(localStorage).
+// 여는 사람이 아닌 참석자가 처음 열면 "이 링크는 여는 사람도 갖고 있습니다" 안내를 보인다. 닫으면 참석자별로 기억한다(localStorage).
 
 export const OWN_LINK_DISMISS_PREFIX = "beforemeet.ownLinkNotice.";
 const ownLinkSignal = createSignal();

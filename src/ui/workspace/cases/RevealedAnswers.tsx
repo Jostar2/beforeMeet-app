@@ -31,7 +31,7 @@ export interface RevealedAnswersProps {
   unveil?: "playing" | "done" | null;
   /** 가림이 다 걷혔을 때(첫 animationend) */
   onUnveilEnd?: () => void;
-  /** 답한 사람 자신의 근거 카드를 "근거 카드 #3"/"근거 카드 n장"으로(사례 탭만. 분류함 상세는 이전 칩 그대로) */
+  /** 답한 사람 자신의 근거 카드를 "근거 카드 n장"으로(사례 탭만. 분류함 상세는 이전 칩 그대로) */
   ownCitations?: boolean;
   /** 카드 줄 id(사례 탭: 공개 전 줄과 같은 값이라 공개 순간 같은 화면 y에 둔다) */
   cardsId?: string;
