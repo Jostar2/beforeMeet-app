@@ -15,7 +15,7 @@
 .titleFlow { grid-area: flow; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-width: 0; min-height: 32px; }
 .breadcrumb { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap; }
 .breadcrumb a { color: var(--muted); text-decoration: none; }
-.breadcrumb a:hover { color: var(--coral-text); text-decoration: underline; }
+.breadcrumb a:hover { color: var(--ink); text-decoration: underline; }
 .title { min-width: 0; font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); overflow-wrap: anywhere; }
 /* AI 기본법 안내: 접지 않는다. 넓으면 제목 줄 오른쪽(첫 줄 가운데에 맞춤), 좁으면 제목 줄 아래 한 줄. */
 .aiLaw { grid-area: law; padding-block: 7px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap; }
@@ -58,7 +58,7 @@
 .goalText { min-width: 0; max-width: var(--doc-w); color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .goalKey { color: var(--ink); font-weight: var(--weight-strong); }
 /* 목적이 없으면 접지 않고 제목 줄에 늘 보인다 */
-.noGoal { color: var(--coral-text); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); white-space: nowrap; }
+.noGoal { color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); white-space: nowrap; }
 .refreshAgo { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* 탭 줄(탐색 한 층). 머리와 사이 8px. 탭 본문 폭은 --ws-body-w. */

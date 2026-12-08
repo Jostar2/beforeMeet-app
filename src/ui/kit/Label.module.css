@@ -11,7 +11,8 @@
 .success { color: var(--success-text); background: var(--success-wash); }
 .attention { color: var(--attention-text); background: var(--attention-wash); }
 .danger { color: var(--danger-text); background: var(--danger-wash); }
-.human { color: var(--coral-text); background: var(--accent-wash); }
+/* 사람의 행동이 필요함(결정권자 없음 등): 코랄 대신 먹색 글자 + 회색 면(E4 5차) */
+.human { color: var(--ink); background: var(--line); }
 /* 채운 캡슐 금지(E4 5차): 화면의 주 상태도 옅은 면 + 반경 6 + 톤 글자. */
 .state {
   display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; height: 24px; padding: 0 8px;
