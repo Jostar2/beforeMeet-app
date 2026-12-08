@@ -18,7 +18,7 @@ import { FailureNote } from "../kit/FailureNote";
 import { Skeleton } from "../kit/Skeleton";
 import { Collapsible } from "../kit/Collapsible";
 import { DocColumn } from "../kit/DocColumn";
-import { StateLabel } from "../kit/Label";
+import { Label } from "../kit/Label";
 import { Meta } from "../kit/Meta";
 import { DecisionOriginTag } from "../kit/OriginTag";
 import { PageHeader } from "../kit/PageHeader";
@@ -174,9 +174,9 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
         eyebrow={<>{back} / <span className={styles.mono}>{detail.code}</span></>}
         title={s.agendaQuestion}
         status={
-          <StateLabel tone={detail.status === "active" ? "success" : "neutral"}>
+          <Label tone={detail.status === "active" ? "success" : "neutral"}>
             {PRECEDENT_STATUS_LABEL[detail.status]}{detail.supersededByCode ? ` → ${detail.supersededByCode}` : ""}
-          </StateLabel>
+          </Label>
         }
       />
 
