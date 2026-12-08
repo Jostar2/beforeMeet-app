@@ -28,6 +28,7 @@ import { peopleOf, useFocusTarget, type People } from "./brief/shared";
 import { TabLink } from "./brief/TabLink";
 import { guideMoveTarget } from "../demo/DemoGuide";
 import { liveOpenConcerns } from "./lock";
+import { useFocusAfterAction } from "./navFocus";
 import { noticeStage, useStageNotice } from "./stageNotice";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
@@ -59,6 +60,9 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   const [publishedNotice, setPublishedNotice] = useStageNotice(noticeStage(view));
   const wide = useWide();
   useFocusTarget(focusId);
+  // 게시하면 양식(누른 "게시")이 사라진다: 양식이 있던 자리의 "새 판 게시"로 포커스를 옮긴다(스크롤하지 않는다. 읽던 자리를 당기지 않게).
+  // 게시 결과 문장은 탭 머리 설명 자리의 role="status"가 읽는다. 포커스를 잃었을 때만(기다리는 동안 다른 칸으로 옮겼으면 빼앗지 않는다).
+  const focusAfter = useFocusAfterAction();
 
   if (!view.me.submitted) return <SubmitLock view={view} tab="brief" navigate={navigate} />;
 
@@ -77,7 +81,10 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
       ) : null}
       {isOrganizer && draft ? (
         <PublishField view={view} token={token} send={send} navigate={navigate}
-          onPublished={(version) => { setMode("published"); setPublishedNotice(BRIEF_TEXT.published(version)); }} onStart={() => setPublishedNotice(null)} />
+          onPublished={(version) => {
+            setMode("published"); setPublishedNotice(BRIEF_TEXT.published(version));
+            focusAfter(PUBLISH_OPEN_ID);
+          }} onStart={() => setPublishedNotice(null)} />
       ) : null}
     </PropertyPanel>
   );
@@ -116,6 +123,9 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
     </div>
   );
 }
+
+/** 게시본이 있을 때 양식을 여는 "새 판 게시"(게시 뒤 포커스 대상, 체험 안내의 "바로 가기" 대상) */
+const PUBLISH_OPEN_ID = "brief-publish-open";
 
 /**
  * 탭 머리(StageLead): 큰 문장 = 회의에서 정할 것의 수(브리프의 한 메시지), 한 줄 설명 = 나머지 섹션의 수(0은 쓰지 않는다).
@@ -239,16 +249,17 @@ function PublishField({ view, token, send, navigate, onPublished, onStart }: {
   const showForm = !published || formOpen;
   return (
     <PropertyField name="게시 · 여는 사람">
+      {/* 게시 버튼 옆의 사실(게시하면 남은 후보가 빠진다)은 늘 둔다. 체험 안내가 이미 "분류함 탭으로 가기"를 들고 있으면 같은 이동(링크)만 두지 않는다 */}
       {pending > 0 ? (
         <p className={styles.muted}>
-          분류함에 남은 후보 {pending}개는 브리프에 들어가지 않습니다.{" "}
-          <TabLink token={token} tab="triage" navigate={navigate}>분류함으로</TabLink>
+          분류함에 남은 후보 {pending}개는 브리프에 들어가지 않습니다.
+          {guideMoveTarget(view, "brief") !== "triage" ? <>{" "}<TabLink token={token} tab="triage" navigate={navigate}>분류함으로</TabLink></> : null}
         </p>
       ) : null}
       {published && !formOpen ? (
         <>
           <p className={styles.muted}>{same ? "초안이 게시본과 같습니다." : "게시 후 바뀐 초안이 있습니다."}</p>
-          <Button id="brief-publish-open" size="sm" className={styles.publishOpen} aria-expanded={false} onClick={() => setFormOpen(true)}>새 판 게시</Button>
+          <Button id={PUBLISH_OPEN_ID} size="sm" className={styles.publishOpen} aria-expanded={false} onClick={() => setFormOpen(true)}>새 판 게시</Button>
         </>
       ) : null}
       {showForm ? (

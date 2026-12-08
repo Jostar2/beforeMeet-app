@@ -71,6 +71,7 @@ export function BriefItemView({ item, view, token, people, send, navigate, markR
   const meta: ReactNode[] = [];
   const word = (t: string) => <span className={styles.nowrap}>{t}</span>;
   if ((item.section === "decide" || item.section === "owner") && item.ownerId) meta.push(word(`결정권자 ${who(item.ownerId)}`));
+  // 되돌림을 모르면("모름") 쓰지 않는다(미정은 표시하지 않는다, ui-rules 5절)
   if ((item.section === "decide" || item.section === "owner") && item.reversibility && item.reversibility !== "unknown") meta.push(word(REVERSIBILITY_LABEL[item.reversibility]));
   if (item.section !== "owner" && item.section !== "goal") for (const c of item.categories) meta.push(word(CATEGORY_LABEL[c]));
   if (hasPanel) {
@@ -99,7 +100,7 @@ export function BriefItemView({ item, view, token, people, send, navigate, markR
 
   const lead = (
     <>
-      <Meta items={meta} as="div" />
+      <Meta items={meta} as="div" className={styles.metaLine} />
       {hasPanel ? (
         <div id={refsId} hidden={!showRefs} className={styles.refs}>
           {origins.length > 0 ? (
@@ -156,7 +157,7 @@ export function BriefItemView({ item, view, token, people, send, navigate, markR
         <H id={titleId} className={[styles.itemTitle, item.section === "decide" ? styles.itemTitleDecide : ""].filter(Boolean).join(" ")}>
           {item.section === "precedents" ? <Link href={casebookPath(item.title)} className={styles.code}>{item.title}</Link> : item.title}
         </H>
-        {ownerMissing ? <Label tone="human">결정권자 없음</Label> : null}
+        {ownerMissing ? <Label tone="attention">결정권자 없음</Label> : null}
         {markRelevant ? <Label tone="accent">나와 관련</Label> : null}
       </div>
 

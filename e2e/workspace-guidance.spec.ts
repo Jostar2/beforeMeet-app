@@ -70,6 +70,18 @@ test("카드 제출과 직접 답변을 구분하고 완료한 참석자에게 �
   await page.goto(meeting.organizer.link);
   const collection = page.locator("#overview-collection");
   await expect(collection.getByRole("heading", { name: "직접 답변 수집" })).toBeVisible();
+  // 섹션 설명은 읽어야 하는 문장이라 14/22(12px은 메타·칸 이름만). 카드로 준비한 회의는 카드를 어디서 비교하는지를 같은 한 문장에.
+  await expect(collection.getByText("카드로 준비한 입장은 사례에서 비교하고, 여기서는 안건에 직접 작성해 제출한 답변만 집계합니다.", { exact: true })).toHaveCSS("font-size", "14px");
+  // 카드로 준비한 회의에서 직접 답변(0/n)은 곁가지라 회의 본문(안건·참석자) 아래에 있다.
+  const bottomOf = async (id: string) => page.locator(id).evaluate((el) => el.getBoundingClientRect().bottom);
+  const topOf = async (id: string) => page.locator(id).evaluate((el) => el.getBoundingClientRect().top);
+  expect(await topOf("#overview-collection"), "직접 답변 수집은 참석자 아래").toBeGreaterThanOrEqual(await bottomOf("#overview-people"));
+  expect(await bottomOf("#overview-agenda"), "안건은 참석자 위").toBeLessThanOrEqual(await topOf("#overview-people"));
+  // 타임라인 시각("방금")은 다음 줄 맨 앞에 홀로 떨어지지 않는다(줄이 넘치면 마지막 낱말과 함께 내려간다).
+  const times = page.locator("#overview-timeline time").filter({ visible: true });
+  expect(await times.count(), "보이는 타임라인 줄").toBeGreaterThan(5);
+  const alone = await times.evaluateAll((els) => els.filter((t) => Math.abs(t.getBoundingClientRect().left - t.closest("p")!.getBoundingClientRect().left) < 1).map((t) => t.closest("p")!.textContent));
+  expect(alone, "줄 맨 앞에 홀로 떨어진 시각").toEqual([]);
   await expect(collection.getByRole("button", { name: /안건별 직접 답변.*0\/8개 제출/ })).toBeVisible();
   await expect(collection.getByRole("list", { name: "안건별 직접 답변 제출 현황" })).toBeHidden();
   await openFold(page, "안건별 직접 답변", collection);
@@ -96,7 +108,7 @@ test("카드 제출과 직접 답변을 구분하고 완료한 참석자에게 �
   await expect(page.locator("#stance-share").getByRole("button", { name: "같은 케이스에 답하기", exact: true })).toHaveCount(0);
 });
 
-test("다른 사람의 직접 답변이 모여도 여는 사람이 제출하기 전에는 정렬을 실행하지 않는다", async ({ page, request }) => {
+test("다른 사람의 직접 답변이 모여도 여는 사람이 제출하기 전에는 정렬을 실행하지 않는다. 개요는 수집 현황만(정렬은 정렬·내 입장 탭)", async ({ page, request }) => {
   const meeting = await seedMeeting(request, "created");
   const agenda = (await getView(request, meeting.organizer.token)).agenda;
   for (const person of meeting.participants.slice(1)) {
@@ -108,15 +120,26 @@ test("다른 사람의 직접 답변이 모여도 여는 사람이 제출하기 
   await page.goto(meeting.organizer.link);
   const collection = page.locator("#overview-collection");
   await expect(collection.getByText("직접 답변 3/4", { exact: true })).toHaveCount(2);
-  await expect(collection.getByRole("button", { name: "정렬 실행", exact: true })).toHaveCount(0);
-  await expect(collection.getByRole("button", { name: "내 입장 쓰기", exact: true })).toBeVisible();
+  // 모든 안건의 정렬 안내가 같으면 행마다 되풀이하지 않고 목록 아래 한 번
+  await expect(collection.getByText("1명이 제출하지 않아 제출한 3명의 답변만 정렬합니다.", { exact: true })).toHaveCount(1);
+  // 개요에는 정렬 실행 버튼을 두지 않는다. 여는 사람의 다음 행동(내 입장 쓰기)은 탭 머리 주 버튼 하나
+  await expect(collection.getByRole("button")).toHaveCount(1); // Slack 수집 알림만(아직 안 낸 사람이 있다)
+  await expect(page.locator("#overview-todos").getByRole("button", { name: "내 입장 쓰기", exact: true })).toBeVisible();
 
   for (const a of agenda) {
     const saved = await cmd(request, meeting.organizer.token, { type: "save-response", agendaId: a.id, thought: "일정과 안정성을 함께 검토합니다.", blocker: null, expectedRevision: null });
     await cmd(request, meeting.organizer.token, { type: "submit-response", agendaId: a.id, expectedRevision: saved.result.revision, expectedSummaryRevision: null });
   }
   await page.reload();
-  await expect(collection.getByRole("button", { name: "정렬 실행", exact: true })).toHaveCount(2);
+  // 모두 냈으면 끝난 단계: 접힘 한 줄("직접 답변 8/8 · 모두 제출"), Slack 수집 알림 버튼은 없다
+  const allInFold = collection.getByRole("button", { name: /직접 답변 수집.*직접 답변 8\/8 · 모두 제출/ });
+  await expect(allInFold).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: "Slack 수집 알림 보내기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "정렬 실행", exact: true })).toHaveCount(0);
+  // 개요의 다음 행동은 탭 머리 주 버튼이 정렬 실행으로 이끈다(내 입장 탭과 같은 할 일·같은 글자)
+  const leadButton = page.locator("#overview-todos").getByRole("button", { name: /^정렬 실행: / });
+  await expect(leadButton).toBeVisible();
+  await expect(page.locator("#overview-todos").getByRole("heading", { level: 2 })).toHaveText("정렬을 실행할 차례입니다");
   await openTab(page, "내 입장");
   await expect(page.locator("#stance-share").getByRole("button", { name: "정렬 실행", exact: true })).toBeVisible();
   await expect(page.locator("#stance-share").getByRole("button", { name: "사례 만들기", exact: true })).toHaveCount(0);
@@ -139,6 +162,13 @@ test("Slack 수집 알림의 실패와 미전송·성공 결과를 구분한다"
   });
   await page.goto(meeting.organizer.link);
   const collection = page.locator("#overview-collection");
+  // 아무도 내지 않았으면 안건마다 같은 안내는 행마다 되풀이하지 않고 목록 아래 한 번(합계 문장은 행의 수와 같은 말이라 없다)
+  await expect(collection.getByText("아직 제출한 사람이 없습니다.", { exact: false })).toHaveCount(1);
+  await expect(collection.getByText("아직 제출한 사람이 없습니다. 답변이 모이면 정렬할 수 있습니다.", { exact: true })).toBeVisible();
+  await expect(collection.getByText(/개 제출$/)).toHaveCount(0);
+  // 직접 답변 수집의 자리는 어느 상태에서나 안건·참석자 아래(만든 직후에도)
+  const topOf = async (id: string) => page.locator(id).evaluate((el) => el.getBoundingClientRect().top);
+  expect(await topOf("#overview-collection"), "만든 직후에도 직접 답변 수집은 참석자 아래").toBeGreaterThan(await topOf("#overview-people"));
   const send = collection.getByRole("button", { name: "Slack 수집 알림 보내기", exact: true });
   await send.click();
   await expect(collection.getByRole("alert")).toHaveText(/Slack Webhook이 설정되지 않았습니다/);
@@ -265,6 +295,28 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
       expect(geo[tab].inside, `${tab}: 숫자가 탭 안에 있다`).toBe(true);
     }
     await page.unroute("**/api/view");
+  });
+
+  test("직접 답변 마감이 있어도 집계 범위 문장(14)을 그리고 마감은 그 아래 메타 한 줄(12)", async ({ page }) => {
+    const closesAt = "2026-11-19T18:00:00+09:00";
+    for (const cards of [true, false]) {
+      await page.route("**/api/view", async (route) => {
+        const res = await route.fetch();
+        const body = await res.json() as { view?: { collection: { closesAt: string | null }; readiness: { submitted: number } } };
+        if (body.view) {
+          body.view.collection.closesAt = closesAt;
+          // 입장 카드를 낸 사람이 없는 회의(직접 답변 경로)로도 본다
+          if (!cards) body.view.readiness.submitted = 0;
+        }
+        await route.fulfill({ response: res, json: body });
+      });
+      await page.goto(meeting.organizer.link);
+      const collection = page.locator("#overview-collection");
+      const scope = cards ? "카드로 준비한 입장은 사례에서 비교하고, 여기서는 안건에 직접 작성해 제출한 답변만 집계합니다." : "안건에 직접 작성해 제출한 답변만 집계합니다.";
+      await expect(collection.getByText(scope, { exact: true }), `${cards ? "카드" : "직접 답변"} 회의: 집계 범위`).toHaveCSS("font-size", "14px");
+      await expect(collection.getByText(/^직접 답변 마감 /), `${cards ? "카드" : "직접 답변"} 회의: 마감`).toHaveCSS("font-size", "12px");
+      await page.unroute("**/api/view");
+    }
   });
 
   test("두 줄 제목(긴 제목)에서도 제목·메타·동작·단계·탭이 겹치거나 넘치지 않는다", async ({ page }) => {

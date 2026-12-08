@@ -2,7 +2,8 @@ import { PLANS } from "@/domain/plan";
 // src/ui의 순수 함수: 날짜·시간·경로 표시, 한국어 이름, 링크 저장 목록, API 응답 해석.
 import { test, describe, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import {
   casebookPath, elapsedBetween, formatDate, formatDateTime, formatElapsed, formatLatency, formatLineRange, formatRefreshedAgo, formatRelative,
   formatTime, formatUsd, isValidCalendarDate, isoToLocalInput, latestRun, localInputToIso, meetingPath, participantIdFromToken, readinessLabel, headPhase,
@@ -20,9 +21,11 @@ import {
   setAdminToken, testClaudeAuth,
 } from "@/ui/api";
 import type { CreateMeetingInput } from "@/domain/commands";
-import type { AiRunView, MeetingView, ParticipantView, PrecedentListItem, Readiness } from "@/domain/view-types";
+import type { AiRunView, MeetingView, ParticipantView, PrecedentListItem, Readiness, Todo } from "@/domain/view-types";
 import type { AiRun, Divergence, DomainEvent, StanceCard } from "@/domain/types";
 import { actorName, describeEvent, systemActorName, timelineLines } from "@/ui/workspace/overview/timeline";
+import { overviewLead } from "@/ui/workspace/overview/lead";
+import { nextTodoText } from "@/ui/labels";
 import { cardConfirmedBy, citedCard, divergenceConfirmedBy } from "@/ui/workspace/confirm";
 import { liveOpenConcerns, notTargetReason, resolveFocusId, SUBMIT_LOCK_TEXT, unsubmittedParticipants } from "@/ui/workspace/lock";
 import { termPrefill } from "@/ui/workspace/triage/prefill";
@@ -606,11 +609,148 @@ describe("타임라인 행위자(#33): actorId null을 종류별로", () => {
     const lines = timelineLines(v);
     assert.deepEqual(lines.map((l) => l.id), ["e4", "e3", "e1"]);
     assert.deepEqual(lines.map((l) => l.actor), ["가람(나)", "가람(나)", "AI"]);
+    // 사람 말로(E4 4차 후속): 행위자가 요청한 사람이면 "AI로 …", 행위자가 AI면 주어 없이
+    assert.deepEqual(lines.map((l) => l.text), ["AI에게 갈린 지점 찾기를 맡겼습니다", "AI로 사례 초안 2개를 만들었습니다", "사례 만들기를 마치지 못했습니다"]);
+  });
+  test("AI 실행 끝 문장: 단계마다 무엇을 몇 개 만들었는지", () => {
+    const v = miniView();
+    const done = (stage: string, created?: number, byPerson = false) =>
+      describeEvent(event({ type: "ai.succeeded", targetType: "aiRun", payload: created === undefined ? { stage } : { stage, created } }), v, byPerson);
+    assert.equal(done("compare", 1, true), "AI로 갈린 지점 후보 1개를 찾았습니다");
+    assert.equal(done("compare", 0), "갈린 지점 후보 없이 비교를 마쳤습니다");
+    assert.equal(done("extract", 3), "입장 후보 3개를 뽑았습니다");
+    assert.equal(done("decision-draft", 1, true), "AI로 결정 초안을 썼습니다");
+    assert.equal(done("cases"), "사례 만들기를 마쳤습니다");
+    assert.equal(done("unknown-stage", 2), "작업을 마쳤습니다");
+    assert.doesNotMatch(done("cases", 2), /만듦|AI 작업을/);
+  });
+  test("서버가 남기는 모든 이벤트 종류에 사람 문장이 있다(내부 이름·\"기록:\"을 화면에 내지 않는다). 모르는 접두어·조립 이름이 생기면 실패한다", () => {
+    // 이벤트를 남기는 자리(type: …, emitCard(…))의 이름 글자를 접두어와 상관없이 모은다. 이름을 조립하는 곳(`divergence.${…}`)은 아래 값 목록으로 펼친다.
+    const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true })
+      .flatMap((d) => (d.isDirectory() ? files(join(dir, d.name)) : d.name.endsWith(".ts") ? [join(dir, d.name)] : []));
+    const expand: Record<string, string[]> = {
+      divergence: ["accepted", "edited", "declined", "merged", "snoozed", "reopened"], // cases.ts TRIAGE_EVENT
+      candidate: ["excluded", "deferred"], // stance.ts resolve-candidate
+      paraphrase: ["confirmed", "rejected"], // stance.ts respond-paraphrase
+    };
+    const known = new Set(["meeting", "agenda", "participant", "artifact", "ai", "candidate", "card", "stance", "paraphrase", "case", "divergence",
+      "brief", "precedent", "concern", "decision", "action", "response", "alignment", "collection", "paste", "summary"]);
+    const found = new Set<string>();
+    const assembled = new Set<string>();
+    for (const f of [...files("src/server"), ...files("src/ai")]) {
+      for (const line of readFileSync(f, "utf8").split("\n")) {
+        if (!/\btype:|emitCard\(/.test(line)) continue;
+        for (const m of line.matchAll(/"([a-z]+\.[a-z][a-z-]*)"/g)) found.add(m[1]);
+        for (const m of line.matchAll(/type: `([a-z]+)\.\$\{/g)) assembled.add(m[1]);
+      }
+    }
+    assert.deepEqual([...assembled].filter((p) => !(p in expand)), [], "조립하는 이벤트 이름의 값 목록을 이 테스트에 적어야 한다");
+    for (const [prefix, values] of Object.entries(expand)) for (const v of values) found.add(`${prefix}.${v}`);
+    assert.ok(found.size >= 50, `이벤트 종류를 모으지 못했다(${found.size})`);
+    const unknown = [...found].filter((t) => !known.has(t.split(".")[0]));
+    assert.deepEqual(unknown, [], "모르는 접두어의 이벤트: 타임라인 문장을 붙이고 이 목록에 접두어를 더한다");
+    const v = miniView();
+    const bad = [...found].map((type) => [type, describeEvent(event({ type, payload: {} }), v)] as const)
+      .filter(([, text]) => text.startsWith("기록") || /\b[a-z]+\.[a-z-]+\b/.test(text));
+    assert.deepEqual(bad, [], `문장이 없거나 내부 이름이 보이는 종류: ${bad.map(([t]) => t).join(", ")}`);
+    assert.equal(describeEvent(event({ type: "brand.new-event", payload: {} }), v), "기록을 남겼습니다");
+  });
+  test("참석자 화면의 AI 실행 줄에는 만든 수를 쓰지 않는다(뷰는 후보·초안 수를 여는 사람에게만 준다). 내 비공개 실행은 쓴다", () => {
+    const participant = miniView({ me: { participantId: "par_d", name: "나래", roleLabel: "디자인", isOrganizer: false, submitted: true } });
+    const done = (stage: string, privateTo: string | null = null) =>
+      describeEvent(event({ type: "ai.succeeded", targetType: "aiRun", privateTo, payload: { stage, created: 2 } }), participant, true);
+    assert.equal(done("compare"), "AI로 갈린 지점 찾기를 마쳤습니다");
+    assert.equal(done("cases"), "AI로 사례 만들기를 마쳤습니다");
+    assert.equal(done("extract", "par_d"), "AI로 입장 후보 2개를 뽑았습니다");
+    assert.equal(describeEvent(event({ type: "ai.succeeded", targetType: "aiRun", payload: { stage: "align", created: 3 } }), miniView()), "정렬 제안 3개를 만들었습니다");
   });
   test("본인이 링크를 새로 받은 기록", () => {
     const v = miniView();
     assert.equal(describeEvent(event({ type: "participant.link-claimed", actorId: "par_d", targetId: "par_d" }), v), "자기 링크를 새로 받았습니다(이전 링크는 열리지 않음)");
     assert.equal(describeEvent(event({ type: "participant.link-rotated", actorId: "par_org", targetId: "par_d" }), v), "참석자 링크를 재발급했습니다: 나래");
+  });
+});
+
+describe("개요 탭 머리(#44 2차 검토 M1·M2·M3): 큰 문장·설명·주 버튼은 첫 할 일 하나에서", () => {
+  type RA = MeetingView["readiness"]["agendas"][number];
+  const ra = (agendaId: string, over: Partial<RA> = {}): RA => ({
+    agendaId, sharedCards: 2, casesDraft: 0, casesOpen: 0, casesRevealed: 0, accepted: 0, candidates: 0, hasOwner: true, decision: "none", ...over,
+  });
+  const todo = (kind: Todo["kind"], label: string, tab: Todo["tab"], targetId: string | null = null): Todo => ({ kind, label, tab, targetId });
+  const comparing = (agendas: RA[], over: Partial<MeetingView> = {}, organizer = true) => miniView({
+    me: { participantId: organizer ? "par_org" : "par_d", name: organizer ? "가람" : "나래", roleLabel: organizer ? "PM" : "디자인", isOrganizer: organizer, submitted: true },
+    readiness: { phase: "comparing", submitted: 3, participants: 3, agendas },
+    collection: { alignState: "manual", opensAt: null, closesAt: null, agendas: agendas.map((a) => ({ agendaId: a.agendaId, submitterCount: 0, participantCount: 3, missingNames: [], mode: "insufficient", canRunAlign: false, message: null })) },
+    ...over,
+  });
+
+  test("M1: 초안만 있고 할 일이 없으면 여는 사람은 '사례 초안을 열 차례' + 사례 탭으로 가는 버튼, 설명은 두지 않는다", () => {
+    const lead = overviewLead(comparing([ra("ag_1", { casesDraft: 2 }), ra("ag_2", { casesDraft: 1 })]));
+    assert.equal(lead.title, "사례 초안을 열 차례입니다");
+    assert.equal(lead.description, null, "'~할 차례' 아래 '지금 할 일이 없습니다'를 두지 않는다");
+    assert.deepEqual(lead.action, { text: "사례 탭으로 가기", tab: "cases", targetId: null });
+  });
+  test("M1: 같은 상태의 참석자에게는 초안 수가 오지 않는다: 여는 사람 일을 시키지 않고 상태 + 할 일 없음", () => {
+    const lead = overviewLead(comparing([ra("ag_1"), ra("ag_2")], {}, false));
+    assert.equal(lead.title, "입장이 모두 모였습니다");
+    assert.equal(lead.action, null);
+    assert.equal(lead.description, "지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다.");
+  });
+  test("M1: 한 안건만 초안이고 다른 안건의 사례 만들기가 첫 할 일이면 큰 문장도 그 할 일", () => {
+    const lead = overviewLead(comparing([ra("ag_1", { casesDraft: 2 }), ra("ag_2")], {
+      cases: [{ id: "case_1", agendaId: "ag_1", status: "draft" } as MeetingView["cases"][number]],
+      todos: [todo("generate-cases", "사례 만들기: 재시도는 몇 번, 어떤 간격으로 하나?", "cases", "ag_2")],
+    }));
+    assert.equal(lead.title, "사례를 만들 차례입니다");
+    assert.equal(lead.description, "안건 “재시도는 몇 번, 어떤 간격으로 하나?”");
+    assert.deepEqual(lead.action, { text: "사례 만들기", ariaLabel: "사례 만들기: 재시도는 몇 번, 어떤 간격으로 하나?", tab: "cases", targetId: "ag_2" });
+  });
+  test("M2: 답할 사례와 게시가 함께 있으면 서버 순서 첫 할 일(답하기)이 큰 문장과 버튼 둘 다", () => {
+    const open = { id: "case_1", agendaId: "ag_1", status: "open", answerTargets: ["par_org"], answeredIds: [], myAnswer: null } as unknown as MeetingView["cases"][number];
+    const lead = overviewLead(comparing([ra("ag_1", { casesOpen: 1, accepted: 1 })], {
+      cases: [open],
+      todos: [todo("answer-case", "사례에 답하기: 12초 시점에 무엇이 보여야 하나?", "cases", "case_1"), todo("publish-brief", "사전 브리프 게시", "brief")],
+    }));
+    assert.equal(lead.title, "사례에 답할 차례입니다");
+    assert.equal(lead.action?.text, "사례에 답하기");
+    assert.equal(lead.description, "사례 “12초 시점에 무엇이 보여야 하나?”");
+  });
+  test("게시가 첫 할 일이면 큰 문장·버튼이 같은 낱말(게시). 다시 게시는 그 말로. 대상이 없으면 설명 줄 없음", () => {
+    const first = overviewLead(comparing([ra("ag_1", { accepted: 1 })], { todos: [todo("publish-brief", "사전 브리프 게시", "brief")] }));
+    assert.equal(first.title, "브리프를 게시할 차례입니다");
+    assert.equal(first.action?.text, "게시하러 가기");
+    assert.equal(first.description, null);
+    const again = overviewLead(comparing([ra("ag_1", { accepted: 1 })], {
+      brief: { published: { version: 1 } as unknown as MeetingView["brief"]["published"], draft: null, draftDiffersFromPublished: true },
+      todos: [todo("publish-brief", "게시 뒤 바뀐 브리프를 다시 게시", "brief")],
+    }));
+    assert.equal(again.title, "바뀐 브리프를 다시 게시할 차례입니다");
+  });
+  test("정렬은 내 입장 탭과 같은 버튼 글자(정렬 실행), 다시 정렬은 큰 문장으로 가른다", () => {
+    const collection = { alignState: "manual" as const, opensAt: null, closesAt: null, agendas: [{ agendaId: "ag_1", submitterCount: 3, participantCount: 3, missingNames: [], mode: "full" as const, canRunAlign: true, message: null }] };
+    const run = overviewLead(comparing([ra("ag_1")], { collection, todos: [todo("run-align", "정렬을 실행하세요: 범위를 줄일까?", "align", "ag_1")] }));
+    assert.equal(run.title, "정렬을 실행할 차례입니다");
+    assert.deepEqual(run.action, { text: "정렬 실행", ariaLabel: "정렬 실행: 범위를 줄일까?", tab: "align", targetId: "ag_1" });
+  });
+  test("할 일이 없을 때 비교 단계 상태(역할별): 수락 → 공개 → 열림 → 초안 → 사례 없음", () => {
+    const title = (agendas: RA[], organizer: boolean) => overviewLead(comparing(agendas, {}, organizer)).title;
+    assert.equal(title([ra("a", { accepted: 1, casesRevealed: 1 })], false), "브리프 게시를 기다리는 중");
+    assert.equal(title([ra("a", { accepted: 1, casesRevealed: 1 })], true), "사례 답이 열렸습니다", "여는 사람의 게시는 할 일이 말한다");
+    assert.equal(title([ra("a", { casesRevealed: 1, casesOpen: 1 })], false), "사례 답이 열렸습니다");
+    assert.equal(title([ra("a", { casesOpen: 1 })], false), "사례 답을 기다리는 중");
+    assert.equal(title([ra("a", { casesDraft: 1 })], true), "사례 초안을 열 차례입니다");
+    assert.equal(title([ra("a")], true), "입장이 모두 모였습니다");
+  });
+  test("회의를 마쳤으면 큰 문장만, 승인 안 된 안건이 남았으면 그 상태 + 할 일 없음", () => {
+    const done = (decision: RA["decision"]) => overviewLead(miniView({ readiness: { phase: "done", submitted: 3, participants: 3, agendas: [ra("a", { decision })] } }));
+    assert.deepEqual([done("approved").title, done("approved").description], ["모든 안건을 결정했습니다", null]);
+    assert.equal(done("none").title, "결정하지 않은 안건이 남았습니다");
+  });
+  test("nextTodoText: 대상이 무엇인지(안건·사례·후속 작업)만, 대상이 없으면 null", () => {
+    assert.equal(nextTodoText("generate-cases", "재시도는?"), "안건 “재시도는?”");
+    assert.equal(nextTodoText("answer-case", "12초 시점?"), "사례 “12초 시점?”");
+    assert.equal(nextTodoText("accept-action", "문구를 고친다"), "후속 작업 “문구를 고친다”");
+    assert.equal(nextTodoText("publish-brief", null), null);
   });
 });
 

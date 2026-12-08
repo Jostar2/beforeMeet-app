@@ -1,7 +1,7 @@
 // 타임라인 이벤트 → 사람이 읽는 문장. 순수 함수. 이벤트 type 목록은 src/server/commands/*, src/ai/jobs.ts의 emit.
 import type { AiStage, DomainEvent } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
-import { STAGE_LABEL } from "../../labels";
+import { AI_TIMELINE_TEXT, STAGE_LABEL } from "../../labels";
 
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 const quote = (s: string | null | undefined, max = 60) => (s ? `“${s.length > max ? `${s.slice(0, max - 1)}…` : s}”` : "");
@@ -34,13 +34,16 @@ export function actorName(view: Pick<MeetingView, "participants" | "me">, actorI
   return p ? `${p.name} · ${p.roleLabel}` : "빠진 참석자";
 }
 
-export function describeEvent(e: DomainEvent, view: Pick<MeetingView, "participants" | "agenda" | "cases" | "me">): string {
+/**
+ * 이벤트 한 줄의 문장. byPerson: 행위자 자리가 사람(끝난 AI 실행을 요청 줄과 묶어 요청한 사람을 쓴 경우)이면 AI 실행 문장을 "AI로 …"로 쓴다.
+ */
+export function describeEvent(e: DomainEvent, view: Pick<MeetingView, "participants" | "agenda" | "cases" | "me">, byPerson = false): string {
   const p = e.payload ?? {};
   const agenda = view.agenda.find((a) => a.id === e.targetId);
   const person = view.participants.find((x) => x.id === e.targetId);
   const caseQ = view.cases.find((c) => c.id === e.targetId)?.question;
-  const stage = str(p.stage) as AiStage | null;
-  const stageLabel = stage && stage in STAGE_LABEL ? STAGE_LABEL[stage] : "AI 작업";
+  const raw = str(p.stage);
+  const stage = raw && raw in STAGE_LABEL ? (raw as AiStage) : null;
   const code = str(p.code);
 
   switch (e.type) {
@@ -57,9 +60,13 @@ export function describeEvent(e: DomainEvent, view: Pick<MeetingView, "participa
     case "participant.link-claimed": return "자기 링크를 새로 받았습니다(이전 링크는 열리지 않음)";
     case "artifact.added": return `작업물을 올렸습니다 ${quote(str(p.name))}`.trim();
     case "artifact.removed": return `작업물을 지웠습니다 ${quote(str(p.name))}`.trim();
-    case "ai.queued": return `AI 작업을 요청했습니다: ${stageLabel}`;
-    case "ai.succeeded": return `AI 작업을 마쳤습니다: ${stageLabel}${typeof p.created === "number" ? ` (${p.created}개 만듦)` : ""}`;
-    case "ai.failed": return `AI 작업이 실패했습니다: ${stageLabel}`;
+    case "ai.queued": return AI_TIMELINE_TEXT.queued(stage);
+    // 만든 수(후보·초안 수)는 뷰가 여는 사람에게만 준다. 이벤트는 공유되므로 참석자 화면에서는 수를 빼고 쓴다(내 비공개 실행은 내 것이라 쓴다).
+    case "ai.succeeded": {
+      const showCount = view.me.isOrganizer || (e.privateTo !== null && e.privateTo === view.me.participantId);
+      return AI_TIMELINE_TEXT.succeeded(stage, showCount && typeof p.created === "number" ? p.created : null, byPerson);
+    }
+    case "ai.failed": return AI_TIMELINE_TEXT.failed(stage, byPerson);
     case "candidate.included": return "입장 후보를 포함했습니다";
     case "candidate.excluded": return "입장 후보를 제외했습니다";
     case "candidate.deferred": return "입장 후보를 보류했습니다";
@@ -100,14 +107,26 @@ export function describeEvent(e: DomainEvent, view: Pick<MeetingView, "participa
     case "action.removed": return "후속 작업을 지웠습니다";
     case "action.accepted": return "후속 작업을 수락했습니다";
     case "action.reflected": return "후속 작업을 반영하고 링크를 남겼습니다";
-    default: return `기록: ${e.type}`;
+    case "response.created": return "직접 답변을 저장했습니다";
+    case "response.updated": return "직접 답변을 고쳤습니다";
+    case "response.submitted": return "직접 답변을 제출했습니다";
+    case "paste.added": return "참고 자료를 붙여 넣었습니다";
+    case "paste.deleted": return "붙여 넣은 참고 자료를 지웠습니다";
+    case "summary.updated": return "답변 요약을 고쳤습니다";
+    case "alignment.accepted": return "정렬 항목을 수락했습니다";
+    case "alignment.dismissed": return "정렬 항목을 기각했습니다";
+    case "collection.closed": return "직접 답변 수집을 마감했습니다";
+    case "divergence.unaccepted": return "갈린 지점 수락을 되돌렸습니다";
+    case "meeting.imported": return "백업에서 회의를 복원했습니다";
+    // 새 이벤트 종류에 문장을 아직 안 붙였어도 내부 이름(점 찍힌 이름)을 화면에 내지 않는다(tests/ui-format.test.ts가 종류마다 본다)
+    default: return "기록을 남겼습니다";
   }
 }
 
 /** 최신 n개. 서버가 최신순으로 준다. */
 /**
  * 줄 목록. AI 작업은 요청(ai.queued)과 끝(ai.succeeded·ai.failed)이 따로 오는데, 끝난 실행은 끝 줄 하나로 묶는다:
- * 요청 줄을 빼고 끝 줄의 행위자를 요청한 사람으로 쓴다("가람(나) · AI 작업을 마쳤습니다: 사례 만들기"). 끝나지 않은 실행은 요청 줄을 그대로.
+ * 요청 줄을 빼고 끝 줄의 행위자를 요청한 사람으로 쓴다("가람(나) · AI로 사례 초안 2개를 만들었습니다"). 끝나지 않은 실행은 요청 줄을 그대로.
  * 이 뷰에 보이는 이벤트끼리만 묶으므로 볼 수 없는 것이 드러나지 않는다.
  */
 export function timelineLines(view: MeetingView, max = 20): TimelineLine[] {
@@ -122,7 +141,7 @@ export function timelineLines(view: MeetingView, max = 20): TimelineLine[] {
     return {
       id: e.id,
       actor: by ? actorName(view, by) : actorName(view, e.actorId, e),
-      text: describeEvent(e, view),
+      text: describeEvent(e, view, by !== null),
       at: e.at,
       private: e.privateTo !== null,
       synthetic: actorId !== null && synthetic.has(actorId),
