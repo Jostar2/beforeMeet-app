@@ -8,9 +8,9 @@
 .block { width: 100%; }
 .primary { background: var(--coral-text); color: #fff; border-color: var(--coral-text); }
 .primary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--accent-text); border-color: var(--accent-text); }
-/* 보조(E4 5차): 옅은 회색 채움, 테두리 없음, 먹색 글자. 그보다 낮은 것은 글자만(ghost). */
-.secondary { background: var(--sunken); color: var(--ink); border-color: transparent; }
-.secondary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--line-subtle); }
+/* 보조(E4 5차): 회색 채움(--line: 흰 면·종이 바탕 어디서나 버튼으로 읽힌다), 테두리 없음, 먹색 글자(대비 10.6). 그보다 낮은 것은 글자만(ghost). */
+.secondary { background: var(--line); color: var(--ink); border-color: transparent; }
+.secondary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--line-hover); }
 .danger { background: var(--danger-wash); color: var(--danger-text); border-color: transparent; }
 .danger:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--danger-wash); border-color: var(--danger-line); }
 .ghost { background: transparent; color: var(--ink); }
@@ -20,7 +20,7 @@
 /* 눌림(색만, 움직임 없음, 기존 토큰만): 주·위험 버튼은 hover와 같은 면(터치에서도 누른 표시가 난다), 보조·글자형은 --sunken. */
 .primary:active:not(:disabled):not([aria-disabled="true"]) { background: var(--accent-text); border-color: var(--accent-text); }
 .danger:active:not(:disabled):not([aria-disabled="true"]) { background: var(--danger-wash); border-color: var(--danger-text); }
-.secondary:active:not(:disabled):not([aria-disabled="true"]) { background: var(--line); }
+.secondary:active:not(:disabled):not([aria-disabled="true"]) { background: var(--line-hover); }
 .button:disabled:not([aria-busy="true"]), .button[aria-disabled="true"] { opacity: 1; background: var(--sunken); border-color: transparent; color: var(--muted); cursor: not-allowed; }
 .ghost:disabled:not([aria-busy="true"]) { background: transparent; border-color: transparent; }
 .button[aria-busy="true"] { cursor: progress; }

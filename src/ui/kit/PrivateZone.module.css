@@ -10,10 +10,10 @@
 h3.title { font-size: var(--text-body); line-height: var(--lh-body); letter-spacing: 0; }
 .toggle {
   display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-h-sm); padding: 6px 12px; border: 0;
-  border-radius: 10px; background: var(--sunken); color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap;
+  border-radius: 10px; background: var(--line); color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap;
   transition: background var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out), border-color var(--duration-hover) var(--ease-out);
 }
-.toggle:hover { background: var(--line-subtle); color: var(--ink); }
+.toggle:hover { background: var(--line-hover); color: var(--ink); }
 .toggle[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
 .body { display: grid; gap: 16px; padding: 16px 0 0; min-width: 0; }
 .hidden { padding: 16px 0 0; color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }

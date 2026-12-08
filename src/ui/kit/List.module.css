@@ -2,8 +2,9 @@
 .list {
   --nested-bg: var(--sunken);
   position: relative; display: grid; min-width: 0; margin: 0; padding: 0; list-style: none;
-  background: var(--surface); border: 0; border-radius: var(--radius-lg); overflow: hidden;
+  background: var(--surface); border: 0; border-radius: var(--radius-lg); overflow: clip;
 }
+/* overflow: clip(hidden이 아니라): 모서리는 자르되 스크롤 상자가 되지 않아, 행 안의 아래 고정 주 버튼(sticky)이 화면 기준으로 붙는다. */
 .rows { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .head {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 40px;

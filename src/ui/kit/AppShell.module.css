@@ -48,7 +48,8 @@
   .navList { flex-direction: column; }
   .navLink { min-height: 48px; position: relative; }
   /* 비공개 안내는 본문보다 눈에 띄지 않게(E4 2차): 면·굵은 글자 없이 사이드바 아래 회색 12px 두 줄. */
-  .sidebarNote { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 8px; padding: 0 12px; margin-bottom: 12px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+  /* 두 줄에 맞춘다(240 폭 − 안쪽 여백): "공유는 내 손으로." / "내 자료는 비공개로 보관해요." */
+  .sidebarNote { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 2px 8px; padding: 0 6px 0 10px; margin-bottom: 12px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
   .noteMark { grid-row: span 2; margin-top: 1px; color: var(--muted); }
   .sidebarNote p { color: var(--muted); }
   .noteDetail { color: var(--muted); }

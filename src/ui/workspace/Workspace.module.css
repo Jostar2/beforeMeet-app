@@ -80,7 +80,7 @@
    그래도 넘치면(글자 확대 등) 넘칠 때만 오른쪽 끝을 흐린다(data-more는 Workspace가 잰다). */
 @media (max-width: 540px) {
   .tabs > div > [role="tablist"] { gap: 0; }
-  .tabs > div > [role="tablist"] > [role="tab"] { padding-inline: 10px; gap: 4px; }
+  .tabs > div > [role="tablist"] > [role="tab"] { padding-inline: 7px; gap: 3px; }
   .tabs > div > [role="tablist"] > [role="tab"] > [data-digits] { min-width: 0; height: auto; padding: 0; border: 0; background: transparent; }
 }
 .tabs > div > [role="tablist"][data-more] {

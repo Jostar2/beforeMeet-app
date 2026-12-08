@@ -100,3 +100,15 @@
 @media (min-width: 720px) { .addAction { grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto; } }
 .reflectForm { display: grid; gap: var(--space-2); max-width: 560px; }
 @media (max-width: 420px) { .actionItem { padding: var(--space-2) var(--space-3); } }
+
+/* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 승인할 수 있을 때 승인 줄(승인·고쳐 쓰기·⋯ + 한 줄 안내)이 결정 카드 안에서 화면 아래에 붙는다.
+   CSS sticky만(DOM·id·포커스 순서 그대로). 흰 면 + 위쪽 머리카락 선(카드 폭까지), 안전 영역 여백. 내용이 짧으면 제자리. */
+@media (max-width: 540px) {
+  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) {
+    position: sticky; bottom: 0; z-index: 6; gap: var(--space-1);
+    padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); border-top: 0;
+    background: var(--surface); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--surface) 1px) fill 0 / 0 / 0 100vw;
+  }
+  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow { flex-wrap: nowrap; }
+  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); }
+}

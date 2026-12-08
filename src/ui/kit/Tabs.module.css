@@ -15,4 +15,9 @@
 .tab:focus-visible { outline-offset: -3px; }
 .panel { min-width: 0; padding-top: var(--space-5); }
 .panel:focus-visible { outline-offset: 4px; border-radius: var(--radius-control, 12px); }
-@media (max-width: 540px) { .tab { padding-inline: 12px; gap: 6px; } }
+/* 좁은 화면: 탭 글자는 16 그대로, 넘치면 가로 스크롤(스크롤 막대는 숨긴다. 넘칠 때 오른쪽 흐림은 쓰는 쪽이 data-more로) */
+@media (max-width: 540px) {
+  .tab { padding-inline: 12px; gap: 6px; }
+  .list { scrollbar-width: none; }
+  .list::-webkit-scrollbar { display: none; }
+}
