@@ -15,7 +15,7 @@ import { Meta } from "../../kit/Meta";
 import { NextAction } from "../../kit/NextAction";
 import { ApprovalStatus } from "../../kit/StatusLozenge";
 import { DECISION_TEXT, REVERSIBILITY_LABEL } from "../../labels";
-import { ConcernThread } from "../brief/ConcernThread";
+import { ConcernThread, type ConcernThreadProps } from "../brief/ConcernThread";
 import type { People } from "../brief/shared";
 import type { TabProps } from "../types";
 import { agendaLabel } from "../cases/model";
@@ -26,8 +26,12 @@ import { DecisionRead, RecordRows, recordSummary } from "./DecisionRead";
 import { blockingConcerns, decisionsOfAgenda, precedentCodeOf } from "./model";
 import styles from "./decisions.module.css";
 
+/** 결정 대상(결정 id)마다 이의 성공 알림 한 줄을 그릴 글자와 바꾸는 함수(결정 탭 전체에 하나, DecisionsTab이 든다). */
+export type ConcernNoticeFor = (key: string) => NonNullable<ConcernThreadProps["notice"]>;
+
 export interface AgendaDecisionProps {
   agenda: AgendaItem;
+  concernNotice: ConcernNoticeFor;
   view: MeetingView;
   send: TabProps["send"];
   navigate: TabProps["navigate"];
@@ -36,7 +40,7 @@ export interface AgendaDecisionProps {
   precedentsError: string | null;
 }
 
-export function AgendaDecision({ agenda, view, send, navigate, people, precedents, precedentsError }: AgendaDecisionProps) {
+export function AgendaDecision({ agenda, view, send, navigate, people, precedents, precedentsError, concernNotice }: AgendaDecisionProps) {
   const meId = view.me.participantId;
   const ownerPresent = !!agenda.ownerId && view.participants.some((p) => p.id === agenda.ownerId);
   const isOwner = ownerPresent && agenda.ownerId === meId;
@@ -133,6 +137,7 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
               run={run && decision.aiRunId === run.id && decision.status === "draft" ? run : null}
               approvedOnScreen={approvedOnScreen}
               label={label}
+              concernNotice={concernNotice}
             />
           ))}
 
@@ -206,10 +211,11 @@ interface DecisionBlockProps {
   approvedOnScreen: number;
   /** 버튼 이름의 안건 구분(예: "안건 1") */
   label: string;
+  concernNotice: ConcernNoticeFor;
 }
 
 /** 결정 한 건: 작성(결정권자)·읽기, 이의, 후속 작업. 결정마다 따로 승인한다. */
-function DecisionBlock({ decision, index, agenda, view, send, navigate, people, precedents, precedentsError, isOwner, divergences, decisions, multiple, run, approvedOnScreen, label: agendaName }: DecisionBlockProps) {
+function DecisionBlock({ decision, index, agenda, view, send, navigate, people, precedents, precedentsError, isOwner, divergences, decisions, multiple, run, approvedOnScreen, label: agendaName, concernNotice }: DecisionBlockProps) {
   const [approved, setApproved] = useState<string | null>(null);
   const readHeading = useRef<HTMLHeadingElement>(null);
   const approvedDecision = decision.status === "approved" ? decision : null;
@@ -288,11 +294,11 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
             </Collapsible>
           ) : null}
           <ActionList decision={decision} view={view} send={send} people={people} isOwner={isOwner} folded />
-          <DecisionConcerns decision={decision} view={view} send={send} navigate={navigate} people={people} isOwner={isOwner} />
+          <DecisionConcerns decision={decision} view={view} send={send} navigate={navigate} people={people} isOwner={isOwner} concernNotice={concernNotice} />
         </div>
       ) : (
         <>
-          <DecisionConcerns decision={decision} view={view} send={send} navigate={navigate} people={people} isOwner={isOwner} />
+          <DecisionConcerns decision={decision} view={view} send={send} navigate={navigate} people={people} isOwner={isOwner} concernNotice={concernNotice} />
           <ActionList decision={decision} view={view} send={send} people={people} isOwner={isOwner} />
         </>
       )}
@@ -300,8 +306,8 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
   );
 }
 
-function DecisionConcerns({ decision, view, send, navigate, people, isOwner }: {
-  decision: Decision; view: MeetingView; send: TabProps["send"]; navigate: TabProps["navigate"]; people: People; isOwner: boolean;
+function DecisionConcerns({ decision, view, send, navigate, people, isOwner, concernNotice }: {
+  decision: Decision; view: MeetingView; send: TabProps["send"]; navigate: TabProps["navigate"]; people: People; isOwner: boolean; concernNotice: ConcernNoticeFor;
 }) {
   const own = view.concerns.filter((c) => c.targetType === "decision" && c.targetId === decision.id);
   const agendaAlnIds = view.alignments.filter((a) => a.agendaId === decision.agendaId).map((a) => a.id);
@@ -321,6 +327,7 @@ function DecisionConcerns({ decision, view, send, navigate, people, isOwner }: {
         send={send}
         raiseBlocked={approved}
         targetLabel={`결정: ${decision.statement || "결정문 없음"}`}
+        notice={concernNotice(decision.id)}
       />
       {elsewhere > 0 && !approved ? (
         <p className={styles.muted}>
