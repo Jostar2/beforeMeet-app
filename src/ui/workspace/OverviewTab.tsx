@@ -133,7 +133,8 @@ function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
   return (
     <section id="overview-todos" aria-label="내 할 일" className={styles.todos}>
       <StageLead
-        eyebrow={finished ? undefined : "지금"}
+        // 할 일이 없으면 맥락 "지금"을 붙이지 않는다("지금 · 지금 할 일이 없습니다."가 되지 않게, #35 검토 낮음 5)
+        eyebrow={first ? "지금" : undefined}
         title={progress}
         description={first && action ? `다음: ${target ? `${action.text} · ${target}` : first.label}`
           : finished ? undefined
