@@ -155,8 +155,7 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
         </div>
       ) : null}
 
-      {/* 공개 조건은 잠긴 사례가 있는 안건마다 한 번(사례 행마다 반복하지 않는다) */}
-      {cases.some((c) => c.status === "open") ? <p className={styles.lockCondition}>{LOCK_TEXT.caseCondition}</p> : null}
+      {/* 공개 조건 문단은 사례 탭에 두지 않는다(E4 4차): 개요의 공개 전 현황에 한 번, 미제출 기록은 공개 확인 창이 말한다. */}
       {cases.length > 0 ? (
         <List label={`안건 ${no}의 사례`} head={inBox ? (
           <div className={[styles.boxHead, toolsMenu ? styles.boxHeadTools : ""].filter(Boolean).join(" ")}>

@@ -50,7 +50,7 @@ export function HomePage() {
   const admin = settings?.admin === true;
   const demo = useDemoEntry(availability, links);
   // 체험 회의만 저장돼 있으면(처음 방문 포함) 아직 실제 회의가 없는 사람이다: 소개 면이 화면의 첫 제목(h1)이고, 그 아래에 저장된 체험을 보인다.
-  // 서버 렌더에서는 저장된 링크를 모르므로 처음 방문으로 그린다(소개 문장과 미리보기는 바로 보이고, 주 행동 자리만 응답을 기다린다).
+  // 서버 렌더에서는 저장된 링크를 모르므로 처음 방문으로 그린다(소개 문장과 미리보기는 바로 보이고, 주 행동 자리와 소개 면 아래는 hydration 뒤에 채운다).
   const demoOnly = links.every((link) => !!link.demoExpiresAt);
   const [removing, setRemoving] = useState<SavedLink | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -101,24 +101,31 @@ export function HomePage() {
 
       <div className={styles.body}>
         {demoOnly ? <WelcomeHero demo={demo} admin={admin} settingsKnown={settings !== null} ready={hydrated && availability !== "loading" && !demo.checking} joinOpen={links.length === 0} headingRef={headingRef} /> : null}
-        {hydrated && links.length > 0 ? (
-          <section aria-labelledby="saved-meetings-heading" className={styles.meetings}>
-            <div className={styles.sectionHeading}>
-              <h2 id="saved-meetings-heading">이어서 준비하기 <span className={styles.count}>{links.length}</span></h2>
-              <p>이 브라우저에 저장된 회의</p>
-            </div>
-            <ul className={styles.meetingList} aria-label="이 브라우저에 저장된 회의">
-              {links.map((link, i) => <SavedRow key={link.token} link={link} index={i} onRemove={() => setRemoving(link)} titleElement={(element) => {
-                if (element) meetingLinks.current.set(link.token, element);
-                else meetingLinks.current.delete(link.token);
-              }} />)}
-            </ul>
-          </section>
+        {/* 소개 면 아래(저장 목록 → 세 단계 → 초대 링크 → 안내)는 저장된 링크를 안 뒤 한 번에 그린다(E4 4차).
+            서버 렌더는 저장된 링크를 몰라, 먼저 그린 세 단계·안내를 늦게 붙는 저장 목록·초대 카드가 밀어냈다. */}
+        {hydrated ? (
+          <>
+            {links.length > 0 ? (
+              <section aria-labelledby="saved-meetings-heading" className={styles.meetings}>
+                <div className={styles.sectionHeading}>
+                  <h2 id="saved-meetings-heading">이어서 준비하기 <span className={styles.count}>{links.length}</span></h2>
+                  <p>이 브라우저에 저장된 회의</p>
+                </div>
+                <ul className={styles.meetingList} aria-label="이 브라우저에 저장된 회의">
+                  {links.map((link, i) => <SavedRow key={link.token} link={link} index={i} onRemove={() => setRemoving(link)} titleElement={(element) => {
+                    if (element) meetingLinks.current.set(link.token, element);
+                    else meetingLinks.current.delete(link.token);
+                  }} />)}
+                </ul>
+              </section>
+            ) : null}
+            {demoOnly ? <Workflow /> : null}
+            <OpenByLink folded={links.length > 0} />
+            <p className={styles.aiLawNotice}>생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>
+            {/* 관리자 여부는 설정 응답 뒤에 알아, 백업 복원은 맨 끝에 붙인다(먼저 그린 안내 줄을 밀지 않게). */}
+            {admin ? <RestoreMeetingJson /> : null}
+          </>
         ) : null}
-        {demoOnly ? <Workflow /> : null}
-        {hydrated ? <OpenByLink folded={links.length > 0} /> : null}
-        {hydrated && admin ? <RestoreMeetingJson /> : null}
-        <p className={styles.aiLawNotice}>생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>
       </div>
 
       <Dialog
@@ -156,7 +163,7 @@ function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, headingRef }
     : null;
   let actions;
   if (!ready || (!withDemo && !settingsKnown)) {
-    actions = <div className={styles.actionSlot} aria-hidden="true" />;
+    actions = null;
   } else if (withDemo) {
     actions = <DemoActions state={demo} secondary={<>{newMeeting}{join}</>} />;
   } else {
@@ -173,7 +180,8 @@ function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, headingRef }
         <p className={styles.welcomeEyebrow}><span aria-hidden="true" />{DEMO_TEXT.homeEyebrow}</p>
         <h1 id="welcome-heading" ref={headingRef}>{DEMO_TEXT.homeHeading[0]}<br />{headingSecond}</h1>
         <p className={styles.welcomeDescription}>{DEMO_TEXT.homeDescription}</p>
-        {actions}
+        {/* 주 행동 자리는 채우기 전·후 같은 최소 높이(가장 긴 상태 기준)라, 채워져도 가운데 맞춤된 제목·미리보기가 움직이지 않는다. */}
+        <div className={styles.actionArea}>{actions}</div>
       </div>
       <ProductPreview />
     </section>
@@ -248,7 +256,7 @@ function SavedRow({ link, index, onRemove, titleElement }: { link: SavedLink; in
           <Link ref={(element) => { titleRef.current = element; titleElement(element); }} href={meetingPath(link.token)} className={styles.meetingTitle}>{title}</Link>
           <div className={styles.meetingMeta}>
             {demoState !== "not-demo" ? <Label>{DEMO_TEXT.savedTag}</Label> : null}
-            {view?.meeting.scheduledAt ? <span>{formatDateTime(view.meeting.scheduledAt, now)}</span> : demoState === "not-demo" ? <span>일시 미정</span> : null}
+            {view?.meeting.scheduledAt ? <span className={styles.meetingWhen}>{formatDateTime(view.meeting.scheduledAt, now)}</span> : demoState === "not-demo" ? <span className={styles.meetingWhen}>일시 미정</span> : null}
             <span>내 역할 {view?.me.roleLabel ?? link.roleLabel}</span>
             {view ? <span><Users size={13} aria-hidden="true" />{view.participants.length}명</span> : null}
           </div>
@@ -269,7 +277,10 @@ function SavedRow({ link, index, onRemove, titleElement }: { link: SavedLink; in
           setState({ status: "loading" });
           setRetry((n) => n + 1);
         }}>다시 불러오기<span className="sr-only">: {title}</span></Button>}
-      </div> : view ? (
+      </div> : state.status === "loading" ? (
+        // 불러오는 동안 바닥 줄 자리(같은 칸·한 줄 높이)를 비워 둔다: 뷰가 와서 진행 막대·다음 할 일이 붙어도 아래 묶음이 밀리지 않는다.
+        <div className={styles.meetingFooter} aria-hidden="true"><span className={styles.progress}>&nbsp;</span><span className={styles.nextLink}>&nbsp;</span></div>
+      ) : view ? (
         <div className={styles.meetingFooter}>
           <span className={styles.progress}><span className={styles.progressTrack} aria-hidden="true"><span style={{ width: `${view.readiness.participants ? view.readiness.submitted / view.readiness.participants * 100 : 0}%` }} /></span>{view.readiness.submitted}/{view.readiness.participants}명 입장 제출</span>
           <Link href={nextHref} className={styles.nextLink}>
@@ -343,7 +354,7 @@ function OpenByLink({ folded }: { folded: boolean }) {
       </Collapsible>
     );
   }
-  return <Section title="초대 링크로 참여" description={desc} className={styles.joinSection}>{form}</Section>;
+  return <Section title="초대 링크로 참여" description={<span className={styles.joinDesc}>{desc}</span>} className={styles.joinSection}>{form}</Section>;
 }
 
 /** 내보낸 회의 JSON 번들을 불러와 새 회의와 개인 링크로 복원한다. */

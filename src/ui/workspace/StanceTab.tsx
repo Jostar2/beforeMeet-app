@@ -130,8 +130,9 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
   // 낸 뒤 설명 줄: 서버 할 일 문장(버튼 글자와 다를 때) → 게시된 브리프 안내 → 상태 기본 설명(아직 안 낸 사람이 있을 때).
   // 제출 전: "제출해야 다른 사람의 입장이 보인다"는 뜻을 화면에 한 번. 먼저 낸 사람이 있으면 탭 머리 기본 설명(subBefore),
   // 없으면 오른쪽 열(stanceRemaining). 체험도 같다(체험 안내는 할 일만 말한다. E4 3차 틀에서 안내가 한 줄로 줄며 이 문장을 뺐다).
+  // 체험 안내가 같은 다음 행동을 말하고 있으면(머리 버튼을 비우는 조건과 같다) "다음: …" 꼬리를 두지 않는다(E4 4차: 다음 행동을 세 번 말했다).
   const leadDescription = !view.me.submitted ? undefined
-    : nextTodo && nextTodo.label !== nextLabel ? STANCE_CARD_TEXT.nextTodo(nextTodo.label)
+    : nextTodo && nextTodo.label !== nextLabel && !(guideActive && guide.tab === nextTab) ? STANCE_CARD_TEXT.nextTodo(nextTodo.label)
     : view.brief.published ? STANCE_CARD_TEXT.nextBrief : undefined;
 
   return (
@@ -180,7 +181,7 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
 
         {view.me.submitted ? (
           <>
-            <OthersCards view={view} send={send} expandSignal={justSubmitted} />
+            <OthersCards view={view} send={send} />
             {view.myCards.length > 0 ? <Collapsible title="공유한 입장 카드" summary={`${view.myCards.length}개`}><SharedStance view={view} send={send} onSubmitted={onSubmitted} /></Collapsible> : null}
             {demo ? null : <PrivateWork view={view} token={token} send={send} ex={ex} />}
           </>

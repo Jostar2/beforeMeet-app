@@ -20,26 +20,16 @@ import styles from "./Stance.module.css";
 import { isSynthetic } from "../../demo/model";
 import { SyntheticMark } from "../../demo/SyntheticMark";
 
-export function OthersCards({ view, send, expandSignal }: Pick<TabProps, "view" | "send"> & {
-  /** 값이 바뀌면 역할별 묶음을 모두 펼친다(방금 제출했을 때). */
-  expandSignal: number;
-}) {
+export function OthersCards({ view, send }: Pick<TabProps, "view" | "send">) {
   const others = view.participants.filter((p) => p.id !== view.me.participantId);
   const people = others
     .map((p) => ({ p, cards: sortCards(view.sharedCards.filter((c) => c.participantId === p.id), view.agenda) }))
     .filter((x) => x.cards.length > 0);
 
   const [picked, setPicked] = useState<string | null>(null);
-  // 기본은 접힘. 방금 제출했으면(expandSignal > 0으로 바뀜) 모두 펼친다. 하나씩 연 것·닫은 것은 openMap이 이긴다.
+  // 사람별 묶음은 늘 접힌 채 시작한다. 방금 제출했을 때도 펼치지 않는다(E4 4차): 위 역할 카드 줄이 사람마다 앞 카드를 이미 보이고
+  // "외 n장은 아래"가 이 목록을 가리킨다. 펼쳐 두면 같은 문장이 두 번 보였다. 제출 직후 포커스·스크롤은 탭 머리(StanceTab)가 맡는다.
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
-  const [allOpen, setAllOpen] = useState(false);
-  const [seenSignal, setSeenSignal] = useState(0);
-  if (seenSignal !== expandSignal) {
-    setSeenSignal(expandSignal);
-    setAllOpen(true);
-    setOpenMap({});
-  }
-  // 제출 직후 포커스·스크롤은 탭 머리(역할 카드 줄, StanceTab)가 맡는다. 이 섹션은 펼치기만 한다.
   return (
     <section id="stance-others" tabIndex={-1} className={styles.section} aria-labelledby="stance-others-title">
       <div className={styles.sectionHead}>
@@ -59,7 +49,7 @@ export function OthersCards({ view, send, expandSignal }: Pick<TabProps, "view" 
               level={3}
               title={isSynthetic(view, p.id) ? <>{`${p.name} · ${p.roleLabel}`}<SyntheticMark /></> : `${p.name} · ${p.roleLabel}`}
               summary={[`카드 ${cards.length}개`, mineCount > 0 ? `내가 바꿔 말함 ${mineCount}` : null].filter(Boolean).join(" · ")}
-              open={openMap[p.id] ?? allOpen}
+              open={openMap[p.id] ?? false}
               onOpenChange={(o) => setOpenMap((m) => ({ ...m, [p.id]: o }))}
             >
               <List label={`${p.name} · ${p.roleLabel}의 카드`}>

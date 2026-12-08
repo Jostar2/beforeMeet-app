@@ -33,7 +33,9 @@ export function ProductPreview() {
       </figcaption>
       <div className={styles.card}>
         <p className={styles.kicker}>{DEMO_TEXT.previewLockTitle}</p>
-        <LockBoard variant="row" entries={LOCK_ENTRIES} noun="답" title={QUESTION} />
+        {/* 질문은 카드 폭 전체 한 줄로 먼저(E4 4차): 상태판 머리 옆에 두면 좁은 칸에서 두 줄로 걸려 "3/4"와 줄이 맞지 않았다. */}
+        <p className={styles.question}>{QUESTION}</p>
+        <LockBoard variant="row" entries={LOCK_ENTRIES} noun="답" />
         <p className={styles.note}>{LOCK_TEXT.peerNote}</p>
       </div>
       <div className={styles.reveal}>
@@ -43,7 +45,7 @@ export function ProductPreview() {
           {PEOPLE.map((p) => (
             // 미리보기 칸은 좁다(1280px에서 카드 폭 약 130px): "갈림"은 머리 대신 바닥 줄에 두어 역할 이름이 글자 단위로 꺾이지 않게 한다.
             <RoleCard key={p.id} state="revealed" tone={roleTone(ORDER, p.id)} initial={roleInitial(p.roleLabel, p.name)} roleLabel={p.roleLabel} name={p.name}
-              className={[styles.previewCard, p.split ? styles.splitCard : ""].filter(Boolean).join(" ")}
+              className={styles.previewCard}
               footer={p.split ? <em className={styles.splitMark} data-split-mark="">갈림</em> : undefined}>
               <p className={[styles.answer, p.split ? styles.splitAnswer : ""].filter(Boolean).join(" ")}>{p.answer}</p>
             </RoleCard>
