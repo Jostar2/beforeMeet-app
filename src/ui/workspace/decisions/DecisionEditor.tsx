@@ -28,6 +28,7 @@ import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { RunStatus } from "../../kit/RunStatus";
 import { CATEGORY_LABEL, DECISION_STATUS_LABEL, DECISION_TEXT, ROUTE_LABEL } from "../../labels";
 import type { People } from "../brief/shared";
+import { focusIfLost } from "../navFocus";
 import { noticeStage, useStageNotice } from "../stageNotice";
 import type { TabProps } from "../types";
 import { DecisionRead } from "./DecisionRead";
@@ -116,9 +117,13 @@ export interface DecisionEditorProps {
   supersedesCode?: string | null;
   /** 버튼 이름의 안건 구분(예: "안건 1") */
   label: string;
+  /** 처음 그려질 때 초안 결정 문장이 보이면 그리로 포커스(포커스를 잃었을 때만). 초안 없음 양식에서 AI 초안을 받아 이 결정이 새로 생겼을 때. */
+  focusStatement?: boolean;
+  /** AI 초안 요청이 받아들여졌다(초안 없음 양식: 초안이 오면 새 결정 카드가 이 양식을 대신한다). */
+  onDraftRequested?: () => void;
 }
 
-export function DecisionEditor({ agenda, decision, divergences, defaultIds, draftTargetIds, view, send, precedents, precedentsError, run, onApproved, people, supersedesCode = null, label }: DecisionEditorProps) {
+export function DecisionEditor({ agenda, decision, divergences, defaultIds, draftTargetIds, view, send, precedents, precedentsError, run, onApproved, people, supersedesCode = null, label, focusStatement = false, onDraftRequested }: DecisionEditorProps) {
   // 새 결정은 연결할 수 있는 항목이 바뀌면(다른 결정을 저장한 뒤 등) 선택을 새 값으로 맞춘다.
   const baseKey = decision ? `${decision.id}:${decision.revision}:${decision.status}` : `new:${divergences.map((d) => d.id).join(",")}`;
   const base = formOf(decision, divergences, defaultIds);
@@ -199,7 +204,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
     reviewAt: orNull(form.reviewAt),
     appliesWhen: orNull(form.appliesWhen),
     supersedes: orNull(form.supersedes),
-    }); if (decision && form.statement.trim()) focusAfter.current = "read"; setEditing(false); }, "저장했습니다.");
+    }); if (decision && form.statement.trim()) askFocus("read"); setEditing(false); }, "저장했습니다.");
   };
 
   // AI 초안은 고른 항목 가운데 내용 결정 항목에 대해서만 받는다(알림·목적·결정권자 항목은 서버가 받지 않는다).
@@ -210,9 +215,14 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
       setMessage({ tone: "warn", text: "AI 초안을 받으려면 '연결할 갈린 지점'에서 결정할 내용 항목을 하나 이상 고르세요." });
       return Promise.resolve(false);
     }
-    return act("draft", () => send({ type: "draft-decision", agendaId: agenda.id, divergenceIds: pickedForDraft }), null);
+    // 누른 버튼은 초안이 오면 사라진다(만드는 동안은 눌리지 않아 포커스를 잃는다). 초안이 오면 그 결정 문장으로.
+    return act("draft", async () => { await send({ type: "draft-decision", agendaId: agenda.id, divergenceIds: pickedForDraft }); askFocus("read"); onDraftRequested?.(); }, null);
   };
-  const setStatus = (status: "rejected" | "postponed" | "draft") => decision && act(`status:${status}`, () => send({ type: "set-decision-status", decisionId: decision.id, status, expectedRevision: decision.revision }), `${status === "draft" ? "초안으로 되돌렸습니다" : `${DECISION_STATUS_LABEL[status]}으로 바꿨습니다`}.`);
+  // 상태를 바꾸면 누른 버튼(⋯ 메뉴·되돌리기)이 사라진다. 초안으로 되돌리면 결정 문장으로, 미룸·반려면 지금 상태 줄로.
+  const setStatus = (status: "rejected" | "postponed" | "draft") => decision && act(`status:${status}`, async () => {
+    await send({ type: "set-decision-status", decisionId: decision.id, status, expectedRevision: decision.revision });
+    askFocus(status === "draft" && decision.statement.trim() ? "read" : "next");
+  }, `${status === "draft" ? "초안으로 되돌렸습니다" : `${DECISION_STATUS_LABEL[status]}으로 바꿨습니다`}.`);
 
   // AI 초안: 진행 중이거나 승인된 결정이 없고, 수락된 갈린 지점이 있을 때만(서버 조건)
   const draftBlocked = isLive(decision) ? null
@@ -231,23 +241,32 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   const preview = !!decision && decision.status === "draft" && !!decision.statement.trim()
     && !editing && !dirty && !remoteChanged && !decision.evidenceChanged && !staleBasis;
   const statementId = decision ? `decision-statement-${decision.id}` : `decision-statement-new-${agenda.id}`;
+  const nextId = decision ? `decision-next-${decision.id}` : `decision-next-new-${agenda.id}`;
 
-  // 읽기 ↔ 양식을 바꾸면 누른 버튼이 사라진다. 바뀐 화면이 그려진 직후 한 번, 포커스가 body에 있을 때만
-  // 고쳐 쓰기 → 결정 칸, 저장·고치기 취소 → 초안 결정 문장으로 옮긴다.
+  // 읽기 ↔ 양식을 바꾸면 누른 버튼이 사라진다. 바뀐 화면이 그려진 직후 한 번, 포커스가 body에 있을 때만(navFocus.focusIfLost)
+  // 고쳐 쓰기 → 결정 칸, 저장·고치기 취소·초안으로 되돌리기·AI 초안 도착 → 초안 결정 문장, 미루기·반려 → 지금 상태 줄로 옮긴다.
   const previewHeading = useRef<HTMLHeadingElement>(null);
-  const focusAfter = useRef<"edit" | "read" | null>(null);
+  // 옮길 곳 요청(순번)과 이미 옮긴 순번. 요청은 동작 뒤(이벤트·명령 응답 뒤)에 두고, 맞는 화면이 그려진 커밋의 효과에서 한 번 쓴다.
+  const [focusReq, setFocusReq] = useState<{ want: "edit" | "read" | "next"; seq: number } | null>(() => (focusStatement ? { want: "read", seq: 1 } : null));
+  const focusDone = useRef(0);
+  const askFocus = (want: "edit" | "read" | "next") => setFocusReq((r) => ({ want, seq: (r?.seq ?? 0) + 1 }));
+  // 초안이 온 커밋과 "요청했다" 표시가 다른 커밋이면 그려진 뒤에 focusStatement가 켜진다(렌더 중 상태 조정, 한 번).
+  const [statementFocusSeen, setStatementFocusSeen] = useState(focusStatement);
+  if (focusStatement && !statementFocusSeen) {
+    setStatementFocusSeen(true);
+    setFocusReq((r) => ({ want: "read", seq: (r?.seq ?? 0) + 1 }));
+  }
   // 다시 쓰기 시작하면 앞선 성공 줄("저장했습니다.")은 지운다(닫기 버튼이 없는 한 줄이라 여기서 지운다).
-  const openEdit = () => { focusAfter.current = "edit"; setNotice(null); setEditing(true); };
-  const openWrite = () => { focusAfter.current = "edit"; setNotice(null); setWriteOpen(true); };
-  const cancelEdit = () => { focusAfter.current = "read"; setForm(base); setRemoteChanged(false); setEditing(false); };
+  const openEdit = () => { askFocus("edit"); setNotice(null); setEditing(true); };
+  const openWrite = () => { askFocus("edit"); setNotice(null); setWriteOpen(true); };
+  const cancelEdit = () => { askFocus("read"); setForm(base); setRemoteChanged(false); setEditing(false); };
   useEffect(() => {
-    const want = focusAfter.current;
-    if (!want || (want === "edit") === preview) return;
-    focusAfter.current = null;
-    const active = document.activeElement;
-    if (active && active !== document.body) return;
-    if (want === "edit") document.getElementById(statementId)?.focus();
-    else previewHeading.current?.focus();
+    if (!focusReq || focusDone.current === focusReq.seq) return;
+    const want = focusReq.want;
+    if ((want === "read") !== preview) return;
+    focusDone.current = focusReq.seq;
+    const target = want === "edit" ? document.getElementById(statementId) : want === "next" ? document.getElementById(nextId) : previewHeading.current;
+    focusIfLost(target, { scroll: true });
   });
 
   // 맨 위 한 줄: 지금 상태 + 다음 행동
@@ -344,7 +363,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
 
   return (
     <div className={styles.editor}>
-      <NextAction tone="human" status={next.status} detail={next.detail} action={next.action} />
+      <NextAction id={nextId} tone="human" status={next.status} detail={next.detail} action={next.action} />
       {run ? <RunStatus run={run} onRetry={canAskDraft ? () => void requestDraft() : undefined} retrying={busy === "draft"} /> : null}
 
       {decision?.evidenceChanged ? (
