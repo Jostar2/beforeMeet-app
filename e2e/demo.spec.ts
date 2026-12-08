@@ -10,7 +10,7 @@ const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" }
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
 const SYNTHETIC_ANSWERS = SCENARIO.agenda[0].cases[0].answers.map((a) => a.answer);
 const SYNTHETIC_NAMES = SCENARIO.synthetic.map((p) => p.name);
-const DEMO_UNSUPPORTED = /안건 추가|참석자 추가|회의 JSON 내보내기|사례 직접 추가|입장 후보 뽑기|자료에서 추출|파일 선택|링크 재발급|판례 연결/;
+const DEMO_UNSUPPORTED = /안건 추가|참석자 추가|회의 백업 받기|사례 직접 추가|입장 후보 뽑기|자료에서 추출|파일 선택|링크 재발급|판례 연결/;
 
 /** 이 페이지가 받은 /api/* 응답 본문을 모은다(공개 전 합성 답이 응답에도 없는지 보려고). */
 function collectApi(page: Page): string[] {

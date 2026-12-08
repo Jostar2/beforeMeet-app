@@ -11,7 +11,7 @@ import type { MeetingView } from "@/domain/view-types";
 import { errorMessage, exportMeetingJson } from "../api";
 import { downloadText } from "../casebook/access";
 import { formatDateTime, formatRefreshedAgo, headPhase } from "../format";
-import { FRAME_TEXT } from "../labels";
+import { BACKUP_TEXT, FRAME_TEXT } from "../labels";
 import { Alert } from "../kit/Alert";
 import { Label } from "../kit/Label";
 import { Meta } from "../kit/Meta";
@@ -90,7 +90,7 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
         ...(view.demo ? [] : [
           { label: "안건 추가", onSelect: () => navigate("overview", INTENT_ADD_AGENDA) },
           { label: "참석자 추가", onSelect: () => navigate("overview", INTENT_ADD_PERSON) },
-          { label: "회의 JSON 내보내기", icon: <Download size={14} />, onSelect: () => void handleExportJson(), hint: "공유 산출물만 담아 복원용 파일로 저장합니다" },
+          { label: BACKUP_TEXT.meetingExport, icon: <Download size={14} />, onSelect: () => void handleExportJson(), hint: "공유 산출물만 담아 복원용 파일로 저장합니다" },
         ]),
       ]
       : [{ label: OWN_LINK_BUTTON, onSelect: () => setRotating(true), hint: "여는 사람이 가진 사본은 열리지 않게 됩니다" }]),

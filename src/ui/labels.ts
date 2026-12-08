@@ -359,6 +359,18 @@ export const TAB_ORDER: readonly Todo["tab"][] = ["overview", "stance", "cases",
 /** /new 역할 제안 칩. 역할 목록은 고정이 아니며 자유 입력이다. */
 export const ROLE_SUGGESTIONS: readonly string[] = ["디자인", "퍼블리셔", "기획", "백엔드", "프론트", "PM", "PO", "PL", "인프라", "QA"];
 
+/** 백업·판례 파일 이름(E4 4차): 파일 형식(JSON) 대신 무엇을 받고 가져오는지로 부른다. */
+export const BACKUP_TEXT = {
+  /** 머리 ⋯ "회의 동작": 공유 산출물만 담은 복원용 파일 */
+  meetingExport: "회의 백업 받기",
+  /** 판례 상세 "내보내기": 다른 판례집에서 "판례 가져오기"로 넣는 파일 */
+  precedentExport: "판례 파일 받기",
+  /** 판례집 머리 */
+  precedentImport: "판례 가져오기",
+  precedentPick: "판례 파일 선택",
+  precedentBadFile: "올바른 판례 파일이 아닙니다.",
+} as const;
+
 /** 작업공간 틀(E4 2차): 머리 안내와 상태 4종(빈·불러오는 중·실패·완료)의 공통 문구. ui-rules 11절. */
 export const FRAME_TEXT = {
   /** AI 기본법 제31조 안내(머리 메타 한 줄) */
