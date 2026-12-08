@@ -8,7 +8,7 @@ import { DEMO_TEXT, LOCK_TEXT, STANCE_CARD_TEXT } from "../labels";
 import { useHidePrivate } from "../store";
 import { useFocusTarget } from "./overview/hooks";
 import { useExtraction } from "./stance/ArtifactPanel";
-import { OthersCards } from "./stance/OthersCards";
+import { OthersCards, roleRowIsNarrow } from "./stance/OthersCards";
 import { PrepSteps, PrivateWork } from "./stance/PrepSteps";
 import { ResponsePanel } from "./stance/ResponsePanel";
 import { SharedStance } from "./stance/SharedStance";
@@ -53,7 +53,9 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
   const done = view.myResponses.filter((r) => r.state === "submitted").length;
   const remaining = view.agenda.length - done;
   const legacyComplete = view.me.submitted && done < view.agenda.length;
-  const onSubmitted = () => setJustSubmitted((n) => n + 1);
+  // 제출 직후 다른 사람의 입장 목록을 펼칠지: 역할 카드 줄이 한 열(앞 1장만 보임)이면 펼친다. 누른 순간 잰다(OthersCards).
+  const [expandOthers, setExpandOthers] = useState(false);
+  const onSubmitted = () => { setExpandOthers(roleRowIsNarrow()); setJustSubmitted((n) => n + 1); };
   // 제출 직후(누른 제출 버튼과 확인 창이 사라짐): 포커스·스크롤 대상은 탭 머리(역할 카드 줄). 머리 문장, 방금 열린 역할 카드,
   // 체험 안내의 다음 버튼이 한 화면에 남게, 안내(없으면 탭 머리) 위끝이 맨 위 띠 아래로 가려졌을 때만 그만큼 올린다.
   // 제출이 그려진 커밋의 layout effect에서 한 번(그려지기 전이라 튐이 보이지 않는다). 포커스는 잃었을 때만, 스크롤 없이.
@@ -101,9 +103,9 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
   return (
     <div className={styles.page}>
     {/* 탭 머리(StageLead) 큰 문장 하나 + 다음 행동 1개, 그 아래 역할 카드 줄(누가 냈는지, 남의 내용은 내가 낸 뒤에만).
-        낸 뒤에는 "준비를 마쳤습니다"가 큰 문장 위에 붙고 다음 행동 자리 id가 stance-share다. */}
+        낸 뒤에는 다음 행동 자리 id가 stance-share다. 낸 뒤의 큰 문장(모두 냈습니다 · 낸 사람의 입장이 보입니다 · 아직 나만 냈습니다)이
+        모두 내가 냈다는 사실을 담아 "준비를 마쳤습니다" 줄은 두지 않는다(E4 4차 검토 L7). */}
     <StanceRoles view={view} action={leadAction}
-      eyebrow={view.me.submitted ? STANCE_CARD_TEXT.done : undefined}
       description={leadDescription}
       leadId={view.me.submitted ? "stance-share" : undefined} />
     <div className={styles.layout}>
@@ -144,7 +146,7 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
 
         {view.me.submitted ? (
           <>
-            <OthersCards view={view} send={send} />
+            <OthersCards view={view} send={send} expandSignal={justSubmitted} expand={expandOthers} />
             {view.myCards.length > 0 ? <Collapsible title="공유한 입장 카드" summary={`${view.myCards.length}개`}><SharedStance view={view} send={send} onSubmitted={onSubmitted} /></Collapsible> : null}
             {demo ? null : <PrivateWork view={view} token={token} send={send} ex={ex} />}
           </>

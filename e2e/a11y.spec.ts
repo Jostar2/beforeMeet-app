@@ -159,7 +159,8 @@ for (const stage of STAGES) {
       // 씨앗이 그 단계까지 갔는지 화면으로 확인(빈 화면을 검사하고 통과하지 않게).
       await page.goto(`${who.link}?tab=stance`);
       if (stage === "created") await expect(page.getByRole("heading", { name: "각자 입장을 비공개로 냅니다" })).toBeVisible();
-      else await expect(page.locator("#stance-share").getByText("준비를 마쳤습니다")).toBeVisible();
+      // 낸 뒤 탭 머리(#stance-share)의 큰 문장은 낸 상태 셋 중 하나("준비를 마쳤습니다" 줄은 E4 4차에 뺐다)
+      else await expect(page.locator("#stance-share").getByRole("heading", { level: 2 })).toHaveText(/^(모두 냈습니다|낸 사람의 입장이 보입니다|아직 나만 냈습니다)/);
       if (stage !== "created") {
         await page.goto(`${who.link}?tab=cases`);
         const revealed = STAGES.indexOf(stage) >= STAGES.indexOf("revealed");

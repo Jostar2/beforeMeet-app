@@ -19,6 +19,22 @@ import { sortCards } from "./MyCard";
 import styles from "./Stance.module.css";
 
 const PREVIEW = 2;
+/** 줄 폭 420px 미만(한 열)에서는 카드마다 앞 1장만 보인다(Stance.module.css 컨테이너 규칙). */
+const PREVIEW_NARROW = 1;
+
+/**
+ * 남의 카드 바닥 "외 n장은 아래": 실제로 숨긴 수와 맞춘다(E4 4차 검토 M1). 넓은 줄은 앞 2장, 좁은 줄(420px 미만)은 앞 1장을 보이므로
+ * 두 문장을 두고 줄 폭에 맞는 하나만 보인다(같은 컨테이너 규칙). 숨긴 것이 없으면 그 폭에서는 아무것도 보이지 않는다.
+ */
+function moreFooter(count: number): ReactNode {
+  if (count <= PREVIEW_NARROW) return undefined;
+  return (
+    <>
+      {count > PREVIEW ? <span className={styles.moreWide}>{STANCE_CARD_TEXT.othersMore(count - PREVIEW)}</span> : null}
+      <span className={styles.moreNarrow}>{STANCE_CARD_TEXT.othersMore(count - PREVIEW_NARROW)}</span>
+    </>
+  );
+}
 
 function CardPreview({ cards }: { cards: StanceCard[] }) {
   return (
@@ -102,7 +118,7 @@ export function StanceRoles({ view, eyebrow, description, action, leadId }: Stan
           // 내가 낸 뒤인데 카드가 없으면 숨긴 것이 아니라 공유한 카드가 없다(모두 철회): 잠김이 아니라 사실대로.
           if (cards.length === 0) return submitted ? <RoleCard key={id} {...base} state="pending" footer={STANCE_CARD_TEXT.othersNone} /> : <RoleCard key={id} {...base} state="locked" />;
           return (
-            <RoleCard key={id} {...base} state="revealed" unveil={unveil === "playing"} footer={cards.length > PREVIEW ? STANCE_CARD_TEXT.othersMore(cards.length - PREVIEW) : undefined}>
+            <RoleCard key={id} {...base} state="revealed" unveil={unveil === "playing"} footer={moreFooter(cards.length)}>
               <CardPreview cards={cards.slice(0, PREVIEW)} />
             </RoleCard>
           );

@@ -119,7 +119,7 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
       </div>
       {view.agenda.map((a, i) => (
         <AgendaBoard key={a.id} view={view} token={token} send={send} navigate={navigate} agenda={a} index={i} step={stepOf(a.id)}
-          isTop={top.agendaId === a.id} runs={runs} isOpen={isOpen} setOpen={setOpen} onDialog={openDialog} onNotice={setNotice} />
+          isTop={top.agendaId === a.id} headText={next.status} runs={runs} isOpen={isOpen} setOpen={setOpen} onDialog={openDialog} onNotice={setNotice} />
       ))}
       {/* 체험 회의에는 목적 이해 비교에 재생할 결과가 없다(만든 0개). 그리지 않는다. */}
       {org && !view.demo ? <GoalComparison view={view} token={token} send={send} navigate={navigate} /> : null}
@@ -165,8 +165,9 @@ function topAction({ view, top, runs, token, navigate, answering, onAnswer, onOp
     case "triage":
       return { status: CASES_LEAD_TEXT.candidates(where, step.candidates), detail: withQuestion(), tone: "default", action: <TriageLink token={token} navigate={navigate} />, goes: "triage" };
     case "wait":
-      // 공개 조건 문장은 잠긴 사례가 있는 안건 위에 한 번 둔다(AgendaBoard).
-      return { status: LOCK_TEXT.waiting(step.open), tone: "done" };
+      // 기다리는 동안 사례 탭에 공개 조건 한 문장을 둔다(E4 4차 검토 M2: 공개 조건 문단을 뺀 뒤 이 상태에 조건이 하나도 없었다).
+      // 같은 큰 문장을 안건 줄에서 다시 쓰지 않는다(AgendaBoard headText).
+      return { status: LOCK_TEXT.waiting(step.open), detail: LOCK_TEXT.waitCondition, tone: "done" };
     case "done": {
       // 갈린 사례 수(서버·AI가 준 갈린 지점이 걸린 사례)
       const diverged = view.cases.filter((c) => c.status === "revealed" && caseSplits(view, c.id).length > 0).length;
