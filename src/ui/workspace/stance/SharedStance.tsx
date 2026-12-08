@@ -150,7 +150,8 @@ function SubmitBar({ view, send, onSubmitted }: Pick<TabProps, "view" | "send"> 
         <ol className={styles.preview}>
           {sharing.map((c) => (
             <li key={c.id}>
-              <span className={styles.previewMeta}>{agendaShort(c.agendaId, view.agenda, "안건")} · {CARD_KIND_LABEL[c.kind]}</span>
+              {/* 안건 없는 카드(목적 이해)는 안건 자리와 종류가 같은 말이라 종류만 쓴다 */}
+              <span className={styles.previewMeta}>{c.agendaId === null ? CARD_KIND_LABEL[c.kind] : `${agendaShort(c.agendaId, view.agenda, "안건")} · ${CARD_KIND_LABEL[c.kind]}`}</span>
               <span className={styles.previewText}>{c.text}</span>
             </li>
           ))}

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
+import { DoneNote } from "../../kit/DoneNote";
 import { Collapsible } from "../../kit/Collapsible";
 import { Dialog } from "../../kit/Dialog";
 import { Checkbox } from "../../kit/Field";
@@ -20,9 +21,11 @@ import { CaseEditor } from "./CaseEditor";
 import { caseCardsId, OpenRoles } from "./CaseRoles";
 import styles from "./cases.module.css";
 import { useAction } from "./hooks";
-import { answerColumns, caseLockEntries, caseSplits, clip, firstCaseNeedingMe, personLabel, personOf, splitSummaryLine, submittedCount } from "./model";
+import { answerColumns, caseLockEntries, caseSplits, clip, firstCaseNeedingMe, personLabel, personOf, splitSummaryParts, submittedCount } from "./model";
 import { settleUnveil, startUnveil, type Unveil } from "./unveil";
+import { isEditableTarget, watchScrollInput, type ScrollInput, type ScrollWatch } from "../navFocus";
 import { Note } from "./Note";
+import { noticeStage, useStageNotice } from "../stageNotice";
 import { RevealedAnswers } from "./RevealedAnswers";
 import { LockDots } from "./LockBoard";
 import { notTargetReason, unsubmittedParticipants } from "../lock";
@@ -59,24 +62,48 @@ function addRoom(tab: HTMLElement, px: number) {
 }
 
 /**
- * "답 제출"을 누른 뒤 응답을 기다리는 동안 사용자가 스크롤했는지. 누를 때 스크롤 위치를 기억하고 스크롤 이벤트 하나를 듣다가
- * 공개가 그려진 커밋(또는 공개되지 않고 끝남)에서 뗀다. 공개 커밋 자체가 일으키는 스크롤(문서가 줄어 맨 아래에서 멈춤)은
- * 이벤트가 그 커밋 뒤에 오므로 세지 않는다.
+ * "답 제출"을 누른 뒤 응답을 기다리는 동안 사람이 스크롤했는지. 스크롤 이벤트가 아니라 사람의 스크롤 입력(휠·터치 끌기·스크롤 키·
+ * 누른 채 움직인 스크롤바)을 듣다가, 공개가 그려진 커밋(또는 공개되지 않고 끝남)에서 뗀다.
+ * 스크롤 이벤트로 재면 기다리는 동안 버튼의 처리 중 모양 등으로 문서 길이가 바뀌어 브라우저가 옮긴 몇 px(맨 아래에서 멈춤·스크롤 고정)도
+ * 사람이 옮긴 것으로 잘못 세어 공개 자리 보정을 빼먹었다(느린 기기·CI에서 가끔, E4 3차).
  */
 function useScrollMoved() {
-  const state = useRef<{ y: number; moved: boolean; onScroll: () => void } | null>(null);
+  const state = useRef<{ watch: ScrollWatch; off: () => void } | null>(null);
   const stopWatchingScroll = useCallback((): boolean => {
     const s = state.current;
     state.current = null;
     if (!s) return false;
-    window.removeEventListener("scroll", s.onScroll);
-    return s.moved;
+    s.off();
+    return s.watch.moved;
   }, []);
   const watchScroll = useCallback(() => {
     stopWatchingScroll();
-    const s = { y: window.scrollY, moved: false, onScroll: () => { if (Math.abs(window.scrollY - s.y) > 1) s.moved = true; } };
+    const s = { watch: { moved: false, pressed: false } as ScrollWatch, off: () => {} };
+    const feed = (e: ScrollInput) => { s.watch = watchScrollInput(s.watch, e); };
+    const onWheel = () => feed({ kind: "wheel" });
+    const onTouch = () => feed({ kind: "touchmove" });
+    const onKey = (e: KeyboardEvent) => feed({ kind: "key", key: e.key, editable: isEditableTarget(e.target) });
+    const onDown = () => feed({ kind: "pointerdown" });
+    const onUp = () => feed({ kind: "pointerup" });
+    const onScroll = () => feed({ kind: "scroll" });
+    const passive = { passive: true, capture: true } as const;
+    window.addEventListener("wheel", onWheel, passive);
+    window.addEventListener("touchmove", onTouch, passive);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onUp, true);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    s.off = () => {
+      window.removeEventListener("wheel", onWheel, passive);
+      window.removeEventListener("touchmove", onTouch, passive);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onUp, true);
+      window.removeEventListener("scroll", onScroll);
+    };
     state.current = s;
-    window.addEventListener("scroll", s.onScroll, { passive: true });
   }, [stopWatchingScroll]);
   useEffect(() => () => { stopWatchingScroll(); }, [stopWatchingScroll]);
   return { watchScroll, stopWatchingScroll };
@@ -110,7 +137,8 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const org = view.me.isOrganizer;
   const me = view.me.participantId;
   const [editing, setEditing] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  // 성공 알림: 결과 자리(이 행)에 DoneNote 한 줄, 둘 때의 회의 단계가 바뀌면 그리지 않는다(E4 3차 지시 7.1의 4)
+  const [notice, setNotice] = useStageNotice(noticeStage(view));
   const action = useAction();
   const headingId = useId();
   const isTarget = c.answerTargets.includes(me);
@@ -178,7 +206,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
 
   const lock = c.status === "open" ? caseLockEntries(view, c) : [];
   const splits = c.status === "revealed" ? caseSplits(view, c.id) : [];
-  const splitLine = splitSummaryLine(splits);
+  const split = splitSummaryParts(splits);
   const meta = [
     open ? null : clip(c.scenario, 32), // 펼치면 상황 전문이 본문에 있다
     c.status === "open" ? <span key="lock"><LockDots entries={lock} />제출 {formatRatio(progress.done, progress.total)}</span> : null,
@@ -211,9 +239,10 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
           <span className={styles.rowTitle} id={headingId}>
             <span className={styles.rowQuestion}><span className="sr-only">사례 {index + 1}. </span>{c.question}</span>
             <Meta as="span" items={meta} className={styles.rowMeta} />
-            {/* 접힌 행에서도 무엇이 갈렸는지 먼저 읽히게: 갈린 지점 수와 첫 요지 한 줄(서버·AI가 준 값) */}
-            {/* 펼치면 요지 목록이 바로 아래에 있어 화면에서는 숨긴다(같은 문장을 두 번 보이지 않는다). 행 이름은 접힘·펼침에서 같게 둔다. */}
-            {splitLine ? <span className={open ? "sr-only" : styles.rowSplitLine}>{splitLine}</span> : null}
+            {/* 접힌 행의 코랄 요약은 수만("갈림 후보 3", E4 3차 진단 4번). 첫 요지 문장까지 든 한 줄은 행 이름(보조기기)에만 두어
+                접힘·펼침에서 같게 둔다. 펼치면 요지 목록이 바로 아래에 있어 수도 숨긴다. */}
+            {split && !open ? <span className={styles.rowSplitLine} aria-hidden="true">{split.count}</span> : null}
+            {split ? <span className="sr-only">{split.count} · {split.summary}</span> : null}
           </span>
         }
         actions={right ?? undefined}>
@@ -235,7 +264,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
           ) : null}
           {c.status === "revealed" ? <RevealedAnswers view={view} c={c} titleHidden ownCitations cardsId={cardsId} groupId={answersId} unveil={unveil} onUnveilEnd={() => setUnveil("done")} /> : null}
 
-          <div aria-live="polite">{notice ? <Note tone="success" onDismiss={() => setNotice(null)}>{notice}</Note> : null}</div>
+          <div aria-live="polite">{notice ? <DoneNote>{notice}</DoneNote> : null}</div>
           {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
 
           {editing ? (
@@ -247,7 +276,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
             // 상황 전문·판별 이유는 카드 줄 아래 한 덩어리(초안은 카드 줄이 없어 맨 위).
             <dl className={[styles.facts, c.status === "draft" ? "" : styles.factsAfter].filter(Boolean).join(" ")}>
               <div className={styles.fact}><dt>상황</dt><dd>{c.scenario}</dd></div>
-              {c.rationale ? <div className={styles.fact}><dt>판별 이유</dt><dd className={styles.reason}>{c.rationale}</dd></div> : null}
+              {c.rationale ? <div className={styles.fact}><dt>판별 이유</dt><dd className={styles.rationale}>{c.rationale}</dd></div> : null}
             </dl>
           )}
           {!c.discriminating && org && c.status === "draft" ? <p className={styles.muted}>판별력 낮음: 역할마다 답이 비슷하게 나올 수 있습니다. 상황을 더 구체적으로 고치거나 지우세요.</p> : null}

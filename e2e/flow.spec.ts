@@ -303,9 +303,31 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(panel.getByText("안건 1 · 아직 사례가 없습니다", { exact: true })).toBeVisible();
     await panel.getByRole("button", { name: "AI로 사례 만들기" }).first().click();
     await confirmAiRun(pm.page);
-    await expect(board.getByText("사례 만들기 완료")).toBeVisible({ timeout: 20_000 });
+    // 끝난 실행은 결과(사례 목록)가 보이면 따로 줄을 두지 않고 목록 머리 줄에 합친다. 끝났다는 것은 안건마다 늘 있는 낭독 자리가 읽는다.
+    await expect(board.locator("[aria-live]").filter({ hasText: "사례 만들기 완료" })).toHaveText(/^사례 만들기 완료 · 만든 2개/, { timeout: 20_000 });
     await expect(board.getByRole("list", { name: "안건 1의 사례" }).getByRole("listitem")).toHaveCount(2);
+    await expect(board.getByText(/^사례 2개 · 모두 초안/)).toBeVisible();
+    await expect(board.getByRole("status").filter({ hasText: "사례 만들기 완료" }), "결과가 보이면 완료 줄은 따로 없다").toHaveCount(0);
     await expect(board.getByText("판별력 낮음").first()).toBeVisible();
+
+    // 만든 0개(근거 검증이 모두 버림)는 결과가 화면에 없으므로 완료 줄을 그대로 둔다(누른 사람에게 무반응으로 보이지 않게).
+    // 서버에 명령을 보내지 않고 응답만 꾸민다: 결정권자 없는 안건의 "AI로 사례 만들기"에 그 안건의 0개 실행이 실린 지금 뷰를 돌려준다.
+    const other = agendaBoard(pm.page, AGENDA_UNOWNED);
+    await pm.page.route("**/api/command", async (route) => {
+      const body = route.request().postDataJSON() as { type?: string; agendaId?: string } | null;
+      if (body?.type !== "generate-cases") return route.fallback();
+      const res = await pm.page.request.get(new URL("/api/view", route.request().url()).href, { headers: { authorization: route.request().headers()["authorization"] ?? "" } });
+      const { view } = await res.json() as { view: { runs: Record<string, unknown>[] } };
+      const base = view.runs.find((r) => r.stage === "cases" && r.status === "succeeded")!;
+      view.runs.push({ ...base, id: "run_e2e_zero", targetId: body.agendaId, created: 0, dropped: 2, skipped: 0, staleInput: false });
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, result: { runId: "run_e2e_zero" }, view }) });
+    });
+    await other.getByRole("button", { name: "AI로 사례 만들기" }).click();
+    await confirmAiRun(pm.page);
+    const zeroLine = other.getByRole("status").filter({ hasText: "사례 만들기 완료" });
+    await expect(zeroLine).toContainText("만든 0개 · 근거 검증에서 버린 2개");
+    expect((await zeroLine.boundingBox())?.height ?? 0, "만든 0개의 완료 줄은 화면에 보인다(보조기기 전용 글자가 아니다)").toBeGreaterThan(8);
+    await pm.page.unroute("**/api/command");
 
     const cases = board.getByRole("list", { name: "안건 1의 사례" });
     for (let i = 0; i < 2; i++) {
@@ -390,12 +412,16 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(lead).not.toContainText(AGENDA_OWNED);
     await panel.getByRole("button", { name: "AI로 갈린 지점 찾기" }).first().click();
     await confirmAiRun(pm.page);
-    await expect(board.getByText("갈린 지점 찾기 완료")).toBeVisible({ timeout: 20_000 });
+    // 찾은 결과(요지·"갈림 후보")가 사례 행에 보이면 완료 줄은 따로 없고, 끝났다는 것은 안건의 낭독 자리가 읽는다.
+    await expect(board.locator("[aria-live]").filter({ hasText: "갈린 지점 찾기 완료" })).toHaveText(/^갈린 지점 찾기 완료 · 만든 [1-9]\d*개/, { timeout: 20_000 });
+    await expect(board.getByRole("status").filter({ hasText: "갈린 지점 찾기 완료" }), "결과가 보이면 완료 줄은 따로 없다").toHaveCount(0);
     // 수락 전: 여는 사람의 사례 탭 요지는 모두 "갈림 후보"(1440·390). 참석자에게는 후보가 오지 않는다(요지·"갈림 후보" 없음).
     await expectSplitMarks(pm.page, "갈림 후보");
     await refresh(design.page);
     await openTab(design.page, "사례");
     await expect(agendaBoard(design.page, AGENDA_OWNED).getByText("사례 2개 · 모두 공개됨", { exact: true })).toBeVisible();
+    // 참석자에게는 분류 전 후보가 오지 않는다(비교 실행 기록은 온다): 후보가 분류를 기다리는데 "갈린 지점 없이 비교를 마쳤습니다"라고 하지 않는다.
+    await expect(design.page.locator("#cases-lead").getByRole("heading", { level: 2 })).toHaveText("지금 할 일이 없습니다");
     await expect(design.page.getByText(/갈림 후보|갈린 지점 \d+ · /)).toHaveCount(0);
     await panel.getByRole("link", { name: "분류함으로 가기" }).first().click();
     await expect(pm.page.getByRole("tab", { name: /^분류함/ })).toHaveAttribute("aria-selected", "true");

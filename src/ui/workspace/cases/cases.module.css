@@ -1,9 +1,11 @@
-/* 사례 탭(ui-rules 1·4·8절). 안건마다 h2 → 상태 한 줄(NextAction) → 사례 목록(테두리 1개 + 행 구분선) → 접힌 입장 카드.
-   글자: 메타 12 · 본문·행 제목 14 · 안건 h2 20/700. 목록 안의 면은 공개 전 상태판·갈린 지점 요지 1단까지(깊이 2). */
-.tab { display: grid; gap: var(--space-5); min-width: 0; }
+/* 사례 탭(ui-rules 1·4·8절). 탭 머리(StageLead) 아래 안건마다 h2 → (다른 안건의 할 일) 상태 한 줄 → 사례 목록(테두리 1개 + 행 구분선)
+   → 접힌 입장 카드. 안건이 하나이고 사례가 있으면 h2는 사례 목록 상자의 머리 줄(16/600)로 들어간다(E4 3차).
+   글자: 메타 12 · 본문·행 제목·안내 문장 14 · 사례 질문·목록 머리 질문 16/600 · 안건 h2 20/700. 목록 안의 면은 공개 전 상태판·갈린 지점 요지 1단까지(깊이 2). */
+/* 간격 두 값(E4 3차 진단 8번의 3): 묶음 사이 --ws-section-gap(32, 탭 머리 → 안건), 묶음 안 --ws-block-gap(16) */
+.tab { display: grid; gap: var(--ws-section-gap); min-width: 0; }
 
 /* 안건 */
-.agenda { display: grid; gap: var(--space-3); min-width: 0; scroll-margin-top: var(--space-4); }
+.agenda { display: grid; gap: var(--ws-block-gap); min-width: 0; scroll-margin-top: var(--space-4); }
 .agenda:focus { outline: none; }
 .agenda:focus-visible { outline: var(--focus); outline-offset: 4px; border-radius: var(--radius); }
 .agendaHead { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; }
@@ -29,7 +31,7 @@
 .collapse > div > h3 > button[aria-expanded] > svg { margin-top: 3px; }
 .collapse > div > h3 > button[aria-expanded] > span:first-of-type { flex: 1 1 auto; min-width: 0; }
 .rowTitle { display: grid; min-width: 0; }
-/* 사례 질문이 사례 안에서 가장 큰 글자(16/24·600). 안건 질문(h2 20/700) 아래 단계. */
+/* 사례 질문이 사례 안에서 가장 큰 글자(16/24·600). 안건 질문(h2 20/700, 안건이 하나면 목록 머리 줄 16/600) 아래 단계. */
 .rowQuestion { font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); }
 /* Meta .meta(줄 높이 20) 위에 덮는다: 두 클래스를 겹쳐 특정도로 이긴다(CSS가 실리는 순서에 기대지 않는다). */
 .rowMeta.rowMeta { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); }
@@ -47,7 +49,8 @@
 .section { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--line-subtle); }
 .sectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 28px; }
 .sectionTitle { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
-.muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+/* 안내 문장은 14px(12px은 메타·칸 이름만, E4 3차 진단 8번의 1) */
+.muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .spacer { flex: 1 1 auto; }
 
@@ -129,3 +132,27 @@
 /* 공개 순간 자리를 맞춘 뒤 카드 안의 높이 변화(글꼴을 받은 뒤 8줄 접기를 다시 재는 등)로 브라우저 스크롤 고정(scroll anchoring)이
    카드 안 줄을 붙잡아 화면을 밀지 않게, 답 묶음은 고정 기준에서 뺀다(E4 3차) */
 .answers.answers { overflow-anchor: none; }
+/* 안건이 하나일 때 사례 목록 상자의 머리 줄: "안건 1 · 질문"(16/600) + 메타 한 줄, 오른쪽 "사례 n개"와 도구(E4 3차 진단 8번의 2) */
+/* 좁으면 오른쪽(사례 수·도구)이 질문 아래 줄로 내려간다(질문이 낱말마다 꺾이지 않게) */
+.boxHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); width: 100%; min-width: 0; }
+.boxTitle { display: grid; gap: 2px; flex: 1 1 24rem; min-width: 0; }
+.boxQuestion { font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.boxNo { color: var(--muted); font-weight: var(--weight-strong); }
+.boxSide { display: inline-flex; flex: 0 1 auto; align-items: center; gap: var(--space-2); margin-left: auto; min-width: 0; }
+.boxTools { display: inline-flex; }
+/* 540px 이하(E4 3차 검토): 머리 줄을 질문 한 덩어리로 줄여 공개 직후 첫 답 카드가 첫 화면에 더 들게 한다.
+   사례 수·합성 표시는 질문 끝에 글자처럼 이어 붙고(마지막 줄에 자리가 남으면 같은 줄), ⋯는 오른쪽 위(질문 첫 줄이 그만큼 비켜 간다),
+   결정권자·되돌림 메타는 뺀다(개요 탭의 안건에 있다). */
+@media (max-width: 540px) {
+  .boxHead.boxHead { display: block; position: relative; }
+  .boxTitle.boxTitle { display: inline; }
+  .boxMeta.boxMeta { display: none; }
+  .boxQuestion.boxQuestion { display: inline; }
+  .boxHeadTools .boxQuestion::before { content: ""; float: right; width: 40px; height: 24px; }
+  .boxSide.boxSide { display: inline; margin-left: 0; }
+  .boxSide > .count { margin-left: var(--space-2); white-space: normal; }
+  /* ⋯(32)를 질문 첫 줄(24)의 가운데에: 위로 4 */
+  .boxTools.boxTools { position: absolute; top: -4px; right: 0; }
+}
+/* 판별 이유(문장)는 14px. 답 카드의 "이유 · …"는 카드 안 12px 그대로 */
+.rationale { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
