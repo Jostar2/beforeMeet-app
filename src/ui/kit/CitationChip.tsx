@@ -87,7 +87,7 @@ function Flags({ withdrawn, stale }: { withdrawn: boolean; stale: boolean }) {
 export interface OwnCitationsProps {
   /** 카드 주인(답한 사람) 자신의 카드 인용들. 모두 같은 사람(authorId)이고 볼 수 있는 것만 넘긴다. */
   citations: RefView[];
-  /** 보이는 글자: 하나면 "근거 카드 #3", 여럿이면 "근거 카드 2장" */
+  /** 보이는 글자: "근거 카드 n장"(하나여도 수로) */
   summary: string;
 }
 

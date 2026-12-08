@@ -35,7 +35,7 @@ export function DecisionTrail({ decision, people }: { decision: Decision; people
         {approved ? (
           <span>
             <span className={styles.trailWho}>{people.short(d.ownerId)} 승인</span>
-            {d.approvedAt ? <span className={styles.trailMeta}> · {formatDateTime(d.approvedAt)}</span> : null}
+            {d.approvedAt ? <span className={styles.trailMeta}> · <time dateTime={d.approvedAt}>{formatDateTime(d.approvedAt)}</time></span> : null}
             <span className={styles.trailMeta}> · 판 {d.approvedRevision ?? d.revision}</span>
           </span>
         ) : (

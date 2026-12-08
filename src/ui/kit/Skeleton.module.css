@@ -30,10 +30,13 @@
 /* 제목 줄 높이 32(제목 막대 25 + 위아래 3.5) */
 @media (min-width: 541px) { .workspace .wsHead .title { margin-block: 3.5px; } }
 @media (min-width: 1280px) { .workspace .goal { display: none; } }
+/* 체험 안내 자리(DemoGuide .guide): 탭 본문 8 → 한 줄 32 + 아래 8. 좁은 화면은 안내가 두 줄(44)이다. 탭 머리는 그 아래 8. */
+.wsGuide { display: flex; align-items: center; min-height: 32px; margin-top: var(--space-2); }
 /* 좁은 화면: 제목 24 → 상태·"회의 정보" 줄 32 → AI 안내 한 줄 18. 단계 줄은 받은 뒤처럼 없다. */
 @media (max-width: 540px) {
   .workspace { margin-top: -20px; }
   .wsHead { display: grid; gap: 0; }
   .workspace .title { height: 24px; }
   .workspace .label { height: 32px; line-height: 32px; }
+  .wsGuide { min-height: 44px; }
 }

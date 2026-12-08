@@ -2,7 +2,7 @@
 // 결정 탭. 담당: B3. 명세: docs/spec/screens.md "결정" (DACI, rfcbot, MADR)
 // 결정권자 판정·승인 조건은 서버가 정한다. 화면은 잠금 이유를 미리 보이고, 거부 문장을 그대로 보인다.
 // 화면 규칙: 본문 한 열(DocColumn) + 안건별 섹션(ui-rules 8절).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { uncoveredTargets } from "@/domain/decision-basis";
 import type { PrecedentListItem } from "@/domain/view-types";
 import { errorMessage, getCasebook } from "../api";
@@ -15,9 +15,10 @@ import { StageLead } from "../kit/StageLead";
 import { latestRun } from "../format";
 import { DECISION_TEXT } from "../labels";
 import { peopleOf, useFocusTarget } from "./brief/shared";
-import { AgendaDecision, type ConcernNoticeFor } from "./decisions/AgendaDecision";
+import { AgendaDecision, concernsId, type ConcernNoticeFor } from "./decisions/AgendaDecision";
 import { precedentCodeOf } from "./decisions/model";
 import { resolveFocusId } from "./lock";
+import { focusIfLost } from "./navFocus";
 import { noticeStage, useStageNotice } from "./stageNotice";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
@@ -28,9 +29,21 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
   // 이의 처리 성공 알림은 결정 탭 전체에 하나: 마지막으로 처리한 결정에만 그린다(한 화면에 같은 뜻의 성공 문장 하나, 브리프와 같은 계약).
   // 단계가 바뀌면 그리지 않는다(useStageNotice).
   const [concernNoticeState, setConcernNotice] = useStageNotice<{ key: string; text: string }>(noticeStage(view));
+  // 이의를 걸거나 해결·기각하면 누른 버튼(양식의 "이의 걸기", "해결", "사유 남기고 기각")이 사라진다. 성공을 둔 커밋에서 그 결정의
+  // 이의 영역으로 한 번 옮긴다(포커스를 잃었을 때만, 스크롤 없음: 결과는 누른 자리에 그려진다).
+  const concernFocus = useRef<string | null>(null);
   const concernNotice: ConcernNoticeFor = (key) => ({
     text: concernNoticeState?.key === key ? concernNoticeState.text : null,
-    set: (text) => setConcernNotice(text ? { key, text } : null),
+    set: (text) => {
+      if (text) concernFocus.current = key;
+      setConcernNotice(text ? { key, text } : null);
+    },
+  });
+  useEffect(() => {
+    const key = concernFocus.current;
+    if (!key) return;
+    concernFocus.current = null;
+    focusIfLost(document.getElementById(concernsId(key)));
   });
   const meId = view.me.participantId;
   const agenda = [...view.agenda].sort((a, b) => a.position - b.position);

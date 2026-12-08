@@ -106,6 +106,25 @@ export function searchWithTab(search: string, tab: WorkspaceTab): string {
 
 const activeIsBody = () => { const a = document.activeElement; return !a || a === document.body; };
 
+/**
+ * 한 자리 안의 동작(이의·상태 바꾸기·AI 초안 받기 등)으로 누른 버튼이 사라졌을 때 그 결과 자리로 한 번 옮긴다.
+ * 포커스를 잃었을 때(body)만 옮긴다(사람이 이미 옮긴 자리는 빼앗지 않는다). scroll이면 대상이 화면 밖일 때만 targetScroll 규칙으로
+ * 옮기고(전부 보이면 그대로), 아니면 스크롤하지 않는다. 포커스를 받지 못하는 요소면 tabindex=-1을 붙인다. 옮겼으면 true.
+ */
+export function focusIfLost(el: HTMLElement | null, { scroll = false }: { scroll?: boolean } = {}): boolean {
+  if (!el || !shouldFocusTarget(false, activeIsBody())) return false;
+  if (scroll) {
+    const inset = Number.parseFloat(getComputedStyle(el).getPropertyValue("--sticky-top")) || 0;
+    const r = el.getBoundingClientRect();
+    const how = targetScroll(r.top, r.bottom, inset, window.innerHeight);
+    if (how === "top") window.scrollBy({ top: r.top - inset });
+    else if (how === "into") el.scrollIntoView({ block: "center" });
+  }
+  if (!el.hasAttribute("tabindex") && el.tabIndex < 0) el.setAttribute("tabindex", "-1");
+  el.focus({ preventScroll: true });
+  return true;
+}
+
 export interface NavigationFocusOptions {
   /** false면 아직 보지 않는다(예: 제출 전 잠긴 탭). 준비된 뒤의 커밋은 "뒤의 커밋" 규칙을 따른다. */
   ready?: boolean;
