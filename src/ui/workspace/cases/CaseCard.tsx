@@ -15,7 +15,7 @@ import { Meta } from "../../kit/Meta";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { OriginTag } from "../../kit/OriginTag";
 import { formatRatio } from "../../format";
-import { CASE_OUTCOME_LABEL, CASE_STATUS_LABEL, LOCK_TEXT } from "../../labels";
+import { CASE_CARD_TEXT, CASE_OUTCOME_LABEL, CASE_STATUS_LABEL, LOCK_TEXT } from "../../labels";
 import type { TabProps } from "../types";
 import { CaseEditor } from "./CaseEditor";
 import { caseCardsId, OpenRoles } from "./CaseRoles";
@@ -114,7 +114,8 @@ export type CaseDialog = "open" | "reveal" | "delete";
 /** 사례 상태 Label 1개(초안 / 잠김 / 공개됨). 제출 수는 메타 줄에 글자로 쓴다. */
 export function CaseStatusBadge({ c }: { c: CaseView }) {
   if (c.status === "draft") return <Label>{CASE_STATUS_LABEL.draft}</Label>;
-  if (c.status === "open") return <Label tone="accent" title={LOCK_TEXT.stateTitle}>{CASE_STATUS_LABEL.open}</Label>;
+  // 잠김은 중립(E4 4차): 코랄은 주 버튼·갈림 표시에만. 공개 전 상태와 의견 갈림이 같은 색이면 뜻이 섞인다.
+  if (c.status === "open") return <Label title={LOCK_TEXT.stateTitle}>{CASE_STATUS_LABEL.open}</Label>;
   return <Label tone="success">{CASE_STATUS_LABEL.revealed}</Label>;
 }
 
@@ -335,7 +336,7 @@ export function CaseDialogs({ view, send, target, onClose, onDone }: CaseDialogs
   return (
     <>
       <OpenDialog view={view} open={target?.kind === "open"} pending={action.pending} error={target?.kind === "open" ? action.error : null} onCancel={cancel}
-        onConfirm={(targets) => c && act({ type: "open-case", caseId: c.id, answerTargets: targets }, "사례를 열었습니다. 답할 사람에게 '답할 사례'로 보입니다.", c.id)} />
+        onConfirm={(targets) => c && act({ type: "open-case", caseId: c.id, answerTargets: targets }, CASE_CARD_TEXT.opened, c.id)} />
       <Dialog open={target?.kind === "delete"} tone="danger" title="이 초안을 지울까요?" description="지운 초안은 되살릴 수 없습니다." confirmLabel="삭제" loading={action.pending}
         onCancel={cancel} onConfirm={() => c && act({ type: "delete-case", caseId: c.id }, "초안을 지웠습니다.", null)}>
         {action.error && target?.kind === "delete" ? <Alert tone="error">{action.error}</Alert> : null}

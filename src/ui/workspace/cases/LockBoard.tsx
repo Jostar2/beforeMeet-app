@@ -1,7 +1,7 @@
 // 공개 전 상태판: 잠긴 사례는 "누가 냈는지"와 수만 보인다. 내용은 서버 뷰에도 없다(answerTargets·answeredIds만 쓴다).
 // 수 "2/4"(핵심 수치 28/700) + 머리글자 원(낸 사람 채움 → 아직 테두리, 아래 이름 줄과 같은 순서) + 이름 줄.
 // 머리글자는 역할 첫 글자(없으면 이름 첫 글자). 역할 구분은 글자로 하고 색만으로 구분하지 않는다.
-// 공개 조건 문장은 상태판마다 반복하지 않고 그 영역(안건, 개요 섹션)에 한 번 둔다(LOCK_TEXT.caseCondition).
+// 공개 조건 문장은 상태판마다 반복하지 않고 개요의 공개 전 현황 섹션에 한 번 둔다(LOCK_TEXT.caseCondition. 사례 탭에는 두지 않는다, E4 4차).
 import { Lock } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { LOCK_TEXT } from "../../labels";
