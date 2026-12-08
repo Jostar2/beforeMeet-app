@@ -1,5 +1,5 @@
 "use client";
-// 개요 오른쪽 "회의 정보": 목적 전문(목표·비목표·성공 기준)을 칸 목록(PropertyPanel)으로. 기본은 접고(머리에 목적 한 줄이 있다),
+// 개요 오른쪽 "목적과 성공 기준": 목적 전문(목적·비목표·성공 기준)을 칸 목록(PropertyPanel)으로. 기본은 접고(머리 "회의 정보"에 목적 한 줄이 있다),
 // 펼치면 전문. 일시·여는 사람은 머리에만 둔다(ui-rules 7절).
 // 여는 사람 편집(update-meeting)은 머리 ⋯ 메뉴("회의 정보 고치기")로 연다.
 import { useId, useState, type FormEvent } from "react";
@@ -11,6 +11,7 @@ import { Collapsible } from "../../kit/Collapsible";
 import { TextArea, TextField } from "../../kit/Field";
 import { DateTimeField } from "../../kit/DateTimeField";
 import { PropertyField, PropertyPanel } from "../../kit/PropertyPanel";
+import { MEETING_PURPOSE_TEXT as T } from "../../labels";
 import { useAction } from "./hooks";
 import { INTENT_EDIT_MEETING } from "./intents";
 import styles from "./Overview.module.css";
@@ -23,14 +24,14 @@ export function MeetingInfo({ view, send, editing, onEditingChange }: Pick<TabPr
 }) {
   const m = view.meeting;
   const [open, setOpen] = useState(false);
-  const summary = [m.nonGoals ? "비목표" : null, m.successCriteria ? "성공 기준" : null].filter(Boolean);
   const isEditing = editing && view.me.isOrganizer;
   return (
     <Collapsible
       id="overview-meeting"
       level={2}
-      title="회의 정보"
-      summary={isEditing ? "고치는 중" : m.goal ? `목표${summary.length ? ` · ${summary.join(" · ")}` : ""}` : "목적 미정"}
+      title={T.title}
+      // 요약은 제목과 겹치는 칸 이름("목표 · 비목표 · 성공 기준")을 쓰지 않는다. 목적이 없으면 머리가 "목적 미정"을 늘 보인다.
+      summary={isEditing ? T.editing : undefined}
       open={open || isEditing}
       onOpenChange={(next) => { setOpen(next); if (!next && isEditing) onEditingChange(false); }}
     >
@@ -38,9 +39,9 @@ export function MeetingInfo({ view, send, editing, onEditingChange }: Pick<TabPr
         <MeetingForm view={view} send={send} onDone={() => onEditingChange(false)} />
       ) : (
         <PropertyPanel label="회의 목적">
-          <PropertyField name="목표" empty={NO_GOAL_RESULT}>{m.goal ? <span className={styles.prewrap}>{m.goal}</span> : null}</PropertyField>
-          <PropertyField name="비목표">{m.nonGoals ? <span className={styles.prewrap}>{m.nonGoals}</span> : null}</PropertyField>
-          <PropertyField name="성공 기준">{m.successCriteria ? <span className={styles.prewrap}>{m.successCriteria}</span> : null}</PropertyField>
+          <PropertyField name={T.goal} empty={NO_GOAL_RESULT}>{m.goal ? <span className={styles.prewrap}>{m.goal}</span> : null}</PropertyField>
+          <PropertyField name={T.nonGoals}>{m.nonGoals ? <span className={styles.prewrap}>{m.nonGoals}</span> : null}</PropertyField>
+          <PropertyField name={T.success}>{m.successCriteria ? <span className={styles.prewrap}>{m.successCriteria}</span> : null}</PropertyField>
         </PropertyPanel>
       )}
     </Collapsible>
@@ -86,10 +87,10 @@ function MeetingForm({ view, send, onDone }: Pick<TabProps, "view" | "send"> & {
         onChange={(e) => { setTitle(e.target.value); setErrors((x) => ({ ...x, title: undefined })); }} error={errors.title} />
       <DateTimeField id={`${id}-when`} label="일시" optional value={when} hint="서울 시각"
         onValueChange={(nextValue) => { setWhen(nextValue); setErrors((x) => ({ ...x, when: undefined })); }} error={errors.when} />
-      <TextArea label="목표" optional rows={2} maxLength={2000} value={goal} onChange={(e) => setGoal(e.target.value)}
+      <TextArea label={T.goal} optional rows={2} maxLength={2000} value={goal} onChange={(e) => setGoal(e.target.value)}
         hint={goal.trim() ? undefined : NO_GOAL_RESULT} />
-      <TextArea label="비목표" optional rows={2} maxLength={2000} value={nonGoals} onChange={(e) => setNonGoals(e.target.value)} />
-      <TextArea label="성공 기준" optional rows={2} maxLength={2000} value={success} onChange={(e) => setSuccess(e.target.value)} />
+      <TextArea label={T.nonGoals} optional rows={2} maxLength={2000} value={nonGoals} onChange={(e) => setNonGoals(e.target.value)} />
+      <TextArea label={T.success} optional rows={2} maxLength={2000} value={success} onChange={(e) => setSuccess(e.target.value)} />
       {action.error ? <Alert tone="error">{action.error}</Alert> : null}
       <div className={styles.formButtons}>
         <Button type="submit" variant="primary" loading={action.pending}>저장</Button>

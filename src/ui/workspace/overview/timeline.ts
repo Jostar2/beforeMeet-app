@@ -103,7 +103,19 @@ export function describeEvent(e: DomainEvent, view: Pick<MeetingView, "participa
     case "action.removed": return "후속 작업을 지웠습니다";
     case "action.accepted": return "후속 작업을 수락했습니다";
     case "action.reflected": return "후속 작업을 반영하고 링크를 남겼습니다";
-    default: return `기록: ${e.type}`;
+    case "response.created": return "직접 답변을 저장했습니다";
+    case "response.updated": return "직접 답변을 고쳤습니다";
+    case "response.submitted": return "직접 답변을 제출했습니다";
+    case "paste.added": return "참고 자료를 붙여 넣었습니다";
+    case "paste.deleted": return "붙여 넣은 참고 자료를 지웠습니다";
+    case "summary.updated": return "답변 요약을 고쳤습니다";
+    case "alignment.accepted": return "정렬 항목을 수락했습니다";
+    case "alignment.dismissed": return "정렬 항목을 기각했습니다";
+    case "collection.closed": return "직접 답변 수집을 마감했습니다";
+    case "divergence.unaccepted": return "갈린 지점 수락을 되돌렸습니다";
+    case "meeting.imported": return "백업에서 회의를 복원했습니다";
+    // 새 이벤트 종류에 문장을 아직 안 붙였어도 내부 이름(점 찍힌 이름)을 화면에 내지 않는다(tests/ui-format.test.ts가 종류마다 본다)
+    default: return "기록을 남겼습니다";
   }
 }
 

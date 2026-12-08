@@ -55,7 +55,7 @@ export function TriageTab(props: TabProps) {
   return <Triage {...props} />;
 }
 
-interface FocusRequest { id: string; onlyIfLost: boolean; reveal: boolean; seq: number }
+interface FocusRequest { id: string; onlyIfLost: boolean; reveal: boolean; anchor: string | null; seq: number }
 
 /** 움직임 줄이기를 켰으면 등장 전환을 붙이지 않는다(클래스도 data-enter도 없다). */
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -63,13 +63,17 @@ const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("
 /**
  * 카드 머리가 화면 위로 나갔거나 화면 아래쪽에 있으면 머리를 맞추고(block: "start") 포커스한다. 머리가 이미 보이면 스크롤하지 않는다
  * (1440에서 화면이 튀지 않게, 390에서 카드 아래 끝이 아니라 갈림 문장부터 보이게).
+ * anchor를 주면 그것(예: 탭 머리)을 띠 바로 아래에 맞추고 포커스는 대상으로: 탭 머리 안의 작은 버튼이 화면 맨 위에 홀로 붙지 않게.
  */
-function revealAndFocus(el: HTMLElement, reveal = true) {
+function revealAndFocus(el: HTMLElement, reveal = true, anchor: HTMLElement | null = null) {
   if (reveal) {
     // 맨 위에 붙은 띠(체험·테스트 모드, AppShell의 --sticky-top)에 가린 머리도 화면 밖으로 친다. 맞출 때는 .detail의 scroll-margin이 띠 아래로 둔다.
     const inset = Number.parseFloat(getComputedStyle(el).getPropertyValue("--sticky-top")) || 0;
     const top = el.getBoundingClientRect().top;
-    if (top < inset || top > window.innerHeight * 0.6) el.scrollIntoView({ block: "start" });
+    if (top < inset || top > window.innerHeight * 0.6) {
+      if (anchor) window.scrollBy({ top: anchor.getBoundingClientRect().top - inset });
+      else el.scrollIntoView({ block: "start" });
+    }
   }
   el.focus({ preventScroll: true });
 }
@@ -79,16 +83,16 @@ function revealAndFocus(el: HTMLElement, reveal = true) {
  * - onlyIfLost: 처리 뒤처럼 누른 버튼이 사라져 포커스가 body로 떨어졌을 때만 옮긴다(이미 다른 곳에 있는 포커스를 빼앗지 않는다).
  * - reveal: revealAndFocus(기본 켬).
  */
-function useFocusAfterCommit(): (id: string, opts?: { onlyIfLost?: boolean; reveal?: boolean }) => void {
+function useFocusAfterCommit(): (id: string, opts?: { onlyIfLost?: boolean; reveal?: boolean; anchor?: string }) => void {
   const [target, setTarget] = useState<FocusRequest | null>(null);
   useEffect(() => {
     if (!target) return;
     const active = document.activeElement;
     if (target.onlyIfLost && active && active !== document.body) return;
     const el = document.getElementById(target.id);
-    if (el) revealAndFocus(el, target.reveal);
+    if (el) revealAndFocus(el, target.reveal, target.anchor ? document.getElementById(target.anchor) : null);
   }, [target]);
-  return useCallback((id, opts = {}) => setTarget((t) => ({ id, onlyIfLost: !!opts.onlyIfLost, reveal: opts.reveal ?? true, seq: (t?.seq ?? 0) + 1 })), []);
+  return useCallback((id, opts = {}) => setTarget((t) => ({ id, onlyIfLost: !!opts.onlyIfLost, reveal: opts.reveal ?? true, anchor: opts.anchor ?? null, seq: (t?.seq ?? 0) + 1 })), []);
 }
 
 /** 탭 머리 한 줄 설명(처리 결과 문장이 없을 때, 아직 분류할 것이 남은 화면). */
@@ -160,6 +164,7 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
   // 다 분류한 화면은 처리됨 목록부터 보인다: 고른 항목(목록·J/K·다른 탭에서 들고 온 항목)이 있을 때만 그 카드를 목록 위에 둔다.
   const selectedId = allDone && pickedIndex < 0 ? null : ids[index] ?? null;
   const selectedQueue = current === "queue" ? queue.find((q) => q.id === selectedId) ?? null : null;
+  const onlyCardShown = current === "queue" && queue.length === 1 && queue[0].kind === "divergence" && selectedQueue?.id === queue[0].id && !creating;
   const selectedDone = current === "done" ? done.find((d) => d.id === selectedId) ?? null : null;
   const selectedDivergence = selectedQueue?.kind === "divergence" ? selectedQueue.d : null;
 
@@ -238,8 +243,12 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
     detail = (
       <div className={styles.plain}>
         <CreateDivergence key={prefill?.key ?? "blank"} view={view} send={send} initial={prefill}
-          // 취소하면 양식이 사라진다: 연 자리로 돌아간다(신호 카드에서 열었으면 그 카드, 아니면 "직접 추가")
-          onCancel={() => { const back = prefill ? selectedQueue?.id ?? null : null; setCreating(false); setPrefill(null); focusAfter(back ?? ADD_ID, { onlyIfLost: true }); }}
+          // 취소하면 양식이 사라진다: 연 자리로 돌아간다(신호 카드에서 열었으면 그 카드, 아니면 "직접 추가").
+          // "직접 추가"는 탭 머리 안의 작은 버튼이라 스크롤은 탭 머리로 잰다(390에서 버튼만 화면 맨 위에 붙지 않게).
+          onCancel={() => {
+            const back = prefill ? selectedQueue?.id ?? null : null; setCreating(false); setPrefill(null);
+            focusAfter(back ?? ADD_ID, { onlyIfLost: true, anchor: back ? undefined : "triage-lead" });
+          }}
           onDone={(message, id) => {
             setCreating(false); setPrefill(null); setNotice(message);
             if (id) { setTab("done"); setPicked((p) => ({ ...p, done: id })); focusAfter(id, { onlyIfLost: true }); }
@@ -277,14 +286,15 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
     return (
       <div className={styles.tab}>
         {srProgress}
-        {runs.failed.map((run) => (
+        {runs.failed.map((run, i) => (
           <FailureNote key={run.id} title={TRIAGE_TEXT.failedTitle} cause={run.error ?? TRIAGE_TEXT.failedNoMessage} detail={`대상: ${agendaLabel(view, run.targetId)}`}
             action={(
               <>
                 {run.retryable !== false
                   ? <Button variant="primary" icon={<ArrowRight size={14} aria-hidden="true" />} onClick={() => navigate("cases", run.targetId)}>{TRIAGE_TEXT.retryInCases}</Button>
                   : <Button onClick={() => navigate("cases")}>{TRIAGE_TEXT.goCases}</Button>}
-                {addButton}
+                {/* "직접 추가"(id 하나)는 첫 실패 알림에만 */}
+                {i === 0 ? addButton : null}
               </>
             )} />
         ))}
@@ -349,7 +359,8 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
                 <DoneList view={view} items={done} selectedId={selectedId} onSelect={select} />
               </div>
             ) : current === "done" ? <DoneList view={view} items={done} selectedId={selectedId} onSelect={select} />
-              : <Queue view={view} items={queue} selectedId={selectedId} onSelect={select} />}
+              // 후보가 하나 남아 그 카드가 위에 열려 있으면 아래 목록 행은 같은 항목이라 그리지 않는다(같은 사실 한 곳)
+              : onlyCardShown ? null : <Queue view={view} items={queue} selectedId={selectedId} onSelect={select} />}
           </div>
         </div>
       </div>

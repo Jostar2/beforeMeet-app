@@ -24,7 +24,8 @@ import { TooltipText } from "../../kit/Tooltip";
 import { rolePerson } from "../../role";
 import { noticeStage, useStageNotice } from "../stageNotice";
 import { saveIssuedLinks } from "../../store";
-import { absoluteUrl, useAction, useCopy, useFocusTarget } from "./hooks";
+import { absoluteUrl, useAction, useCopy } from "./hooks";
+import { useFocusAfterAction } from "../navFocus";
 import { INTENT_ADD_PERSON } from "./intents";
 import { RotateLinkDialog } from "./RotateLink";
 import { LINK_ONCE_NOTICE, useIssuedUrl } from "./SendLinks";
@@ -47,7 +48,7 @@ const focusRowAction = (participantId: string) => requestAnimationFrame(() => {
 function participantPlanLine(plan: TabProps["view"]["plan"]): string {
   const base = `${plan.label} 요금제 기본 ${plan.includedParticipants}명(여는 사람 포함)`;
   if (plan.extraParticipants === 0) return plan.extraParticipantKRW === null ? `${base}까지 넣을 수 있습니다.` : `${base}, 넘으면 1명당 ${formatKRW(plan.extraParticipantKRW)}입니다.`;
-  return `${base}을 ${plan.extraParticipants}명 넘었습니다. 추가 요금 ${formatKRW(plan.extraParticipantFeeKRW)}(v0은 표시만 합니다).`;
+  return `${base}을 ${plan.extraParticipants}명 넘었습니다. 추가 요금 ${formatKRW(plan.extraParticipantFeeKRW)}(지금은 청구하지 않습니다).`;
 }
 
 export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick<TabProps, "view" | "send"> & {
@@ -64,9 +65,9 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
   const [removing, setRemoving] = useState<ParticipantView | null>(null);
   // 추가·재발급 성공은 상자 없이 한 줄(DoneNote + 새 링크 복사), 단계가 바뀌면 그리지 않는다(성공 알림 공통 규칙)
   const [fresh, setFresh] = useStageNotice<FreshLink>(noticeStage(view));
-  // 참석자를 추가하면 양식(누른 "추가")이 사라진다: 성공 줄의 "새 링크 복사"(다음 조작)로 포커스를 옮긴다. 사람마다 id가 달라 추가할 때마다 한 번.
-  const [focusFresh, setFocusFresh] = useState<string | null>(null);
-  useFocusTarget(focusFresh);
+  // 참석자를 추가하면 양식(누른 "추가")이 사라진다: 성공 줄의 "새 링크 복사"(다음 조작)로 포커스를 옮긴다.
+  // 포커스를 잃었을 때만(응답을 기다리는 동안 다른 칸으로 옮겨 타자 중이면 빼앗지 않는다, navFocus.useFocusAfterAction).
+  const focusAfter = useFocusAfterAction();
   const [copiedName, setCopiedName] = useState<string | null>(null);
   const remove = useAction();
   const urlOf = useIssuedUrl(view);
@@ -180,7 +181,7 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
             if (result?.token && result.participantId) {
               saveIssuedLinks(view.meeting.id, { [result.participantId]: result.token });
               setFresh({ participantId: result.participantId, name: v.name, url: absoluteUrl(meetingPath(result.token)), kind: "added" });
-              setFocusFresh(freshCopyId(result.participantId));
+              focusAfter(freshCopyId(result.participantId));
             }
           }}
         />

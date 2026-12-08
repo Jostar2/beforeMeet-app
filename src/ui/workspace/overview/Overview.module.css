@@ -10,6 +10,10 @@
 /* 읽어야 하는 안내 문장(링크 보내기 알림·섹션 설명·수집 안내). 12px은 메타와 칸 이름만이라 문장은 14/22(ui-rules 글자).
    공통 부품(알림 줄·Section 설명)의 12px 위에 덮으므로 두 번 쓴 클래스로 순서와 상관없이 이긴다. 색은 그 자리 것을 그대로 쓴다. */
 .sentence.sentence { font-size: var(--text-body); line-height: var(--lh-body); }
+/* 섹션 설명 문장 아래 메타 한 줄(예: 직접 답변 마감 시각). 문장(14)과 줄을 나눠 12 그대로 */
+.descMeta { display: block; font-size: var(--text-meta); line-height: var(--lh-meta); }
+/* 목록 행 아래 그 행만의 안내(예: "제출자가 1명뿐이라…"). 행의 사실(메타 12)보다 크지 않게 같은 12 */
+.rowNote { display: block; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .prewrap { white-space: pre-wrap; }
 
 /* 지금 상태 + 다음 행동, 그 아래 접힌 다른 할 일 */

@@ -17,7 +17,8 @@ import { Meta } from "../../kit/Meta";
 import { ConcernStatus } from "../../kit/StatusLozenge";
 import { useStageNotice } from "../stageNotice";
 import { CONCERN_STATUS_LABEL, CONCERN_TARGET_LABEL } from "../../labels";
-import { useFocusTarget, type People } from "./shared";
+import { useFocusAfterAction } from "../navFocus";
+import type { People } from "./shared";
 import styles from "./concerns.module.css";
 
 export interface ConcernThreadProps {
@@ -60,9 +61,9 @@ export function ConcernThread({ concerns, target, meId, canDismiss, people, send
   const notice = outer ? outer.text : ownNotice;
   const setNotice = outer ? outer.set : setOwnNotice;
   const formId = useId();
-  // 이의를 걸면 양식(누른 버튼)이 사라진다: 방금 건 이의 행으로 포커스를 옮긴다(그 행의 "해결"이 다음 조작). navFocus 규칙(그린 커밋에서 한 번).
-  const [focusConcern, setFocusConcern] = useState<string | null>(null);
-  useFocusTarget(focusConcern);
+  // 이의를 걸면 양식(누른 버튼)이 사라진다: 방금 건 이의 행으로 포커스를 옮긴다(그 행의 "해결"이 다음 조작).
+  // 포커스를 잃었을 때만(응답을 기다리는 동안 다른 칸으로 옮겼으면 빼앗지 않는다, navFocus.useFocusAfterAction).
+  const focusAfter = useFocusAfterAction();
 
   const openOnes = concerns.filter((c) => c.status === "open");
   const closed = concerns.filter((c) => c.status !== "open");
@@ -90,7 +91,7 @@ export function ConcernThread({ concerns, target, meId, canDismiss, people, send
     setText("");
     setOpen(false);
     const id = (ok.result as { concernId?: string } | null | undefined)?.concernId;
-    if (id) setFocusConcern(id);
+    if (id) focusAfter(id);
   }
 
   const showHead = !!lead || openOnes.length > 0 || !raiseBlocked;

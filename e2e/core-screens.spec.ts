@@ -295,10 +295,16 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     const constraint = all.find((d) => d.summary.includes("한 참석자만 아는 제약"))!;
     const priority = all.find((d) => d.summary.includes("무엇을 앞에 둘지"))!;
     const goal = all.find((d) => d.summary.includes("회의 목적"))!;
-    const pick = async (d: TriageItem) => {
-      await page.getByRole("region", { name: "분류할 항목" }).getByRole("button").filter({ hasText: d.summary.slice(8, 24) }).click();
+    const pick = async (d: TriageItem, listed = true) => {
       const card = page.locator(`section[id="${d.id}"]`);
-      await expect(card, "목록에서 고르면 그 카드로 포커스").toBeFocused();
+      if (listed) {
+        await page.getByRole("region", { name: "분류할 항목" }).getByRole("button").filter({ hasText: d.summary.slice(8, 24) }).click();
+        await expect(card, "목록에서 고르면 그 카드로 포커스").toBeFocused();
+      } else {
+        // 후보가 하나 남아 그 카드가 위에 열려 있으면 아래 목록은 그리지 않는다(같은 항목). 앞 처리 뒤 포커스는 이미 그 카드에 있다
+        await expect(page.getByRole("region", { name: "분류할 항목" })).toHaveCount(0);
+        await expect(card, "남은 하나의 카드로 포커스").toBeFocused();
+      }
       expect((await card.boundingBox())?.y ?? -1, "카드 머리가 화면 안").toBeGreaterThanOrEqual(0);
       return card;
     };
@@ -325,7 +331,7 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     await expect.poll(async () => (await items()).find((d) => d.id === constraint.id)).toMatchObject({ status: "accepted", inform: { what: "결제사 응답은 최대 30초까지 늦을 수 있다는 한도" } });
 
     // 보류 → 보류 풀기 → 수락
-    card = await pick(goal);
+    card = await pick(goal, false);
     await chooseByKeyboard(page, more(card), /^보류/, "보류");
     await expect.poll(async () => (await items()).find((d) => d.id === goal.id)?.status).toBe("snoozed");
     card = page.locator(`section[id="${goal.id}"]`);

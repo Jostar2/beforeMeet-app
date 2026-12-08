@@ -6,6 +6,7 @@ import { useId, useState, type FormEvent } from "react";
 import type { AgendaItem, DivergenceCategory, Reversibility } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
 import type { TabProps } from "../types";
+import { personShort } from "../../format";
 import { CATEGORY_LABEL, REVERSIBILITY_LABEL } from "../../labels";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
@@ -111,8 +112,10 @@ export function AgendaSection({ view, send, adding, onAddingChange }: Pick<TabPr
               id={a.id}
               title={<><span className="sr-only">{label}: </span>{a.question}</>}
               meta={[
-                owner ? `결정권자 ${owner.name} · ${owner.roleLabel}` : <Label key="no-owner" tone="human">결정권자 없음</Label>,
-                a.reversibility === "unknown" ? "되돌림 모름" : REVERSIBILITY_LABEL[a.reversibility],
+                // 결정권자는 다른 탭과 같은 "이름(역할)" 한 꼴. 없음은 경고라 주의색(코랄은 주 버튼·갈림 등에만, ui-rules 13절)
+                owner ? `결정권자 ${personShort(owner.name, owner.roleLabel)}` : <Label key="no-owner" tone="attention">결정권자 없음</Label>,
+                // 되돌림을 모르면 메타에 쓰지 않는다(미정은 표시하지 않는다, ui-rules 5절)
+                a.reversibility === "unknown" ? null : REVERSIBILITY_LABEL[a.reversibility],
               ]}
               status={<AgendaStage view={view} agenda={a} />}
               onSelect={() => setPicked((x) => (x === a.id ? null : a.id))}

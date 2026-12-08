@@ -25,6 +25,8 @@
 .metaButton { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; }
 .metaButton:hover { text-decoration: underline; text-underline-offset: 2px; }
 .metaButton[aria-expanded="true"] { color: var(--ink); }
+/* 항목 메타 줄: 줄이 넘치면 구분점(" · ")은 앞 낱말 뒤에 남고 다음 줄은 낱말로 시작한다(다음 줄 맨 앞에 "·"가 오지 않게). 부품(Meta)은 그대로 */
+.metaLine > span[aria-hidden="true"] { white-space: normal; }
 
 /* 속성 열 */
 .version { display: grid; gap: 2px; }

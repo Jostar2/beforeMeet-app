@@ -153,7 +153,7 @@ for (const stage of STAGES) {
         const send = page.getByRole("region", { name: "참석자에게 링크를 보내세요" });
         await expect(send.getByLabel(`${seeded.participants[2].name} · ${seeded.participants[2].roleLabel}`)).toHaveValue(new RegExp(`/p/${seeded.participants[2].token}$`));
         await expect(send.getByRole("button", { name: `${member.name} 링크 재발급` })).toBeVisible();
-        await expect(send.getByText("이 서버는 이 컴퓨터에서만 열립니다.", { exact: false })).toBeVisible();
+        await expect(send.getByText("이 주소는 이 컴퓨터에서만 열립니다.", { exact: false })).toBeVisible();
       }
 
       // 씨앗이 그 단계까지 갔는지 화면으로 확인(빈 화면을 검사하고 통과하지 않게).

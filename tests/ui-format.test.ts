@@ -2,7 +2,8 @@ import { PLANS } from "@/domain/plan";
 // src/ui의 순수 함수: 날짜·시간·경로 표시, 한국어 이름, 링크 저장 목록, API 응답 해석.
 import { test, describe, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import {
   casebookPath, elapsedBetween, formatDate, formatDateTime, formatElapsed, formatLatency, formatLineRange, formatRefreshedAgo, formatRelative,
   formatTime, formatUsd, isValidCalendarDate, isoToLocalInput, latestRun, localInputToIso, meetingPath, participantIdFromToken, readinessLabel,
@@ -599,6 +600,25 @@ describe("타임라인 행위자(#33): actorId null을 종류별로", () => {
     assert.equal(done("cases"), "사례 만들기를 마쳤습니다");
     assert.equal(done("unknown-stage", 2), "작업을 마쳤습니다");
     assert.doesNotMatch(done("cases", 2), /만듦|AI 작업을/);
+  });
+  test("서버가 남기는 모든 이벤트 종류에 사람 문장이 있다(내부 이름·\"기록:\"을 화면에 내지 않는다)", () => {
+    // 서버·AI 코드의 이벤트 이름 글자("case.revealed" 꼴)를 모은다. 이름을 조립하는 곳(divergence.${…} 등)은 그 값 목록을 펼친다.
+    const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true })
+      .flatMap((d) => (d.isDirectory() ? files(join(dir, d.name)) : d.name.endsWith(".ts") ? [join(dir, d.name)] : []));
+    const prefixes = "meeting|agenda|participant|artifact|ai|candidate|card|stance|paraphrase|case|divergence|brief|precedent|concern|decision|action|response|alignment|collection|paste|summary";
+    const found = new Set<string>();
+    for (const f of [...files("src/server"), ...files("src/ai")]) {
+      for (const m of readFileSync(f, "utf8").matchAll(new RegExp(`"((?:${prefixes})\\.[a-z][a-z-]*)"`, "g"))) found.add(m[1]);
+    }
+    for (const v of ["accepted", "edited", "declined", "merged", "snoozed", "reopened"]) found.add(`divergence.${v}`); // cases.ts TRIAGE_EVENT
+    for (const v of ["excluded", "deferred"]) found.add(`candidate.${v}`); // stance.ts resolve-candidate
+    for (const v of ["confirmed", "rejected"]) found.add(`paraphrase.${v}`); // stance.ts respond-paraphrase
+    assert.ok(found.size >= 50, `이벤트 종류를 모으지 못했다(${found.size})`);
+    const v = miniView();
+    const bad = [...found].map((type) => [type, describeEvent(event({ type, payload: {} }), v)] as const)
+      .filter(([, text]) => text.startsWith("기록") || /\b[a-z]+\.[a-z-]+\b/.test(text));
+    assert.deepEqual(bad, [], `문장이 없거나 내부 이름이 보이는 종류: ${bad.map(([t]) => t).join(", ")}`);
+    assert.equal(describeEvent(event({ type: "brand.new-event", payload: {} }), v), "기록을 남겼습니다");
   });
   test("본인이 링크를 새로 받은 기록", () => {
     const v = miniView();

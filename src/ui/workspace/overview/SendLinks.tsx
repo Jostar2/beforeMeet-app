@@ -18,7 +18,8 @@ import { RotateLinkDialog } from "./RotateLink";
 import notice from "../Workspace.module.css";
 import styles from "./Overview.module.css";
 
-export const LAN_NOTICE = "이 서버는 이 컴퓨터에서만 열립니다. 팀원에게 보내려면 npm run start:lan으로 다시 실행하고, 그 주소로 연 뒤 링크를 복사하세요.";
+// 사용자 말로(E4 4차 일반 회의 비평 5번): 실행 명령 대신 무엇을 해야 하는지. 팀에 여는 방법(npm run start:lan)은 docs/spec/architecture.md
+export const LAN_NOTICE = "이 주소는 이 컴퓨터에서만 열립니다. 팀원과 쓰려면 서버를 팀에 연 주소로 다시 열고, 그 주소에서 링크를 복사하세요.";
 export const LINK_ONCE_NOTICE = "링크는 발급할 때 한 번만 보입니다. 잃어버린 링크는 재발급하세요.";
 
 /** 발급 링크 주소(이 서버 기준 절대 URL). 없거나 옛것이면 null. */

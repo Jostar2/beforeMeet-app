@@ -28,6 +28,7 @@ import { peopleOf, useFocusTarget, type People } from "./brief/shared";
 import { TabLink } from "./brief/TabLink";
 import { guideMoveTarget } from "../demo/DemoGuide";
 import { liveOpenConcerns } from "./lock";
+import { useFocusAfterAction } from "./navFocus";
 import { noticeStage, useStageNotice } from "./stageNotice";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
@@ -59,10 +60,9 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   const [publishedNotice, setPublishedNotice] = useStageNotice(noticeStage(view));
   const wide = useWide();
   useFocusTarget(focusId);
-  // 게시하면 양식(누른 "게시")이 사라진다: 탭 머리 큰 문장으로 포커스를 옮긴다(바로 아래 설명 줄에 게시 결과가 든다).
-  // 머리 제목 id는 보는 판마다 달라 다시 게시해도 새 대상으로 한 번 옮긴다(navFocus 규칙).
-  const [focusLead, setFocusLead] = useState<string | null>(null);
-  useFocusTarget(focusLead);
+  // 게시하면 양식(누른 "게시")이 사라진다: 양식이 있던 자리의 "새 판 게시"로 포커스를 옮긴다(스크롤하지 않는다. 읽던 자리를 당기지 않게).
+  // 게시 결과 문장은 탭 머리 설명 자리의 role="status"가 읽는다. 포커스를 잃었을 때만(기다리는 동안 다른 칸으로 옮겼으면 빼앗지 않는다).
+  const focusAfter = useFocusAfterAction();
 
   if (!view.me.submitted) return <SubmitLock view={view} tab="brief" navigate={navigate} />;
 
@@ -83,7 +83,7 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
         <PublishField view={view} token={token} send={send} navigate={navigate}
           onPublished={(version) => {
             setMode("published"); setPublishedNotice(BRIEF_TEXT.published(version));
-            setFocusLead(leadHeadingId("published", version ?? view.brief.published?.version ?? null));
+            focusAfter(PUBLISH_OPEN_ID);
           }} onStart={() => setPublishedNotice(null)} />
       ) : null}
     </PropertyPanel>
@@ -100,7 +100,7 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
 
   return (
     <div className={[styles.tab, content ? styles.withLead : ""].filter(Boolean).join(" ")}>
-      {content ? <BriefLead content={content} showing={showing!} notice={publishedNotice} headingId={leadHeadingId(showing!, published?.version ?? null)} /> : null}
+      {content ? <BriefLead content={content} showing={showing!} notice={publishedNotice} /> : null}
       <aside className={styles.aside} aria-label="브리프 정보">
         {wide ? panel : (
           // 체험 회의에서 아직 게시 전이면 게시가 다음 행동이라 좁은 화면에서도 펼쳐 둔다.
@@ -124,8 +124,8 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   );
 }
 
-/** 탭 머리 큰 문장(h2)의 id: 보는 판마다 다르다(게시본이면 판 번호). 게시 뒤 포커스 대상. */
-const leadHeadingId = (showing: "draft" | "published", version: number | null) => (showing === "draft" ? "brief-lead-draft" : `brief-lead-v${version ?? 0}`);
+/** 게시본이 있을 때 양식을 여는 "새 판 게시"(게시 뒤 포커스 대상, 체험 안내의 "바로 가기" 대상) */
+const PUBLISH_OPEN_ID = "brief-publish-open";
 
 /**
  * 탭 머리(StageLead): 큰 문장 = 회의에서 정할 것의 수(브리프의 한 메시지), 한 줄 설명 = 나머지 섹션의 수(0은 쓰지 않는다).
@@ -133,7 +133,7 @@ const leadHeadingId = (showing: "draft" | "published", version: number | null) =
  * 수는 보고 있는 판(초안·게시본)의 내용 그대로다. 게시는 속성 열의 양식에서 한다(머리에 같은 버튼을 두지 않는다).
  * 게시 성공 알림은 한 줄 설명 자리에 바뀌어 든다(성공색·600, role="status"). 본문을 밀지 않고, 단계가 바뀌어 사라질 때도 당기지 않는다.
  */
-function BriefLead({ content, showing, notice, headingId }: { content: BriefContent; showing: "draft" | "published"; notice: string | null; headingId: string }) {
+function BriefLead({ content, showing, notice }: { content: BriefContent; showing: "draft" | "published"; notice: string | null }) {
   const n = (section: BriefSection) => content.sections[section]?.length ?? 0;
   const { decide, settled } = leadCounts(content);
   const rest = [
@@ -144,7 +144,6 @@ function BriefLead({ content, showing, notice, headingId }: { content: BriefCont
   return (
     <StageLead
       id="brief-lead"
-      headingId={headingId}
       eyebrow={showing === "draft" ? "사전 브리프 · 게시 전 초안" : "사전 브리프"}
       title={BRIEF_TEXT.lead(decide, settled)}
       // 나머지 섹션이 모두 0이고 알림도 없으면 설명 줄을 두지 않는다(머리글 뒤에 구분점만 남지 않게).
@@ -250,17 +249,17 @@ function PublishField({ view, token, send, navigate, onPublished, onStart }: {
   const showForm = !published || formOpen;
   return (
     <PropertyField name="게시 · 여는 사람">
-      {/* 체험 안내가 이미 "후보 n개를 분류하세요 + 분류함 탭으로 가기"를 들고 있으면 같은 사실·같은 이동을 두 번 말하지 않는다 */}
-      {pending > 0 && guideMoveTarget(view, "brief") !== "triage" ? (
+      {/* 게시 버튼 옆의 사실(게시하면 남은 후보가 빠진다)은 늘 둔다. 체험 안내가 이미 "분류함 탭으로 가기"를 들고 있으면 같은 이동(링크)만 두지 않는다 */}
+      {pending > 0 ? (
         <p className={styles.muted}>
-          분류함에 남은 후보 {pending}개는 브리프에 들어가지 않습니다.{" "}
-          <TabLink token={token} tab="triage" navigate={navigate}>분류함으로</TabLink>
+          분류함에 남은 후보 {pending}개는 브리프에 들어가지 않습니다.
+          {guideMoveTarget(view, "brief") !== "triage" ? <>{" "}<TabLink token={token} tab="triage" navigate={navigate}>분류함으로</TabLink></> : null}
         </p>
       ) : null}
       {published && !formOpen ? (
         <>
           <p className={styles.muted}>{same ? "초안이 게시본과 같습니다." : "게시 후 바뀐 초안이 있습니다."}</p>
-          <Button id="brief-publish-open" size="sm" className={styles.publishOpen} aria-expanded={false} onClick={() => setFormOpen(true)}>새 판 게시</Button>
+          <Button id={PUBLISH_OPEN_ID} size="sm" className={styles.publishOpen} aria-expanded={false} onClick={() => setFormOpen(true)}>새 판 게시</Button>
         </>
       ) : null}
       {showForm ? (

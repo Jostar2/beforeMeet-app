@@ -1,7 +1,7 @@
 // e2e 공용 도구. 합성 회의 씨앗(scripts/seed-demo.ts 로직을 옮김), axe 검사, 가로 넘침 검사.
 // 실제 사람·회사 자료를 넣지 않는다. 이름·역할·작업물은 모두 합성이다.
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 
 type Json = Record<string, unknown>;
 
@@ -224,7 +224,25 @@ export async function expectDoneLine(scope: Page | Locator, text: string | RegEx
   await expect(line, `${label}: 상자 테두리 없음`).toHaveCSS("border-top-width", "0px");
 }
 
-/** 동작 뒤 포커스가 body로 떨어지지 않았는지(누른 버튼·양식이 사라져도 다음 자리로 옮겨졌는지). */
+/**
+ * 이 종류의 명령 응답을 붙잡아 둔다(응답을 기다리는 동안 사람이 다른 칸에서 타자하는 경우를 재현). sent는 그 명령이 나간 때,
+ * release()를 부르면 서버로 보내 응답이 온다. 다 쓰면 done()으로 가로채기를 푼다.
+ */
+export async function holdCommand(page: Page, type: string): Promise<{ sent: Promise<void>; release: () => void; done: () => Promise<void> }> {
+  let open!: () => void;
+  const gate = new Promise<void>((r) => { open = r; });
+  let markSent!: () => void;
+  const sent = new Promise<void>((r) => { markSent = r; });
+  const handler = async (route: Route) => {
+    const body = route.request().postDataJSON() as { type?: string } | null;
+    if (body?.type === type) { markSent(); await gate; }
+    await route.fallback();
+  };
+  await page.route("**/api/command", handler);
+  return { sent, release: () => open(), done: () => page.unroute("**/api/command", handler) };
+}
+
+/** 동작 뒤 포커스가 body로 떨어지지 않았는지(누른 버튼·양식이 사라져도 다음 자리로 옮겨졌는지, 다른 탭으로 옮긴 직후). */
 export async function expectFocusNotLost(page: Page, label: string): Promise<void> {
   await expect.poll(() => page.evaluate(() => !!document.activeElement && document.activeElement !== document.body), { message: `${label}: 포커스가 body로 떨어졌다` }).toBe(true);
 }
