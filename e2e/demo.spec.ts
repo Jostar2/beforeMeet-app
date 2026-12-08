@@ -4,7 +4,7 @@
 // e2e 서버는 BM_ADMIN=1로 뜬다: 체험 버튼은 관리자 여부와 무관하게 보인다(서버의 POST /api/demo는 관리자 검사를 하지 않는다).
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { PAYMENT_DELAY_SCENARIO as SCENARIO } from "../src/server/demo/scenario";
-import { advanceDemo, cmd, expectAcceptInFirstScreen, expectDoneLine, expectRevealAnchored, expectTriageLeadOnScreen, getView, recordRevealAnchor, seedDemo, tabTo, type DemoStage } from "./helpers";
+import { advanceDemo, bringIntoViewInstant, cmd, expectAcceptInFirstScreen, expectDoneLine, expectRevealAnchored, expectTriageLeadOnScreen, getView, recordRevealAnchor, seedDemo, tabTo, type DemoStage } from "./helpers";
 
 const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" });
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
@@ -229,6 +229,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
     if ((route.request().postDataJSON() as { type?: string } | null)?.type === "answer-case") { answerArrived(); await answerHeld; }
     await route.fallback();
   });
+  await bringIntoViewInstant(page.getByRole("button", { name: "답 제출" }));
   await recordRevealAnchor(page);
   await click(page.getByRole("button", { name: "답 제출" }));
   await answerSent;

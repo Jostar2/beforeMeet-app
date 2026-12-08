@@ -2,7 +2,7 @@
 // 브라우저 컨텍스트 4개: 여는 사람(PM) + 디자인·백엔드·인프라. API를 직접 부르지 않는다.
 // 합성 자료만 쓴다.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { confirmAiRun, expectDoneLine, expectRevealAnchored, expectTestModeBanner, openFold, openTab, recordRevealAnchor } from "./helpers";
+import { bringIntoViewInstant, confirmAiRun, expectDoneLine, expectRevealAnchored, expectTestModeBanner, openFold, openTab, recordRevealAnchor } from "./helpers";
 import { chooseOption } from "./controls";
 
 interface Person { name: string; role: string; artifact: string; page: Page }
@@ -133,6 +133,7 @@ async function answerFirstOpenCase(page: Page, answer: string, reason: string) {
   const form = page.getByRole("form", { name: "내 답 내기" }).first();
   await form.getByRole("textbox", { name: "답", exact: true }).fill(answer);
   await form.getByRole("textbox", { name: "이유", exact: true }).fill(reason);
+  await bringIntoViewInstant(form.getByRole("button", { name: "답 제출" }));
   await form.getByRole("button", { name: "답 제출" }).click();
 }
 

@@ -29,6 +29,13 @@ import styles from "./Home.module.css";
 
 const primaryLink = [buttonStyles.button, buttonStyles.primary].join(" ");
 const ghostLink = [buttonStyles.button, buttonStyles.ghost, styles.textAction].join(" ");
+// 제목 둘째 줄은 끝 낱말("맞춥니다")만 코랄(E4 3차 진단 4·10번). 문장은 labels.ts 그대로, 마지막 띄어쓰기에서 나눈다.
+// 자를 곳(띄어쓰기)이 없으면 줄 전체를 강조 없이 그린다.
+const HEADING_SECOND = DEMO_TEXT.homeHeading[1];
+const HEADING_CUT = HEADING_SECOND.lastIndexOf(" ");
+const headingSecond = HEADING_CUT > 0
+  ? <>{HEADING_SECOND.slice(0, HEADING_CUT)}{" "}<span>{HEADING_SECOND.slice(HEADING_CUT + 1)}</span></>
+  : HEADING_SECOND;
 
 const noop = () => () => {};
 /** 첫 hydration이 끝났는지. 저장된 링크는 브라우저에만 있어서, 그 전에는 빈 상태 문장을 보이지 않는다. */
@@ -164,7 +171,7 @@ function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, headingRef }
     <section className={styles.welcome} aria-labelledby="welcome-heading">
       <div className={styles.welcomeMain}>
         <p className={styles.welcomeEyebrow}><span aria-hidden="true" />{DEMO_TEXT.homeEyebrow}</p>
-        <h1 id="welcome-heading" ref={headingRef}>{DEMO_TEXT.homeHeading[0]}<br /><span>{DEMO_TEXT.homeHeading[1]}</span></h1>
+        <h1 id="welcome-heading" ref={headingRef}>{DEMO_TEXT.homeHeading[0]}<br />{headingSecond}</h1>
         <p className={styles.welcomeDescription}>{DEMO_TEXT.homeDescription}</p>
         {actions}
       </div>
@@ -178,12 +185,11 @@ function Workflow() {
     <section className={styles.workflow} aria-labelledby="workflow-heading">
       <div className={styles.workflowHeading}>
         <h2 id="workflow-heading">좋은 결정을 위한 세 단계</h2>
-        <span>이렇게 함께 준비해요</span>
       </div>
       <ol className={styles.steps}>
-        <li><div className={styles.stepTop}><FileText size={20} aria-hidden="true" /><span>01</span></div><h3>자료에서 맥락을 찾고</h3><p>자료를 넣어 안건 초안을 만들고,<br />{" "}공유할 내 입장을 직접 확인해요.</p><span className={styles.stepLabel}>준비</span></li>
-        <li><div className={styles.stepTop}><MessageSquare size={20} aria-hidden="true" /><span>02</span></div><h3>서로의 생각을 비교하고</h3><p>같은 생각과 갈린 지점을 모아,<br />{" "}회의에서 정할 일을 분명히 해요.</p><span className={styles.stepLabel}>비교</span></li>
-        <li><div className={styles.stepTop}><CheckCheck size={20} aria-hidden="true" /><span>03</span></div><h3>결정의 이유를 남기세요</h3><p>함께 내린 결정과 이유가<br />{" "}다음 작업의 기준으로 이어져요.</p><span className={styles.stepLabel}>결정</span></li>
+        <li><div className={styles.stepTop}><FileText size={20} aria-hidden="true" /><span>01</span></div><h3>자료에서 맥락을 찾고</h3><p>자료를 넣어 안건 초안을 만들고,<br />{" "}공유할 내 입장을 직접 확인합니다.</p><span className={styles.stepLabel}>준비</span></li>
+        <li><div className={styles.stepTop}><MessageSquare size={20} aria-hidden="true" /><span>02</span></div><h3>서로의 생각을 비교하고</h3><p>같은 생각과 갈린 지점을 모아,<br />{" "}회의에서 정할 일을 분명히 합니다.</p><span className={styles.stepLabel}>비교</span></li>
+        <li><div className={styles.stepTop}><CheckCheck size={20} aria-hidden="true" /><span>03</span></div><h3>결정의 이유를 남깁니다</h3><p>함께 내린 결정과 이유가<br />{" "}다음 작업의 기준으로 이어집니다.</p><span className={styles.stepLabel}>결정</span></li>
       </ol>
     </section>
   );
@@ -328,7 +334,7 @@ function OpenByLink({ folded }: { folded: boolean }) {
       {serverError ? <Alert tone="error">{serverError}</Alert> : null}
     </>
   );
-  const desc = "받은 개인 링크를 붙여 넣으면 바로 이어서 준비할 수 있어요.";
+  const desc = "받은 개인 링크를 붙여 넣으면 바로 이어서 준비할 수 있습니다.";
   if (folded) {
     return (
       <Collapsible level={2} title="초대 링크로 참여" summary="받은 개인 링크로 회의를 엽니다" className={styles.openFold}>
