@@ -383,12 +383,8 @@ export const FRAME_TEXT = {
   staleTitle: "최신 상태를 불러오지 못했습니다",
   staleBody: (message: string) => `${message} 화면은 마지막으로 받은 상태입니다.`,
   reload: "다시 불러오기",
-  /** 좁은 화면에서 메타·목적을 접은 한 줄 */
+  /** 머리 오른쪽(⋯ 왼쪽)의 펼침: 메타·목적 */
   headDetails: "회의 정보",
-  /** 단계 옆 진행 사실 */
-  stagePrepare: (submitted: number, total: number) => `입장 ${submitted}/${total}`,
-  stageCompare: (version: number | null) => (version ? `브리프 v${version}` : "갈린 지점 확인"),
-  stageDecide: (approved: number, total: number) => `승인 ${approved}/${total}`,
 } as const;
 
 /**
@@ -514,6 +510,8 @@ export const STANCE_CARD_TEXT = {
 
 /** 결정·판례(E4 2차): 승인 전(초안 없음·초안 있음·고치는 중)과 승인 뒤를 나누는 문구. AI는 초안까지, 확정은 사람. */
 export const DECISION_TEXT = {
+  /** 결정 탭 머리 설명 줄 맨 앞(굵게): 승인된 안건 수. 회의 전체의 승인 수는 여기 한 곳에서 말한다(머리에는 회의 단계 하나). */
+  leadApproved: (approved: number, total: number) => `안건 ${total}개 중 ${approved}개 승인`,
   cardEyebrow: (agendaLabel: string) => `결정 · ${agendaLabel}`,
   none: "결정문 없음",
   /** 승인 전 결정의 Label: 출처 + 아직 확정 아님 */

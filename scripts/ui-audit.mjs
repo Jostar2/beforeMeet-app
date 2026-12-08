@@ -209,7 +209,6 @@ function measurePage(clipH) {
 
   // 작업 버튼. 선택형 combobox는 native select와 같은 입력이므로 작업 버튼 수에서 제외한다.
   const isTab = (el) => el.getAttribute("role") === "tab";
-  const isJourneyNavigation = (el) => !!el.closest('nav[aria-label="회의 진행 단계"]');
   const isButtonLike = (el) => el.getAttribute("role") !== "combobox" && (el.tagName === "BUTTON" || el.getAttribute("role") === "button" || (el.tagName === "A" && mods(el).some((m) => /^Button\.button$/.test(m))));
   // 펼침 트리거(ui-rules 13절): 면·테두리가 없고 화살표와 글자로 된 펼침 트리거(aria-expanded)는 첫 화면 버튼 수에 세지 않는다
   // (작업공간 머리 "회의 정보", 체험 완료 띠 "지나온 단계", 결정 카드 "근거 · …" 줄). 면·테두리는 가만히 있을 때의 계산값으로 본다.
@@ -221,8 +220,7 @@ function measurePage(clipH) {
   const expandTrigger = (el) => el.hasAttribute("aria-expanded") && noSurface(el)
     && !!el.querySelector('svg[class*="lucide-chevron"], svg[class*="lucide-arrow"]') && !!(el.innerText || "").trim();
   const textTrigger = (el) => el.getAttribute("role") === "menuitem" || mods(el).some((m) => /^(List\.title|Collapsible\.toggle|CitationChip\.chip)$/.test(m)) || expandTrigger(el);
-  const navigationControls = all.filter((el) => isVis(el) && isButtonLike(el) && isJourneyNavigation(el));
-  const controls = all.filter((el) => isVis(el) && isButtonLike(el) && !isTab(el) && !isJourneyNavigation(el));
+  const controls = all.filter((el) => isVis(el) && isButtonLike(el) && !isTab(el));
   const buttons = controls.filter((el) => !textTrigger(el));
   const nameOf = (b) => (b.getAttribute("aria-label") || b.innerText || "").replace(/\s+/g, " ").trim();
   const dup = new Map(); controls.forEach((b) => { const n = nameOf(b); if (n) tally(dup, n); });
@@ -275,7 +273,6 @@ function measurePage(clipH) {
     chars, boxCount, maxBoxDepth: maxDepth, deepestChain: deepest, nestedChains: nested, depthHist,
     buttons: buttons.length, buttonsInFold: buttons.filter(inFold).length, buttonNamesInFold: buttons.filter(inFold).map(nameOf).slice(0, 20),
     textTriggersInFold: controls.filter((el) => textTrigger(el) && inFold(el)).length, tabs: tabs.length,
-    navigationControlsInFold: navigationControls.filter(inFold).length,
     sameNameButtons: sortMap(dup).filter(([, c]) => c > 1),
     labels: labels.length, labelsInFold: labels.filter(inFold).length, labelTexts: sortMap(labelTexts).slice(0, 12),
     headings, clipH,
