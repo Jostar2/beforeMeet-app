@@ -547,6 +547,8 @@ export const DECISION_TEXT = {
   approve: "이 결정 승인",
   approveConfirmTitle: "이 결정을 승인할까요?",
   approveConfirmBody: (revision: number) => `저장된 판 ${revision}의 내용으로 판례가 만들어집니다. 판례는 고칠 수 없고, 바꾸려면 새 결정으로 대체해야 합니다.`,
+  /** 결정 상태를 바꾼 뒤 성공 한 줄(조사는 낱말마다: "반려로", "미룸으로") */
+  statusDone: { draft: "초안으로 되돌렸습니다.", rejected: "반려로 바꿨습니다.", postponed: "미룸으로 바꿨습니다." } as const,
   /** 결정 탭 머리의 다음 행동(좁은 화면에서도 첫 화면에): 내가 결정권자인 안건으로 */
   leadReview: "초안 읽고 승인하기",
   leadWrite: "결정 쓰러 가기",

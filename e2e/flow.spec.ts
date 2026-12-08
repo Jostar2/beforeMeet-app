@@ -199,6 +199,8 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
       const url = await send.getByLabel(`${p.name} · ${p.role}`).inputValue();
       expect(url).toMatch(linkPattern);
       urls.set(p, url);
+      // 일반 회의 링크의 서버 첫 그림에는 체험 띠가 없다(띠는 주소의 링크로만 정한다)
+      if (p === design) expect(await (await p.page.request.get(url)).text(), "일반 회의 첫 그림에 체험 띠 없음").not.toContain('aria-label="체험 모드"');
       await p.page.goto(url);
       await expect(p.page.getByRole("heading", { level: 1, name: "[합성] 결제 실패 처리 사전 조율" })).toBeVisible();
       // 참석자에게 참석자 목록은 접혀 있다. 펼치면 내 행(이름 · 역할, "나")이 보인다.
