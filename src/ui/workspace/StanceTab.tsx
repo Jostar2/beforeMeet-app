@@ -1,7 +1,6 @@
 "use client";
 import { ArrowDown, ArrowRight, Eye, EyeOff, FileText, LockKeyhole, PenLine } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { MeetingView, Todo } from "@/domain/view-types";
 import { Button } from "../kit/Button";
 import { Collapsible } from "../kit/Collapsible";
 import { demoProgress } from "../demo/model";
@@ -15,45 +14,9 @@ import { ResponsePanel } from "./stance/ResponsePanel";
 import { SharedStance } from "./stance/SharedStance";
 import { StanceRoles } from "./stance/StanceRoles";
 import { currentStep } from "./stance/stance";
+import { currentNextTodo, NEXT_ACTION } from "./nextTodo";
 import type { TabProps } from "./types";
 import styles from "./stance/Stance.module.css";
-
-const NEXT_ACTION: Partial<Record<Todo["kind"], string>> = {
-  "answer-case": "사례에 답하기",
-  triage: "분류하기",
-  "publish-brief": "브리프 검토하기",
-  "approve-decision": "결정 검토하기",
-  "accept-action": "후속 작업 수락",
-  "reflect-action": "반영 링크 남기기",
-  "resolve-concern": "이의 보기",
-  "assign-owner": "결정권자 정하기",
-  "generate-cases": "사례 만들기",
-  "run-comparison": "갈린 지점 찾기",
-  "run-align": "정렬 실행",
-  "write-decision": "결정문 쓰기",
-};
-
-/** 서버 할 일을 우선하고, 비교 화면에서 실행할 수 없는 중복·완료 안내만 제외한다. */
-function isCurrentNextTodo(view: MeetingView, todo: Todo): boolean {
-  const target = todo.targetId;
-  const mine = view.me.participantId;
-  switch (todo.kind) {
-    case "answer-case":
-      return view.cases.some((c) => c.id === target && c.status === "open" && c.answerTargets.includes(mine) && !c.myAnswer && !c.answeredIds.includes(mine));
-    case "generate-cases":
-      return view.collection.agendas.some((a) => a.agendaId === target && a.submitterCount < view.readiness.submitted)
-        && !view.cases.some((c) => c.agendaId === target)
-        && !view.decisions.some((d) => d.agendaId === target && d.status === "approved");
-    case "run-align": {
-      const results = view.alignments.filter((a) => a.agendaId === target && a.status !== "dismissed");
-      return view.collection.agendas.some((a) => a.agendaId === target && (a.canRunAlign || (a.mode === "insufficient" && a.submitterCount >= 2 && results.some((r) => r.evidenceChanged))))
-        && (results.length === 0 || results.some((a) => a.evidenceChanged))
-        && !view.decisions.some((d) => d.agendaId === target && d.status === "approved");
-    }
-    default:
-      return true;
-  }
-}
 
 /**
  * 제출 전 탭 머리의 "제출로 가는 주 행동": 누르면 그 자리로 스크롤하고 포커스를 옮긴다(누른 사람의 행동이라 지연 없이 바로).
@@ -108,7 +71,7 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
   }, [justSubmitted, view.me.submitted]);
   const step = currentStep(view.candidates, view.myCards, ex.running);
   const compareTab = view.readiness.submitted > 0 && view.collection.agendas.some((a) => a.submitterCount < view.readiness.submitted) ? "cases" : "align";
-  const nextTodo = view.me.submitted ? view.todos.find((todo) => isCurrentNextTodo(view, todo)) : undefined;
+  const nextTodo = view.me.submitted ? currentNextTodo(view) : undefined;
   const nextTab = nextTodo?.tab ?? (view.brief.published ? "brief" : compareTab);
   const nextLabel = nextTodo ? NEXT_ACTION[nextTodo.kind] ?? nextTodo.label
     : nextTab === "brief" ? "게시된 브리프 보기"
