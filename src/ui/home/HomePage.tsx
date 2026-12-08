@@ -50,7 +50,7 @@ export function HomePage() {
   const admin = settings?.admin === true;
   const demo = useDemoEntry(availability, links);
   // 체험 회의만 저장돼 있으면(처음 방문 포함) 아직 실제 회의가 없는 사람이다: 소개 면이 화면의 첫 제목(h1)이고, 그 아래에 저장된 체험을 보인다.
-  // 서버 렌더에서는 저장된 링크를 모르므로 처음 방문으로 그린다(소개 문장과 미리보기는 바로 보이고, 주 행동 자리와 소개 면 아래는 hydration 뒤에 채운다).
+  // 서버 렌더에서는 저장된 링크를 모르므로 처음 방문으로 그린다(소개 문장·미리보기·세 단계·초대 링크·AI 안내는 바로 보이고, 주 행동 자리만 응답을 기다린다).
   const demoOnly = links.every((link) => !!link.demoExpiresAt);
   const [removing, setRemoving] = useState<SavedLink | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -101,31 +101,28 @@ export function HomePage() {
 
       <div className={styles.body}>
         {demoOnly ? <WelcomeHero demo={demo} admin={admin} settingsKnown={settings !== null} ready={hydrated && availability !== "loading" && !demo.checking} joinOpen={links.length === 0} headingRef={headingRef} /> : null}
-        {/* 소개 면 아래(저장 목록 → 세 단계 → 초대 링크 → 안내)는 저장된 링크를 안 뒤 한 번에 그린다(E4 4차).
-            서버 렌더는 저장된 링크를 몰라, 먼저 그린 세 단계·안내를 늦게 붙는 저장 목록·초대 카드가 밀어냈다. */}
-        {hydrated ? (
-          <>
-            {links.length > 0 ? (
-              <section aria-labelledby="saved-meetings-heading" className={styles.meetings}>
-                <div className={styles.sectionHeading}>
-                  <h2 id="saved-meetings-heading">이어서 준비하기 <span className={styles.count}>{links.length}</span></h2>
-                  <p>이 브라우저에 저장된 회의</p>
-                </div>
-                <ul className={styles.meetingList} aria-label="이 브라우저에 저장된 회의">
-                  {links.map((link, i) => <SavedRow key={link.token} link={link} index={i} onRemove={() => setRemoving(link)} titleElement={(element) => {
-                    if (element) meetingLinks.current.set(link.token, element);
-                    else meetingLinks.current.delete(link.token);
-                  }} />)}
-                </ul>
-              </section>
-            ) : null}
-            {demoOnly ? <Workflow /> : null}
-            <OpenByLink folded={links.length > 0} />
-            <p className={styles.aiLawNotice}>생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>
-            {/* 관리자 여부는 설정 응답 뒤에 알아, 백업 복원은 맨 끝에 붙인다(먼저 그린 안내 줄을 밀지 않게). */}
-            {admin ? <RestoreMeetingJson /> : null}
-          </>
+        {/* 서버 렌더는 첫 방문 배치를 온전히 그린다(소개 면 → 세 단계 → 초대 링크 → AI 안내. 처음 여는 사람이 가장 중요하고,
+            AI 안내는 어떤 경우에도 서버 렌더에 있다). 저장된 링크는 브라우저에만 있어, 재방문자는 hydration 뒤 저장 목록이 붙으며
+            배치가 바뀐다(새로고침 때만. E4 4차 검토 판정). */}
+        {hydrated && links.length > 0 ? (
+          <section aria-labelledby="saved-meetings-heading" className={styles.meetings}>
+            <div className={styles.sectionHeading}>
+              <h2 id="saved-meetings-heading">이어서 준비하기 <span className={styles.count}>{links.length}</span></h2>
+              <p>이 브라우저에 저장된 회의</p>
+            </div>
+            <ul className={styles.meetingList} aria-label="이 브라우저에 저장된 회의">
+              {links.map((link, i) => <SavedRow key={link.token} link={link} index={i} onRemove={() => setRemoving(link)} titleElement={(element) => {
+                if (element) meetingLinks.current.set(link.token, element);
+                else meetingLinks.current.delete(link.token);
+              }} />)}
+            </ul>
+          </section>
         ) : null}
+        {demoOnly ? <Workflow /> : null}
+        <OpenByLink folded={links.length > 0} />
+        <p className={styles.aiLawNotice}>생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>
+        {/* 관리자 여부는 설정 응답 뒤에 알아, 백업 복원은 맨 끝에 붙인다(먼저 그린 안내 줄을 밀지 않게). */}
+        {admin ? <RestoreMeetingJson /> : null}
       </div>
 
       <Dialog

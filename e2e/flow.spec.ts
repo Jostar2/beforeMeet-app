@@ -125,7 +125,8 @@ async function submitStance(p: Person) {
   await expect(dlg.getByText("원문과 후보는 공유되지 않습니다.", { exact: false })).toBeVisible();
   await dlg.getByRole("button", { name: "제출", exact: true }).click();
   await expect(dlg).toHaveCount(0);
-  await expect(page.locator("#stance-share").getByText("준비를 마쳤습니다")).toBeVisible();
+  // 낸 뒤 탭 머리(#stance-share)의 큰 문장은 낸 상태 셋 중 하나("준비를 마쳤습니다" 줄은 E4 4차에 뺐다)
+  await expect(page.locator("#stance-share").getByRole("heading", { level: 2 })).toHaveText(/^(모두 냈습니다|낸 사람의 입장이 보입니다|아직 나만 냈습니다)/);
 }
 
 /** 열린 사례 중 첫 번째에 답한다. */
