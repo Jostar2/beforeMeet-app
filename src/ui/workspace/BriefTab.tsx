@@ -250,7 +250,8 @@ function PublishField({ view, token, send, navigate, onPublished, onStart }: {
   const showForm = !published || formOpen;
   return (
     <PropertyField name="게시 · 여는 사람">
-      {pending > 0 ? (
+      {/* 체험 안내가 이미 "후보 n개를 분류하세요 + 분류함 탭으로 가기"를 들고 있으면 같은 사실·같은 이동을 두 번 말하지 않는다 */}
+      {pending > 0 && guideMoveTarget(view, "brief") !== "triage" ? (
         <p className={styles.muted}>
           분류함에 남은 후보 {pending}개는 브리프에 들어가지 않습니다.{" "}
           <TabLink token={token} tab="triage" navigate={navigate}>분류함으로</TabLink>

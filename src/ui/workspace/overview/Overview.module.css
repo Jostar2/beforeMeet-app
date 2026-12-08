@@ -50,6 +50,8 @@
 .titleMeta { margin-left: var(--space-1); color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); }
 .done { color: var(--success-text); }
 .repeat { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* 타임라인 문장 속 판례 코드: 줄 끝에서 "BM-"와 번호로 갈리지 않게 */
+.code { white-space: nowrap; }
 /* 참석자 접기: 제목 줄을 다른 섹션 제목(h2 16px)과 같게, 펼친 내용은 들여쓰지 않는다 */
 .peopleFold.peopleFold { border-bottom: 0; }
 .peopleFold > div:first-child h2 { font-size: var(--text-section); line-height: var(--lh-section); }
