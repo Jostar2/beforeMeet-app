@@ -1,6 +1,6 @@
 /* 접근 안내는 제목·아이콘·입력으로 전달하고 문서 여백에 맞춘다. */
 .card { display: grid; gap: var(--space-3); max-width: var(--doc-w); min-width: 0; padding: var(--space-4) 0; border-block: 1px solid var(--line); }
 .title { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); letter-spacing: 0; }
-.title svg { color: var(--coral-text); }
+.title svg { color: var(--muted); }
 .reason { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .form { display: grid; gap: var(--space-3); min-width: 0; }

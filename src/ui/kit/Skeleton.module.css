@@ -10,8 +10,8 @@
 .meta { height: 12px; margin-block: 3px; }
 .goal { height: 14px; margin-block: 4px; }
 .tab { height: 20px; }
-.tabs { display: flex; flex-wrap: nowrap; gap: var(--space-4); min-width: 0; overflow: hidden; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.rows { display: grid; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-layer); background: var(--surface); }
+.tabs { display: flex; flex-wrap: nowrap; gap: var(--space-4); min-width: 0; overflow: hidden; padding: 12px 0; border-bottom: 1px solid var(--line-subtle); }
+.rows { display: grid; min-width: 0; border-radius: var(--radius-panel); background: var(--surface); }
 .row { display: grid; gap: var(--space-1); min-height: 64px; align-content: center; padding: var(--space-3) var(--space-4); }
 .row + .row { border-top: 1px solid var(--line-subtle); }
 

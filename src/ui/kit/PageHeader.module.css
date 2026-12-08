@@ -1,6 +1,7 @@
 /* 화면 머리: (위 맥락) → 제목 + 오른쪽 동작 → 상태 1개 + 메타 한 줄 → (탭) */
 .header { display: grid; gap: var(--space-3); min-width: 0; }
-.divider { padding-bottom: var(--space-5); border-bottom: 1px solid var(--line); }
+/* 구역을 나누는 선 대신 여백(E4 5차) */
+.divider { padding-bottom: var(--space-5); }
 .top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-3); }
 .titles { display: grid; gap: 8px; min-width: 0; flex: 1 1 240px; }
 .eyebrow { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }

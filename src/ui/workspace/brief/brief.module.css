@@ -20,9 +20,9 @@
 .muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-body); line-height: var(--lh-body); }
 .code { font-family: var(--font-mono); font-weight: var(--weight-strong); color: var(--ink); text-underline-offset: 3px; }
-.tabLink { color: var(--accent-text); text-decoration: none; }
+.tabLink { color: var(--ink); text-decoration: none; }
 .tabLink:hover { text-decoration: underline; text-underline-offset: 2px; }
-.metaButton { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; }
+.metaButton { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; }
 .metaButton:hover { text-decoration: underline; text-underline-offset: 2px; }
 .metaButton[aria-expanded="true"] { color: var(--ink); }
 
@@ -30,13 +30,13 @@
 .version { display: grid; gap: 2px; }
 .publishOpen { width: fit-content; }
 .versionName { font-weight: var(--weight-strong); }
-.switch { width: fit-content; padding: 0; border: 0; background: none; color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); text-align: left; }
+.switch { width: fit-content; padding: 0; border: 0; background: none; color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); text-align: left; }
 .switch:hover { text-decoration: underline; text-underline-offset: 2px; }
 .metrics { display: grid; gap: 2px var(--space-3); margin: 0; padding: 0; list-style: none; }
 .metrics li { display: flex; justify-content: space-between; gap: var(--space-2); min-width: 0; font-size: var(--text-body); line-height: var(--lh-body); }
 .metricName { color: var(--muted); }
 .metricValue { font-variant-numeric: tabular-nums; }
-.human { color: var(--coral-text); font-weight: var(--weight-strong); }
+.human { color: var(--ink); font-weight: var(--weight-strong); }
 @media (max-width: 1199px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* 좁은 화면: 속성 열이 본문 위에 오므로 칸 사이를 줄인다 */
@@ -79,7 +79,7 @@
 .goalWho { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
 .related { display: grid; gap: 2px; font-size: var(--text-body); }
 .related ul { margin: 0; padding-left: 1.1em; }
-.textLink { padding: 0; border: 0; background: none; color: var(--accent-text); text-align: left; text-decoration: underline; text-underline-offset: 3px; font-size: var(--text-body); }
+.textLink { padding: 0; border: 0; background: none; color: var(--ink); text-align: left; text-decoration: underline; text-underline-offset: 3px; font-size: var(--text-body); }
 
 /* 판례 연결(여는 사람) */
 .linker { display: grid; gap: var(--space-2); }

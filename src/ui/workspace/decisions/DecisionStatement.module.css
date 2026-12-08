@@ -11,4 +11,4 @@
 .body { display: block; }
 .clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; line-clamp: 8; overflow: hidden; }
 .empty { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); letter-spacing: 0; }
-.toggle { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; font-size: var(--text-body); line-height: var(--lh-body); text-decoration: underline; text-underline-offset: 2px; }
+.toggle { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--text-body); line-height: var(--lh-body); text-decoration: underline; text-underline-offset: 2px; }

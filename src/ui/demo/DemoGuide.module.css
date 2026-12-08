@@ -29,7 +29,7 @@
 .doneChevron { flex: none; transition: transform var(--duration-hover) var(--ease-out); }
 .doneToggle[aria-expanded="true"] .doneChevron { transform: rotate(90deg); }
 .doneNote { min-height: var(--lh-meta); color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
-.noteLink { color: var(--accent-text); font-weight: var(--weight-strong); text-decoration: underline; text-underline-offset: 2px; }
+.noteLink { color: var(--ink); font-weight: var(--weight-strong); text-decoration: underline; text-underline-offset: 2px; }
 .noteLink:hover { color: var(--ink); }
 .done .action { margin-left: auto; }
 .doneSteps { flex: 1 1 100%; min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }

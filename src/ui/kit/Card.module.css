@@ -1,13 +1,15 @@
-/* Independent objects have a quiet edge; document sections stay on their parent surface. */
-.card { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel, 20px); padding: var(--card-pad, 24px); }
+/* 독립 객체는 테두리 없는 흰 면(바탕과의 명도 차, E4 5차). 카드 안의 카드는 옅은 면으로(테두리로 겹치지 않는다). */
+.card { --nested-bg: var(--sunken); min-width: 0; background: var(--surface); border: 0; border-radius: var(--radius-panel, 20px); padding: var(--card-pad, 24px); }
+/* 카드 안의 카드: 옅은 면. 그 안은 다시 흰 면이 기본(--nested-bg). */
+.card .card { --nested-bg: var(--surface); background: var(--sunken); }
 .compact { padding: 16px; border-radius: var(--radius-layer, 16px); }
 .flush { padding: 0; }
 .ai { border-style: solid; }
 .alert { background: var(--surface); }
-.section { display: grid; gap: 16px; min-width: 0; }
+.section { display: grid; gap: var(--space-4); min-width: 0; }
 .sectionHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
 .sectionTitle { font-size: var(--text-section); line-height: var(--lh-section); letter-spacing: var(--tracking-title); }
 h3.sectionTitle, h4.sectionTitle { font-size: var(--text-body); line-height: var(--lh-body); letter-spacing: 0; }
-.sectionDesc { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); margin-top: 6px; max-width: 72ch; }
+.sectionDesc { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); margin-top: 4px; max-width: 72ch; }
 .sectionActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 @media (max-width: 540px) { .compact { padding: 14px; } .flush { padding: 0; } }

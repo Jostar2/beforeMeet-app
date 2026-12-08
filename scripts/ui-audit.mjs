@@ -64,7 +64,8 @@ function parseArgs(argv) {
 
 // ── 기준(ui-rules.md 2·4·5·6·1절) ─────────────────────────
 const RULES = {
-  allowedSizes: [12, 14, 16, 20, 28, 36],
+  // E4 5차: 메타 13 · 본문 16 · 구역 제목 22 · 화면 제목 28 · 홈 큰 제목 36 + 낱말(칩·키·표 숫자) 12
+  allowedSizes: [12, 13, 16, 22, 28, 36],
   maxSizeKinds: 6,
   allowedWeights: [400, 600, 700], // 700은 화면·섹션 제목, 첫 사용 핵심 문장, 핵심 수치, 결정 문장
   maxWeightKinds: 3,

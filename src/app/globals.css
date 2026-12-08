@@ -36,20 +36,23 @@
   --coral-text: #c44535;
   --coral-wash: #fff0eb;
 
-  --text-meta: 12px;
-  --lh-meta: 18px;
-  --text-body: 14px;
-  --lh-body: 22px;
-  --text-section: 20px;
-  --lh-section: 25px;
+  /* 글자 단계(E4 5차, 대기업 제품 화면 기준): 메타 13 · 본문 16 · 구역 제목 22 · 화면 제목 28 + 홈 큰 제목 36.
+     12(--text-xs)는 칩·키 표시·표의 숫자 꼬리표 같은 낱말에만 쓴다. 문장은 13 이상. */
+  --text-meta: 13px;
+  --lh-meta: 20px;
+  --text-body: 16px;
+  --lh-body: 24px;
+  --text-section: 22px;
+  --lh-section: 30px;
   --text-title: 28px;
-  --lh-title: 34px;
+  --lh-title: 36px;
   --text-xs: 12px;
-  --text-sm: 14px;
-  --text-md: 16px;
-  --text-base: 16px;
-  --text-lg: 20px;
-  --text-xl: 28px;
+  --lh-xs: 16px;
+  --text-sm: var(--text-meta);
+  --text-md: var(--text-body);
+  --text-base: var(--text-body);
+  --text-lg: var(--text-section);
+  --text-xl: var(--text-title);
   --text-2xl: 36px;
   --weight-regular: 400;
   --weight-strong: 600;
@@ -66,14 +69,16 @@
   --space-6: 32px;
   --space-7: 48px;
   --space-8: 64px;
-  --radius-control: 12px;
+  --radius-control: 14px;
   --radius-panel: 20px;
   --radius-layer: 16px;
   --radius: var(--radius-control);
   --radius-sm: 6px;
   --radius-lg: var(--radius-panel);
   --focus: 2px solid var(--accent);
-  /* 그림자는 1층·알파 0.12 이하, 팝업 레이어(대화상자·메뉴·선택 목록·달력·툴팁)에만. 카드·버튼은 1px 테두리. */
+  /* 입력·선택 칸의 포커스는 먹색 2px(코랄은 오류처럼 보인다). 버튼·링크는 --focus 그대로. */
+  --focus-field: 2px solid var(--ink);
+  /* 그림자는 1층·알파 0.12 이하, 팝업 레이어(대화상자·메뉴·선택 목록·달력·툴팁)에만. 카드는 테두리 없이 흰 면(바탕과의 명도 차), 테두리는 입력칸만(E4 5차). */
   --shadow-dialog: 0 16px 40px rgb(45 50 57 / 12%);
   --shadow-layer: 0 8px 24px rgb(45 50 57 / 10%);
   --shadow-card: none;
@@ -84,8 +89,10 @@
   --duration-hover: 150ms;
   --duration-enter: 240ms;
   --enter-distance: 8px;
-  --control-h: 44px;
-  --control-h-sm: 32px;
+  /* 조작 높이(E4 5차): 주·보조 버튼과 입력 48, 작은 조작 36. 좁은 화면 아래 고정 주 버튼은 52. */
+  --control-h: 48px;
+  --control-h-sm: 36px;
+  --control-h-sticky: 52px;
   --sidebar-w: 224px;
   --aside-w: 320px;
   --doc-w: 800px;
@@ -121,16 +128,18 @@ button, input, select, textarea { font: inherit; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button { cursor: pointer; color: inherit; }
 button:disabled, input:disabled, textarea:disabled, select:disabled { cursor: not-allowed; }
-a { color: var(--accent-text); text-underline-offset: 2px; }
+/* 링크는 먹색 + 밑줄(E4 5차: 코랄은 주 버튼·"갈림"·홈 제목 한 낱말·로고에만). */
+a { color: var(--ink); text-underline-offset: 3px; text-decoration-color: var(--line-hover); }
+a:hover { text-decoration-color: currentColor; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: var(--focus); outline-offset: 2px; }
 input, select, textarea {
-  min-width: 0; max-width: 100%; color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius);
-  background: var(--surface); padding: 10px 14px; font-size: var(--text-body); line-height: var(--lh-body);
+  min-width: 0; max-width: 100%; color: var(--ink); border: 1px solid var(--line-hover); border-radius: var(--radius);
+  background: var(--surface); padding: 11px 16px; font-size: var(--text-body); line-height: var(--lh-body);
   transition: border-color var(--duration-hover) var(--ease-out), background-color var(--duration-hover) var(--ease-out);
 }
 input:not([type="checkbox"]):not([type="radio"]), select { min-height: var(--control-h); }
-/* 포커스는 바깥 2px coral 윤곽선만(테두리는 그대로). 오류(aria-invalid)는 테두리까지 위험색이라 포커스와 구별된다(E4 3차). */
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 2px; }
+/* 입력 칸 포커스는 바깥 2px 먹색 윤곽선(E4 5차: 코랄은 오류처럼 보인다. 테두리는 그대로). 오류(aria-invalid)는 테두리까지 위험색이라 포커스와 구별된다. */
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: var(--focus-field); outline-offset: 2px; }
 input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--danger); }
 input[aria-invalid="true"]:focus-visible, select[aria-invalid="true"]:focus-visible, textarea[aria-invalid="true"]:focus-visible { outline-color: var(--danger); }
 input:disabled, select:disabled, textarea:disabled { background: var(--surface-hover); color: var(--muted); border-color: var(--line); }
@@ -138,17 +147,18 @@ textarea { resize: vertical; min-height: 80px; }
 textarea[rows="1"] { min-height: var(--control-h); }
 input::placeholder, textarea::placeholder { color: var(--muted); }
 input[type="checkbox"], input[type="radio"] {
-  appearance: none; width: 18px; height: 18px; padding: 0; margin: 0; flex-shrink: 0;
-  display: inline-grid; place-content: center; border: 1px solid var(--line-strong); border-radius: 5px;
+  appearance: none; width: 20px; height: 20px; padding: 0; margin: 0; flex-shrink: 0;
+  display: inline-grid; place-content: center; border: 1.5px solid var(--line-strong); border-radius: 6px;
   background: var(--surface); vertical-align: middle; cursor: pointer;
 }
 input[type="checkbox"]::after { content: ""; width: 9px; height: 5px; border: solid white; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg) scale(0); }
-input[type="checkbox"]:checked, input[type="checkbox"]:indeterminate { background: var(--accent); border-color: var(--accent); }
+/* 선택 표시는 먹색(E4 5차) */
+input[type="checkbox"]:checked, input[type="checkbox"]:indeterminate { background: var(--ink); border-color: var(--ink); }
 input[type="checkbox"]:checked::after { transform: translateY(-1px) rotate(-45deg) scale(1); }
 input[type="checkbox"]:indeterminate::after { width: 8px; height: 2px; border: 0; background: white; transform: none; }
 input[type="radio"] { border-radius: 50%; }
-input[type="radio"]::after { content: ""; width: 8px; height: 8px; background: var(--accent); border-radius: 50%; transform: scale(0); }
-input[type="radio"]:checked { border-color: var(--accent); border-width: 2px; }
+input[type="radio"]::after { content: ""; width: 10px; height: 10px; background: var(--ink); border-radius: 50%; transform: scale(0); }
+input[type="radio"]:checked { border-color: var(--ink); border-width: 2px; }
 input[type="radio"]:checked::after { transform: scale(1); }
 input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: .5; cursor: not-allowed; }
 input[type="number"] { font-variant-numeric: tabular-nums; appearance: textfield; }
@@ -216,15 +226,15 @@ svg { display: block; flex-shrink: 0; }
 
 /* 작업공간 틀(E4 2차, 2026-12-07). ui-rules 11절 "작업공간 틀". 쓰는 곳은 그 절의 토큰 줄에 적는다(기존 줄은 그대로 두고 덧붙인다).
  * - 탭 본문 최대 폭: 문서 한 열(--doc-w 800)과 속성 열을 합친 폭. 머리·탭·본문이 같은 왼쪽 선에서 시작한다.
- * - 섹션 간격: 탭 안의 큰 덩어리 사이 32, 덩어리 안 16.
+ * - 섹션 간격: 탭 안의 큰 덩어리 사이 40(540px 이하 32), 덩어리 안 16(E4 5차).
  * - 카드 안쪽 여백: 독립 객체 24(좁으면 20), 작은 카드 16. Card·FailureNote가 같은 값을 쓴다. */
 :root {
   --ws-body-w: 1120px;
-  --ws-section-gap: var(--space-6);
+  --ws-section-gap: 40px;
   --ws-block-gap: var(--space-4);
   --card-pad: var(--space-5);
   --card-pad-sm: var(--space-4);
   /* 불러오는 중 자리 표시(Skeleton)의 고정 모양 면. 바탕(--bg)과 구별되게 --line(바탕 대비 1.19:1, E4 3차) */
   --skeleton: var(--line);
 }
-@media (max-width: 540px) { :root { --card-pad: 20px; --ws-section-gap: var(--space-5); } }
+@media (max-width: 540px) { :root { --card-pad: 20px; --ws-section-gap: var(--space-6); } }

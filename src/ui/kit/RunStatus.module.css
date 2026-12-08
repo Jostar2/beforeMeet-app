@@ -1,9 +1,9 @@
 /* Running and completed work stays inline; recoverable errors receive a surface. */
 .run { display: grid; gap: 6px; min-width: 0; padding: 8px 0; font-size: var(--text-body); line-height: var(--lh-body); color: var(--muted); }
-.failed { padding: 14px 16px; border: 1px solid var(--danger-line); border-radius: var(--radius-layer, 16px); background: var(--danger-wash); color: var(--danger-text); }
+.failed { padding: 16px; border: 0; border-radius: var(--radius-layer, 16px); background: var(--danger-wash); color: var(--danger-text); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
 .state { display: inline-flex; align-items: center; gap: 8px; font-weight: var(--weight-strong); color: var(--ink); }
-.state[role="status"] { color: var(--accent-text); }
+.state[role="status"] { color: var(--ink); }
 .done { color: var(--success-text); }
 .failed .state { color: var(--danger-text); }
 .meta { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-variant-numeric: tabular-nums; }

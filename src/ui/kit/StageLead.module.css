@@ -9,10 +9,9 @@
   min-width: 0; color: var(--ink); font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-title); overflow-wrap: anywhere; text-wrap: balance;
 }
-/* section: 본문 문장(결정문)이 더 커야 하는 화면. 모든 폭에서 16/24라 AI 초안 문장(20)·승인 문장(28)보다 작다. */
-.section .title { font-size: var(--text-md); line-height: 24px; }
-.description { color: var(--muted); font-size: var(--text-md); line-height: 24px; overflow-wrap: anywhere; }
-.section .description { font-size: var(--text-body); line-height: var(--lh-body); }
+/* section: 본문 문장(결정문)이 더 커야 하는 화면. 모든 폭에서 16/24라 AI 초안 문장(22)·승인 문장(28)보다 작다. */
+.section .title { font-size: var(--text-body); line-height: var(--lh-body); }
+.description { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
 /* 좁은 화면에서도 큰 문장은 28(섹션 제목 20보다 크게). */
 @media (max-width: 540px) {

@@ -1,20 +1,20 @@
 /* 글자 크기는 --select-font-size로만 바꾼다(쓰는 쪽, 예: Field의 .control). 이 부품의 기본값(767px 이하 16px)은 아래 :where()로
    특정도 0에 두어, 쓰는 쪽 클래스가 넘긴 값이 CSS가 실리는 순서와 상관없이 늘 이긴다. 넘긴 값이 없으면 물려받는다. */
-.trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-width: 0; min-height: var(--control-h, 44px); padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-control, 12px); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--select-font-size, inherit); line-height: 1.5; text-align: left; cursor: pointer; }
+.trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-width: 0; min-height: var(--control-h, 48px); padding: 11px 16px; border: 1px solid var(--line-hover); border-radius: var(--radius-control, 14px); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--select-font-size, inherit); line-height: 1.5; text-align: left; cursor: pointer; }
 .trigger > svg { flex: none; color: var(--muted); }
-.trigger:hover:not(:disabled) { border-color: var(--accent); }
-.trigger[aria-expanded="true"] { border-color: var(--accent); }
-/* 키보드 포커스는 입력 칸과 같게: 테두리는 그대로, 바깥 coral 윤곽선만 */
-.trigger:focus-visible { outline: var(--focus); outline-offset: 2px; }
+.trigger:hover:not(:disabled) { border-color: var(--line-strong); }
+.trigger[aria-expanded="true"] { border-color: var(--ink); }
+/* 키보드 포커스는 입력 칸과 같게: 테두리는 그대로, 바깥 먹색 윤곽선만(E4 5차) */
+.trigger:focus-visible { outline: var(--focus-field); outline-offset: 2px; }
 .trigger[aria-invalid="true"] { border-color: var(--danger); }
 .trigger[aria-invalid="true"]:focus-visible { outline-color: var(--danger); }
 .trigger:disabled { color: var(--muted); background: var(--surface-hover); border-color: var(--line); cursor: not-allowed; }
 .value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list { padding: 6px; border: 1px solid var(--line); border-radius: var(--radius-layer, 16px); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-layer, var(--shadow-dialog)); }
-.option { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; padding: 10px 12px; border-radius: 10px; font-size: 14px; line-height: 1.5; cursor: pointer; word-break: keep-all; overflow-wrap: anywhere; }
-.option > svg { flex: none; color: var(--accent); }
-.active { background: var(--accent-wash); }
-.option[aria-selected="true"] { color: var(--accent-text); font-weight: 600; }
+.option { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 12px; border-radius: 10px; font-size: var(--text-body); line-height: var(--lh-body); cursor: pointer; word-break: keep-all; overflow-wrap: anywhere; }
+.option > svg { flex: none; color: var(--ink); }
+.active { background: var(--sunken); }
+.option[aria-selected="true"] { color: var(--ink); font-weight: 600; }
 .option[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; opacity: .65; }
-.empty { padding: 12px; color: var(--muted); font-size: 14px; }
+.empty { padding: 12px; color: var(--muted); font-size: var(--text-body); }
 @media (max-width: 767px) { :where(.trigger) { --select-font-size: 16px; } }

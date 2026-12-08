@@ -11,7 +11,7 @@
 .agendaHead { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; }
 .agendaTitle { display: grid; flex: 1 1 auto; min-width: 0; }
 .agendaQuestion { font-size: var(--text-section); line-height: var(--lh-section); }
-.human { color: var(--coral-text); }
+.human { color: var(--ink); }
 /* 탭 머리(StageLead) + 방금 한 일 알림 */
 .top { display: grid; gap: var(--space-2); min-width: 0; }
 .inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
@@ -100,7 +100,7 @@
 .clamped { max-height: calc(24px * 8); overflow: hidden; }
 .more {
   justify-self: start; min-height: var(--control-h-sm); padding: 0 var(--space-2); margin-left: calc(-1 * var(--space-2));
-  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong);
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong);
   transition: background-color var(--duration-hover) var(--ease-out);
 }
 .more:hover { background: var(--surface-hover); }

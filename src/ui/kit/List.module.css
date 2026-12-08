@@ -1,12 +1,13 @@
-/* 바깥 테두리 1 + 행 구분선(ui-rules 4절). 행 높이 44~68: 제목 14/21 + 메타 12/18 + 위아래 8 = 55 */
+/* 테두리 없는 흰 면 + 행 사이 머리카락 선(E4 5차). 행 최소 64: 위아래 16 + 제목 16/24 + 보조 13/20. */
 .list {
+  --nested-bg: var(--sunken);
   position: relative; display: grid; min-width: 0; margin: 0; padding: 0; list-style: none;
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden;
+  background: var(--surface); border: 0; border-radius: var(--radius-lg); overflow: hidden;
 }
 .rows { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .head {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 40px;
-  padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line-subtle); background: var(--surface-soft);
+  padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line-subtle); background: var(--surface);
   font-size: var(--text-body); font-weight: var(--weight-strong);
 }
 .row {
@@ -15,14 +16,15 @@
 }
 .row + .row { border-top: 1px solid var(--line-subtle); }
 .interactive:hover, .interactive:focus-within { background: var(--surface-hover); }
-.selected, .selected:hover, .selected:focus-within { background: var(--selected); }
+/* 고른 행은 회색 면(E4 5차: 선택 표시는 먹색·회색) */
+.selected, .selected:hover, .selected:focus-within { background: var(--sunken); }
 .leading { display: inline-flex; align-items: center; flex: 0 0 auto; color: var(--muted); }
 .main { display: grid; flex: 1 1 auto; min-width: 0; }
 .title {
   min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; text-decoration: none;
   font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere;
 }
-a.title:hover, button.title:hover { color: var(--accent-text); }
+a.title:hover, button.title:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 /* 행 전체를 누를 수 있게 제목의 ::after를 행 크기로 늘린다(탭 정지는 제목 하나) */
 .title.stretch::after { content: ""; position: absolute; inset: 0; }
 .title:focus-visible { outline: none; }

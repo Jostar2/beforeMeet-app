@@ -1,15 +1,15 @@
 /* The task for this stage is a compact anchor; supporting content remains on paper. */
 .next {
   position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; min-width: 0;
-  padding: 20px 24px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-layer, 16px);
+  padding: 20px 24px; background: var(--surface); border: 0; border-radius: var(--radius-panel, 20px);
 }
 .human { background: var(--surface); }
-.done { background: transparent; border-color: var(--line); }
+.done { background: transparent; padding-inline: 0; }
 .icon { display: inline-flex; align-self: flex-start; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--muted); }
-.human .icon { color: var(--coral-text); }
+.human .icon { color: var(--ink); }
 .done .icon { color: var(--success-text); }
 .text { display: grid; gap: 4px; flex: 1 1 240px; min-width: 0; }
-.status { color: var(--ink); font-size: var(--text-base); line-height: 24px; font-weight: var(--weight-strong); letter-spacing: -.015em; overflow-wrap: anywhere; }
+.status { color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .detail { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
 @media (max-width: 540px) { .next { padding: 16px; } }

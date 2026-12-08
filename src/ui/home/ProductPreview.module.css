@@ -2,7 +2,7 @@
 .preview { display: grid; align-content: center; gap: var(--space-3); min-width: 0; margin: 0; padding: var(--space-6); background: var(--sunken); border-left: 1px solid var(--line-subtle); }
 .caption { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .caption strong { color: var(--ink); font-weight: var(--weight-strong); }
-.card { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.card { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-4); background: var(--surface); border: 0; --nested-bg: var(--sunken); border-radius: var(--radius-control); }
 /* 공개 뒤: 상자 없이(카드 줄이 상자 깊이를 쓴다) */
 .reveal { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-1); }
 .kicker { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }

@@ -43,10 +43,10 @@ const COLORS = [
 const TYPE = [
   { size: 36, name: "Display", sample: "생각은 각자. 결정은 함께." },
   { size: 28, name: "Page title", sample: "대화 전, 생각을 나란히." },
-  { size: 20, name: "Section", sample: "좋은 결정을 위한 시작" },
-  { size: 16, name: "Reading", sample: "서로의 생각을 읽고 맥락을 함께 이해합니다." },
-  { size: 14, name: "Body", sample: "화면에서 가장 먼저 해야 할 일을 분명하게 안내합니다." },
-  { size: 12, name: "Meta", sample: "도움말과 상태는 필요한 순간에, 읽을 수 있는 크기로." },
+  { size: 22, name: "Section", sample: "좋은 결정을 위한 시작" },
+  { size: 16, name: "Body", sample: "화면에서 가장 먼저 해야 할 일을 분명하게 안내합니다." },
+  { size: 13, name: "Meta", sample: "도움말과 상태는 필요한 순간에, 읽을 수 있는 크기로." },
+  { size: 12, name: "Chip", sample: "제출함 · 공개됨" },
 ] as const;
 /** 역할 카드 예시(합성). 참석자 순서대로 톤 1..6, 7명째부터 되풀이. 내용은 예시 문장이며 실제 회의가 아니다. */
 const ROLE_PEOPLE = [

@@ -1,17 +1,18 @@
 .button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: var(--control-h); min-width: 0; max-width: 100%; padding: 10px 18px; border: 1px solid transparent; border-radius: var(--radius-control, 12px);
-  font-size: var(--text-body); font-weight: var(--weight-strong); line-height: 20px; text-decoration: none; white-space: normal; text-align: center; word-break: keep-all; overflow-wrap: anywhere;
+  min-height: var(--control-h); min-width: 0; max-width: 100%; padding: 12px 20px; border: 1px solid transparent; border-radius: var(--radius-control, 14px);
+  font-size: var(--text-body); font-weight: var(--weight-strong); line-height: 22px; text-decoration: none; white-space: normal; text-align: center; word-break: keep-all; overflow-wrap: anywhere;
   transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out), border-color var(--duration-hover) var(--ease-out);
 }
-.small { min-height: var(--control-h-sm); padding: 4px 10px; border-radius: 8px; font-size: var(--text-meta); line-height: var(--lh-meta); gap: 6px; }
+.small { min-height: var(--control-h-sm); padding: 6px 12px; border-radius: 10px; font-size: var(--text-meta); line-height: var(--lh-meta); gap: 6px; }
 .block { width: 100%; }
 .primary { background: var(--coral-text); color: #fff; border-color: var(--coral-text); }
 .primary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--accent-text); border-color: var(--accent-text); }
-.secondary { background: var(--surface); color: var(--ink); border-color: var(--line-hover); }
-.secondary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--surface-soft); border-color: var(--line-strong); }
-.danger { background: var(--surface); color: var(--danger-text); border-color: var(--danger-line); }
-.danger:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--danger-wash); border-color: var(--danger-text); }
+/* 보조(E4 5차): 옅은 회색 채움, 테두리 없음, 먹색 글자. 그보다 낮은 것은 글자만(ghost). */
+.secondary { background: var(--sunken); color: var(--ink); border-color: transparent; }
+.secondary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--line-subtle); }
+.danger { background: var(--danger-wash); color: var(--danger-text); border-color: transparent; }
+.danger:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--danger-wash); border-color: var(--danger-line); }
 .ghost { background: transparent; color: var(--ink); }
 .ghost:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--surface-hover); }
 .button:focus-visible { outline-offset: 3px; }
@@ -19,8 +20,8 @@
 /* 눌림(색만, 움직임 없음, 기존 토큰만): 주·위험 버튼은 hover와 같은 면(터치에서도 누른 표시가 난다), 보조·글자형은 --sunken. */
 .primary:active:not(:disabled):not([aria-disabled="true"]) { background: var(--accent-text); border-color: var(--accent-text); }
 .danger:active:not(:disabled):not([aria-disabled="true"]) { background: var(--danger-wash); border-color: var(--danger-text); }
-.secondary:active:not(:disabled):not([aria-disabled="true"]) { background: var(--sunken); border-color: var(--line-strong); }
-.button:disabled:not([aria-busy="true"]), .button[aria-disabled="true"] { opacity: 1; background: var(--sunken); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
+.secondary:active:not(:disabled):not([aria-disabled="true"]) { background: var(--line); }
+.button:disabled:not([aria-busy="true"]), .button[aria-disabled="true"] { opacity: 1; background: var(--sunken); border-color: transparent; color: var(--muted); cursor: not-allowed; }
 .ghost:disabled:not([aria-busy="true"]) { background: transparent; border-color: transparent; }
 .button[aria-busy="true"] { cursor: progress; }
 .spinner { animation: spin .85s linear infinite; }

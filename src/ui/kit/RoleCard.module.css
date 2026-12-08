@@ -9,7 +9,7 @@
 
 .card {
   display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; margin: 0;
-  padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-layer); background: var(--surface);
+  padding: var(--space-4); border: 0; border-radius: var(--radius-layer); background: var(--nested-bg, var(--surface));
 }
 .card[data-state="mine"] { border: 2px solid var(--tone); padding: calc(var(--space-4) - 1px); }
 
@@ -23,7 +23,7 @@
 
 .body { flex: 1 1 auto; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 .lines { display: grid; flex: 1 1 auto; align-content: start; gap: 8px; padding-block: 4px; }
-.lines > span { display: block; height: 8px; border-radius: 2px; background: var(--sunken); }
+.lines > span { display: block; height: 8px; border-radius: 2px; background: var(--line); }
 .lines > span:nth-child(2) { width: 84%; }
 .lines > span:nth-child(3) { width: 58%; }
 
@@ -33,10 +33,10 @@
 .unveilBody { position: relative; }
 .veil {
   position: absolute; inset: 0; display: grid; align-content: start; gap: 8px; padding-block: 4px;
-  background: var(--surface); pointer-events: none;
+  background: var(--nested-bg, var(--surface)); pointer-events: none;
   animation: role-unveil var(--duration-enter) var(--ease-out) forwards;
 }
-.veil > span { display: block; height: 8px; border-radius: 2px; background: var(--sunken); }
+.veil > span { display: block; height: 8px; border-radius: 2px; background: var(--line); }
 .veil > span:nth-child(2) { width: 84%; }
 .veil > span:nth-child(3) { width: 58%; }
 /* 가림은 끝까지 불투명하게 왼쪽부터 걷히고(clip-path), 마지막 순간에만 투명해진다(남는 가장자리 없이). */
