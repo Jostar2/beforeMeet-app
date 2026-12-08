@@ -42,7 +42,7 @@ src/server/      서버 전용. UI에서 import 금지(eslint로 막음).
   demo/          혼자 체험 회의: marker.ts(settings 표식·뷰·명령 거부), scenario.ts(합성 시나리오·재생 대본), answers.ts(open-case 뒤 합성 답), lifecycle.ts(만들기·한도·정리)
   usage.ts       모델 가중치 반영 처리량 집계(회의별·달력 월별), 화면용 요금제·사용량(PlanView)
   chat-export.ts AI 대화 내보내기 JSON → 대화 텍스트
-  frame.ts       첫 그림의 틀(FrameHint: 테스트 모드·체험 띠). 페이지(/p/[token]·/casebook·/casebook/[code])가 링크(경로 토큰·세션 쿠키)로 읽기만 한다
+  frame.ts       첫 그림의 틀(FrameHint: 테스트 모드·체험 띠). 작업공간 페이지(/p/[token])가 경로의 링크로 읽기만 한다(쿠키는 쓰지 않는다)
 src/ai/          서버 전용.
   transport.ts   AiTransport 인터페이스, ClaudeCliTransport(claude -p), checkClaudeAuthStatus, FixtureTransport, API 전송(Anthropic·OpenAI)
   failure.ts     실패 분류 → 화면 문장(다시 시도 / 입력 문제 / 운영자 조치), 서버 로그 꼬리표(ai.md "실패 분류와 재시도")

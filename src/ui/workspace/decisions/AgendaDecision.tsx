@@ -19,9 +19,10 @@ import { ConcernThread, type ConcernThreadProps } from "../brief/ConcernThread";
 import type { People } from "../brief/shared";
 import type { TabProps } from "../types";
 import { agendaLabel } from "../cases/model";
+import { startScrollWatch, type ScrollWatchHandle } from "../navFocus";
 import { ActionList } from "./ActionList";
 import { basisSummary, DivergenceList } from "./DecisionBasis";
-import { DecisionEditor } from "./DecisionEditor";
+import { DecisionEditor, type DraftArrival } from "./DecisionEditor";
 import { DecisionRead, RecordRows, recordSummary } from "./DecisionRead";
 import { blockingConcerns, decisionsOfAgenda, precedentCodeOf } from "./model";
 import styles from "./decisions.module.css";
@@ -89,7 +90,15 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
   const singleDecision = decisions.length === 1 && !showNew ? decisions[0] : null;
   // 초안 없음 양식에서 AI 초안을 받으면 초안이 온 뒤 새 결정 카드가 양식을 대신한다(누른 버튼이 사라진다).
   // 요청 때 있던 결정을 기억해 두고, 그 뒤 처음 그려지는 결정 카드는 결정 문장으로 포커스를 옮긴다(포커스를 잃었을 때만).
-  const [draftFrom, setDraftFrom] = useState<string[] | null>(null);
+  // 요청 때부터 사람의 스크롤을 듣는다: 기다리는 동안 스크롤했으면 도착해도 옮기지 않는다(읽던 자리를 빼앗지 않는다).
+  // 도착을 처리하면(새 카드의 done) 비운다: 뒤에 직접 쓴 결정 카드가 포커스를 가져가지 않게.
+  const [draftWait, setDraftWait] = useState<{ from: string[]; watch: ScrollWatchHandle } | null>(null);
+  useEffect(() => () => draftWait?.watch.stop(), [draftWait]);
+  const arrival = (decisionId: string): DraftArrival | null => (draftWait && !draftWait.from.includes(decisionId) ? {
+    userScrolled: draftWait.watch.moved,
+    done: () => setDraftWait((w) => (w === draftWait ? null : w)),
+  } : null);
+  const onDraftRequested = () => setDraftWait({ from: decisions.map((d) => d.id), watch: startScrollWatch() });
   const titleId = `${agenda.id}-title`;
   const label = agendaLabel(view, agenda.id);
   // 이 화면(결정 탭)에 보이는 승인된 결정 수: 하나일 때만 결정 문장 28/700(한 화면에 28/700 하나)
@@ -144,7 +153,8 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
               approvedOnScreen={approvedOnScreen}
               label={label}
               concernNotice={concernNotice}
-              focusStatement={draftFrom !== null && !draftFrom.includes(decision.id)}
+              focusStatement={arrival(decision.id)}
+              onDraftRequested={onDraftRequested}
             />
           ))}
 
@@ -165,7 +175,7 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
                 onApproved={() => undefined}
                 people={people}
                 label={label}
-                onDraftRequested={() => setDraftFrom(decisions.map((d) => d.id))}
+                onDraftRequested={onDraftRequested}
               />
             </section>
           ) : null}
@@ -221,11 +231,13 @@ interface DecisionBlockProps {
   label: string;
   concernNotice: ConcernNoticeFor;
   /** AI 초안을 받아 새로 생긴 결정이면 처음 그릴 때 결정 문장으로 포커스(DecisionEditor focusStatement) */
-  focusStatement: boolean;
+  focusStatement: DraftArrival | null;
+  /** AI 초안을 요청했다(이 결정이 미룸·반려라 다시 받을 때) */
+  onDraftRequested: () => void;
 }
 
 /** 결정 한 건: 작성(결정권자)·읽기, 이의, 후속 작업. 결정마다 따로 승인한다. */
-function DecisionBlock({ decision, index, agenda, view, send, navigate, people, precedents, precedentsError, isOwner, divergences, decisions, multiple, run, approvedOnScreen, label: agendaName, concernNotice, focusStatement }: DecisionBlockProps) {
+function DecisionBlock({ decision, index, agenda, view, send, navigate, people, precedents, precedentsError, isOwner, divergences, decisions, multiple, run, approvedOnScreen, label: agendaName, concernNotice, focusStatement, onDraftRequested }: DecisionBlockProps) {
   const [approved, setApproved] = useState<string | null>(null);
   const readHeading = useRef<HTMLHeadingElement>(null);
   const approvedDecision = decision.status === "approved" ? decision : null;
@@ -280,6 +292,7 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
           supersedesCode={supersedesCode}
           label={name}
           focusStatement={focusStatement}
+          onDraftRequested={onDraftRequested}
         />
       ) : (
         <DecisionRead

@@ -117,13 +117,19 @@ export interface DecisionEditorProps {
   supersedesCode?: string | null;
   /** 버튼 이름의 안건 구분(예: "안건 1") */
   label: string;
-  /** 처음 그려질 때 초안 결정 문장이 보이면 그리로 포커스(포커스를 잃었을 때만). 초안 없음 양식에서 AI 초안을 받아 이 결정이 새로 생겼을 때. */
-  focusStatement?: boolean;
-  /** AI 초안 요청이 받아들여졌다(초안 없음 양식: 초안이 오면 새 결정 카드가 이 양식을 대신한다). */
+  /**
+   * AI 초안을 받아 이 결정이 새로 생겼을 때(AgendaDecision이 요청 때부터 스크롤을 듣는다). 처음 그려질 때 초안 결정 문장으로 포커스를 옮기되,
+   * 포커스를 잃었을 때만, 기다리는 동안 사람이 스크롤하지 않았고 문장이 화면과 겹칠 때만이다. 처리하면 done()을 부른다.
+   */
+  focusStatement?: DraftArrival | null;
+  /** AI 초안 요청이 받아들여졌다(초안이 오면 새 결정 카드가 이 자리를 대신한다). */
   onDraftRequested?: () => void;
 }
 
-export function DecisionEditor({ agenda, decision, divergences, defaultIds, draftTargetIds, view, send, precedents, precedentsError, run, onApproved, people, supersedesCode = null, label, focusStatement = false, onDraftRequested }: DecisionEditorProps) {
+/** AI 초안 도착을 기다리는 표시: 요청 뒤 사람이 스크롤했는지, 도착을 처리했음을 알리는 함수. */
+export interface DraftArrival { userScrolled: () => boolean; done: () => void }
+
+export function DecisionEditor({ agenda, decision, divergences, defaultIds, draftTargetIds, view, send, precedents, precedentsError, run, onApproved, people, supersedesCode = null, label, focusStatement = null, onDraftRequested }: DecisionEditorProps) {
   // 새 결정은 연결할 수 있는 항목이 바뀌면(다른 결정을 저장한 뒤 등) 선택을 새 값으로 맞춘다.
   const baseKey = decision ? `${decision.id}:${decision.revision}:${decision.status}` : `new:${divergences.map((d) => d.id).join(",")}`;
   const base = formOf(decision, divergences, defaultIds);
@@ -215,14 +221,14 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
       setMessage({ tone: "warn", text: "AI 초안을 받으려면 '연결할 갈린 지점'에서 결정할 내용 항목을 하나 이상 고르세요." });
       return Promise.resolve(false);
     }
-    // 누른 버튼은 초안이 오면 사라진다(만드는 동안은 눌리지 않아 포커스를 잃는다). 초안이 오면 그 결정 문장으로.
-    return act("draft", async () => { await send({ type: "draft-decision", agendaId: agenda.id, divergenceIds: pickedForDraft }); askFocus("read"); onDraftRequested?.(); }, null);
+    // 누른 버튼은 초안이 오면 사라진다(만드는 동안은 눌리지 않아 포커스를 잃는다). 초안이 오면 새 결정 카드가 그 결정 문장으로(focusStatement).
+    return act("draft", async () => { await send({ type: "draft-decision", agendaId: agenda.id, divergenceIds: pickedForDraft }); onDraftRequested?.(); }, null);
   };
   // 상태를 바꾸면 누른 버튼(⋯ 메뉴·되돌리기)이 사라진다. 초안으로 되돌리면 결정 문장으로, 미룸·반려면 지금 상태 줄로.
   const setStatus = (status: "rejected" | "postponed" | "draft") => decision && act(`status:${status}`, async () => {
     await send({ type: "set-decision-status", decisionId: decision.id, status, expectedRevision: decision.revision });
     askFocus(status === "draft" && decision.statement.trim() ? "read" : "next");
-  }, `${status === "draft" ? "초안으로 되돌렸습니다" : `${DECISION_STATUS_LABEL[status]}으로 바꿨습니다`}.`);
+  }, DECISION_TEXT.statusDone[status]);
 
   // AI 초안: 진행 중이거나 승인된 결정이 없고, 수락된 갈린 지점이 있을 때만(서버 조건)
   const draftBlocked = isLive(decision) ? null
@@ -247,14 +253,15 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   // 고쳐 쓰기 → 결정 칸, 저장·고치기 취소·초안으로 되돌리기·AI 초안 도착 → 초안 결정 문장, 미루기·반려 → 지금 상태 줄로 옮긴다.
   const previewHeading = useRef<HTMLHeadingElement>(null);
   // 옮길 곳 요청(순번)과 이미 옮긴 순번. 요청은 동작 뒤(이벤트·명령 응답 뒤)에 두고, 맞는 화면이 그려진 커밋의 효과에서 한 번 쓴다.
-  const [focusReq, setFocusReq] = useState<{ want: "edit" | "read" | "next"; seq: number } | null>(() => (focusStatement ? { want: "read", seq: 1 } : null));
+  // arrival: AI 초안 도착으로 생긴 요청(읽던 자리를 빼앗지 않는다: 아래 효과).
+  const [focusReq, setFocusReq] = useState<{ want: "edit" | "read" | "next"; seq: number; arrival?: boolean } | null>(() => (focusStatement ? { want: "read", seq: 1, arrival: true } : null));
   const focusDone = useRef(0);
   const askFocus = (want: "edit" | "read" | "next") => setFocusReq((r) => ({ want, seq: (r?.seq ?? 0) + 1 }));
   // 초안이 온 커밋과 "요청했다" 표시가 다른 커밋이면 그려진 뒤에 focusStatement가 켜진다(렌더 중 상태 조정, 한 번).
-  const [statementFocusSeen, setStatementFocusSeen] = useState(focusStatement);
+  const [statementFocusSeen, setStatementFocusSeen] = useState(!!focusStatement);
   if (focusStatement && !statementFocusSeen) {
     setStatementFocusSeen(true);
-    setFocusReq((r) => ({ want: "read", seq: (r?.seq ?? 0) + 1 }));
+    setFocusReq((r) => ({ want: "read", seq: (r?.seq ?? 0) + 1, arrival: true }));
   }
   // 다시 쓰기 시작하면 앞선 성공 줄("저장했습니다.")은 지운다(닫기 버튼이 없는 한 줄이라 여기서 지운다).
   const openEdit = () => { askFocus("edit"); setNotice(null); setEditing(true); };
@@ -266,6 +273,12 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
     if ((want === "read") !== preview) return;
     focusDone.current = focusReq.seq;
     const target = want === "edit" ? document.getElementById(statementId) : want === "next" ? document.getElementById(nextId) : previewHeading.current;
+    if (focusReq.arrival) {
+      // AI 초안 도착은 누른 때보다 늦다. 기다리는 동안 사람이 스크롤했거나 문장이 화면 밖이면 스크롤·포커스 모두 하지 않는다.
+      if (!focusStatement?.userScrolled()) focusIfLost(target, { scroll: true, onlyInView: true });
+      focusStatement?.done();
+      return;
+    }
     focusIfLost(target, { scroll: true });
   });
 

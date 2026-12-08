@@ -45,6 +45,14 @@ for (const width of [1440, 390]) {
   });
 }
 
+test("서버 렌더 HTML이 첫 방문 배치를 온전히 담는다(세 단계·초대 링크·AI 안내)", async ({ request }) => {
+  // hydration 전에도 소개 면 아래가 비지 않고, AI 기본법 안내는 어떤 경우에도 서버 렌더에 있다(E4 4차 검토 M3).
+  const html = await (await request.get("/")).text();
+  expect(html, "세 단계").toContain("좋은 결정을 위한 세 단계");
+  expect(html, "초대 링크로 참여").toContain("받은 개인 링크를 붙여 넣으면");
+  expect(html, "AI 안내").toContain("생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.");
+});
+
 test("첫 방문 홈 미리보기 기준 이미지(1280px)", async ({ page }, info) => {
   const file = "home-preview.png";
   test.skip(!!process.env.CI && !fs.existsSync(info.snapshotPath(file)), `${process.platform} 기준 이미지가 없습니다(${path.relative(process.cwd(), info.snapshotPath(file))}).`);

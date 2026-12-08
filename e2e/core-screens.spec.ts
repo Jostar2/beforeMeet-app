@@ -1,5 +1,5 @@
 // 핵심 화면 단언(docs/spec/screens.md 개요 "공개 전 현황", 사례 "갈린 지점").
-// - 공개 전: 누가 냈는지와 수만 보이고, 남의 답 내용은 화면(DOM)에 없다. 공개 조건 문장은 안건마다 한 번.
+// - 공개 전: 누가 냈는지와 수만 보이고, 남의 답 내용은 화면(DOM)에 없다. 공개 조건 문장은 개요의 공개 전 현황에 한 번(사례 탭에는 없다, E4 4차).
 // - 공개 뒤: 갈린 지점이 근거로 인용한 답 칸에만 "갈림"이 붙는다(고정 응답 1번 후보 = 첫 답 PM, 세 번째 답 백엔드).
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { chooseByKeyboard, cmd, expectAcceptInFirstScreen, expectTriageLeadOnScreen, getView, seedMeeting, type SeededPerson } from "./helpers";
@@ -35,7 +35,8 @@ test("공개 전 현황과 잠긴 사례: 수·이름만 있고 답 내용은 DO
   for (const m of marks) expect(overviewHtml, "공개 전 개요에 남의 답 내용이 없다").not.toContain(m);
 
   // 여는 사람의 사례 탭: 행 메타 "제출 2/4", 펼친 역할 카드 줄에서 낸 사람은 잠김("비공개로 냈음"), 아직은 "아직", 나는 내 카드.
-  // 공개 조건은 안건마다 한 번
+  // 사례 탭에는 공개 조건 문단(두 문장)을 두지 않는다(E4 4차: 개요의 공개 전 현황에 한 번, 미제출 기록은 공개 확인 창이 말한다).
+  // 답할 차례에는 탭 머리 설명이 "공개 전에는 여는 사람도 …"이고, 답을 낸 뒤 기다리는 동안에만 공개 조건 한 문장이 머리 설명에 온다(아래).
   await page.goto(`${pm.link}?tab=cases`);
   const caseRow = caseList(page).getByRole("listitem").filter({ hasText: question }).first();
   await expect(caseRow).toContainText("제출 2/4");
@@ -49,7 +50,8 @@ test("공개 전 현황과 잠긴 사례: 수·이름만 있고 답 내용은 DO
   await expect(roles.filter({ hasText: infra.name })).toContainText("아직");
   await expect(roles.filter({ hasText: pm.name }), "나는 내 카드(답 쓰기)").toHaveAttribute("data-state", "mine");
   await expect(roles.filter({ hasText: pm.name }).getByRole("form", { name: "내 답 내기" })).toBeVisible();
-  await expect(page.getByText(CONDITION, { exact: false })).toHaveCount(1);
+  await expect(page.locator("#cases-lead")).toContainText("공개 전에는 여는 사람도 남의 답을 볼 수 없습니다.");
+  await expect(page.getByText(CONDITION, { exact: false }), "답할 차례의 사례 탭에는 공개 조건 문장이 없다").toHaveCount(0);
   const casesHtml = await page.content();
   for (const m of marks) expect(casesHtml, "공개 전 사례 탭에 남의 답 내용이 없다").not.toContain(m);
 
@@ -58,6 +60,20 @@ test("공개 전 현황과 잠긴 사례: 수·이름만 있고 답 내용은 DO
   await expect(caseList(page).getByRole("listitem").filter({ hasText: question })).toContainText("제출 2/4");
   const infraHtml = await page.content();
   for (const m of marks) expect(infraHtml, "공개 전 참석자 화면에 남의 답 내용이 없다").not.toContain(m);
+
+  // 답을 다 낸 참석자(디자인)는 기다린다: 사례 탭 머리 설명에 공개 조건 한 문장(보이는 글자), 같은 "잠긴 사례 n개" 줄은 머리 한 번.
+  // 참석자의 개요 공개 전 현황에도 공개 조건이 보인다(E4 4차 검토 M2·L6).
+  const designView = await getView(request, design.token);
+  for (const c of designView.cases.filter((x) => x.status === "open" && x.answerTargets.includes(design.id) && !x.myAnswer)) {
+    await cmd(request, design.token, { type: "answer-case", caseId: c.id, stance: "answer", answer: `WAIT-ANSWER-${design.roleLabel}`, reason: "기다림 확인", cardIds: [] });
+  }
+  await page.goto(`${design.link}?tab=cases`);
+  const lead = page.locator("#cases-lead");
+  await expect(lead.getByRole("heading", { level: 2 })).toHaveText(/^잠긴 사례 \d+개 · 답을 기다리는 중$/);
+  await expect(lead.getByText(CONDITION, { exact: false }), "기다리는 동안 사례 탭에 공개 조건 한 문장").toBeVisible();
+  await expect(page.getByText(/^잠긴 사례 \d+개 · 답을 기다리는 중$/), "같은 문장을 안건 줄에서 다시 쓰지 않는다").toHaveCount(1);
+  await page.goto(design.link);
+  await expect(page.getByRole("region", { name: "공개 전 현황" }).getByText(CONDITION, { exact: false }), "참석자 개요의 공개 조건").toBeVisible();
 });
 
 test("공개 뒤 갈린 지점: 근거로 인용된 답 칸에만 '갈림'이 붙는다", async ({ page, request }) => {
