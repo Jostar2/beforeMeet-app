@@ -20,7 +20,7 @@ import { Label } from "../kit/Label";
 import { Overflow } from "../kit/Overflow";
 import { PageHeader } from "../kit/PageHeader";
 import { refreshLinkMeta, removeLink, saveLink, useDemoAvailability, useSavedLinks, useServerSettings, type SavedLink } from "../store";
-import { DEMO_TEXT } from "../labels";
+import { BACKUP_TEXT, DEMO_TEXT } from "../labels";
 import { savedDemoState } from "../demo/model";
 import buttonStyles from "../kit/Button.module.css";
 import { DemoActions, DemoHeaderAction, useDemoEntry, type DemoEntryState } from "./DemoEntry";
@@ -376,18 +376,18 @@ function RestoreMeetingJson() {
       saveLink({ token: org.token, meetingId: view.meeting.id, title: view.meeting.title, roleLabel: view.me.roleLabel });
       router.push(meetingPath(org.token));
     } catch (err) {
-      setError(err instanceof SyntaxError ? "올바른 JSON 파일이 아닙니다." : errorMessage(err));
+      setError(err instanceof SyntaxError ? BACKUP_TEXT.meetingBadFile : errorMessage(err));
       setBusy(false);
     }
   }
 
   return (
-    <Collapsible level={2} title="백업 파일에서 회의 복원" summary="내보낸 회의 JSON을 불러와 새 링크로 이어갑니다" className={styles.openFold}>
-      <p className={styles.note}>회의 동작 메뉴에서 내보낸 JSON 파일을 선택하면 새 개인 링크로 복원합니다(관리자 권한 필요).</p>
-      <input ref={fileRef} type="file" accept=".json,application/json" className="sr-only" aria-label="회의 백업 JSON 파일 선택" onChange={(e) => void onPickFile(e)} />
+    <Collapsible level={2} title={BACKUP_TEXT.meetingRestoreTitle} summary={BACKUP_TEXT.meetingRestoreSummary} className={styles.openFold}>
+      <p className={styles.note}>{BACKUP_TEXT.meetingRestoreNote}</p>
+      <input ref={fileRef} type="file" accept=".json,application/json" className="sr-only" aria-label={BACKUP_TEXT.meetingPick} onChange={(e) => void onPickFile(e)} />
       <div>
-        <Button icon={<Upload size={15} aria-hidden="true" />} loading={busy} loadingLabel="복원 중…" onClick={() => fileRef.current?.click()}>
-          회의 JSON 가져오기
+        <Button icon={<Upload size={15} aria-hidden="true" />} loading={busy} loadingLabel={BACKUP_TEXT.meetingImporting} onClick={() => fileRef.current?.click()}>
+          {BACKUP_TEXT.meetingImport}
         </Button>
       </div>
       {error ? <Alert tone="error" onDismiss={() => setError(null)}>{error}</Alert> : null}

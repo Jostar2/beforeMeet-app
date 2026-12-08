@@ -363,6 +363,14 @@ export const ROLE_SUGGESTIONS: readonly string[] = ["디자인", "퍼블리셔",
 export const BACKUP_TEXT = {
   /** 머리 ⋯ "회의 동작": 공유 산출물만 담은 복원용 파일 */
   meetingExport: "회의 백업 받기",
+  /** 홈 "백업 파일에서 회의 복원"(관리자 실행에서만 보인다): 머리 ⋯ "회의 백업 받기"로 받은 파일을 넣는다 */
+  meetingRestoreTitle: "백업 파일에서 회의 복원",
+  meetingRestoreSummary: "받아 둔 백업 파일로 이어갑니다",
+  meetingRestoreNote: "회의 동작 메뉴의 \"회의 백업 받기\"로 받은 파일을 고르면 새 개인 링크로 복원합니다.",
+  meetingImport: "회의 백업 가져오기",
+  meetingImporting: "복원 중…",
+  meetingPick: "회의 백업 파일 선택",
+  meetingBadFile: "올바른 회의 백업 파일이 아닙니다.",
   /** 판례 상세 "내보내기": 다른 판례집에서 "판례 가져오기"로 넣는 파일 */
   precedentExport: "판례 파일 받기",
   /** 판례집 머리 */
