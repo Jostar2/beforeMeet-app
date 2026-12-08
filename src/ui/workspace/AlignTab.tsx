@@ -14,6 +14,7 @@ import { List } from "../kit/List";
 import { Meta } from "../kit/Meta";
 import { NextAction } from "../kit/NextAction";
 import { StageLead } from "../kit/StageLead";
+import { ALIGN_LEAD_TEXT } from "../labels";
 import { CardCitation } from "./CardCitation";
 import { useAction } from "./cases/hooks";
 import { SubmitLock } from "./SubmitLock";
@@ -66,23 +67,37 @@ function Align({ view, send, navigate }: TabProps) {
     const showRun = isOrganizer && (progress.canRunAlign || canForce) && (items.length === 0 || changed);
     return { items, changed, lowRate, canForce, showRun };
   };
-  const firstRunAgenda = visibleAgendas.find((p) => runState(p).showRun)?.agendaId ?? null;
+  const runnable = visibleAgendas.filter((p) => runState(p).showRun);
+  const firstRunAgenda = runnable[0]?.agendaId ?? null;
   // 브리프 보기: 수락한 항목이 있을 때. 참석자에게는 게시된 브리프가 있을 때만(게시 전에 누르면 빈 화면. 비평 A5).
   const showBrief = view.alignments.some((a) => a.status === "accepted") && (isOrganizer || view.brief.published);
+  // 입장 카드로만 진행해 직접 답변이 없는 회의: 머리 한 문장과 "사례 진행 보기"만 둔다(아래 NextAction과 겹치지 않게. #47 검토 낮음 4).
+  const cardsOnly = cardComparison && visibleAgendas.length === 0;
+  // 머리 큰 문장은 상태, 설명은 그 상태에서 할 일(E4 4차, #47 검토 낮음 4). 역할마다 사실인 문장만.
+  const lead = cardsOnly ? { title: ALIGN_LEAD_TEXT.cardsOnly, description: undefined }
+    : view.alignments.length > 0 ? { title: ALIGN_LEAD_TEXT.found(view.alignments.length), description: isOrganizer ? ALIGN_LEAD_TEXT.afterOrganizer : ALIGN_LEAD_TEXT.afterParticipant }
+    : isOrganizer ? { title: runnable.length > 0 ? ALIGN_LEAD_TEXT.toRun(runnable.length) : ALIGN_LEAD_TEXT.waitAnswers, description: ALIGN_LEAD_TEXT.beforeOrganizer }
+    : { title: ALIGN_LEAD_TEXT.waitOrganizer, description: ALIGN_LEAD_TEXT.beforeParticipant };
+  const leadAction = cardsOnly ? <Button onClick={() => navigate("cases")}>사례 진행 보기</Button>
+    : showBrief ? <Button icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate("brief")}>브리프 보기</Button> : undefined;
+  // "정렬 실행"을 누른 안건의 돌아가는 표시: 보내기가 끝나면(성공·실패·AI 실행 확인 창 취소) 비운다(#47 검토 낮음 2).
+  const startAlign = async (agendaId: string, force: boolean) => {
+    setRunningAgenda(agendaId);
+    await run(() => send({ type: "run-align", agendaId, ...(force ? { force: true } : {}) })); // 실패는 run이 받아 error로 둔다
+    setRunningAgenda(null);
+  };
 
   return (
     <div className={styles.tab}>
       {error && <Alert tone="error" onDismiss={clearError}>{error}</Alert>}
 
       {/* 탭 머리는 다른 탭과 같은 틀(StageLead: 큰 문장 + 한 줄 설명 + 행동 하나). 단계 번호("02 · 입장 비교")는 틀의 단계 줄이 말한다(E4 4차). */}
-      <StageLead id="align-lead" title="무엇을 함께 정해야 할까요?"
-        description={view.alignments.length === 0 ? "기본은 직접 답변 정렬로 공통점과 차이를 찾고, 판단 기준을 더 좁혀야 할 때 사례 질문(심화)으로 비교합니다." : isOrganizer ? "AI가 찾은 공통점과 차이를 근거와 함께 확인하세요. 수락한 항목만 브리프에 담깁니다." : "여는 사람이 확인한 공통점과 차이입니다. 회의에서 정할 것을 먼저 살펴보세요."}
-        action={showBrief ? <Button icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate("brief")}>브리프 보기</Button> : undefined} />
+      <StageLead id="align-lead" title={lead.title} description={lead.description} action={leadAction} />
 
       {view.collection.agendas.length === 0 && <EmptyState message="아직 안건이 없습니다." />}
-      {cardComparison ? <NextAction
-        status="입장 카드로 준비한 내용은 사례에서 비교합니다"
-        detail={visibleAgendas.length > 0 ? "아래 숫자는 직접 답변만 집계하며, 카드 제출은 포함하지 않습니다." : "직접 답변 정렬 결과는 아직 없습니다. 사례의 답변과 비교 결과를 확인하세요."}
+      {cardComparison && !cardsOnly ? <NextAction
+        status={ALIGN_LEAD_TEXT.cardsOnly}
+        detail="아래 숫자는 직접 답변만 집계하며, 카드 제출은 포함하지 않습니다."
         action={<Button onClick={() => navigate("cases")}>사례 진행 보기</Button>}
       /> : null}
 
@@ -126,7 +141,7 @@ function Align({ view, send, navigate }: TabProps) {
                 <Button
                   variant={progress.agendaId === firstRunAgenda ? "primary" : "secondary"}
                   loading={pending && runningAgenda === progress.agendaId}
-                  onClick={() => { setRunningAgenda(progress.agendaId); void run(() => send({ type: "run-align", agendaId: progress.agendaId, ...(canForce ? { force: true } : {}) })); }}
+                  onClick={() => void startAlign(progress.agendaId, canForce)}
                 >
                   {changed ? "다시 정렬" : lowRate ? "그래도 정렬 실행" : "정렬 실행"}
                 </Button>

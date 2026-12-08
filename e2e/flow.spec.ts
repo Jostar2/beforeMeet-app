@@ -428,10 +428,31 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     // 머리가 가리키는 안건 1이 바로 아래 첫 섹션이라 설명 줄은 그 질문을 되풀이하지 않는다(설명만)
     await expect(lead.getByText("공개된 답과 입장 카드를 비교해 분류함에 후보를 넣습니다.", { exact: true })).toBeVisible();
     await expect(lead).not.toContainText(AGENDA_OWNED);
+    // 참석자(디자인)는 공개된 답을 읽는 중이다. 새로 연 화면이라 행은 사람이 누르지 않고 공개 순간 규칙으로 펼쳐져 있다.
+    // 여는 사람이 갈린 지점 찾기를 돌려도 펼쳐 보던 행은 접히지 않고 읽던 자리가 맨 위로 튀지 않는다(#47 검토 H1).
+    const reader = design.page;
+    await refresh(reader);
+    await openTab(reader, "사례");
+    const readerBoard = agendaBoard(reader, AGENDA_OWNED);
+    await expect(reader.locator("#cases-lead").getByRole("heading", { level: 2 })).toHaveText("사례 2개의 답이 열렸습니다");
+    const readerToggles = readerBoard.getByRole("button", { name: /^사례 \d+\. / });
+    await expect(readerToggles).toHaveCount(2);
+    for (const t of await readerToggles.all()) await expect(t, "공개 순간: 행이 펼쳐져 있다").toHaveAttribute("aria-expanded", "true");
+    const reading = readerBoard.getByRole("list", { name: "역할별 답" }).last();
+    await reading.evaluate((el) => window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - 120, behavior: "instant" }));
+    const readAt = await reader.evaluate(() => window.scrollY);
+    const readTop = await reading.evaluate((el) => el.getBoundingClientRect().top);
+    expect(readAt, "읽는 자리는 문서 맨 위가 아니다").toBeGreaterThan(100);
     await panel.getByRole("button", { name: "AI로 갈린 지점 찾기" }).first().click();
     await confirmAiRun(pm.page);
     // 찾은 결과(요지·"갈림 후보")가 사례 행에 보이면 완료 줄은 따로 없고, 끝났다는 것은 안건의 낭독 자리가 읽는다.
     await expect(board.locator("[aria-live]").filter({ hasText: "갈린 지점 찾기 완료" })).toHaveText(/^갈린 지점 찾기 완료 · 만든 [1-9]\d*개/, { timeout: 20_000 });
+    // 참석자 화면은 다음 자동 불러오기(10초 간격)에 비교 결과를 받는다: 머리 문장은 바뀌어도 행은 펼친 채, 읽던 자리 그대로.
+    await expect(reader.locator("#cases-lead").getByRole("heading", { level: 2 })).toHaveText("지금 할 일이 없습니다", { timeout: 20_000 });
+    for (const t of await readerToggles.all()) await expect(t, "비교 뒤에도 펼쳐 보던 행은 펼친 채").toHaveAttribute("aria-expanded", "true");
+    const after = { y: await reader.evaluate(() => window.scrollY), top: await reading.evaluate((el) => el.getBoundingClientRect().top) };
+    expect(Math.abs(after.y - readAt), `읽던 자리(scrollY ${readAt} → ${after.y}) 그대로`).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.top - readTop), `읽던 답 묶음의 화면 y(${Math.round(readTop)} → ${Math.round(after.top)}) 그대로`).toBeLessThanOrEqual(1);
     await expect(board.getByRole("status").filter({ hasText: "갈린 지점 찾기 완료" }), "결과가 보이면 완료 줄은 따로 없다").toHaveCount(0);
     // 수락 전: 여는 사람의 사례 탭 요지는 모두 "갈림 후보"(1440·390). 참석자에게는 후보가 오지 않는다(요지·"갈림 후보" 없음).
     await expectSplitMarks(pm.page, "갈림 후보");

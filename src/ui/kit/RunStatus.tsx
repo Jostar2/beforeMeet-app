@@ -7,6 +7,7 @@ import { elapsedBetween, formatElapsed, runFailureControls, runResultSummary } f
 import { DEMO_TEXT, EFFORT_LABEL, RUN_AI_MARK, runModelTitle, STAGE_LABEL } from "../labels";
 import { isReplayedRun } from "../demo/model";
 import { Button } from "./Button";
+import { TooltipText } from "./Tooltip";
 import styles from "./RunStatus.module.css";
 
 // 1초마다 바뀌는 공용 시계. 구독자가 없으면 멈춘다. 서버 렌더에서는 null(경과 초를 그리지 않음).
@@ -45,7 +46,8 @@ export function RunStatus({ run, onRetry, retrying, onDismiss }: RunStatusProps)
 
   const stage = STAGE_LABEL[run.stage];
   // 체험 회의의 재생 실행은 "합성 예시"로 보인다(product.md "혼자 체험"). 그 밖에는 "AI" 표시 하나만 보이고
-  // 모델 이름·추론 세기는 그 표시의 툴팁(title)으로 둔다(E4 4차: 내부 설정값을 문서 본문에 쓰지 않는다).
+  // 모델 이름·추론 세기는 그 표시의 툴팁으로 둔다(E4 4차: 내부 설정값을 문서 본문에 쓰지 않는다). 키보드 포커스로도 열리게
+  // title 속성이 아니라 kit의 TooltipText(#47 검토 낮음 5). 재생 실행은 툴팁이 없다(포커스도 받지 않는다).
   const replayed = isReplayedRun(run);
   const model = replayed ? DEMO_TEXT.replayedRun : RUN_AI_MARK;
   const modelTitle = replayed ? undefined : runModelTitle(run.model, EFFORT_LABEL[run.effort]);
@@ -58,7 +60,7 @@ export function RunStatus({ run, onRetry, retrying, onDismiss }: RunStatusProps)
       <div className={[styles.run, styles.failed].join(" ")} role="alert">
         <div className={styles.row}>
           <span className={styles.state}><CircleX size={15} aria-hidden="true" />{stage} 실패</span>
-          <span className={styles.meta} title={modelTitle}>{model}</span>
+          <TooltipText className={styles.meta} title={modelTitle}>{model}</TooltipText>
           <span className={styles.spacer} />
           {controls.retry ? <Button size="sm" icon={<RotateCw size={13} aria-hidden="true" />} onClick={onRetry} loading={retrying}>다시 시도</Button> : null}
           {controls.dismiss ? <Button size="sm" variant="ghost" icon={<X size={13} aria-hidden="true" />} onClick={dismiss}>닫기<span className="sr-only">: {stage} 실패</span></Button> : null}
@@ -77,7 +79,7 @@ export function RunStatus({ run, onRetry, retrying, onDismiss }: RunStatusProps)
             {run.status === "queued" ? <Clock size={15} aria-hidden="true" /> : <LoaderCircle size={15} className={styles.spinner} aria-hidden="true" />}
             {stage} {run.status === "queued" ? "대기 중" : "실행 중"}
           </span>
-          <span className={styles.meta} title={modelTitle}>{model}</span>
+          <TooltipText className={styles.meta} title={modelTitle}>{model}</TooltipText>
           {elapsed ? <span className={styles.meta} aria-hidden="true">{elapsed} 지남</span> : null}
         </div>
       </div>
@@ -91,7 +93,7 @@ export function RunStatus({ run, onRetry, retrying, onDismiss }: RunStatusProps)
       <div className={styles.row}>
         <span className={styles.state}><CircleCheck size={15} className={styles.done} aria-hidden="true" />{stage} 완료</span>
         <span>{runResultSummary(run)}</span>
-        <span className={styles.meta} title={modelTitle}>{model}{took ? ` · ${took} 걸림` : ""}</span>
+        <span className={styles.meta}><TooltipText title={modelTitle}>{model}</TooltipText>{took ? ` · ${took} 걸림` : ""}</span>
       </div>
       {run.staleInput ? (
         <p className={styles.warn}><TriangleAlert size={14} aria-hidden="true" />실행 중 입력이 바뀌었습니다. 결과가 지금 내용과 다를 수 있으니 다시 실행해 보세요.</p>
