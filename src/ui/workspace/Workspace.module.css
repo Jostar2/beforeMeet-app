@@ -9,7 +9,7 @@
 .head { display: grid; gap: 2px; min-width: 0; margin-top: -28px; }
 /* 넓으면 [제목 흐름 | AI 안내 | ⋯] 한 줄, 좁으면 AI 안내가 제목 줄 아래 한 줄. 격자 영역으로 놓아 DOM 순서(제목 → 안내 → ⋯)는 그대로다. */
 .titleRow {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "flow law actions";
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: "flow law details actions";
   align-items: start; gap: 0 var(--space-3); min-width: 0;
 }
 .titleFlow { grid-area: flow; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-width: 0; min-height: 32px; }
@@ -22,18 +22,18 @@
 /* ⋯ 버튼(44px)이 제목 줄(32px)을 늘리지 않게 */
 .headActions { grid-area: actions; flex: none; margin-block: -6px; }
 @media (max-width: 1279px) {
-  .titleRow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "flow actions" "law law"; }
+  .titleRow { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "flow details actions" "law law law"; }
   .aiLaw { padding-block: 0; white-space: normal; }
 }
 /* "회의 정보"(모든 폭): 누르면 메타 한 줄과 목적 전문을 펼친다. */
 .detailsToggle {
-  display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 var(--space-2) 0 var(--space-1); border: 0; border-radius: var(--radius-sm);
-  background: transparent; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta);
+  grid-area: details; display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 var(--space-1) 0 var(--space-2); border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap;
   transition: color var(--duration-hover) var(--ease-out), background-color var(--duration-hover) var(--ease-out);
 }
 .detailsToggle:hover { color: var(--ink); background: var(--surface-hover); }
 .detailsChevron { transition: transform var(--duration-hover) var(--ease-out); }
-.detailsToggle[aria-expanded="true"] .detailsChevron { transform: rotate(90deg); }
+.detailsToggle[aria-expanded="true"] .detailsChevron { transform: rotate(180deg); }
 .headDetails { display: grid; gap: 2px; min-width: 0; padding-bottom: var(--space-1); }
 .headDetails[hidden] { display: none; }
 .headMeta { min-width: 0; }
@@ -45,6 +45,14 @@
   .head { margin-top: -20px; }
   .title { font-size: var(--text-md); line-height: 24px; }
   .breadcrumb { display: none; }
+  /* 제목은 ⋯ 옆 한 줄 전폭, 그 아래 줄에 주 상태(왼쪽)와 "회의 정보"(오른쪽), 그 아래 AI 안내. "회의 정보"가 제목 폭을 줄이지 않는다. */
+  .titleRow { grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "title title title actions" "phase nogoal details actions" "law law law law"; align-items: center; }
+  .headActions { align-self: start; }
+  .titleFlow { display: contents; }
+  .title { grid-area: title; }
+  .phaseSlot { grid-area: phase; justify-self: start; }
+  .noGoal { grid-area: nogoal; }
+  .detailsToggle { justify-self: end; }
 }
 /* 목적 전문(회의 정보 안): 줄을 바꿔 다 보인다 */
 .goalText { min-width: 0; max-width: var(--doc-w); color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
@@ -53,68 +61,32 @@
 .noGoal { color: var(--coral-text); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); white-space: nowrap; }
 .refreshAgo { color: var(--muted); font-variant-numeric: tabular-nums; }
 
-/* 단계 + 탭(한 덩어리). 머리와 사이 8px. 탭 본문 폭은 --ws-body-w. */
+/* 탭 줄(탐색 한 층). 머리와 사이 8px. 탭 본문 폭은 --ws-body-w. */
 .tabs { min-width: 0; max-width: var(--ws-body-w); margin-top: -16px; }
 .tabs [role="tab"] { min-height: var(--control-h); }
 /* 작업공간 탭 줄(이 틀의 탭만. 탭 안쪽의 분류함 목록 탭은 위 규칙 그대로): 36px(밀집 조작 32px 이상), 탭 내용 위 여백 8px. */
-.tabs > div > div > [role="tablist"] > [role="tab"] { min-height: 36px; }
+.tabs > div > [role="tablist"] > [role="tab"] { min-height: 36px; }
 .tabs > div > [role="tabpanel"] { padding-top: var(--space-2); }
 /* 숫자(내 할 일)가 생기고 없어져도 탭이 좌우로 움직이지 않게: 541px 이상은 탭 오른쪽 여백(28px) 안에 숫자를 둔다.
    숫자 자리는 한 자리 폭이라 없음 ↔ 한 자리는 탭이 움직이지 않는다. 두 자리·"99+"(Counter data-digits)는 글꼴마다 폭이 달라
    자리를 미리 잡지 않고 흐름 안에 둔다(탭 이름과 4px). 그래서 어떤 글꼴에서도 탭 이름과 겹치지 않는다. */
 @media (min-width: 541px) {
-  .tabs > div > div > [role="tablist"] > [role="tab"] { padding-right: 28px; }
-  .tabs > div > div > [role="tablist"] > [role="tab"] > [data-digits] { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
-  .tabs > div > div > [role="tablist"] > [role="tab"]:is(:has(> [data-digits="2"]), :has(> [data-digits="3"])) { padding-right: 4px; gap: 4px; }
-  .tabs > div > div > [role="tablist"] > [role="tab"] > :is([data-digits="2"], [data-digits="3"]) { position: static; transform: none; }
+  .tabs > div > [role="tablist"] > [role="tab"] { padding-right: 28px; }
+  .tabs > div > [role="tablist"] > [role="tab"] > [data-digits] { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
+  .tabs > div > [role="tablist"] > [role="tab"]:is(:has(> [data-digits="2"]), :has(> [data-digits="3"])) { padding-right: 4px; gap: 4px; }
+  .tabs > div > [role="tablist"] > [role="tab"] > :is([data-digits="2"], [data-digits="3"]) { position: static; transform: none; }
 }
 /* 540px 이하: 자리를 미리 잡지 않고 탭 여백을 줄여 여섯 탭이 한 줄에 든다. 숫자는 테두리·바탕 없는 12/600 글자.
    그래도 넘치면(글자 확대 등) 넘칠 때만 오른쪽 끝을 흐린다(data-more는 Workspace가 잰다). */
 @media (max-width: 540px) {
-  .tabs > div > div > [role="tablist"] { gap: 0; }
-  .tabs > div > div > [role="tablist"] > [role="tab"] { padding-inline: 10px; gap: 4px; }
-  .tabs > div > div > [role="tablist"] > [role="tab"] > [data-digits] { min-width: 0; height: auto; padding: 0; border: 0; background: transparent; }
+  .tabs > div > [role="tablist"] { gap: 0; }
+  .tabs > div > [role="tablist"] > [role="tab"] { padding-inline: 10px; gap: 4px; }
+  .tabs > div > [role="tablist"] > [role="tab"] > [data-digits] { min-width: 0; height: auto; padding: 0; border: 0; background: transparent; }
 }
-.tabs > div > div > [role="tablist"][data-more] {
+.tabs > div > [role="tablist"][data-more] {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
-/* 단계 탐색: 541~1099px은 탭 위 한 줄(번호·이름, 701px 미만은 현재 단계만 설명). 넓은 화면은 각 단계가 자기 탭들 위에 걸친다. 540px 이하는 숨긴다(위). */
-.stages { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0 var(--space-4); min-width: 0; }
-.stage {
-  display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 32px; padding: 0; border: 0; background: transparent;
-  color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); text-align: left; cursor: pointer;
-  transition: color var(--duration-hover) var(--ease-out), border-color var(--duration-hover) var(--ease-out);
-}
-.stage:hover { color: var(--ink); }
-.stage:focus-visible { outline-offset: 1px; border-radius: var(--radius-sm); }
-.stage[aria-current="step"] { color: var(--accent-text); }
-.stageMark {
-  display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; border: 1px solid var(--line-strong); border-radius: 50%;
-  background: var(--surface); color: var(--muted); font-size: var(--text-meta); line-height: 1; font-weight: var(--weight-strong); font-variant-numeric: tabular-nums;
-}
-.stage[data-complete] .stageMark { border-color: var(--success-line); background: var(--success-wash); color: var(--success-text); }
-.stage[aria-current="step"] .stageMark { border-color: var(--accent); background: var(--accent); color: var(--surface); }
-.stageName { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); white-space: nowrap; }
-.stageDetail { min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 진행 수는 701px 이상에서 세 단계 모두, 그보다 좁으면 현재 단계 것만(개요도 준비 단계라 하나는 보인다) */
-@media (max-width: 700px) {
-  .stage:not([aria-current]) .stageDetail { display: none; }
-}
-@media (max-width: 380px) { .stages { gap: 0 var(--space-3); } }
-@media (min-width: 1100px) {
-  .stages { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; gap: 0 4px; }
-  /* contain: 단계 버튼의 글자 폭이 탭 칸을 넓히지 않는다(탭 간격 고르게, 선택 배경은 탭 글자 폭). 넘치는 글자는 오른쪽으로 보인다. */
-  .stage { grid-row: 1; align-self: end; contain: inline-size; overflow: visible; min-height: 32px; padding: 0 12px; border-bottom: 2px solid var(--line-subtle); }
-  .stageDetail { overflow: visible; }
-  .stage:hover { border-bottom-color: var(--line-hover); }
-  .stage[aria-current="step"] { border-bottom-color: var(--accent); }
-  .stage:focus-visible { outline-offset: -2px; }
-}
-/* 540px 이하: 단계 줄을 숨긴다. 머리의 주 상태(회의 단계)와 바로 아래 탭 줄이 같은 것을 말한다(390에서 탭 머리 문장을 32px 올린다).
-   위 .stages 규칙보다 뒤에 둔다. */
-@media (max-width: 540px) { .stages { display: none; } }
-
 /*
  * 상단 보조 알림(내 링크 안내, 링크 보내기). 다음 행동(NextAction)보다 낮게: 들어간 면만, 테두리·coral 막대 없음(모서리 없음, 상자 아님).
  * 그래서 안에 행을 두어도 상자가 겹치지 않는다(ui-rules 3·4절).

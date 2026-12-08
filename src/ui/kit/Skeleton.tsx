@@ -4,7 +4,7 @@
 import styles from "./Skeleton.module.css";
 
 export type SkeletonShape =
-  /** 작업공간: 머리 한 줄(제목 + 상태 문장, 1279px 이하는 AI 안내 자리 한 줄 더) → 단계·탭 줄 → 탭 머리 큰 문장 → 본문 줄. 받은 뒤 머리와 같은 자리·높이. */
+  /** 작업공간: 머리 한 줄(제목 + 상태 문장, 1279px 이하는 AI 안내 자리 한 줄 더) → 탭 줄 → 탭 머리 큰 문장 → 본문 줄. 받은 뒤 머리와 같은 자리·높이. */
   | "workspace"
   /** 목록: 행 3개(제목 줄 + 메타 줄) */
   | "list"
@@ -34,7 +34,6 @@ export function Skeleton({ label, shape = "doc", className }: SkeletonProps) {
           <Bar w="min(560px, 95%)" h="goal" />
         </div>
         <div className={styles.wsRail} aria-hidden="true">
-          <div className={styles.wsStages}>{["96px", "112px", "88px"].map((w, i) => <Bar key={i} w={w} h="meta" />)}</div>
           <div className={styles.tabs}>{["40px", "56px", "40px", "52px", "48px", "40px"].map((w, i) => <Bar key={i} w={w} h="tab" />)}</div>
         </div>
         <div className={styles.group} aria-hidden="true"><Bar w="min(520px, 90%)" h="lead" /><Bar w="min(640px, 100%)" /><Bar w="min(480px, 85%)" /></div>

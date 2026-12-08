@@ -1,17 +1,16 @@
 "use client";
-// 작업공간 머리(한 줄): 경로·회의 제목(20/700, 문서 제목 역할)·주 상태 1개·"회의 정보" 펼침 | AI 기본법 안내 | ⋯.
+// 작업공간 머리(한 줄): 경로·회의 제목(20/700, 문서 제목 역할)·주 상태 1개 | AI 기본법 안내 | "회의 정보" 펼침 | ⋯.
 // 메타(나 · 여는 사람 · 일시 · 갱신)와 목적은 모든 폭에서 "회의 정보"를 누르면 펼친다. 목적이 없으면 coral "목적 미정"은 늘 보인다.
-// AI 기본법 안내는 접지 않는다(넓으면 제목 줄 오른쪽, 좁으면 제목 줄 아래 한 줄). 그 아래 단계(준비→비교→결정)와 탭은 한 덩어리(StageRail + Tabs)로 Workspace가 그린다.
+// AI 기본법 안내는 접지 않는다(넓으면 제목 줄 오른쪽, 좁으면 제목 줄 아래 한 줄). 그 아래 탭 한 줄을 Workspace가 그린다(단계 줄 없음: 회의 단계는 주 상태 하나).
 // 명세: docs/spec/screens.md "/p/[token]", 규칙: docs/spec/ui-rules.md 5·7·8·11절.
 // 지금 새로 고침, 회의 편집(여는 사람), 내 링크 새로 받기(참석자)는 제목 줄 오른쪽 ⋯ 메뉴("회의 동작") 하나에 둔다.
 import Link from "next/link";
-import { Check, ChevronRight, Download, RotateCw } from "lucide-react";
-import { useId, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { ChevronDown, ChevronRight, Download, RotateCw } from "lucide-react";
+import { useId, useState, useSyncExternalStore } from "react";
 import type { MeetingView } from "@/domain/view-types";
 import { errorMessage, exportMeetingJson } from "../api";
 import { downloadText } from "../casebook/access";
 import { formatDateTime, formatRefreshedAgo } from "../format";
-import type { WorkspaceTab } from "../format";
 import { FRAME_TEXT, PHASE_LABEL } from "../labels";
 import { Alert } from "../kit/Alert";
 import { Label } from "../kit/Label";
@@ -49,7 +48,7 @@ function Refreshed({ loadedAt }: { loadedAt: number | null }) {
 /** 주 상태(회의 단계) 1개: 테두리형 중립 Label(ink 글자). 끝났을 때만 성공색. 코랄은 행동·갈림에만 쓴다. */
 function PhaseLabel({ phase }: { phase: MeetingView["readiness"]["phase"] }) {
   const done = phase === "done";
-  return <Label tone={done ? "success" : "neutral"} title="회의 단계" className={done ? undefined : styles.phase}>{PHASE_LABEL[phase]}</Label>;
+  return <Label tone={done ? "success" : "neutral"} title="회의 단계" className={done ? styles.phaseSlot : `${styles.phaseSlot} ${styles.phase}`}>{PHASE_LABEL[phase]}</Label>;
 }
 
 export interface WorkspaceHeaderProps {
@@ -109,12 +108,13 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
             <PhaseLabel phase={view.readiness.phase} />
             {/* 목적은 "회의 정보" 안(전문). 없으면 접지 않고 여기 늘 보인다. */}
             {goal ? null : <p className={styles.noGoal}>목적 미정</p>}
-            <button type="button" className={styles.detailsToggle} aria-expanded={detailsOpen} aria-controls={detailsId} onClick={() => setDetailsOpen((v) => !v)}>
-              <ChevronRight size={14} className={styles.detailsChevron} aria-hidden="true" />{FRAME_TEXT.headDetails}
-            </button>
           </div>
           {/* AI 기본법 안내는 어느 폭에서도 첫 화면에 보인다(넓으면 이 줄 오른쪽, 좁으면 제목 줄 아래) */}
           <p className={styles.aiLaw}>{FRAME_TEXT.aiLaw}</p>
+          {/* "회의 정보"는 경로의 다음 칸이 아니라 펼침이라 경로 줄에서 떼어 ⋯ 왼쪽에 둔다(아래 화살표, 경로의 › 와 다른 글리프) */}
+          <button type="button" className={styles.detailsToggle} aria-expanded={detailsOpen} aria-controls={detailsId} onClick={() => setDetailsOpen((v) => !v)}>
+            {FRAME_TEXT.headDetails}<ChevronDown size={14} className={styles.detailsChevron} aria-hidden="true" />
+          </button>
           <div className={styles.headActions}><Overflow label="회의 동작" items={items} size="md" /></div>
         </div>
         <div id={detailsId} className={styles.headDetails} hidden={!detailsOpen}>
@@ -133,74 +133,5 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
       </header>
       {me.isOrganizer ? null : <OwnLinkRotateDialog open={rotating} view={view} token={token} send={send} onClose={() => setRotating(false)} />}
     </>
-  );
-}
-
-/** 단계 한 묶음: 이름, 진행 사실 한 줄, 이 단계에 속한 탭들, 단계 버튼이 여는 탭. */
-export interface StageGroup {
-  key: "prepare" | "compare" | "decide";
-  title: string;
-  detail: string;
-  /** 이 단계에 속한 탭(탭 줄의 순서대로) */
-  tabs: WorkspaceTab[];
-  /** 단계 버튼을 누르면 여는 탭 */
-  tab: WorkspaceTab;
-  done: boolean;
-}
-
-/** 탭 → 단계. 개요는 준비 단계로 묶는다(예전 진행 안내도 개요에서 준비를 현재 단계로 보였다). */
-const STAGE_OF: Partial<Record<WorkspaceTab, StageGroup["key"]>> = {
-  overview: "prepare",
-  stance: "prepare",
-  cases: "compare",
-  triage: "compare",
-  align: "compare",
-  brief: "compare",
-  decisions: "decide",
-};
-
-export function stageOfTab(tab: WorkspaceTab): StageGroup["key"] | null {
-  return STAGE_OF[tab] ?? null;
-}
-
-/** 지금 보이는 탭(allowed, 순서대로)으로 단계 묶음을 만든다. 단계 버튼의 목적지와 완료 판정은 예전 진행 안내와 같다. */
-export function stageGroups(view: MeetingView, allowed: readonly WorkspaceTab[]): StageGroup[] {
-  const completed = view.decisions.filter((d) => d.status === "approved").length;
-  const compareTab: WorkspaceTab = view.readiness.submitted > 0 && view.collection.agendas.some((a) => a.submitterCount < view.readiness.submitted) ? "cases" : "align";
-  const of = (key: StageGroup["key"]) => allowed.filter((t) => STAGE_OF[t] === key);
-  const groups: StageGroup[] = [
-    { key: "prepare", title: "준비", detail: FRAME_TEXT.stagePrepare(view.readiness.submitted, view.participants.length), tabs: of("prepare"), tab: "stance", done: view.me.submitted },
-    { key: "compare", title: "비교", detail: FRAME_TEXT.stageCompare(view.brief.published?.version ?? null), tabs: of("compare"), tab: allowed.includes(compareTab) ? compareTab : "cases", done: Boolean(view.brief.published) },
-    { key: "decide", title: "결정", detail: FRAME_TEXT.stageDecide(completed, view.agenda.length), tabs: of("decide"), tab: "decisions", done: view.agenda.length > 0 && completed === view.agenda.length },
-  ];
-  return groups.filter((g) => g.tabs.length > 0);
-}
-
-/**
- * 단계(준비 → 비교 → 결정) 탐색. 탭 줄 바로 위에 붙어 한 덩어리로 읽힌다: 넓은 화면(≥1100px)에서는 각 단계가 자기 탭들 위에
- * 걸쳐 놓인다(같은 격자. 단계 칸은 탭 칸 폭을 늘리지 않으므로 탭 간격·선택 표시는 글자 폭 그대로이고 단계 표시가 탭 위치를 따라간다).
- * 좁으면 탭 위의 한 줄 단계 표시가 된다. 현재 탭이 속한 단계는 코랄 글자와 선, 끝난 단계는 확인 아이콘.
- * 버튼은 그 단계의 대표 탭을 연다(탭 이름·주소·수는 그대로).
- */
-export function StageRail({ groups, activeTab, allowed, navigate }: {
-  groups: StageGroup[]; activeTab: WorkspaceTab; allowed: readonly WorkspaceTab[]; navigate: TabProps["navigate"];
-}) {
-  const active = stageOfTab(activeTab);
-  return (
-    <nav className={styles.stages} aria-label="회의 진행 단계">
-      {groups.map((g, index) => {
-        const start = allowed.indexOf(g.tabs[0]) + 1;
-        const place = { gridColumn: `${start} / span ${g.tabs.length}` } as CSSProperties;
-        return (
-          <button key={g.key} type="button" className={styles.stage} style={place} data-complete={g.done || undefined}
-            aria-current={g.key === active ? "step" : undefined} onClick={() => navigate(g.tab)}>
-            <span className={styles.stageMark} aria-hidden="true">{g.done ? <Check size={12} strokeWidth={2.5} /> : index + 1}</span>
-            <span className={styles.stageName}>{g.title}</span>
-            <span className={styles.stageDetail}>{g.detail}</span>
-            {g.done ? <span className="sr-only"> (완료)</span> : null}
-          </button>
-        );
-      })}
-    </nav>
   );
 }
