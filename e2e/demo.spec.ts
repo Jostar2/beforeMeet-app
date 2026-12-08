@@ -780,6 +780,11 @@ test("한 걸음 벗어나도 막히지 않는다: 결정 항목을 기각하면
   await detail.getByRole("button", { name: "이 처리 항목 다른 동작" }).click();
   await page.getByRole("menuitem", { name: /되돌리기/ }).click();
   await expect(guide(page)).toContainText("갈린 지점 후보 1개");
+  // 처리됨 카드(누른 ⋯ 메뉴)가 사라져도 포커스는 body로 떨어지지 않고, 후보로 돌아온 그 항목의 카드로 간다(다시 수락할 자리)
+  await expectFocusKept(page, "되돌리기 뒤");
+  await expect(page.getByRole("tab", { name: /^후보/ })).toHaveAttribute("aria-selected", "true");
+  await expect(detail).toBeFocused();
+  await expect(detail.getByRole("button", { name: "수락", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: /^후보/ }).click();
   await page.getByRole("button", { name: "수락", exact: true }).click();
   await expect(guide(page)).toContainText("'게시'를 누르세요");

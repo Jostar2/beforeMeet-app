@@ -59,6 +59,10 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   const [publishedNotice, setPublishedNotice] = useStageNotice(noticeStage(view));
   const wide = useWide();
   useFocusTarget(focusId);
+  // 게시하면 양식(누른 "게시")이 사라진다: 탭 머리 큰 문장으로 포커스를 옮긴다(바로 아래 설명 줄에 게시 결과가 든다).
+  // 머리 제목 id는 보는 판마다 달라 다시 게시해도 새 대상으로 한 번 옮긴다(navFocus 규칙).
+  const [focusLead, setFocusLead] = useState<string | null>(null);
+  useFocusTarget(focusLead);
 
   if (!view.me.submitted) return <SubmitLock view={view} tab="brief" navigate={navigate} />;
 
@@ -77,7 +81,10 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
       ) : null}
       {isOrganizer && draft ? (
         <PublishField view={view} token={token} send={send} navigate={navigate}
-          onPublished={(version) => { setMode("published"); setPublishedNotice(BRIEF_TEXT.published(version)); }} onStart={() => setPublishedNotice(null)} />
+          onPublished={(version) => {
+            setMode("published"); setPublishedNotice(BRIEF_TEXT.published(version));
+            setFocusLead(leadHeadingId("published", version ?? view.brief.published?.version ?? null));
+          }} onStart={() => setPublishedNotice(null)} />
       ) : null}
     </PropertyPanel>
   );
@@ -93,7 +100,7 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
 
   return (
     <div className={[styles.tab, content ? styles.withLead : ""].filter(Boolean).join(" ")}>
-      {content ? <BriefLead content={content} showing={showing!} notice={publishedNotice} /> : null}
+      {content ? <BriefLead content={content} showing={showing!} notice={publishedNotice} headingId={leadHeadingId(showing!, published?.version ?? null)} /> : null}
       <aside className={styles.aside} aria-label="브리프 정보">
         {wide ? panel : (
           // 체험 회의에서 아직 게시 전이면 게시가 다음 행동이라 좁은 화면에서도 펼쳐 둔다.
@@ -117,13 +124,16 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   );
 }
 
+/** 탭 머리 큰 문장(h2)의 id: 보는 판마다 다르다(게시본이면 판 번호). 게시 뒤 포커스 대상. */
+const leadHeadingId = (showing: "draft" | "published", version: number | null) => (showing === "draft" ? "brief-lead-draft" : `brief-lead-v${version ?? 0}`);
+
 /**
  * 탭 머리(StageLead): 큰 문장 = 회의에서 정할 것의 수(브리프의 한 메시지), 한 줄 설명 = 나머지 섹션의 수(0은 쓰지 않는다).
  * 분류를 기다리는 후보나 "아직 안 된 것"이 남았으면 큰 문장은 단정하지 않는다(BRIEF_TEXT.lead).
  * 수는 보고 있는 판(초안·게시본)의 내용 그대로다. 게시는 속성 열의 양식에서 한다(머리에 같은 버튼을 두지 않는다).
  * 게시 성공 알림은 한 줄 설명 자리에 바뀌어 든다(성공색·600, role="status"). 본문을 밀지 않고, 단계가 바뀌어 사라질 때도 당기지 않는다.
  */
-function BriefLead({ content, showing, notice }: { content: BriefContent; showing: "draft" | "published"; notice: string | null }) {
+function BriefLead({ content, showing, notice, headingId }: { content: BriefContent; showing: "draft" | "published"; notice: string | null; headingId: string }) {
   const n = (section: BriefSection) => content.sections[section]?.length ?? 0;
   const { decide, settled } = leadCounts(content);
   const rest = [
@@ -134,6 +144,7 @@ function BriefLead({ content, showing, notice }: { content: BriefContent; showin
   return (
     <StageLead
       id="brief-lead"
+      headingId={headingId}
       eyebrow={showing === "draft" ? "사전 브리프 · 게시 전 초안" : "사전 브리프"}
       title={BRIEF_TEXT.lead(decide, settled)}
       // 나머지 섹션이 모두 0이고 알림도 없으면 설명 줄을 두지 않는다(머리글 뒤에 구분점만 남지 않게).

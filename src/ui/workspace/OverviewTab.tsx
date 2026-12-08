@@ -174,7 +174,7 @@ function LockSection({ view }: Pick<TabProps, "view">) {
   const first = rows.slice(0, LOCK_ROWS_FIRST);
   const rest = rows.slice(LOCK_ROWS_FIRST);
   return (
-    <Section id="overview-lock" title={LOCK_TEXT.overviewTitle} description={LOCK_TEXT.caseCondition}>
+    <Section id="overview-lock" title={LOCK_TEXT.overviewTitle} description={<span className={styles.sentence}>{LOCK_TEXT.caseCondition}</span>}>
       <ul className={styles.lockList} aria-label="잠긴 사례">{first.map(row)}</ul>
       {rest.length > 0 ? (
         <Collapsible title={LOCK_TEXT.more(rest.length)}>
@@ -252,12 +252,14 @@ function CollectionSection({ view, send, navigate }: Pick<TabProps, "view" | "se
           meta={[
             `직접 답변 ${formatRatio(a.submitterCount, a.participantCount)}`,
             a.missingNames.length > 0 ? `직접 답변 미제출: ${a.missingNames.join(", ")}` : null,
-            cardComparison ? null : a.message,
           ]}
           actions={view.me.isOrganizer && view.me.submitted && a.canRunAlign ? (
             <Button size="sm" loading={pending} onClick={() => void run(() => send({ type: "run-align", agendaId: a.agendaId }))}>정렬 실행</Button>
           ) : undefined}
-        />
+        >
+          {/* 안내 문장은 메타 줄(12px)에 섞지 않고 아래 한 줄 14/22로 */}
+          {!cardComparison && a.message ? <span className={styles.muted}>{a.message}</span> : null}
+        </ListRow>
       ))}
     </List>
   );
@@ -269,7 +271,8 @@ function CollectionSection({ view, send, navigate }: Pick<TabProps, "view" | "se
       description={
         c.closesAt
           ? `직접 답변 마감 ${formatDateTime(c.closesAt, view.meeting.createdAt)}`
-          : "안건에 직접 작성해 제출한 답변만 집계합니다."
+          // 읽어야 하는 문장이라 14/22(마감 시각은 메타라 12 그대로)
+          : <span className={styles.sentence}>안건에 직접 작성해 제출한 답변만 집계합니다.</span>
       }
       actions={
         view.me.isOrganizer ? (

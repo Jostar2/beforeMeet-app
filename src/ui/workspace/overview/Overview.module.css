@@ -7,6 +7,9 @@
 
 .muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 .strong { font-weight: var(--weight-strong); }
+/* 읽어야 하는 안내 문장(링크 보내기 알림·섹션 설명·수집 안내). 12px은 메타와 칸 이름만이라 문장은 14/22(ui-rules 글자).
+   공통 부품(알림 줄·Section 설명)의 12px 위에 덮으므로 두 번 쓴 클래스로 순서와 상관없이 이긴다. 색은 그 자리 것을 그대로 쓴다. */
+.sentence.sentence { font-size: var(--text-body); line-height: var(--lh-body); }
 .prewrap { white-space: pre-wrap; }
 
 /* 지금 상태 + 다음 행동, 그 아래 접힌 다른 할 일 */

@@ -224,6 +224,11 @@ export async function expectDoneLine(scope: Page | Locator, text: string | RegEx
   await expect(line, `${label}: 상자 테두리 없음`).toHaveCSS("border-top-width", "0px");
 }
 
+/** 동작 뒤 포커스가 body로 떨어지지 않았는지(누른 버튼·양식이 사라져도 다음 자리로 옮겨졌는지). */
+export async function expectFocusNotLost(page: Page, label: string): Promise<void> {
+  await expect.poll(() => page.evaluate(() => !!document.activeElement && document.activeElement !== document.body), { message: `${label}: 포커스가 body로 떨어졌다` }).toBe(true);
+}
+
 /** AI 실행 전 확인 창(처리량 예상)이 뜨면 숫자를 보고 실행을 누른다. */
 export async function confirmAiRun(page: Page): Promise<void> {
   const dlg = page.locator("dialog[open]").filter({ hasText: "AI 실행 전 확인" });

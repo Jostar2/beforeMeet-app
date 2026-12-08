@@ -36,6 +36,8 @@ const DONE = new Set<Divergence["status"]>(["accepted", "declined", "merged"]);
 type View = TriageView;
 /** 후보를 다 처리한 뒤의 처리됨 목록 묶음(마지막 처리로 포커스를 잃으면 여기로) */
 const QUEUE_DONE_ID = "triage-queue-done";
+/** 탭 머리 "직접 추가" 버튼(양식을 취소하면 포커스가 돌아오는 자리) */
+const ADD_ID = "triage-add";
 
 /** 단축키를 받지 않을 곳: 입력칸, 양식 안, 대화상자 안, 열린 ⋯ 메뉴. */
 function ignoreKey(e: KeyboardEvent): boolean {
@@ -228,14 +230,16 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
   const startCreate = () => { setNotice(null); setPrefill(null); setEntering(null); setCreating(true); };
   // 체험 회의에서는 갈린 지점을 직접 만들 수 없다(서버가 거부한다). 버튼을 두지 않는다.
   const addButton = view.demo ? null : (
-    <Button size="sm" variant="ghost" icon={<Plus size={14} aria-hidden="true" />} aria-expanded={creating && !prefill} onClick={() => (creating && !prefill ? setCreating(false) : startCreate())}>직접 추가</Button>
+    <Button id={ADD_ID} size="sm" variant="ghost" icon={<Plus size={14} aria-hidden="true" />} aria-expanded={creating && !prefill} onClick={() => (creating && !prefill ? setCreating(false) : startCreate())}>직접 추가</Button>
   );
 
   let detail = null;
   if (creating) {
     detail = (
       <div className={styles.plain}>
-        <CreateDivergence key={prefill?.key ?? "blank"} view={view} send={send} initial={prefill} onCancel={() => { setCreating(false); setPrefill(null); }}
+        <CreateDivergence key={prefill?.key ?? "blank"} view={view} send={send} initial={prefill}
+          // 취소하면 양식이 사라진다: 연 자리로 돌아간다(신호 카드에서 열었으면 그 카드, 아니면 "직접 추가")
+          onCancel={() => { const back = prefill ? selectedQueue?.id ?? null : null; setCreating(false); setPrefill(null); focusAfter(back ?? ADD_ID, { onlyIfLost: true }); }}
           onDone={(message, id) => {
             setCreating(false); setPrefill(null); setNotice(message);
             if (id) { setTab("done"); setPicked((p) => ({ ...p, done: id })); focusAfter(id, { onlyIfLost: true }); }
@@ -251,7 +255,17 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
         enter={entering === selectedDivergence.id} onEntered={() => setEntering(null)} />
     );
   } else if (selectedDone) {
-    detail = <DoneDetail key={selectedDone.id} view={view} token={token} send={send} navigate={navigate} d={selectedDone} onDone={setNotice} />;
+    const doneId = selectedDone.id;
+    detail = (
+      <DoneDetail key={doneId} view={view} token={token} send={send} navigate={navigate} d={selectedDone}
+        // 고친 뒤 양식이 닫히면 같은 카드로
+        onDone={(message) => { setNotice(message); focusAfter(doneId, { onlyIfLost: true }); }}
+        // 되돌리면 처리됨 카드가 사라지고 그 항목이 후보로 돌아온다: 후보 목록에서 그 항목을 골라 카드로(다시 수락할 수 있게)
+        onUndone={(message) => {
+          setNotice(message); setMode(null); setTab("queue"); setPicked((p) => ({ ...p, queue: doneId }));
+          focusAfter(doneId, { onlyIfLost: true });
+        }} />
+    );
   }
 
   const srProgress = (

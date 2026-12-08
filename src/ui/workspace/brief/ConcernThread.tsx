@@ -17,7 +17,7 @@ import { Meta } from "../../kit/Meta";
 import { ConcernStatus } from "../../kit/StatusLozenge";
 import { useStageNotice } from "../stageNotice";
 import { CONCERN_STATUS_LABEL, CONCERN_TARGET_LABEL } from "../../labels";
-import type { People } from "./shared";
+import { useFocusTarget, type People } from "./shared";
 import styles from "./concerns.module.css";
 
 export interface ConcernThreadProps {
@@ -60,21 +60,25 @@ export function ConcernThread({ concerns, target, meId, canDismiss, people, send
   const notice = outer ? outer.text : ownNotice;
   const setNotice = outer ? outer.set : setOwnNotice;
   const formId = useId();
+  // 이의를 걸면 양식(누른 버튼)이 사라진다: 방금 건 이의 행으로 포커스를 옮긴다(그 행의 "해결"이 다음 조작). navFocus 규칙(그린 커밋에서 한 번).
+  const [focusConcern, setFocusConcern] = useState<string | null>(null);
+  useFocusTarget(focusConcern);
 
   const openOnes = concerns.filter((c) => c.status === "open");
   const closed = concerns.filter((c) => c.status !== "open");
 
-  async function run(key: string, command: Command, done: string) {
+  /** 명령을 보내고 성공 문장을 둔다. 성공하면 서버 결과를, 실패하면 null. */
+  async function run(key: string, command: Command, done: string): Promise<{ result: unknown } | null> {
     setBusy(key);
     setError(null);
     setNotice(null);
     try {
-      await send(command);
+      const result = await send(command);
       setNotice(done);
-      return true;
+      return { result };
     } catch (e) {
       setError(errorMessage(e));
-      return false;
+      return null;
     } finally {
       setBusy(null);
     }
@@ -82,7 +86,11 @@ export function ConcernThread({ concerns, target, meId, canDismiss, people, send
 
   async function raise() {
     const ok = await run("raise", { type: "raise-concern", targetType: target.type, targetId: target.id, text: text.trim() }, "이의를 걸었습니다.");
-    if (ok) { setText(""); setOpen(false); }
+    if (!ok) return;
+    setText("");
+    setOpen(false);
+    const id = (ok.result as { concernId?: string } | null | undefined)?.concernId;
+    if (id) setFocusConcern(id);
   }
 
   const showHead = !!lead || openOnes.length > 0 || !raiseBlocked;
@@ -166,7 +174,7 @@ function ConcernRow({ c, target, meId, canDismiss, people, busy, run }: {
   canDismiss: boolean;
   people: People;
   busy: string | null;
-  run: (key: string, command: Command, done: string) => Promise<boolean>;
+  run: (key: string, command: Command, done: string) => Promise<{ result: unknown } | null>;
 }) {
   const [dismissing, setDismissing] = useState(false);
   const [reason, setReason] = useState("");

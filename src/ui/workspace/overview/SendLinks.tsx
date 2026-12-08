@@ -37,7 +37,7 @@ export function LanNotice() {
   const hostname = useHostname();
   if (!needsLanNotice(settings?.lan ?? null, hostname)) return null;
   return (
-    <p className={[notice.noticeWarn, styles.lan].join(" ")}>
+    <p className={[notice.noticeWarn, styles.lan, styles.sentence].join(" ")}>
       <TriangleAlert size={14} aria-hidden="true" />
       <span><span className={styles.strong}>팀원이 이 링크를 열 수 없습니다.</span> {LAN_NOTICE}</span>
     </p>
@@ -68,7 +68,7 @@ export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["s
       <div className={notice.noticeText}>
         <div className={notice.noticeLine}>
           <h2 id="send-links-title" className={notice.noticeTitle}>참석자에게 링크를 보내세요</h2>
-          <p className={notice.noticeBody}>아직 입장을 내지 않은 {targets.length}명. 링크마다 그 참석자로 행동하니 본인에게만 따로 보내세요.</p>
+          <p className={[notice.noticeBody, styles.sentence].join(" ")}>아직 입장을 내지 않은 {targets.length}명. 링크마다 그 참석자로 행동하니 본인에게만 따로 보내세요.</p>
         </div>
         <LanNotice />
       </div>
@@ -80,7 +80,7 @@ export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["s
         </div>
       ) : null}
       <Collapsible title="참석자별 링크" summary={summary} defaultOpen={ready.length > 0} className={styles.linkFold}>
-        {missing.length > 0 ? <p className={notice.noticeBody}>{LINK_ONCE_NOTICE}</p> : null}
+        {missing.length > 0 ? <p className={[notice.noticeBody, styles.sentence].join(" ")}>{LINK_ONCE_NOTICE}</p> : null}
         <ul className={styles.linkRows}>
           {ready.map(({ p, url }) => {
             const inputId = `send-link-${p.id}`;

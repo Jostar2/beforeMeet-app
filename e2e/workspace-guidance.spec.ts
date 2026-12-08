@@ -69,6 +69,8 @@ test("카드 제출과 직접 답변을 구분하고 완료한 참석자에게 �
   await page.goto(meeting.organizer.link);
   const collection = page.locator("#overview-collection");
   await expect(collection.getByRole("heading", { name: "직접 답변 수집" })).toBeVisible();
+  // 섹션 설명은 읽어야 하는 문장이라 14/22(12px은 메타·칸 이름만)
+  await expect(collection.getByText("안건에 직접 작성해 제출한 답변만 집계합니다.", { exact: true })).toHaveCSS("font-size", "14px");
   await expect(collection.getByRole("button", { name: /안건별 직접 답변.*0\/8개 제출/ })).toBeVisible();
   await expect(collection.getByRole("list", { name: "안건별 직접 답변 제출 현황" })).toBeHidden();
   await openFold(page, "안건별 직접 답변", collection);

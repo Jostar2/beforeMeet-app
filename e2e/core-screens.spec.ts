@@ -2,7 +2,7 @@
 // - 공개 전: 누가 냈는지와 수만 보이고, 남의 답 내용은 화면(DOM)에 없다. 공개 조건 문장은 안건마다 한 번.
 // - 공개 뒤: 갈린 지점이 근거로 인용한 답 칸에만 "갈림"이 붙는다(고정 응답 1번 후보 = 첫 답 PM, 세 번째 답 백엔드).
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { chooseByKeyboard, cmd, expectAcceptInFirstScreen, expectTriageLeadOnScreen, getView, seedMeeting, type SeededPerson } from "./helpers";
+import { chooseByKeyboard, cmd, expectAcceptInFirstScreen, expectFocusNotLost, expectTriageLeadOnScreen, getView, seedMeeting, type SeededPerson } from "./helpers";
 
 const CONDITION = "답할 사람이 모두 내거나 여는 사람이 먼저 공개하면 한꺼번에 열립니다.";
 
@@ -274,6 +274,18 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     await expect(lead.getByRole("heading", { level: 2 })).toHaveText("모두 분류했습니다");
     await expect(lead).toContainText("브리프 v1에 반영됨");
     await expect(lead.getByRole("button", { name: "브리프 탭으로 가기" })).toHaveCount(0);
+  });
+
+  await test.step("직접 추가 양식을 취소하면 포커스는 body가 아니라 연 자리('직접 추가')로 돌아온다", async () => {
+    const add = lead.getByRole("button", { name: "직접 추가" });
+    await add.click();
+    await expect(add).toHaveAttribute("aria-expanded", "true");
+    const form = page.getByRole("form", { name: "분류 항목 직접 추가" });
+    await form.getByRole("button", { name: "취소", exact: true }).click();
+    await expect(form).toHaveCount(0);
+    await expectFocusNotLost(page, "직접 추가 취소 뒤");
+    await expect(add).toBeFocused();
+    await expect(add).toHaveAttribute("aria-expanded", "false");
   });
 
   await test.step("목록에서 고르면 카드로 포커스, ⋯ 뒤 동작(요지 고치기·전달 내용 고치기·보류·병합)은 키보드로 닿고 같은 명령을 보낸다", async () => {

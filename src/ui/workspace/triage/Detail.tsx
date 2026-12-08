@@ -127,7 +127,10 @@ export function Detail({ view, token, send, navigate, d, mode, setMode, onSnooze
 }
 
 /** 처리됨 항목: 상태 Label과 확정자·시각, 기각 사유·병합 대상, 고치기(수락만)·되돌리기(병합 제외). */
-export function DoneDetail({ view, token, send, navigate, d, onDone }: Pick<DetailProps, "view" | "token" | "send" | "navigate" | "d" | "onDone">) {
+export function DoneDetail({ view, token, send, navigate, d, onDone, onUndone }: Pick<DetailProps, "view" | "token" | "send" | "navigate" | "d" | "onDone"> & {
+  /** 되돌리기 성공: 항목이 다시 후보로 큐에 들어갔다(처리됨 카드는 사라진다). */
+  onUndone: (message: string) => void;
+}) {
   const [editing, setEditing] = useState(false);
   const reopen = useAction();
   const headingId = `${d.id}-title`;
@@ -136,7 +139,7 @@ export function DoneDetail({ view, token, send, navigate, d, onDone }: Pick<Deta
 
   async function undo() {
     const ok = await reopen.run(() => send({ type: "triage-divergence", divergenceId: d.id, action: "reopen", category: null, route: null, summary: null, inform: null, reason: null, mergeInto: null }));
-    if (ok) onDone("되돌렸습니다. 다시 후보로 큐에 들어갔습니다.");
+    if (ok) onUndone("되돌렸습니다. 다시 후보로 큐에 들어갔습니다.");
   }
 
   const titleAction = d.status === "merged" || editing ? null : (

@@ -24,7 +24,7 @@ import { TooltipText } from "../../kit/Tooltip";
 import { rolePerson } from "../../role";
 import { noticeStage, useStageNotice } from "../stageNotice";
 import { saveIssuedLinks } from "../../store";
-import { absoluteUrl, useAction, useCopy } from "./hooks";
+import { absoluteUrl, useAction, useCopy, useFocusTarget } from "./hooks";
 import { INTENT_ADD_PERSON } from "./intents";
 import { RotateLinkDialog } from "./RotateLink";
 import { LINK_ONCE_NOTICE, useIssuedUrl } from "./SendLinks";
@@ -35,6 +35,9 @@ import { SyntheticMark } from "../../demo/SyntheticMark";
 
 /** 새로 받은 링크(추가·재발급 뒤). 이 화면에서만 들고 있다. */
 interface FreshLink { participantId: string; name: string; url: string; kind: "added" | "rotated" }
+
+/** 추가·재발급 성공 줄의 "새 링크 복사" 버튼 id(사람마다 다르다) */
+const freshCopyId = (participantId: string) => `fresh-copy-${participantId}`;
 
 const focusRowAction = (participantId: string) => requestAnimationFrame(() => {
   document.getElementById(participantId)?.querySelector<HTMLButtonElement>("button[aria-haspopup='menu']")?.focus();
@@ -61,6 +64,9 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
   const [removing, setRemoving] = useState<ParticipantView | null>(null);
   // 추가·재발급 성공은 상자 없이 한 줄(DoneNote + 새 링크 복사), 단계가 바뀌면 그리지 않는다(성공 알림 공통 규칙)
   const [fresh, setFresh] = useStageNotice<FreshLink>(noticeStage(view));
+  // 참석자를 추가하면 양식(누른 "추가")이 사라진다: 성공 줄의 "새 링크 복사"(다음 조작)로 포커스를 옮긴다. 사람마다 id가 달라 추가할 때마다 한 번.
+  const [focusFresh, setFocusFresh] = useState<string | null>(null);
+  useFocusTarget(focusFresh);
   const [copiedName, setCopiedName] = useState<string | null>(null);
   const remove = useAction();
   const urlOf = useIssuedUrl(view);
@@ -98,7 +104,7 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
       <LiveRegion>
         {fresh ? (
           <DoneNote action={
-            <Button size="sm" onClick={() => void copy(`fresh-${fresh.participantId}`, fresh.url)}
+            <Button id={freshCopyId(fresh.participantId)} size="sm" onClick={() => void copy(`fresh-${fresh.participantId}`, fresh.url)}
               icon={copied === `fresh-${fresh.participantId}` ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}>
               {copied === `fresh-${fresh.participantId}` ? "복사함" : "새 링크 복사"}
             </Button>
@@ -174,6 +180,7 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
             if (result?.token && result.participantId) {
               saveIssuedLinks(view.meeting.id, { [result.participantId]: result.token });
               setFresh({ participantId: result.participantId, name: v.name, url: absoluteUrl(meetingPath(result.token)), kind: "added" });
+              setFocusFresh(freshCopyId(result.participantId));
             }
           }}
         />
