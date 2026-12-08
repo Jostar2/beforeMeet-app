@@ -15,6 +15,8 @@ export interface SkeletonProps {
   /** 지금 무엇을 불러오는지 한 문장(예: "회의를 불러오는 중…") */
   label: string;
   shape?: SkeletonShape;
+  /** 작업공간 모양만: 체험 회의면 탭 머리 위 체험 안내 한 줄 자리(개요 탭의 안내 높이)를 함께 잡는다. */
+  guide?: boolean;
   className?: string;
 }
 
@@ -23,7 +25,7 @@ function Bar({ w, h = "line" }: { w: string; h?: "title" | "lead" | "line" | "me
   return <span className={[styles.bar, styles[h]].join(" ")} style={{ width: w }} aria-hidden="true" />;
 }
 
-export function Skeleton({ label, shape = "doc", className }: SkeletonProps) {
+export function Skeleton({ label, shape = "doc", guide = false, className }: SkeletonProps) {
   const status = <p className={styles.label} role="status">{label}</p>;
   if (shape === "workspace") {
     return (
@@ -37,6 +39,7 @@ export function Skeleton({ label, shape = "doc", className }: SkeletonProps) {
           <div className={styles.wsStages}>{["96px", "112px", "88px"].map((w, i) => <Bar key={i} w={w} h="meta" />)}</div>
           <div className={styles.tabs}>{["40px", "56px", "40px", "52px", "48px", "40px"].map((w, i) => <Bar key={i} w={w} h="tab" />)}</div>
         </div>
+        {guide ? <div className={styles.wsGuide} aria-hidden="true"><Bar w="min(560px, 70%)" /></div> : null}
         <div className={styles.group} aria-hidden="true"><Bar w="min(520px, 90%)" h="lead" /><Bar w="min(640px, 100%)" /><Bar w="min(480px, 85%)" /></div>
       </div>
     );

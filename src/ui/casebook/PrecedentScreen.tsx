@@ -18,7 +18,7 @@ import { FailureNote } from "../kit/FailureNote";
 import { Skeleton } from "../kit/Skeleton";
 import { Collapsible } from "../kit/Collapsible";
 import { DocColumn } from "../kit/DocColumn";
-import { StateLabel } from "../kit/Label";
+import { Label } from "../kit/Label";
 import { Meta } from "../kit/Meta";
 import { DecisionOriginTag } from "../kit/OriginTag";
 import { PageHeader } from "../kit/PageHeader";
@@ -80,12 +80,14 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
   }, [hydrated, hasLinks, links, code, retry]);
 
   const back = <Link href={casebookPath()} className={styles.back}><ArrowLeft size={16} aria-hidden="true" />판례집으로</Link>;
+  // 받기 전·실패 머리도 받은 뒤 머리와 같은 눈썹 줄(판례집으로 / 코드)이다. 판례를 받은 뒤 제목이 내려가지 않게.
+  const header = <PageHeader className={styles.header} title={code} eyebrow={<>{back} / <span className={styles.mono}>{code}</span></>} />;
 
-  if (!hydrated) return <PageHeader title={code} eyebrow="판례" />;
+  if (!hydrated) return header;
   if (!hasLinks) {
     return (
       <>
-        <PageHeader title={code} eyebrow="판례" />
+        {header}
         <EmptyState message="회의 링크가 있어야 판례집을 볼 수 있습니다. 받은 개인 링크로 회의를 한 번 열면 이 브라우저에 저장됩니다." action={<Link href="/" className={secondaryLink}>내 회의로</Link>} />
       </>
     );
@@ -93,7 +95,7 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
   if (load.state === "loading") {
     return (
       <>
-        <PageHeader title={code} eyebrow="판례" />
+        {header}
         <Skeleton shape="doc" label="판례를 불러오는 중입니다." />
       </>
     );
@@ -102,7 +104,7 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
     // 찾지 못함·링크 없음은 다시 불러와도 같다(다시 시도 없이 판례집으로). 그 밖의 실패만 다시 불러오기.
     return (
       <>
-        <PageHeader title={code} eyebrow="판례" />
+        {header}
         <FailureNote
           title={load.kind === "not-found" ? "판례를 찾지 못했습니다" : load.kind === "no-link" ? "판례집을 열 수 있는 링크가 없습니다" : "판례를 불러오지 못했습니다"}
           cause={load.message}
@@ -168,9 +170,9 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
         eyebrow={<>{back} / <span className={styles.mono}>{detail.code}</span></>}
         title={s.agendaQuestion}
         status={
-          <StateLabel tone={detail.status === "active" ? "success" : "neutral"}>
+          <Label tone={detail.status === "active" ? "success" : "neutral"}>
             {PRECEDENT_STATUS_LABEL[detail.status]}{detail.supersededByCode ? ` → ${detail.supersededByCode}` : ""}
-          </StateLabel>
+          </Label>
         }
       />
 

@@ -4,7 +4,7 @@
 .tab > :first-child { padding-bottom: var(--space-2); }
 .muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-body); line-height: var(--lh-body); }
-.code { font-family: var(--font-mono); font-weight: var(--weight-regular); color: inherit; text-underline-offset: 3px; }
+.code { font-family: var(--font-mono); font-weight: var(--weight-regular); color: inherit; text-underline-offset: 3px; white-space: nowrap; }
 .link { color: var(--accent-text); overflow-wrap: anywhere; text-underline-offset: 3px; }
 .textLink { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
@@ -59,6 +59,8 @@
 .recordOpen { display: grid; gap: var(--space-2); min-width: 0; }
 /* 승인 뒤: 세 덩어리 아래 조용한 접힘(결정 기록 · 후속 작업 · 이의) */
 .quiet { display: grid; min-width: 0; margin-top: calc(-1 * var(--space-1)); border-top: 1px solid var(--line-subtle); }
+/* 접힘 줄 사이의 선만 둔다: 맨 아래 접힘의 아래 선은 카드 테두리와 겹쳐 두 줄로 보여 뺀다 */
+.quiet > :last-child { border-bottom: 0; }
 .trailStep { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); min-width: 0; color: var(--muted); }
 .trailArrow { align-self: center; margin-right: var(--space-1); color: var(--line-strong); }
 .trailDone { color: var(--ink); }

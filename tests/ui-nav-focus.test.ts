@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { WorkspaceTab } from "@/ui/format";
-import { anchoredScrollDelta, isUserScrollKey, searchWithTab, watchScrollInput, shouldFallbackFocus, shouldFocusTarget, shouldFollowUrlTab, tabOfSearch, targetScroll } from "@/ui/workspace/navFocus";
+import { anchoredScrollDelta, isOffscreen, isUserScrollKey, searchWithTab, watchScrollInput, shouldFallbackFocus, shouldFocusTarget, shouldFollowUrlTab, tabOfSearch, targetScroll } from "@/ui/workspace/navFocus";
 
 const ALL: WorkspaceTab[] = ["overview", "stance", "cases", "triage", "align", "brief", "decisions"];
 const PARTICIPANT: WorkspaceTab[] = ALL.filter((t) => t !== "triage");
@@ -82,4 +82,15 @@ test("watchScrollInput: 브라우저가 스스로 옮긴 스크롤은 사람의 
   assert.equal(feed({ kind: "pointerdown" }, { kind: "scroll" }).moved, true, "누른 채 움직인 스크롤바");
   assert.equal(feed({ kind: "pointerdown" }, { kind: "pointerup" }, { kind: "scroll" }).moved, false, "누름이 끝난 뒤의 스크롤 이벤트는 세지 않는다");
   assert.equal(feed({ kind: "wheel" }, { kind: "pointerup" }).moved, true, "한 번 센 것은 남는다");
+});
+
+test("늦게 도착한 결과(AI 초안)의 화면 밖 판정: 띠 아래부터 화면 아래끝까지와 전혀 겹치지 않을 때만 화면 밖", () => {
+  // 띠 높이 60, 화면 높이 800
+  assert.equal(isOffscreen(100, 140, 60, 800), false, "화면 안");
+  assert.equal(isOffscreen(780, 820, 60, 800), false, "아래끝에 걸침");
+  assert.equal(isOffscreen(40, 70, 60, 800), false, "띠 밑에 걸침");
+  assert.equal(isOffscreen(800, 840, 60, 800), true, "화면 아래");
+  assert.equal(isOffscreen(1400, 1440, 60, 800), true, "한참 아래(기다리는 동안 위로 스크롤함)");
+  assert.equal(isOffscreen(10, 60, 60, 800), true, "띠에 가려짐");
+  assert.equal(isOffscreen(-300, -260, 60, 800), true, "화면 위");
 });

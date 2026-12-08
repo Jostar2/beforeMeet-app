@@ -46,11 +46,11 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
       <div className={styles.cols}>
         <div className={styles.main}>
           <TodoSection view={view} navigate={navigate} />
+          {/* 참석자의 내 링크 안내는 큰 문장 아래(첫 화면 안). 처음 읽는 것은 지금 상태와 다음 행동이다. */}
+          {view.demo || view.me.isOrganizer ? null : <OwnLinkNotice view={view} token={token} send={send} />}
           <LockSection view={view} />
           <AgendaSection view={view} send={send} adding={addingAgenda} onAddingChange={setAddingAgenda} />
           <ParticipantsSection view={view} send={send} adding={addingPerson} onAddingChange={setAddingPerson} />
-          {/* 참석자의 "내 링크 안내"는 첫 화면 맨 위가 아니라 참석자 구역 아래(처음 보는 사람이 먼저 읽을 것은 탭 머리다. 같은 동작은 머리 ⋯에도 있다) */}
-          {view.demo || view.me.isOrganizer ? null : <OwnLinkNotice view={view} token={token} send={send} />}
           {/* 직접 답변 수집·정렬·Slack 알림은 체험 회의에서 쓰지 않는다(체험은 입장 카드와 사례로 진행).
               자리는 어느 상태에서나 회의의 본문인 안건·참석자 아래(상태마다 순서가 바뀌지 않게, E4 4차 후속).
               다음 행동(정렬 실행·내 입장 쓰기)은 탭 머리의 주 버튼이 이끈다. */}

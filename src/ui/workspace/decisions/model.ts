@@ -57,6 +57,25 @@ export function precedentCodeOf(d: Decision & { precedentCode?: string | null },
   return null;
 }
 
+/**
+ * 결정 탭 머리 큰 문장이 말할 상태(누가 무엇을 할 차례인지). 순서: 모두 승인 → 내가 결정권자인 안건이 남음 →
+ * 남은 안건 중 결정권자가 있는 것(그 사람의 승인을 기다림) → 남은 안건이 모두 결정권자 없음(누구의 승인도 기다리지 않는다).
+ * 결정권자는 지금 참석자 중 한 사람일 때만 있다고 본다(카드의 "결정을 쓸 수 없습니다"와 같은 판정).
+ */
+export type DecisionsLead = "all-decided" | "mine" | "waiting-owner" | "no-owner";
+export function decisionsLead(
+  agenda: readonly { id: Id; ownerId: Id | null }[],
+  decisions: readonly Pick<Decision, "agendaId" | "status">[],
+  participantIds: readonly Id[],
+  meId: Id,
+): DecisionsLead {
+  const open = agenda.filter((a) => !decisions.some((d) => d.agendaId === a.id && d.status === "approved"));
+  if (open.length === 0) return "all-decided";
+  const owned = open.filter((a) => !!a.ownerId && participantIds.includes(a.ownerId));
+  if (owned.some((a) => a.ownerId === meId)) return "mine";
+  return owned.length > 0 ? "waiting-owner" : "no-owner";
+}
+
 /** 반영 링크 형식: http(s) 주소 또는 경로·이름 텍스트. 서버가 막는 형식(javascript: 등)은 미리 알린다. */
 export function reflectLinkError(link: string): string | null {
   const v = link.trim();

@@ -1,5 +1,5 @@
 "use client";
-// 답 카드 안의 근거 카드 인용. 답한 사람 자신의 카드는 OwnCitations("근거 카드 #3"/"근거 카드 n장", 회색 밑줄 글자)로 모으고,
+// 답 카드 안의 근거 카드 인용. 답한 사람 자신의 카드는 OwnCitations("근거 카드 n장", 회색 밑줄 글자)로 모으고,
 // 그 밖(다른 사람의 카드, 볼 수 없는 인용)은 지금처럼 CitationChip("역할 · 이름 · #번호")으로 둔다.
 import type { Id } from "@/domain/types";
 import type { MeetingView, RefView } from "@/domain/view-types";
@@ -23,7 +23,7 @@ export function AnswerCitations({ view, ownerId, cardIds, label, own = true }: {
   const rest = cited.filter((x) => !x.citation || !mine.includes(x.citation));
   return (
     <CitationList label={label}>
-      {mine.length > 0 ? <OwnCitations citations={mine} summary={CASE_CARD_TEXT.ownCards(mine.length, mine[0]!.label)} /> : null}
+      {mine.length > 0 ? <OwnCitations citations={mine} summary={CASE_CARD_TEXT.ownCards(mine.length)} /> : null}
       {rest.map((x) => <CitationChip key={x.cardId} citation={x.citation} />)}
     </CitationList>
   );
