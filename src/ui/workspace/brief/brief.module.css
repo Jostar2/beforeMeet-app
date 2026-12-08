@@ -1,8 +1,6 @@
 /* 브리프: 본문 한 열(DocColumn 720) + 오른쪽 속성 열(ui-rules 8절). 섹션은 h2 + 목록, 상자 없음 */
 .tab { display: grid; gap: var(--ws-block-gap); min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .doc { gap: var(--space-5); }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--space-2); margin-bottom: calc(-1 * var(--space-3)); }
-.toolbar > * { width: auto; }
 .aside { min-width: 0; }
 @media (min-width: 1200px) {
   .tab { grid-template-columns: minmax(0, 1fr) 260px; gap: var(--space-6); }
@@ -13,7 +11,13 @@
   .withLead > .doc, .withLead > .aside { grid-row: 2; }
 }
 
-.muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+/* 탭 머리 한 줄 설명 자리: 나머지 섹션 수, 게시 직후에는 그 자리에 게시 결과(성공색·600, 줄 높이 그대로) */
+.leadStatus { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; vertical-align: top; }
+.noticeIcon { flex: none; color: var(--success-text); }
+.noticeText { color: var(--success-text); font-weight: var(--weight-strong); }
+
+/* 회색 안내 문장(빈 섹션·게시 안내·판 안내). 문장이라 14px(ui-rules 글자: 12px은 메타와 칸 이름만) */
+.muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-body); line-height: var(--lh-body); }
 .code { font-family: var(--font-mono); font-weight: var(--weight-strong); color: var(--ink); text-underline-offset: 3px; }
 .tabLink { color: var(--accent-text); text-decoration: none; }
@@ -32,7 +36,6 @@
 .metrics li { display: flex; justify-content: space-between; gap: var(--space-2); min-width: 0; font-size: var(--text-body); line-height: var(--lh-body); }
 .metricName { color: var(--muted); }
 .metricValue { font-variant-numeric: tabular-nums; }
-.zero { color: var(--muted); }
 .human { color: var(--coral-text); font-weight: var(--weight-strong); }
 @media (max-width: 1199px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -51,6 +54,10 @@
 /* 섹션 */
 .section { display: grid; gap: var(--space-2); min-width: 0; }
 .sectionTitle { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); }
+/* 첫 섹션 제목 줄 오른쪽의 "나와 관련된 것 먼저"(항목이 5개 이상이거나 섞여 있을 때만) */
+.sectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); min-width: 0; }
+.sectionAside { flex: 0 0 auto; }
+.sectionAside > * { width: auto; }
 .items { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .items > li + li { border-top: 1px solid var(--line-subtle); }
 .items > li > .item { padding: var(--space-3) 0; }
@@ -63,6 +70,8 @@
 .nowrap { white-space: nowrap; }
 .originLine { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .itemTitle { min-width: 0; margin: 0; font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+/* "회의에서 정할 것" 항목 제목: 이 화면의 한 메시지라 섹션 제목 크기(20/25·700). 상자는 두지 않는다 */
+.itemTitle.itemTitleDecide { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
 .informWho { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .refs { display: grid; gap: var(--space-2); margin-top: var(--space-2); padding-left: var(--space-3); border-left: 2px solid var(--line); }
 .goalList { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }

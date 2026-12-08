@@ -88,6 +88,8 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   const people = page.getByRole("list", { name: "참석자" });
   await expect(people.getByText("합성 예시")).toHaveCount(3);
   for (const name of SYNTHETIC_NAMES) await expect(people.getByRole("listitem").filter({ hasText: name })).toContainText("합성 예시");
+  // 참석자 행 앞의 역할 토큰(다른 탭과 같은 역할 톤): 4명 모두
+  await expect(people.locator("[data-role-tone]")).toHaveCount(4);
 
   // 체험에서 422가 나는 조작은 화면에 없다: 정렬 탭, 링크 보내기, 머리 ⋯의 안건·참석자 추가·내보내기, 참석자·안건 행 메뉴
   await expect(page.getByRole("tab", { name: /^정렬/ })).toHaveCount(0);
@@ -338,6 +340,8 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect(page.locator("main")).not.toContainText(/직접 추가/);
   await click(guide(page).getByRole("button", { name: "브리프 탭으로 가기" }));
   await expect(page.locator("main")).not.toContainText("판례 연결");
+  // 후보를 모두 분류했고 아직 안 된 것도 없으면 그때만 "n개만 정하면 됩니다"
+  await expect(page.locator("#brief-lead").getByRole("heading", { level: 2 })).toHaveText("회의에서는 1개만 정하면 됩니다");
   await click(page.locator("#brief-publish").getByRole("button", { name: "게시" }));
   await expectStep(page, 5);
 
@@ -646,6 +650,13 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   await advance("start", "cases-open");
   await page.goto(`${demo.link}?tab=brief`);
   await expectLeadHigh("brief", "2/5 브리프(안내에 탭 이동 주 버튼)");
+  // 사례를 아직 비교하지 않아 정할 것이 0개여도 "따로 정할 것이 없습니다"라고 단정하지 않는다(아직 안 된 것이 남음)
+  await expect(page.locator("#brief-lead").getByRole("heading", { level: 2 })).toHaveText("회의에서 정할 것은 아직 정리되지 않았습니다");
+  // 준비도: 입장 제출만. 0인 "갈린 지점"·"결정권자 없음"·"열린 이의" 줄은 그리지 않는다(체험 게시 전이면 브리프 정보는 펼쳐 둔다)
+  const readiness = page.getByRole("list", { name: "준비도 지표" });
+  await expect(readiness.getByRole("listitem")).toHaveCount(1);
+  await expect(readiness).toContainText("입장 제출");
+  await expect(readiness).not.toContainText(/갈린 지점|결정권자 없음|열린 이의/);
   // 안내가 다른 탭으로 옮기는 주 버튼을 들고 있으면 게시는 보조다(첫 화면 주 버튼 하나)
   await expect(page.locator("#brief-publish").getByRole("button", { name: "게시" })).toHaveClass(/secondary/);
   await guide(page).getByRole("button", { name: "사례 탭으로 가기" }).click();

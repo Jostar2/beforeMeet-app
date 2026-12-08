@@ -79,9 +79,13 @@ function progressText(view: MeetingView): string {
     case "deciding":
       return "안건별 결정을 승인하는 중";
     case "done":
-      return "모든 안건을 결정했습니다";
+      // 회의 단계가 끝이어도 결정권자가 없어 결정하지 못한 안건이 남을 수 있다. 모든 안건의 결정이 승인됐을 때만 "모든 안건".
+      return allDecided(view) ? "모든 안건을 결정했습니다" : "결정하지 않은 안건이 남았습니다";
   }
 }
+
+/** 모든 안건의 결정이 승인됐는지(서버 준비도의 안건별 결정 상태). */
+const allDecided = (view: MeetingView) => view.readiness.agendas.every((a) => a.decision === "approved");
 
 /** 할 일 버튼에 보일 짧은 동사. 할 일 문장이 "동사: 대상"이면 앞부분, 아니면 종류별 문장. */
 const TODO_ACTION: Record<Todo["kind"], string> = {
@@ -124,12 +128,15 @@ function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
   const go = (t: Todo) => navigate(t.tab, t.targetId);
   const action = first ? shortAction(first) : null;
   const target = first ? todoTarget(first) : null;
+  // 모든 안건을 결정해 회의를 마쳤으면 큰 문장("모든 안건을 결정했습니다")만: "지금" 머리글과 "지금 할 일이 없습니다."는 같은 뜻을 거듭 말한다.
+  const finished = view.readiness.phase === "done" && allDecided(view) && !first;
   return (
     <section id="overview-todos" aria-label="내 할 일" className={styles.todos}>
       <StageLead
-        eyebrow="지금"
+        eyebrow={finished ? undefined : "지금"}
         title={progress}
         description={first && action ? `다음: ${target ? `${action.text} · ${target}` : first.label}`
+          : finished ? undefined
           : view.me.submitted && !view.demo ? "지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다." : "지금 할 일이 없습니다."}
         action={first && action ? (
           <Button variant="primary" onClick={() => go(first)} aria-label={action.ariaLabel} icon={<ArrowRight size={16} aria-hidden="true" />}>{action.text}</Button>
