@@ -95,7 +95,8 @@ export function Detail({ view, token, send, navigate, d, mode, setMode, onSnooze
   const footer = (
     <div className={styles.decide} role="group" aria-label="이 항목 처리">
       {/* 수락 전 화면에서 "수락해야 브리프에 들어간다"를 말하는 곳은 여기 한 곳이다(체험 안내 4/5는 결정 근거 조건을 말한다). */}
-      <p className={styles.human}>{`${TRIAGE_TEXT.humanDecides} ${TRIAGE_TEXT.notInBrief}`}</p>
+      {/* 카드 안 설명은 이 한 문장. "AI가 제안하고 사람이 확정한다"는 카드 머리의 출처("AI 제안")·수락·기각 버튼과 작업공간 머리의 AI 기본법 안내가 말한다 */}
+      <p className={styles.human}>{TRIAGE_TEXT.notInBrief}</p>
       {mode === "decline" ? <DeclineForm key={`d-${d.id}`} view={view} send={send} d={d} onDone={(m) => onDone(m, true)} onCancel={() => setMode(null)} /> : null}
       {mode === "merge" ? <MergeForm key={`m-${d.id}`} view={view} send={send} d={d} onDone={(m) => onDone(m, false)} onCancel={() => setMode(null)} /> : null}
       {mode === null ? (

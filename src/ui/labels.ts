@@ -414,10 +414,12 @@ export const ROLE_TEXT = {
   quoteToggle: (who: string, open: boolean) => `${who} 인용 ${open ? "접기" : "펼치기"}`,
 } as const;
 
-/** 분류함·갈린 지점 카드 문구(E4 2차). "분류와 확정은 사람이 한다"는 분류함 카드 바닥에 한 번만 쓴다. */
+/**
+ * 분류함·갈린 지점 카드 문구(E4 2차). 카드 안 설명은 바닥 한 문장(notInBrief)뿐이다(E4 4차).
+ * "AI가 제안하고 사람이 확정한다"는 카드 머리 출처("AI 제안")·수락·기각 버튼과 작업공간 머리의 AI 기본법 안내가 말한다.
+ */
 export const TRIAGE_TEXT = {
-  humanDecides: "AI는 갈렸다고 본 지점과 근거를 제안할 뿐, 분류와 확정은 여는 사람이 합니다.",
-  /** 카드 바닥 문장의 뒤 절. 체험·일반 회의 모두 붙인다(수락 전 화면에서 이 뜻을 말하는 곳은 여기 하나). */
+  /** 카드 바닥 문장. 체험·일반 회의 모두(수락 전 화면에서 이 뜻을 말하는 곳은 여기 하나). 분류함은 여는 사람에게만 있다. */
   notInBrief: "수락하기 전까지는 브리프에 들어가지 않습니다.",
   /** 탭 머리(StageLead) 큰 문장 */
   leadProgress: (total: number, classified: number) => `후보 ${total}개 중 ${classified}개 분류함`,
