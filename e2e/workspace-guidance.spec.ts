@@ -119,10 +119,8 @@ test("다른 사람의 직접 답변이 모여도 여는 사람이 제출하기 
   await page.goto(meeting.organizer.link);
   const collection = page.locator("#overview-collection");
   await expect(collection.getByText("직접 답변 3/4", { exact: true })).toHaveCount(2);
-  // 안건마다 다른 안내는 행 아래 한 줄. 행의 사실(메타 12)보다 크지 않게 같은 12
-  const rowNote = collection.getByText("1명이 제출하지 않아 제출한 3명의 답변만 정렬합니다.", { exact: true });
-  await expect(rowNote).toHaveCount(2);
-  await expect(rowNote.first()).toHaveCSS("font-size", "12px");
+  // 모든 안건의 정렬 안내가 같으면 행마다 되풀이하지 않고 목록 아래 한 번
+  await expect(collection.getByText("1명이 제출하지 않아 제출한 3명의 답변만 정렬합니다.", { exact: true })).toHaveCount(1);
   // 개요에는 정렬 실행 버튼을 두지 않는다. 여는 사람의 다음 행동(내 입장 쓰기)은 탭 머리 주 버튼 하나
   await expect(collection.getByRole("button")).toHaveCount(1); // Slack 수집 알림만(아직 안 낸 사람이 있다)
   await expect(page.locator("#overview-todos").getByRole("button", { name: "내 입장 쓰기", exact: true })).toBeVisible();
@@ -137,6 +135,10 @@ test("다른 사람의 직접 답변이 모여도 여는 사람이 제출하기 
   await expect(allInFold).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("button", { name: "Slack 수집 알림 보내기" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "정렬 실행", exact: true })).toHaveCount(0);
+  // 개요의 다음 행동은 탭 머리 주 버튼이 정렬 실행으로 이끈다(내 입장 탭과 같은 할 일·같은 글자)
+  const leadButton = page.locator("#overview-todos").getByRole("button", { name: /^정렬 실행: / });
+  await expect(leadButton).toBeVisible();
+  await expect(page.locator("#overview-todos").getByRole("heading", { level: 2 })).toHaveText("정렬을 실행할 차례입니다");
   await openTab(page, "내 입장");
   await expect(page.locator("#stance-share").getByRole("button", { name: "정렬 실행", exact: true })).toBeVisible();
   await expect(page.locator("#stance-share").getByRole("button", { name: "사례 만들기", exact: true })).toHaveCount(0);

@@ -61,7 +61,11 @@ export function describeEvent(e: DomainEvent, view: Pick<MeetingView, "participa
     case "artifact.added": return `작업물을 올렸습니다 ${quote(str(p.name))}`.trim();
     case "artifact.removed": return `작업물을 지웠습니다 ${quote(str(p.name))}`.trim();
     case "ai.queued": return AI_TIMELINE_TEXT.queued(stage);
-    case "ai.succeeded": return AI_TIMELINE_TEXT.succeeded(stage, typeof p.created === "number" ? p.created : null, byPerson);
+    // 만든 수(후보·초안 수)는 뷰가 여는 사람에게만 준다. 이벤트는 공유되므로 참석자 화면에서는 수를 빼고 쓴다(내 비공개 실행은 내 것이라 쓴다).
+    case "ai.succeeded": {
+      const showCount = view.me.isOrganizer || (e.privateTo !== null && e.privateTo === view.me.participantId);
+      return AI_TIMELINE_TEXT.succeeded(stage, showCount && typeof p.created === "number" ? p.created : null, byPerson);
+    }
     case "ai.failed": return AI_TIMELINE_TEXT.failed(stage, byPerson);
     case "candidate.included": return "입장 후보를 포함했습니다";
     case "candidate.excluded": return "입장 후보를 제외했습니다";

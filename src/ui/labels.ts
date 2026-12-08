@@ -627,22 +627,69 @@ export const COLLECTION_TEXT = {
 } as const;
 
 /**
- * 개요 탭 머리 큰 문장 중 비교 단계(모두 낸 뒤 ~ 브리프 게시 전, E4 4차 후속). 한 문장("사례 답 비교 중")으로 두면 사례가 0개일 때도,
- * 분류를 마친 뒤에도 같은 말이라 지금 상태를 말하지 못한다. 실제 상태(내 할 일, 안건별 사례·수락 수)로 가른다. 수는 쓰지 않는다.
+ * 개요 탭 머리(E4 4차 #44 2차 검토). 내 할 일이 있으면 큰 문장·설명·주 버튼을 모두 그 첫 할 일 하나에서 고른다(큰 문장과 버튼이
+ * 다른 일을 가리키지 않게). 큰 문장 = 무엇을 할 차례인지, 설명 = 그 대상(안건·사례·후속 작업), 버튼 = 짧은 동사.
+ */
+export const TODO_TITLE: Record<Todo["kind"], string> = {
+  "review-candidates": "입장 후보를 확인할 차례입니다",
+  "submit-stance": "내 입장을 낼 차례입니다",
+  "answer-case": "사례에 답할 차례입니다",
+  "respond-paraphrase": "바꿔 말한 문장을 확인할 차례입니다",
+  triage: "갈린 지점을 분류할 차례입니다",
+  "publish-brief": "브리프를 게시할 차례입니다",
+  "approve-decision": "결정을 승인할 차례입니다",
+  "accept-action": "후속 작업을 수락할 차례입니다",
+  "reflect-action": "후속 작업에 반영 링크를 남길 차례입니다",
+  "resolve-concern": "이의를 확인할 차례입니다",
+  "assign-owner": "결정권자를 정할 차례입니다",
+  "generate-cases": "사례를 만들 차례입니다",
+  "run-comparison": "갈린 지점을 찾을 차례입니다",
+  "run-align": "정렬을 실행할 차례입니다",
+  "write-decision": "결정문을 쓸 차례입니다",
+};
+/** 같은 종류인데 할 일 문장이 다른 경우의 큰 문장(다시 게시·다시 정렬·남은 결정) */
+export const TODO_TITLE_AGAIN = {
+  republish: "바뀐 브리프를 다시 게시할 차례입니다",
+  realign: "다시 정렬할 차례입니다",
+  remainingDecision: "남은 결정을 쓸 차례입니다",
+} as const;
+/**
+ * 개요 주 버튼 글자. 기본은 내 입장 탭과 같은 nextTodo.ts의 NEXT_ACTION이고, 거기에 없는 종류와 게시만 여기서.
+ * 게시는 큰 문장("게시할 차례")·체험 안내("'게시'를 누르세요")와 같은 낱말로 이끈다.
+ */
+export const LEAD_ACTION: Partial<Record<Todo["kind"], string>> = {
+  "review-candidates": "후보 확인하기",
+  "submit-stance": "내 입장 쓰기",
+  "respond-paraphrase": "바꿔 말하기 확인",
+  "publish-brief": "게시하러 가기",
+};
+
+/** 할 일이 없을 때 개요 큰 문장(지금 상태, 비교 단계는 COMPARING_TEXT)과 설명 줄 */
+export const OVERVIEW_STATE_TEXT = {
+  waitStances: "다른 사람의 입장을 기다리는 중",
+  triage: "갈린 지점 분류 중",
+  briefed: "회의에서 정할 것이 정리됐습니다",
+  deciding: "안건별 결정을 승인하는 중",
+  allDecided: "모든 안건을 결정했습니다",
+  undecidedLeft: "결정하지 않은 안건이 남았습니다",
+  noTodo: "지금 할 일이 없습니다.",
+  noTodoWaiting: "지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다.",
+} as const;
+
+/**
+ * 할 일이 없을 때 개요 큰 문장 중 비교 단계(모두 낸 뒤 ~ 브리프 게시 전). 한 문장("사례 답 비교 중")으로 두면 사례가 0개일 때도,
+ * 분류를 마친 뒤에도 같은 말이라 지금 상태를 말하지 못한다. 안건별 사례·수락 수로 가른다. 수는 쓰지 않는다.
  */
 export const COMPARING_TEXT = {
-  /** 여는 사람: 분류를 마쳐 브리프 게시가 다음 */
-  publish: "브리프를 게시할 차례입니다",
-  /** 내가 답할 열린 사례가 있다 */
-  answer: "사례에 답할 차례입니다",
   /** 수락된 갈린 지점이 있고 아직 게시 전(참석자는 게시할 수 없다) */
   waitBrief: "브리프 게시를 기다리는 중",
   /** 공개된 사례가 있다 */
   revealed: "사례 답이 열렸습니다",
   /** 열린 사례에 다른 사람의 답을 기다린다 */
   waitAnswers: "사례 답을 기다리는 중",
-  /** 여는 사람: 만든 사례 초안을 아직 열지 않았다 */
+  /** 여는 사람: 만든 사례 초안을 아직 열지 않았다(서버 할 일이 없다). 주 버튼은 사례 탭으로 */
   openDrafts: "사례 초안을 열 차례입니다",
+  openDraftsAction: "사례 탭으로 가기",
   /** 사례가 아직 없다 */
   allIn: "입장이 모두 모였습니다",
 } as const;
@@ -660,16 +707,16 @@ export const MEETING_PURPOSE_TEXT = {
 } as const;
 
 /**
- * 개요 탭 머리 설명 한 문장(E4 4차 후속): 다음 할 일과 그 대상. 할 일 문장이 "동사: 대상"이면 대상을 따옴표로 묶고
- * 무엇(안건·사례·후속 작업)인지 붙여 한 문장으로 쓴다("다음: “재시도는 …?” 안건의 사례 만들기"). 대상이 없으면 할 일 문장 그대로.
+ * 개요 탭 머리 설명 한 줄: 첫 할 일의 대상(할 일 문장이 "동사: 대상"일 때). 무엇을 할지는 큰 문장이 말하므로 여기서는 어디에(안건·사례·후속 작업)만.
+ * 대상이 없으면 null(큰 문장과 같은 말을 거듭하지 않는다).
  */
-export function nextTodoText(kind: Todo["kind"], action: string, target: string | null, label: string): string {
-  if (!target) return `다음: ${label}`;
+export function nextTodoText(kind: Todo["kind"], target: string | null): string | null {
+  if (!target) return null;
   switch (kind) {
-    case "answer-case": return `다음: “${target}” 사례에 답하기`;
-    case "accept-action": return `다음: 후속 작업 “${target}” 수락`;
-    case "reflect-action": return `다음: 후속 작업 “${target}”의 반영 링크 남기기`;
-    default: return `다음: “${target}” 안건의 ${action}`;
+    case "answer-case": return `사례 “${target}”`;
+    case "accept-action":
+    case "reflect-action": return `후속 작업 “${target}”`;
+    default: return `안건 “${target}”`;
   }
 }
 
@@ -690,7 +737,7 @@ const AI_DONE: Record<AiStage, (n: number) => string> = {
   compare: (n) => (n > 0 ? `갈린 지점 후보 ${n}개를 찾았습니다` : "갈린 지점 후보 없이 비교를 마쳤습니다"),
   "decision-draft": () => "결정 초안을 썼습니다",
   compress: () => "자료 압축을 마쳤습니다",
-  align: (n) => (n > 0 ? `정렬 결과 ${n}개를 만들었습니다` : "정렬을 마쳤습니다"),
+  align: (n) => (n > 0 ? `정렬 제안 ${n}개를 만들었습니다` : "정렬을 마쳤습니다"),
 };
 
 /**
@@ -700,6 +747,7 @@ const AI_DONE: Record<AiStage, (n: number) => string> = {
 const stageObject = (stage: AiStage | null) => (stage ? STAGE_OBJECT[stage] : "작업을");
 export const AI_TIMELINE_TEXT = {
   queued: (stage: AiStage | null) => `AI에게 ${stageObject(stage)} 맡겼습니다`,
+  /** created: 보는 사람이 그 수를 볼 수 있을 때만(뷰는 후보·초안 수를 여는 사람에게만 준다). null이면 수 없이 "…를 마쳤습니다" */
   succeeded: (stage: AiStage | null, created: number | null, byPerson: boolean) =>
     `${byPerson ? "AI로 " : ""}${stage && created !== null ? AI_DONE[stage](created) : `${stageObject(stage)} 마쳤습니다`}`,
   failed: (stage: AiStage | null, byPerson: boolean) => `${byPerson ? "AI로 " : ""}${stageObject(stage)} 마치지 못했습니다`,

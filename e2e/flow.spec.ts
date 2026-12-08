@@ -316,8 +316,9 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
   await test.step("여는 사람이 개요의 할 일 '사례 만들기'로 사례 탭에 가서 AI 사례를 만들고 연다", async () => {
     await refresh(pm.page);
     await openTab(pm.page, "개요");
-    // 탭 머리 설명은 다음 할 일 한 문장(대상 안건을 따옴표로, 앞에 "지금 · " 없이)
-    await expect(pm.page.locator("#overview-todos").getByText(`다음: “${AGENDA_OWNED}” 안건의 사례 만들기`, { exact: true })).toBeVisible();
+    // 탭 머리는 첫 할 일 하나에서: 큰 문장 "사례를 만들 차례입니다", 설명은 그 대상 안건, 버튼 "사례 만들기"(앞에 "지금 · " 없이)
+    await expect(pm.page.locator("#overview-todos").getByRole("heading", { level: 2 })).toHaveText("사례를 만들 차례입니다");
+    await expect(pm.page.locator("#overview-todos").getByText(`안건 “${AGENDA_OWNED}”`, { exact: true })).toBeVisible();
     await expect(pm.page.locator("#overview-todos")).not.toContainText("지금 · ");
     const todo = pm.page.locator("#overview-todos").getByRole("button", { name: new RegExp(`^사례 만들기: ${AGENDA_OWNED.replace(/[?]/g, "\\?")}`) });
     await todo.click();
@@ -649,8 +650,9 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
   await test.step("개요: 결정권자 없는 안건이 남으면 모두 결정했다고 하지 않는다. 모두 제출해 접힌 참석자에 추가하면 성공 줄이 보인다", async () => {
     const page = pm.page;
     await page.goto(`${pmWorkspace}?tab=overview`);
-    // 결정권자 없는 안건(AGENDA_UNOWNED)은 결정하지 못한 채 남았다
-    await expect(page.locator("#overview-todos").getByRole("heading", { level: 2 })).toHaveText("결정하지 않은 안건이 남았습니다");
+    // 결정권자 없는 안건(AGENDA_UNOWNED)은 결정하지 못한 채 남았다: 큰 문장은 남은 할 일(첫 할 일)을 말하고 모두 결정했다고 하지 않는다
+    await expect(page.locator("#overview-todos").getByRole("heading", { level: 2 })).toHaveText(/차례입니다$/);
+    await expect(page.locator("#overview-todos").getByRole("heading", { level: 2 })).not.toHaveText("모든 안건을 결정했습니다");
 
     // 네 명 모두 입장을 내 참석자 목록은 접혀 있다. 머리 ⋯ → 참석자 추가 뒤 성공 줄과 "새 링크 복사"가 접힘 안에 숨지 않는다.
     const peopleFold = page.locator("#overview-people");
