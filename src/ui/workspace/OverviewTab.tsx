@@ -1,12 +1,13 @@
 "use client";
 // 개요 탭(Linear overview, GitHub PR 대화). 명세: docs/spec/screens.md "개요", 규칙: docs/spec/ui-rules.md 1·4·6·8절.
-// 순서: (필요할 때만) 상단 알림 1개 → 지금 상태 + 다음 행동 1개 → 안건 List → 참석자 List | 오른쪽: 회의 정보 → 타임라인(최근 10개).
+// 순서: (여는 사람, 필요할 때만) 링크 보내기 → 탭 머리(첫 할 일 하나에서 큰 문장·대상·주 버튼, overview/lead.ts) → (참석자, 처음) 내 링크 안내
+// → (잠긴 사례) 공개 전 현황 → 안건 List → 참석자 → 직접 답변 수집 | 오른쪽: 목적과 성공 기준 → 타임라인(최근 10개).
 import { ArrowRight } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { MeetingView, Todo } from "@/domain/view-types";
 import { formatDateTime, formatRatio, formatRelative } from "../format";
 import { ApiError, sendNowNotify } from "../api";
-import { LOCK_TEXT, TAB_LABEL } from "../labels";
+import { COLLECTION_TEXT, LOCK_TEXT, TAB_LABEL } from "../labels";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
@@ -27,6 +28,7 @@ import { useFocusTarget } from "./overview/hooks";
 import { SyntheticMark } from "../demo/SyntheticMark";
 import { INTENT_ADD_AGENDA, INTENT_ADD_PERSON, INTENT_EDIT_MEETING, isOverviewIntent } from "./overview/intents";
 import { timelineLines } from "./overview/timeline";
+import { overviewLead } from "./overview/lead";
 import type { TabProps } from "./types";
 import styles from "./overview/Overview.module.css";
 
@@ -48,10 +50,12 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
           {/* 참석자의 내 링크 안내는 큰 문장 아래(첫 화면 안). 처음 읽는 것은 지금 상태와 다음 행동이다. */}
           {view.demo || view.me.isOrganizer ? null : <OwnLinkNotice view={view} token={token} send={send} />}
           <LockSection view={view} />
-          {/* 직접 답변 수집·정렬·Slack 알림은 체험 회의에서 쓰지 않는다(체험은 입장 카드와 사례로 진행). */}
-          {view.demo ? null : <CollectionSection view={view} send={send} navigate={navigate} />}
           <AgendaSection view={view} send={send} adding={addingAgenda} onAddingChange={setAddingAgenda} />
           <ParticipantsSection view={view} send={send} adding={addingPerson} onAddingChange={setAddingPerson} />
+          {/* 직접 답변 수집·정렬·Slack 알림은 체험 회의에서 쓰지 않는다(체험은 입장 카드와 사례로 진행).
+              자리는 어느 상태에서나 회의의 본문인 안건·참석자 아래(상태마다 순서가 바뀌지 않게, E4 4차 후속).
+              다음 행동(정렬 실행·내 입장 쓰기)은 탭 머리의 주 버튼이 이끈다. */}
+          {view.demo ? null : <CollectionSection view={view} />}
         </div>
         <div className={styles.side}>
           <MeetingInfo view={view} send={send} editing={editingMeeting} onEditingChange={setEditingMeeting} />
@@ -63,86 +67,23 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
 }
 
 /**
- * "지금" 한 줄: 회의가 어디쯤이고 누구 차례인지. 수(입장 n/m, 브리프 vN, 승인 n/m)는 틀의 단계 줄이 말하므로
- * 여기서는 거듭 말하지 않는다(ui-rules 11절). 단계 이름은 머리의 주 상태가 말한다.
- */
-function progressText(view: MeetingView): string {
-  const r = view.readiness;
-  switch (r.phase) {
-    case "setup":
-    case "collecting":
-      return !view.me.submitted ? "내 입장을 낼 차례입니다" : r.submitted >= r.participants ? "입장이 모두 모였습니다" : "다른 사람의 입장을 기다리는 중";
-    case "comparing":
-      return "사례 답 비교 중";
-    case "triage":
-      return "갈린 지점 분류 중";
-    case "briefed":
-      return "회의에서 정할 것이 정리됐습니다";
-    case "deciding":
-      return "안건별 결정을 승인하는 중";
-    case "done":
-      // 회의 단계가 끝이어도 결정권자가 없어 결정하지 못한 안건이 남을 수 있다. 모든 안건의 결정이 승인됐을 때만 "모든 안건".
-      return allDecided(view) ? "모든 안건을 결정했습니다" : "결정하지 않은 안건이 남았습니다";
-  }
-}
-
-/** 모든 안건의 결정이 승인됐는지(서버 준비도의 안건별 결정 상태). */
-const allDecided = (view: MeetingView) => view.readiness.agendas.every((a) => a.decision === "approved");
-
-/** 할 일 버튼에 보일 짧은 동사. 할 일 문장이 "동사: 대상"이면 앞부분, 아니면 종류별 문장. */
-const TODO_ACTION: Record<Todo["kind"], string> = {
-  "review-candidates": "후보 확인하기",
-  "submit-stance": "내 입장 쓰기",
-  "answer-case": "사례에 답하기",
-  "respond-paraphrase": "바꿔 말하기 확인",
-  triage: "분류하기",
-  "publish-brief": "브리프 게시하기",
-  "approve-decision": "결정 승인하기",
-  "accept-action": "후속 작업 수락",
-  "reflect-action": "반영 링크 남기기",
-  "resolve-concern": "이의 보기",
-  "assign-owner": "결정권자 정하기",
-  "generate-cases": "사례 만들기",
-  "run-comparison": "갈린 지점 찾기",
-  "run-align": "정렬 실행",
-  "write-decision": "결정문 쓰기",
-};
-
-function shortAction(t: Todo): { text: string; ariaLabel?: string } {
-  const head = t.label.split(":")[0]?.trim();
-  if (head && head !== t.label) return { text: head, ariaLabel: t.label }; // 보이는 글자가 이름의 앞부분(label-in-name)
-  return { text: TODO_ACTION[t.kind] };
-}
-
-/** 할 일의 대상 한 줄(상태 줄 아래 회색). "동사: 대상"일 때만(그 밖의 할 일 문장은 버튼 글자와 같은 말이라 다시 쓰지 않는다). */
-function todoTarget(t: Todo): string | null {
-  const i = t.label.indexOf(":");
-  return i >= 0 ? t.label.slice(i + 1).trim() || null : null;
-}
-
-/**
- * 탭 머리(StageLead): 큰 문장 = 지금 진행 정도, 한 줄 설명 = 다음 할 일, 주 버튼 1개. 나머지 할 일은 "다른 할 일 n개"로 접는다.
- * 체험 안내(n/5)는 작업공간 틀이 이 바로 위에 붙인다(개요의 다음 행동이 같은 탭으로 보내면 안내에는 버튼을 두지 않는다).
+ * 탭 머리(StageLead): 내 할 일이 있으면 큰 문장("~할 차례입니다")·설명(그 대상)·주 버튼을 모두 첫 할 일 하나에서, 없으면 지금 상태 한 문장.
+ * 나머지 할 일은 "다른 할 일 n개"로 접는다. 체험 안내(n/5)는 작업공간 틀이 이 바로 위에 붙인다.
  */
 function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
-  const [first, ...rest] = view.todos;
-  const progress = progressText(view);
+  // 큰 문장·설명·주 버튼은 첫 할 일 하나에서(overview/lead.ts). 거름(nextTodo.ts)은 첫 할 일을 고를 때만 쓰고,
+  // "다른 할 일" 목록은 서버 할 일 그대로(탭 배지의 수와 같게, #44 2차 검토 L1)
+  const lead = overviewLead(view);
+  const rest = view.todos.filter((t) => t !== lead.todo);
   const go = (t: Todo) => navigate(t.tab, t.targetId);
-  const action = first ? shortAction(first) : null;
-  const target = first ? todoTarget(first) : null;
-  // 모든 안건을 결정해 회의를 마쳤으면 큰 문장("모든 안건을 결정했습니다")만: "지금" 머리글과 "지금 할 일이 없습니다."는 같은 뜻을 거듭 말한다.
-  const finished = view.readiness.phase === "done" && allDecided(view) && !first;
+  const action = lead.action;
   return (
     <section id="overview-todos" aria-label="내 할 일" className={styles.todos}>
       <StageLead
-        // 할 일이 없으면 맥락 "지금"을 붙이지 않는다("지금 · 지금 할 일이 없습니다."가 되지 않게, #35 검토 낮음 5)
-        eyebrow={first ? "지금" : undefined}
-        title={progress}
-        description={first && action ? `다음: ${target ? `${action.text} · ${target}` : first.label}`
-          : finished ? undefined
-          : view.me.submitted && !view.demo ? "지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다." : "지금 할 일이 없습니다."}
-        action={first && action ? (
-          <Button variant="primary" onClick={() => go(first)} aria-label={action.ariaLabel} icon={<ArrowRight size={16} aria-hidden="true" />}>{action.text}</Button>
+        title={lead.title}
+        description={lead.description ?? undefined}
+        action={action ? (
+          <Button variant="primary" onClick={() => navigate(action.tab, action.targetId)} aria-label={action.ariaLabel} icon={<ArrowRight size={16} aria-hidden="true" />}>{action.text}</Button>
         ) : undefined}
       />
       {rest.length > 0 ? (
@@ -176,7 +117,7 @@ function LockSection({ view }: Pick<TabProps, "view">) {
   const first = rows.slice(0, LOCK_ROWS_FIRST);
   const rest = rows.slice(LOCK_ROWS_FIRST);
   return (
-    <Section id="overview-lock" title={LOCK_TEXT.overviewTitle} description={LOCK_TEXT.caseCondition}>
+    <Section id="overview-lock" title={LOCK_TEXT.overviewTitle} description={<span className={styles.sentence}>{LOCK_TEXT.caseCondition}</span>}>
       <ul className={styles.lockList} aria-label="잠긴 사례">{first.map(row)}</ul>
       {rest.length > 0 ? (
         <Collapsible title={LOCK_TEXT.more(rest.length)}>
@@ -190,15 +131,23 @@ function LockSection({ view }: Pick<TabProps, "view">) {
 const TIMELINE_FIRST = 10;
 
 type Line = ReturnType<typeof timelineLines>[number];
-/** 같은 사람이 같은 일을 잇달아 했으면 한 줄로 묶는다(예: "입장 후보를 포함했습니다 ×3"). 시각은 가장 최근 것. */
+/**
+ * 같은 사람이 같은 일을 잇달아 했으면 한 줄로 묶는다(예: "입장 후보를 포함했습니다 ×3"). 시각은 가장 최근 것.
+ * 문장에 수가 든 줄("사례 초안 2개를 만들었습니다")은 묶지 않는다("2개 … ×2"처럼 수가 겹쳐 읽히지 않게).
+ */
 function groupLines(lines: Line[]): (Line & { count: number })[] {
   const out: (Line & { count: number })[] = [];
   for (const l of lines) {
     const last = out[out.length - 1];
-    if (last && last.actor === l.actor && last.text === l.text && last.private === l.private) last.count += 1;
+    if (last && last.actor === l.actor && last.text === l.text && last.private === l.private && !/\d/.test(l.text)) last.count += 1;
     else out.push({ ...l, count: 1 });
   }
   return out;
+}
+
+/** 타임라인 문장 속 판례 코드(BM-0002)는 한 덩어리로: 줄 끝에서 "BM-"와 "0002"로 갈리지 않게 줄바꿈하지 않는 글자로 감싼다. */
+function withCodes(text: string): ReactNode[] {
+  return text.split(/(BM-\d+)/).map((part, i) => (/^BM-\d+$/.test(part) ? <span key={i} className={styles.code}>{part}</span> : part));
 }
 
 function TimelineSection({ view }: Pick<TabProps, "view">) {
@@ -210,7 +159,7 @@ function TimelineSection({ view }: Pick<TabProps, "view">) {
   const olderCount = older.reduce((n, g) => n + g.count, 0);
   const item = (l: (typeof groups)[number]) => (
     <TimelineItem key={l.id} actor={l.synthetic ? <>{l.actor}<SyntheticMark /></> : l.actor} time={<TooltipText title={formatDateTime(l.at)}>{formatRelative(l.at, now)}{l.private ? " · 나만 보임" : ""}</TooltipText>} dateTime={l.at}>
-      {l.text}{l.count > 1 ? <span className={styles.repeat}> ×{l.count}</span> : null}
+      {withCodes(l.text)}{l.count > 1 ? <span className={styles.repeat}> ×{l.count}</span> : null}
     </TimelineItem>
   );
   return (
@@ -219,10 +168,10 @@ function TimelineSection({ view }: Pick<TabProps, "view">) {
         <p className={styles.muted}>아직 기록이 없습니다.</p>
       ) : (
         <>
-          <Timeline label="최근 기록">{recent.map(item)}</Timeline>
+          <Timeline label="최근 기록" className={styles.timeline}>{recent.map(item)}</Timeline>
           {older.length > 0 ? (
             <Collapsible title="모두 보기" summary={`이전 기록 ${olderCount}개`}>
-              <Timeline label="이전 기록">{older.map(item)}</Timeline>
+              <Timeline label="이전 기록" className={styles.timeline}>{older.map(item)}</Timeline>
             </Collapsible>
           ) : null}
         </>
@@ -231,12 +180,19 @@ function TimelineSection({ view }: Pick<TabProps, "view">) {
   );
 }
 
+/** 입장 카드로 준비한 회의인지: 입장을 낸 사람 가운데 직접 답변을 내지 않은 사람이 있다(카드는 사례에서 비교한다). */
+const byCards = (view: MeetingView) =>
+  view.readiness.submitted > 0 && view.collection.agendas.some((a) => a.submitterCount < view.readiness.submitted);
+
 /**
  * 수집 현황. 답변 제출률과 미제출자 이름을 보인다(아키텍처.md 4.1 — 미제출자 명단은 어느 모드에서나 표시).
- * 여는 사람에게는 정렬 실행 버튼을 준다. 참석자에게는 진행 상황만 보인다.
+ * 안건·참석자 아래에 둔다(OverviewTab). 정렬 실행은 정렬 탭(내 입장 탭) 한 곳에서 하고 여기에는 버튼을 두지 않는다(다음 행동은 탭 머리 주 버튼).
+ * 집계 범위 문장(14/22)은 마감이 있어도 늘 그리고, 마감은 그 아래 메타 한 줄(12). 카드로 준비한 회의에서는 안건별 세부 집계를 접는다.
+ * 정렬 안내(a.message)는 정렬을 돌리는 여는 사람에게만: 모든 안건의 안내가 같으면 목록 아래 한 번, 다를 때만 행 아래 한 줄(메타와 같은 12).
+ * 합계 문장은 행의 수와 같은 말이라 두지 않는다. 모두 냈으면 끝난 단계라 접힘 한 줄("직접 답변 8/8 · 모두 제출").
+ * Slack 수집 알림은 아직 안 낸 사람이 있고 결정 단계 전일 때만.
  */
-function CollectionSection({ view, send, navigate }: Pick<TabProps, "view" | "send" | "navigate">) {
-  const { pending, error, clearError, run } = useAction();
+function CollectionSection({ view }: Pick<TabProps, "view">) {
   const { pending: notifying, error: notifyError, clearError: clearNotifyError, run: runNotify } = useAction();
   const [notifyResult, setNotifyResult] = useState<string | null>(null);
   const c = view.collection;
@@ -244,7 +200,15 @@ function CollectionSection({ view, send, navigate }: Pick<TabProps, "view" | "se
 
   const totalSubmit = c.agendas.reduce((n, a) => n + a.submitterCount, 0);
   const totalPeople = c.agendas.reduce((n, a) => n + a.participantCount, 0);
-  const cardComparison = view.readiness.submitted > 0 && c.agendas.some((a) => a.submitterCount < view.readiness.submitted);
+  const allIn = totalPeople > 0 && totalSubmit >= totalPeople;
+  const cardComparison = byCards(view);
+  const organizer = view.me.isOrganizer;
+  const closes = c.closesAt ? `직접 답변 마감 ${formatDateTime(c.closesAt, view.meeting.createdAt)}` : null;
+  // 정렬 안내(여는 사람만): 모든 안건의 안내가 같으면(아직 아무도 안 냄, 모두 "1명이 제출하지 않아…") 목록 아래 한 번, 다르면 행마다
+  const notes = organizer && !cardComparison ? c.agendas.map((a) => a.message) : [];
+  const sharedNote = notes.length > 0 && notes.every((m) => m && m === notes[0]) ? notes[0] : null;
+  // 결정 단계부터는 수집을 재촉할 때가 지났다(Slack 수집 알림을 두지 않는다)
+  const collecting = !["deciding", "done"].includes(view.readiness.phase);
   const rows = (
     <List label="안건별 직접 답변 제출 현황">
       {c.agendas.map((a) => (
@@ -254,27 +218,37 @@ function CollectionSection({ view, send, navigate }: Pick<TabProps, "view" | "se
           meta={[
             `직접 답변 ${formatRatio(a.submitterCount, a.participantCount)}`,
             a.missingNames.length > 0 ? `직접 답변 미제출: ${a.missingNames.join(", ")}` : null,
-            cardComparison ? null : a.message,
           ]}
-          actions={view.me.isOrganizer && view.me.submitted && a.canRunAlign ? (
-            <Button size="sm" loading={pending} onClick={() => void run(() => send({ type: "run-align", agendaId: a.agendaId }))}>정렬 실행</Button>
-          ) : undefined}
-        />
+        >
+          {!sharedNote && notes.length > 0 && a.message ? <span className={styles.rowNote}>{a.message}</span> : null}
+        </ListRow>
       ))}
     </List>
   );
+  const scope = (
+    <>
+      <span className={styles.sentence}>{cardComparison ? COLLECTION_TEXT.scopeWithCards : COLLECTION_TEXT.scope}</span>
+      {closes ? <span className={styles.descMeta}>{closes}</span> : null}
+    </>
+  );
+
+  if (allIn) {
+    return (
+      <Collapsible id="overview-collection" level={2} title="직접 답변 수집" summary={COLLECTION_TEXT.allIn(formatRatio(totalSubmit, totalPeople))} className={styles.peopleFold}>
+        <p className={styles.muted}>{scope}</p>
+        {rows}
+      </Collapsible>
+    );
+  }
 
   return (
     <Section
       id="overview-collection"
       title="직접 답변 수집"
-      description={
-        c.closesAt
-          ? `직접 답변 마감 ${formatDateTime(c.closesAt, view.meeting.createdAt)}`
-          : "안건에 직접 작성해 제출한 답변만 집계합니다."
-      }
+      // 집계 범위는 읽어야 하는 문장이라 14/22, 마감이 있어도 늘 그린다. 마감 시각은 메타라 그 아래 한 줄 12.
+      description={scope}
       actions={
-        view.me.isOrganizer ? (
+        organizer && collecting ? (
           <Button
             size="sm"
             loading={notifying}
@@ -293,19 +267,12 @@ function CollectionSection({ view, send, navigate }: Pick<TabProps, "view" | "se
         ) : undefined
       }
     >
-      {error && <Alert tone="error" onDismiss={clearError}>{error}</Alert>}
       {cardComparison ? (
-        <>
-          <p className={styles.muted}>입장 카드 제출은 이 숫자에 포함되지 않습니다. 카드로 준비한 입장은 사례에서 비교합니다. {view.me.submitted ? <Button size="sm" variant="ghost" onClick={() => navigate("cases")}>사례 진행 보기</Button> : null}</p>
-          <Collapsible title="안건별 직접 답변" summary={`${formatRatio(totalSubmit, totalPeople)}개 제출`}>{rows}</Collapsible>
-        </>
+        <Collapsible title="안건별 직접 답변" summary={`${formatRatio(totalSubmit, totalPeople)}개 제출`}>{rows}</Collapsible>
       ) : rows}
-      {view.me.isOrganizer && !view.me.submitted && c.agendas.some((a) => a.canRunAlign) ? (
-        <p className={styles.muted}>정렬을 실행하려면 먼저 내 입장을 제출하세요. <Button size="sm" variant="ghost" onClick={() => navigate("stance")}>내 입장 쓰기</Button></p>
-      ) : null}
+      {sharedNote ? <p className={styles.muted}>{sharedNote}</p> : null}
       {notifyError ? <Alert tone="error" onDismiss={clearNotifyError}>{notifyError}</Alert> : null}
       <LiveRegion>{notifyResult ? <p className={styles.muted}>{notifyResult}</p> : null}</LiveRegion>
-      {!cardComparison ? <p className={styles.muted}>직접 답변 {formatRatio(totalSubmit, totalPeople)}개 제출. 입장 카드 제출과는 별도로 집계합니다.</p> : null}
     </Section>
   );
 }

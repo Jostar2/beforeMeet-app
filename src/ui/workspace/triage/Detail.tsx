@@ -1,6 +1,6 @@
 "use client";
 // 분류함의 고른 항목 1개(E4 2차): 갈린 지점 카드 한 장. 윗줄(갈림 표시·분류·출처·안건) → 갈림 문장(가장 큼) → 근거 인용 카드
-// → 사실 줄(관련 참석자·경로) → 바닥(사람이 분류하고 확정한다는 문장, 수락 양식: 분류·경로 + 주 버튼 "수락", 보조 "기각", ⋯ 병합·보류).
+// → 사실 줄(관련 참석자·경로) → 바닥(한 문장 "수락하기 전까지는 브리프에 들어가지 않습니다.", 수락 양식: 분류·경로 + 주 버튼 "수락", 보조 "기각", ⋯ 병합·보류).
 // 카드 아래 접기 줄 "관련 사례의 답"(사례 탭으로 가는 링크 포함). 처리됨 항목은 상태 Label, 고치기·되돌리기.
 import { useState } from "react";
 import type { Divergence } from "@/domain/types";
@@ -95,7 +95,8 @@ export function Detail({ view, token, send, navigate, d, mode, setMode, onSnooze
   const footer = (
     <div className={styles.decide} role="group" aria-label="이 항목 처리">
       {/* 수락 전 화면에서 "수락해야 브리프에 들어간다"를 말하는 곳은 여기 한 곳이다(체험 안내 4/5는 결정 근거 조건을 말한다). */}
-      <p className={styles.human}>{`${TRIAGE_TEXT.humanDecides} ${TRIAGE_TEXT.notInBrief}`}</p>
+      {/* 카드 안 설명은 이 한 문장. "AI가 제안하고 사람이 확정한다"는 카드 머리의 출처("AI 제안")·수락·기각 버튼과 작업공간 머리의 AI 기본법 안내가 말한다 */}
+      <p className={styles.human}>{TRIAGE_TEXT.notInBrief}</p>
       {mode === "decline" ? <DeclineForm key={`d-${d.id}`} view={view} send={send} d={d} onDone={(m) => onDone(m, true)} onCancel={() => setMode(null)} /> : null}
       {mode === "merge" ? <MergeForm key={`m-${d.id}`} view={view} send={send} d={d} onDone={(m) => onDone(m, false)} onCancel={() => setMode(null)} /> : null}
       {mode === null ? (
@@ -127,7 +128,10 @@ export function Detail({ view, token, send, navigate, d, mode, setMode, onSnooze
 }
 
 /** 처리됨 항목: 상태 Label과 확정자·시각, 기각 사유·병합 대상, 고치기(수락만)·되돌리기(병합 제외). */
-export function DoneDetail({ view, token, send, navigate, d, onDone }: Pick<DetailProps, "view" | "token" | "send" | "navigate" | "d" | "onDone">) {
+export function DoneDetail({ view, token, send, navigate, d, onDone, onUndone }: Pick<DetailProps, "view" | "token" | "send" | "navigate" | "d" | "onDone"> & {
+  /** 되돌리기 성공: 항목이 다시 후보로 큐에 들어갔다(처리됨 카드는 사라진다). */
+  onUndone: (message: string) => void;
+}) {
   const [editing, setEditing] = useState(false);
   const reopen = useAction();
   const headingId = `${d.id}-title`;
@@ -136,7 +140,7 @@ export function DoneDetail({ view, token, send, navigate, d, onDone }: Pick<Deta
 
   async function undo() {
     const ok = await reopen.run(() => send({ type: "triage-divergence", divergenceId: d.id, action: "reopen", category: null, route: null, summary: null, inform: null, reason: null, mergeInto: null }));
-    if (ok) onDone("되돌렸습니다. 다시 후보로 큐에 들어갔습니다.");
+    if (ok) onUndone("되돌렸습니다. 다시 후보로 큐에 들어갔습니다.");
   }
 
   const titleAction = d.status === "merged" || editing ? null : (
