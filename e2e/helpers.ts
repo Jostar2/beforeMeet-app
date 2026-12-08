@@ -211,6 +211,19 @@ export async function openFold(page: Page, title: string, scope: Page | Locator 
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
 
+/**
+ * 성공 알림 공통 규칙(ui-rules 11절): 상자 없이 한 줄(선형 체크 아이콘 + 문장). 글자만 보면 초록 상자(Alert)여도 통과하므로
+ * 문장을 감싼 줄에 체크 아이콘이 바로 붙어 있고 배경·테두리가 없는지까지 본다.
+ */
+export async function expectDoneLine(scope: Page | Locator, text: string | RegExp, label: string): Promise<void> {
+  const sentence = scope.getByText(text, { exact: typeof text === "string" ? true : undefined });
+  await expect(sentence, `${label}: 성공 문장`).toBeVisible();
+  const line = sentence.locator("xpath=..");
+  await expect(line.locator(":scope > svg"), `${label}: 문장 옆 체크 아이콘`).toHaveCount(1);
+  await expect(line, `${label}: 상자 배경 없음`).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(line, `${label}: 상자 테두리 없음`).toHaveCSS("border-top-width", "0px");
+}
+
 /** AI 실행 전 확인 창(처리량 예상)이 뜨면 숫자를 보고 실행을 누른다. */
 export async function confirmAiRun(page: Page): Promise<void> {
   const dlg = page.locator("dialog[open]").filter({ hasText: "AI 실행 전 확인" });
