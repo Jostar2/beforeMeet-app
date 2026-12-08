@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Divergence } from "@/domain/types";
 import {
-  answerSplitMark, caseLockEntries, caseSplits, initialOf, roleOrder, splitLabel, splitSummaryLine, splitSummaryParts,
+  answerSplitMark, caseAutoOpen, caseLockEntries, caseSplits, initialOf, roleOrder, splitLabel, splitSummaryLine, splitSummaryParts, tabStep,
 } from "@/ui/workspace/cases/model";
 import { runFoldsIntoHead } from "@/ui/workspace/cases/runs";
 
@@ -104,4 +104,32 @@ test("runFoldsIntoHead: 결과가 화면에 실제로 보일 때만 완료 줄�
   assert.equal(runFoldsIntoHead(run({ stage: "compare", created: 3, dropped: 1 }), 2), false, "갈린 지점 찾기의 버린 수는 줄에 남긴다");
   assert.equal(runFoldsIntoHead(run({ stage: "compare", created: 3, skipped: 1 }), 2), false, "갈린 지점 찾기의 건너뛴 수도 줄에 남긴다");
   assert.equal(runFoldsIntoHead(run({ stage: "compare", created: 0 }), 2), false, "갈린 지점 0개는 줄로");
+});
+
+test("caseAutoOpen: 공개 순간에 보던 행이 접히지 않는다(갈린 지점 찾기 전이면 여는 사람·참석자 모두 펼침), 답할 사례는 첫 하나만", () => {
+  const ctx = { focusId: null, me: "p_de", firstAnswerId: "c1", compared: false };
+  const c = (o: Partial<{ id: string; status: "draft" | "open" | "revealed"; answerTargets: string[]; myAnswer: unknown }>) =>
+    ({ id: "c1", status: "open" as const, answerTargets: ["p_pm", "p_de"], myAnswer: null, ...o }) as never;
+  assert.equal(caseAutoOpen(c({}), ctx), true, "내가 답할 첫 사례");
+  assert.equal(caseAutoOpen(c({ id: "c2" }), ctx), false, "답할 사례가 여럿이면 둘째부터는 접는다(답 양식이 한꺼번에 펼쳐지지 않게)");
+  assert.equal(caseAutoOpen(c({ id: "c2", myAnswer: { stance: "answer" } }), ctx), true, "이미 답한 잠긴 사례는 펼친다(내 답과 기다림)");
+  assert.equal(caseAutoOpen(c({ id: "c3", answerTargets: ["p_pm"] }), ctx), false, "내가 답할 사람이 아닌 잠긴 사례");
+  assert.equal(caseAutoOpen(c({ status: "revealed" }), ctx), true, "공개됐고 갈린 지점을 찾기 전: 참석자도 펼친다");
+  assert.equal(caseAutoOpen(c({ status: "revealed" }), { ...ctx, me: "p_pm" }), true, "여는 사람도 같다");
+  assert.equal(caseAutoOpen(c({ status: "revealed" }), { ...ctx, compared: true }), false, "갈린 지점을 찾은 뒤에는 접는다");
+  assert.equal(caseAutoOpen(c({ status: "draft" }), ctx), false);
+  assert.equal(caseAutoOpen(c({ id: "c9", status: "draft" }), { ...ctx, focusId: "c9" }), true, "할 일·안내가 보낸 사례");
+});
+
+test("tabStep: 잠긴 사례의 기다림이 다른 안건의 사례 만들기보다 앞이다(할 일에서 그 안건으로 왔으면 그 안건)", () => {
+  const steps = [
+    { agendaId: "a1", step: { kind: "wait" as const, open: 2 } },
+    { agendaId: "a2", step: { kind: "generate" as const } },
+  ];
+  assert.deepEqual(tabStep(steps, null), { agendaId: null, step: { kind: "wait", open: 2 } });
+  assert.deepEqual(tabStep(steps, "a2"), steps[1], "할 일 '사례 만들기'로 그 안건에 왔으면 그 안건의 사례 만들기");
+  assert.deepEqual(tabStep([steps[1]], null), steps[1], "기다릴 사례가 없으면 사례 만들기");
+  const withCompare = [steps[0], steps[1], { agendaId: "a3", step: { kind: "compare" as const, revealed: 1 } }];
+  assert.deepEqual(tabStep(withCompare, null), withCompare[2], "공개된 사례의 갈린 지점 찾기·초안 열기는 기다림보다 앞");
+  assert.deepEqual(tabStep([steps[1], { agendaId: "a1", step: { kind: "answer" as const, count: 1 } }], null), { agendaId: "a1", step: { kind: "answer", count: 1 } }, "내 답이 맨 앞");
 });

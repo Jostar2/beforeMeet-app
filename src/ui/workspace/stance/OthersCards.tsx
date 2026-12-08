@@ -7,7 +7,6 @@ import type { TabProps } from "../types";
 import { CARD_KIND_LABEL, PARAPHRASE_STATUS_LABEL, STANCE_CARD_TEXT } from "../../labels";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
-import { EmptyState } from "../../kit/EmptyState";
 import { TextArea } from "../../kit/Field";
 import { List, ListRow } from "../../kit/List";
 import { OriginTag } from "../../kit/OriginTag";
@@ -53,18 +52,17 @@ export function OthersCards({ view, send, expandSignal, expand }: Pick<TabProps,
     setAllOpen(expand);
     setOpenMap({});
   }
+  // 공유된 남의 카드가 없으면 이 섹션을 그리지 않는다(E4 4차): 위 역할 카드 줄의 "아직" 카드와 큰 문장이 같은 말을 한다.
+  if (people.length === 0) return null;
   return (
     <section id="stance-others" tabIndex={-1} className={styles.section} aria-labelledby="stance-others-title">
       <div className={styles.sectionHead}>
         <h2 id="stance-others-title" className={styles.sectionTitle}>다른 사람의 입장</h2>
         {/* 제출 수는 틀의 단계 줄이 한 번 말한다. */}
         {/* 안내 문장은 14px(12px은 메타만, E4 3차 진단 8번의 1) */}
-        {people.length > 0 ? <p className={styles.help}>카드를 골라 내 말로 바꿔 말하면 카드 주인이 확인합니다</p> : null}
+        <p className={styles.help}>카드를 골라 내 말로 바꿔 말하면 카드 주인이 확인합니다</p>
       </div>
-      {people.length === 0 ? (
-        <EmptyState message="아직 공유된 다른 사람의 카드가 없습니다." />
-      ) : (
-        people.map(({ p, cards }) => {
+      {people.map(({ p, cards }) => {
           const mineCount = cards.filter((c) => view.paraphrases.some((x) => x.cardId === c.id && x.authorId === view.me.participantId)).length;
           return (
             <Collapsible
@@ -102,8 +100,7 @@ export function OthersCards({ view, send, expandSignal, expand }: Pick<TabProps,
               </List>
             </Collapsible>
           );
-        })
-      )}
+        })}
     </section>
   );
 }

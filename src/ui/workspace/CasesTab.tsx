@@ -21,7 +21,7 @@ import { AgendaBoard, isBusy, TriageLink } from "./cases/AgendaBoard";
 import { CaseDialogs, type CaseDialog } from "./cases/CaseCard";
 import styles from "./cases/cases.module.css";
 import { useAction, useFocusTarget } from "./cases/hooks";
-import { agendaStepOf, caseSplits, clip, firstCaseNeedingMe, tabStep, visibleSharedCards, type AgendaStep } from "./cases/model";
+import { agendaCompared, agendaStepOf, caseAutoOpen, caseSplits, clip, firstCaseNeedingMe, tabStep, visibleSharedCards, type AgendaStep } from "./cases/model";
 import { noticeStage, useStageNotice } from "./stageNotice";
 import { runDismissible, runVisible, useAgendaRuns, type AgendaRuns } from "./cases/runs";
 import { SubmitLock } from "./SubmitLock";
@@ -87,9 +87,9 @@ function Cases({ view, token, send, navigate, focusId }: TabProps) {
   const top = tabStep(steps, focusId);
   const stepOf = (agendaId: string) => steps.find((s) => s.agendaId === agendaId)!.step;
 
-  // 행 펼침: 사람이 누르기 전에는 상태를 따른다(할 일에서 온 사례, 내가 답할 사례, 여는 사람이 아직 비교 전인 공개 사례).
-  const autoOpen = (c: CaseView) => c.id === focusId || (c.status === "open" && c.answerTargets.includes(me))
-    || (org && c.status === "revealed" && stepOf(c.agendaId).kind === "compare");
+  // 행 펼침: 사람이 누르기 전에는 상태를 따른다(caseAutoOpen: 할 일에서 온 사례, 내가 답할 첫 사례와 이미 답한 잠긴 사례,
+  // 갈린 지점을 찾기 전인 공개 사례는 여는 사람·참석자 모두. 다른 사람의 답으로 공개돼도 보던 행이 접히지 않는다).
+  const autoOpen = (c: CaseView) => caseAutoOpen(c, { focusId, me, firstAnswerId: answerCaseId, compared: agendaCompared(view, c.agendaId) });
   const isOpen = (c: CaseView) => toggled[c.id] ?? autoOpen(c);
   const setOpen = (id: string, v: boolean) => setToggled((t) => ({ ...t, [id]: v }));
   const openDialog = (kind: CaseDialog, c: CaseView) => { setNotice(null); setDialog({ kind, c }); };
@@ -158,7 +158,8 @@ function topAction({ view, top, runs, token, navigate, answering, onAnswer, onOp
         action: <Button variant="primary" icon={<ListPlus size={16} aria-hidden="true" />} onClick={() => start("cases")} loading={busy("cases")} loadingLabel="사례 만드는 중">AI로 사례 만들기</Button> };
     case "open":
       return { status: CASES_LEAD_TEXT.drafts(where, step.drafts), detail: withQuestion("열기 전에는 참석자에게 보이지 않고, 연 뒤에는 고칠 수 없습니다."), tone: "default",
-        action: <Button variant="primary" onClick={() => onOpenDraft(step.firstDraftId)}>열기</Button> };
+        // 머리 버튼은 무엇을 여는지 쓴다(행 안 "열기", 확인 창 "열기"와 구분. E4 4차)
+        action: <Button variant="primary" onClick={() => onOpenDraft(step.firstDraftId)}>사례 열기</Button> };
     case "compare":
       return { status: CASES_LEAD_TEXT.revealed(where, step.revealed), detail: withQuestion("공개된 답과 입장 카드를 비교해 분류함에 후보를 넣습니다."), tone: "default",
         action: <Button variant="primary" icon={<Search size={16} aria-hidden="true" />} onClick={() => start("compare")} loading={busy("compare")} loadingLabel="찾는 중">AI로 갈린 지점 찾기</Button> };
@@ -177,6 +178,10 @@ function topAction({ view, top, runs, token, navigate, answering, onAnswer, onOp
       const agendaIds = new Set(view.agenda.map((a) => a.id));
       const found = view.divergences.filter((d) => d.status !== "declined" && d.status !== "merged" && (d.agendaId === null || agendaIds.has(d.agendaId))).length;
       const compared = view.runs.some((r) => r.stage === "compare" && r.status === "succeeded");
+      // 찾은 갈린 지점이 없고, 갈린 지점을 찾기 전인 공개 사례가 있으면 결과 대신 공개 사실을 말한다(E4 4차, 일반 회의 비평 3번).
+      // 그 사례들은 펼쳐져 있다(caseAutoOpen). 여는 사람에게는 이 단계가 "갈린 지점 찾기"라 여기 오지 않는다. 참석자에게 비교 결과를 단정하지 않는다.
+      const justRevealed = view.cases.filter((c) => c.status === "revealed" && agendaIds.has(c.agendaId) && !agendaCompared(view, c.agendaId)).length;
+      if (found === 0 && justRevealed > 0) return { status: CASES_LEAD_TEXT.doneRevealed(justRevealed), detail: CASES_LEAD_TEXT.doneRevealedDetail, tone: "done" };
       const status = found > 0 ? CASES_LEAD_TEXT.doneFound(found) : view.me.isOrganizer && compared ? CASES_LEAD_TEXT.doneNone : CASES_LEAD_TEXT.doneIdle;
       return { status, detail: diverged > 0 ? `갈린 사례 ${diverged}개 · 사례를 펼치면 역할별 답을 나란히 봅니다.` : "사례를 펼치면 역할별 답을 나란히 봅니다.", tone: "done" };
     }
@@ -216,7 +221,9 @@ function GoalComparison({ view, token, send, navigate }: Pick<TabProps, "view" |
   return (
     <section className={styles.agenda} aria-labelledby="cases-meeting-title">
       <h2 id="cases-meeting-title" className={styles.agendaQuestion}>회의 전체</h2>
-      <Collapsible title="회의 목적 이해 비교" summary={`목적 이해 카드 ${goalOwners}명${compared ? " · 비교함" : ""}`} defaultOpen={busy || (run?.status === "failed" && showRun)}>
+      {/* 0은 쓰지 않는다(ui-rules 5절. E4 4차): 카드가 없으면 수 조각을 비운다. */}
+      <Collapsible title="회의 목적 이해 비교" summary={[goalOwners > 0 ? `목적 이해 카드 ${goalOwners}명` : null, compared ? "비교함" : null].filter(Boolean).join(" · ") || undefined}
+        defaultOpen={busy || (run?.status === "failed" && showRun)}>
         <p id="cases-goal-note" className={styles.muted}>참석자들이 쓴 목적 이해 카드끼리 비교합니다. 차이가 있으면 분류함에 후보로 들어갑니다.</p>
         <div className={styles.actions}>
           <Button size="sm" icon={<Target size={14} aria-hidden="true" />} onClick={start} loading={action.pending || busy} loadingLabel="비교하는 중"

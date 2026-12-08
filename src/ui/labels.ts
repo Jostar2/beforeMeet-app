@@ -314,6 +314,10 @@ export const RUN_STATUS_LABEL: Record<AiRunStatus, string> = {
   failed: "실패",
 };
 
+/** AI 실행 한 줄(RunStatus)의 AI 표시. 모델 이름·추론 세기는 이 표시의 툴팁으로만(E4 4차, 일반 회의 비평 5번: 내부 설정값이 문서 안에 보였다). */
+export const RUN_AI_MARK = "AI";
+export const runModelTitle = (model: string, effort: string) => `${model} · 추론 ${effort}`;
+
 export const EFFORT_LABEL: Record<Effort, string> = {
   low: "낮음",
   medium: "보통",
@@ -577,6 +581,9 @@ export const CASES_LEAD_TEXT = {
   doneFound: (n: number) => `갈린 지점 ${n}개를 찾았습니다`,
   doneNone: "갈린 지점 없이 비교를 마쳤습니다",
   doneIdle: "지금 할 일이 없습니다",
+  /** 할 일은 없고 갈린 지점을 찾기 전인 공개 사례가 있음(참석자가 공개 순간에 보는 문장. E4 4차). 그 행들은 펼쳐져 있다. */
+  doneRevealed: (n: number) => `사례 ${n}개의 답이 열렸습니다`,
+  doneRevealedDetail: "아래에서 역할별 답을 나란히 봅니다.",
 } as const;
 
 /** 숫자 뒤 목적격 조사: 읽을 때 끝소리에 받침이 있으면 "을"(0 영·1 일·3 삼·6 육·7 칠·8 팔), 없으면 "를"(2 이·4 사·5 오·9 구). */

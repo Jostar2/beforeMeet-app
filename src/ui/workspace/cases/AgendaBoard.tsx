@@ -13,7 +13,7 @@ import { OriginTag } from "../../kit/OriginTag";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { RunStatus } from "../../kit/RunStatus";
 import { cardConfirmedBy } from "../confirm";
-import { latestRun, meetingPath, runResultParts, runResultSummary } from "../../format";
+import { latestRun, meetingPath, personShort, runResultParts, runResultSummary } from "../../format";
 import { dismissRun, useRunDismissed } from "../../store";
 import { CARD_KIND_LABEL, CASE_STATUS_LABEL, DEMO_TEXT, REVERSIBILITY_LABEL, LOCK_TEXT, STAGE_LABEL } from "../../labels";
 import type { TabProps } from "../types";
@@ -22,7 +22,7 @@ import { CaseEditor } from "./CaseEditor";
 import { isReplayedRun, isSynthetic } from "../../demo/model";
 import { SyntheticMark } from "../../demo/SyntheticMark";
 import styles from "./cases.module.css";
-import { cardLabel, casesOfAgenda, personLabel, personOf, visibleSharedCards, type AgendaStep } from "./model";
+import { cardLabel, casesOfAgenda, personOf, visibleSharedCards, type AgendaStep } from "./model";
 import { runDismissible, runFoldsIntoHead, runVisible, type AgendaRuns, type RunStage } from "./runs";
 import { useRefocusWhenLost } from "./hooks";
 
@@ -98,9 +98,10 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
   // 탭 머리 큰 문장과 같은 말이고 버튼도 없으면 안건 아래에 다시 쓰지 않는다(E4 4차: "잠긴 사례 n개 · 답을 기다리는 중"이 28px·14px로 두 번).
   const inline = stepLine && !(stepLine.text === headText && !stepLine.action) ? stepLine : null;
 
+  // 결정권자는 "이름(역할)" 한 꼴(개요·브리프·결정과 같다), 되돌림을 모르면 메타에서 뺀다(ui-rules 5절 "미정은 표시하지 않는다". E4 4차).
   const agendaMeta = [
-    owner ? `결정권자 ${personLabel(owner)}` : <span key="owner" className={styles.human}>결정권자 없음</span>,
-    REVERSIBILITY_LABEL[agenda.reversibility],
+    owner ? `결정권자 ${personShort(owner.name, owner.roleLabel)}` : <span key="owner" className={styles.human}>결정권자 없음</span>,
+    agenda.reversibility === "unknown" ? null : REVERSIBILITY_LABEL[agenda.reversibility],
   ];
   const toolsId = `${agenda.id}-tools`;
   const toolsMenu = org ? <Overflow id={toolsId} label={`안건 ${no} 사례 도구`} items={tools} /> : null;

@@ -172,7 +172,8 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect(page.getByRole("menu")).not.toContainText("사례 직접 추가");
   await page.keyboard.press("Escape");
 
-  await click(page.getByRole("button", { name: "열기", exact: true }));
+  // 탭 머리의 다음 행동은 "사례 열기"(E4 4차: 머리·행·확인 창의 "열기"가 세 번이라 머리는 무엇을 여는지 쓴다)
+  await click(page.getByRole("button", { name: "사례 열기", exact: true }));
   const openDialog = page.locator("dialog[open]");
   await click(openDialog.getByRole("button", { name: "열기", exact: true }));
   await expect(guide(page)).toContainText("내 답만 남았습니다");
@@ -569,7 +570,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   await expectFocusKept(page, "사례 탭");
   await go(page.getByRole("button", { name: "AI로 사례 만들기" }), "AI로 사례 만들기");
   await expect(page.getByText("사례 초안 2개가 아직 열리지 않았습니다", { exact: true })).toBeVisible({ timeout: 20_000 });
-  await go(page.getByRole("button", { name: "열기", exact: true }).first(), "사례 열기");
+  await go(page.getByRole("button", { name: "사례 열기", exact: true }), "사례 열기");
   await go(page.locator("dialog[open]").getByRole("button", { name: "열기", exact: true }), "열기 확인");
   await expect(guide(page)).toContainText("내 답만 남았습니다");
   // 확인 창이 닫히면 연 버튼 자리가 없어지므로(답 양식이 펼쳐져 탭 머리 "답하기"를 숨김) 포커스는 답 칸으로 온다.

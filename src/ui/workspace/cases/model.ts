@@ -198,10 +198,31 @@ export function agendaStep(input: {
   return { kind: "empty" };
 }
 
+/** 이 안건의 갈린 지점 찾기가 끝났는지: 최신 실행이 성공했거나 그 안건의 갈린 지점이 있다(참석자 뷰에도 실행 기록은 온다). */
+export function agendaCompared(view: Pick<MeetingView, "runs" | "divergences">, agendaId: string): boolean {
+  return latestRun(view.runs, "compare", agendaId)?.status === "succeeded" || view.divergences.some((d) => d.agendaId === agendaId);
+}
+
+/**
+ * 사례 행을 사람이 누르기 전 펼쳐 둘지(E4 4차, 일반 회의 비평 3·10번).
+ * - 할 일·안내가 보낸 사례.
+ * - 잠긴 사례: 내 답이 필요한 것은 안건 순서로 첫 하나만(답 양식이 여럿 한꺼번에 펼쳐지지 않게), 이미 답한 것은 펼친다(내 답과 기다림).
+ * - 공개된 사례: 그 안건의 갈린 지점을 찾기 전이면 여는 사람·참석자 모두 펼친다. 보고 있던 사례가 다른 사람의 답으로 공개돼도
+ *   접히지 않고 역할별 답이 그 자리에 보인다(공개 순간). 찾은 뒤에는 접어 두고 탭 머리·요지 줄이 결과를 말한다.
+ */
+export function caseAutoOpen(
+  c: Pick<CaseView, "id" | "status" | "answerTargets" | "myAnswer">,
+  ctx: { focusId: string | null; me: string; firstAnswerId: string | null; compared: boolean },
+): boolean {
+  if (c.id === ctx.focusId) return true;
+  if (c.status === "open") return c.answerTargets.includes(ctx.me) && (!!c.myAnswer || c.id === ctx.firstAnswerId);
+  if (c.status === "revealed") return !ctx.compared;
+  return false;
+}
+
 /** 뷰에서 안건 하나의 단계를 고른다. 갈린 지점 찾기가 끝났는지는 실행 기록이나 그 안건의 갈린 지점으로 안다. */
 export function agendaStepOf(view: MeetingView, agendaId: string): AgendaStep {
-  const cmp = latestRun(view.runs, "compare", agendaId);
-  const compared = cmp?.status === "succeeded" || view.divergences.some((d) => d.agendaId === agendaId);
+  const compared = agendaCompared(view, agendaId);
   const candidates = view.divergences.filter((d) => d.agendaId === agendaId && (d.status === "candidate" || d.status === "snoozed")).length;
   return agendaStep({ cases: casesOfAgenda(view, agendaId), me: view.me.participantId, organizer: view.me.isOrganizer, compared, candidates, preferCompare: !!view.demo });
 }
@@ -209,6 +230,9 @@ export function agendaStepOf(view: MeetingView, agendaId: string): AgendaStep {
 /**
  * 탭 맨 위 한 줄(ui-rules 1절): 안건들 중 지금 할 일 하나. 내가 답할 사례가 있으면 그 수를 모아 첫 사례로,
  * 아니면 할 일이 있는 첫 안건(할 일에서 온 안건을 먼저). 할 일이 없으면 agendaId null과 요약 단계.
+ * 잠긴 사례의 기다림은 다른 안건의 "AI로 사례 만들기"보다 앞이다(E4 4차, 일반 회의 비평 2번): 잠긴 사례가 있는데 머리가
+ * "안건 2 · 아직 사례가 없습니다"를 말하면 지금 상태와 어긋난다. 그 안건의 사례 만들기는 안건 구역의 보조 버튼이 맡는다.
+ * 할 일에서 그 안건으로 왔으면(preferAgendaId) 그 안건의 사례 만들기가 머리다.
  */
 export function tabStep(steps: { agendaId: string; step: AgendaStep }[], preferAgendaId: string | null): { agendaId: string | null; step: AgendaStep } {
   const answers = steps.filter((s) => s.step.kind === "answer");
@@ -217,10 +241,11 @@ export function tabStep(steps: { agendaId: string; step: AgendaStep }[], preferA
     return { agendaId: answers[0].agendaId, step: { kind: "answer", count } };
   }
   const actionable = steps.filter((s) => stepHasAction(s.step));
-  const pick = actionable.find((s) => s.agendaId === preferAgendaId) ?? actionable[0];
+  const pick = actionable.find((s) => s.agendaId === preferAgendaId) ?? actionable.find((s) => s.step.kind !== "generate");
   if (pick) return pick;
   const open = steps.reduce((n, s) => n + (s.step.kind === "wait" ? s.step.open : 0), 0);
   if (open > 0) return { agendaId: null, step: { kind: "wait", open } };
+  if (actionable[0]) return actionable[0];
   const revealed = steps.reduce((n, s) => n + (s.step.kind === "done" ? s.step.revealed : 0), 0);
   if (revealed > 0) return { agendaId: null, step: { kind: "done", revealed, compared: steps.every((s) => s.step.kind !== "done" || s.step.compared) } };
   return { agendaId: null, step: { kind: "empty" } };

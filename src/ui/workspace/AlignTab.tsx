@@ -13,6 +13,7 @@ import { TextArea } from "../kit/Field";
 import { List } from "../kit/List";
 import { Meta } from "../kit/Meta";
 import { NextAction } from "../kit/NextAction";
+import { StageLead } from "../kit/StageLead";
 import { CardCitation } from "./CardCitation";
 import { useAction } from "./cases/hooks";
 import { SubmitLock } from "./SubmitLock";
@@ -43,6 +44,8 @@ function Align({ view, send, navigate }: TabProps) {
   const { pending, error, clearError, run } = useAction();
   const [openId, setOpenId] = useState<string | null>(null);
   const [dismissing, setDismissing] = useState<string | null>(null);
+  // "정렬 실행"을 누른 안건(돌아가는 표시는 그 안건의 버튼에만. E4 4차, 일반 회의 비평 6번)
+  const [runningAgenda, setRunningAgenda] = useState<string | null>(null);
 
   const isOrganizer = view.me.isOrganizer;
   const byAgenda = new Map<string, (Alignment & { agendaQuestion: string })[]>();
@@ -54,16 +57,27 @@ function Align({ view, send, navigate }: TabProps) {
   const cardComparison = view.readiness.submitted > 0 && view.collection.agendas.some((p) => p.submitterCount < view.readiness.submitted);
   // 카드 제출만 있는 안건에 직접 답변 부족 경고를 반복하지 않는다. 직접 답변·결과가 있으면 계속 보여 준다.
   const visibleAgendas = view.collection.agendas.filter((p) => !cardComparison || p.submitterCount > 0 || (byAgenda.get(p.agendaId)?.length ?? 0) > 0);
+  // 안건마다 "정렬 실행"을 둘지. 주 버튼(코랄)은 그중 첫 안건 하나, 나머지는 보조(화면에 주 버튼 하나).
+  const runState = (progress: CollectionAgendaProgress) => {
+    const items = byAgenda.get(progress.agendaId) ?? [];
+    const changed = items.some((a) => a.evidenceChanged);
+    const lowRate = progress.mode === "insufficient";
+    const canForce = lowRate && progress.submitterCount >= 2;
+    const showRun = isOrganizer && (progress.canRunAlign || canForce) && (items.length === 0 || changed);
+    return { items, changed, lowRate, canForce, showRun };
+  };
+  const firstRunAgenda = visibleAgendas.find((p) => runState(p).showRun)?.agendaId ?? null;
+  // 브리프 보기: 수락한 항목이 있을 때. 참석자에게는 게시된 브리프가 있을 때만(게시 전에 누르면 빈 화면. 비평 A5).
+  const showBrief = view.alignments.some((a) => a.status === "accepted") && (isOrganizer || view.brief.published);
 
   return (
     <div className={styles.tab}>
       {error && <Alert tone="error" onDismiss={clearError}>{error}</Alert>}
 
-      <header className={styles.header}>
-        <div><span className={styles.eyebrow}>02 · 입장 비교</span><h2>무엇을 함께 정해야 할까요?</h2>
-          <p>{view.alignments.length === 0 ? "기본은 직접 답변 정렬로 공통점과 차이를 찾고, 판단 기준을 더 좁혀야 할 때 사례 질문(심화)으로 비교합니다." : isOrganizer ? "AI가 찾은 공통점과 차이를 근거와 함께 확인하세요. 수락한 항목만 브리프에 담깁니다." : "여는 사람이 확인한 공통점과 차이입니다. 회의에서 정할 것을 먼저 살펴보세요."}</p></div>
-        {view.alignments.some((a) => a.status === "accepted") ? <Button icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate("brief")}>브리프 보기</Button> : null}
-      </header>
+      {/* 탭 머리는 다른 탭과 같은 틀(StageLead: 큰 문장 + 한 줄 설명 + 행동 하나). 단계 번호("02 · 입장 비교")는 틀의 단계 줄이 말한다(E4 4차). */}
+      <StageLead id="align-lead" title="무엇을 함께 정해야 할까요?"
+        description={view.alignments.length === 0 ? "기본은 직접 답변 정렬로 공통점과 차이를 찾고, 판단 기준을 더 좁혀야 할 때 사례 질문(심화)으로 비교합니다." : isOrganizer ? "AI가 찾은 공통점과 차이를 근거와 함께 확인하세요. 수락한 항목만 브리프에 담깁니다." : "여는 사람이 확인한 공통점과 차이입니다. 회의에서 정할 것을 먼저 살펴보세요."}
+        action={showBrief ? <Button icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate("brief")}>브리프 보기</Button> : undefined} />
 
       {view.collection.agendas.length === 0 && <EmptyState message="아직 안건이 없습니다." />}
       {cardComparison ? <NextAction
@@ -73,14 +87,9 @@ function Align({ view, send, navigate }: TabProps) {
       /> : null}
 
       {visibleAgendas.map((progress) => {
-        const items = byAgenda.get(progress.agendaId) ?? [];
+        const { items, changed, lowRate, canForce, showRun } = runState(progress);
         const question = view.agenda.find((a) => a.id === progress.agendaId)?.question ?? "";
         const notice = collectionNotice(progress);
-        const changed = items.some((a) => a.evidenceChanged);
-        const lowRate = progress.mode === "insufficient";
-        const canForce = lowRate && progress.submitterCount >= 2;
-        const canTriggerAlign = progress.canRunAlign || canForce;
-        const showRun = isOrganizer && canTriggerAlign && (items.length === 0 || changed);
         const legacyInput = view.readiness.submitted > progress.submitterCount;
 
         return (
@@ -115,9 +124,9 @@ function Align({ view, send, navigate }: TabProps) {
                       : "아직 정렬하지 않았습니다."}
                 </p>
                 <Button
-                  variant="primary"
-                  loading={pending}
-                  onClick={() => run(() => send({ type: "run-align", agendaId: progress.agendaId, ...(canForce ? { force: true } : {}) }))}
+                  variant={progress.agendaId === firstRunAgenda ? "primary" : "secondary"}
+                  loading={pending && runningAgenda === progress.agendaId}
+                  onClick={() => { setRunningAgenda(progress.agendaId); void run(() => send({ type: "run-align", agendaId: progress.agendaId, ...(canForce ? { force: true } : {}) })); }}
                 >
                   {changed ? "다시 정렬" : lowRate ? "그래도 정렬 실행" : "정렬 실행"}
                 </Button>
@@ -147,8 +156,8 @@ function Align({ view, send, navigate }: TabProps) {
                         {openId === a.id && <AlignmentDetail alignment={a} view={view} />}
                         {isOrganizer && a.status === "proposed" && !a.evidenceChanged && (
                           <div className={styles.itemActions}>
+                            {/* 수락·기각은 분류함과 같은 기본 크기(누름 높이 44. E4 4차) */}
                             <Button
-                              size="sm"
                               variant="primary"
                               loading={pending}
                               onClick={() => run(() => send({ type: "accept-alignment", alignmentId: a.id }))}
@@ -156,7 +165,6 @@ function Align({ view, send, navigate }: TabProps) {
                               수락
                             </Button>{" "}
                             <Button
-                              size="sm"
                               variant="ghost"
                               onClick={() => setDismissing(dismissing === a.id ? null : a.id)}
                             >

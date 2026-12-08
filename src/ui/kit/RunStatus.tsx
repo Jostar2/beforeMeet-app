@@ -4,7 +4,7 @@ import { CircleCheck, CircleX, Clock, LoaderCircle, RotateCw, TriangleAlert, X }
 import { useState, useSyncExternalStore } from "react";
 import type { AiRunView } from "@/domain/view-types";
 import { elapsedBetween, formatElapsed, runFailureControls, runResultSummary } from "../format";
-import { DEMO_TEXT, EFFORT_LABEL, STAGE_LABEL } from "../labels";
+import { DEMO_TEXT, EFFORT_LABEL, RUN_AI_MARK, runModelTitle, STAGE_LABEL } from "../labels";
 import { isReplayedRun } from "../demo/model";
 import { Button } from "./Button";
 import styles from "./RunStatus.module.css";
@@ -44,8 +44,11 @@ export function RunStatus({ run, onRetry, retrying, onDismiss }: RunStatusProps)
   if (!run) return null;
 
   const stage = STAGE_LABEL[run.stage];
-  // 체험 회의의 재생 실행은 모델명 대신 "합성 예시"로 보인다(product.md "혼자 체험").
-  const model = isReplayedRun(run) ? DEMO_TEXT.replayedRun : `${run.model} · 추론 ${EFFORT_LABEL[run.effort]}`;
+  // 체험 회의의 재생 실행은 "합성 예시"로 보인다(product.md "혼자 체험"). 그 밖에는 "AI" 표시 하나만 보이고
+  // 모델 이름·추론 세기는 그 표시의 툴팁(title)으로 둔다(E4 4차: 내부 설정값을 문서 본문에 쓰지 않는다).
+  const replayed = isReplayedRun(run);
+  const model = replayed ? DEMO_TEXT.replayedRun : RUN_AI_MARK;
+  const modelTitle = replayed ? undefined : runModelTitle(run.model, EFFORT_LABEL[run.effort]);
 
   if (run.status === "failed") {
     if (closedId === run.id) return null;
@@ -55,7 +58,7 @@ export function RunStatus({ run, onRetry, retrying, onDismiss }: RunStatusProps)
       <div className={[styles.run, styles.failed].join(" ")} role="alert">
         <div className={styles.row}>
           <span className={styles.state}><CircleX size={15} aria-hidden="true" />{stage} 실패</span>
-          <span className={styles.meta}>{model}</span>
+          <span className={styles.meta} title={modelTitle}>{model}</span>
           <span className={styles.spacer} />
           {controls.retry ? <Button size="sm" icon={<RotateCw size={13} aria-hidden="true" />} onClick={onRetry} loading={retrying}>다시 시도</Button> : null}
           {controls.dismiss ? <Button size="sm" variant="ghost" icon={<X size={13} aria-hidden="true" />} onClick={dismiss}>닫기<span className="sr-only">: {stage} 실패</span></Button> : null}
@@ -74,7 +77,7 @@ export function RunStatus({ run, onRetry, retrying, onDismiss }: RunStatusProps)
             {run.status === "queued" ? <Clock size={15} aria-hidden="true" /> : <LoaderCircle size={15} className={styles.spinner} aria-hidden="true" />}
             {stage} {run.status === "queued" ? "대기 중" : "실행 중"}
           </span>
-          <span className={styles.meta}>{model}</span>
+          <span className={styles.meta} title={modelTitle}>{model}</span>
           {elapsed ? <span className={styles.meta} aria-hidden="true">{elapsed} 지남</span> : null}
         </div>
       </div>
@@ -88,7 +91,7 @@ export function RunStatus({ run, onRetry, retrying, onDismiss }: RunStatusProps)
       <div className={styles.row}>
         <span className={styles.state}><CircleCheck size={15} className={styles.done} aria-hidden="true" />{stage} 완료</span>
         <span>{runResultSummary(run)}</span>
-        <span className={styles.meta}>{model}{took ? ` · ${took} 걸림` : ""}</span>
+        <span className={styles.meta} title={modelTitle}>{model}{took ? ` · ${took} 걸림` : ""}</span>
       </div>
       {run.staleInput ? (
         <p className={styles.warn}><TriangleAlert size={14} aria-hidden="true" />실행 중 입력이 바뀌었습니다. 결과가 지금 내용과 다를 수 있으니 다시 실행해 보세요.</p>
