@@ -4,7 +4,7 @@
 // e2e 서버는 BM_ADMIN=1로 뜬다: 체험 버튼은 관리자 여부와 무관하게 보인다(서버의 POST /api/demo는 관리자 검사를 하지 않는다).
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { PAYMENT_DELAY_SCENARIO as SCENARIO } from "../src/server/demo/scenario";
-import { advanceDemo, bringIntoViewInstant, cmd, expectAcceptInFirstScreen, expectDoneLine, expectFocusNotLost, expectRevealAnchored, expectTriageLeadOnScreen, getView, recordRevealAnchor, seedDemo, tabTo, type DemoStage } from "./helpers";
+import { advanceDemo, bringIntoViewInstant, cmd, expectAcceptInFirstScreen, expectDoneLine, expectFocusNotLost, expectRevealAnchored, expectTriageLeadOnScreen, getView, recordRevealAnchor, seedDemo, tabTo, waitRun, type DemoStage } from "./helpers";
 
 const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" });
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
@@ -654,9 +654,34 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   await expect(page.getByRole("navigation", { name: "회의 진행 단계" }), "540px 이하는 단계 줄이 없다").toBeHidden();
   await expect(page.getByRole("button", { name: "내 입장 탭으로 가기" })).toHaveCount(1);
 
+  // 1/5 화면에서 제출: 390은 역할 카드 줄이 한 열이라 사람마다 앞 1장만 보인다. 그래서 제출 직후 사람별 목록을 모두 펼치고(나머지를 보는 곳),
+  // 카드 바닥 "외 n장은 아래"는 실제로 숨긴 수(전체 - 1)다(E4 4차 검토 M1. 넓은 줄은 접힌 채·전체 - 2, flow.spec).
+  await page.goto(`${demo.link}?tab=stance`);
+  await page.locator("#stance-submit").getByRole("button", { name: "제출", exact: true }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "제출", exact: true }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  const folds = page.locator("#stance-others").locator("button[aria-expanded]");
+  await expect(folds.first()).toBeVisible();
+  for (const fold of await folds.all()) await expect(fold, "390 제출 직후 사람별 목록은 펼친다").toHaveAttribute("aria-expanded", "true");
+  const submittedView = (await getView(request, demo.token)) as unknown as { sharedCards: { participantId: string }[]; participants: { id: string; name: string }[] };
+  const roleRow = page.getByRole("list", { name: "역할별 입장" });
+  for (const p of submittedView.participants) {
+    const count = submittedView.sharedCards.filter((c) => c.participantId === p.id).length;
+    if (count < 2) continue;
+    const card = roleRow.getByRole("listitem").filter({ hasText: p.name });
+    await expect(card.getByText(`외 ${count - 1}장은 아래`, { exact: true }), `${p.name}: 390은 앞 1장만 보여 나머지 ${count - 1}장`).toBeVisible();
+    if (count > 2) await expect(card.getByText(`외 ${count - 2}장은 아래`, { exact: true })).toBeHidden();
+  }
+
   // 2/5 사례: 다른 탭(브리프)에서 안내 → 사례 탭(대상 사례로), 다음 행동(펼쳐진 답 양식의 답 칸)이 보이고 포커스가 거기 있다.
-  // 답 양식이 펼쳐져 있으면 탭 머리 "답하기"는 숨는다.
-  await advance("start", "cases-open");
+  // 답 양식이 펼쳐져 있으면 탭 머리 "답하기"는 숨는다. 입장은 위에서 화면으로 냈으므로 사례 만들기·열기만 API로.
+  {
+    const agendaId = (await getView(request, demo.token)).agenda[0].id;
+    const gen = await cmd(request, demo.token, { type: "generate-cases", agendaId });
+    await waitRun(request, demo.token, gen.result.runId as string);
+    const first = (await getView(request, demo.token)).cases.find((c) => c.status === "draft")!;
+    await cmd(request, demo.token, { type: "open-case", caseId: first.id, answerTargets: null });
+  }
   await page.goto(`${demo.link}?tab=brief`);
   await expectLeadHigh("brief", "2/5 브리프(안내에 탭 이동 주 버튼)");
   // 사례를 아직 비교하지 않아 정할 것이 0개여도 "따로 정할 것이 없습니다"라고 단정하지 않는다(아직 안 된 것이 남음)

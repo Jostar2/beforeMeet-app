@@ -72,7 +72,7 @@ export function RevealedRoles({ view, c, splits, unveil = false, ownCitations = 
         if (!answer) return <RoleCard key={id} {...base} state={id === me ? "mine" : "pending"} footer={missing ? CASE_CARD_TEXT.missing : CASE_CARD_TEXT.noAnswer} />;
         const mark = answerSplitMark(splits, answer);
         return (
-          <RoleCard key={id} {...base} state={id === me ? "mine" : "revealed"} unveil={unveil && id !== me} className={mark ? styles.splitCard : undefined}
+          <RoleCard key={id} {...base} state={id === me ? "mine" : "revealed"} unveil={unveil && id !== me}
             mark={mark ? <em className={styles.splitMark} data-split-mark="">{mark}</em> : undefined}>
             <div className={styles.cardBody}>
               <ClampBody who={ROLE_TEXT.tokenLabel(who.roleLabel, who.name)}>
