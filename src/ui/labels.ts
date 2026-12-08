@@ -569,3 +569,23 @@ export const CASES_LEAD_TEXT = {
   /** 분류할 갈린 지점 후보가 있음(주 버튼 "분류함으로 가기") */
   candidates: (where: string, n: number) => `${where}갈린 지점 후보 ${n}개가 분류를 기다립니다`,
 } as const;
+
+/** 숫자 뒤 목적격 조사: 읽을 때 끝소리에 받침이 있으면 "을"(0 영·1 일·3 삼·6 육·7 칠·8 팔), 없으면 "를"(2 이·4 사·5 오·9 구). */
+export function objectParticle(n: number): "을" | "를" {
+  return [0, 1, 3, 6, 7, 8].includes(Math.abs(Math.trunc(n)) % 10) ? "을" : "를";
+}
+
+/** 브리프 탭(E4 3차 B2) */
+export const BRIEF_TEXT = {
+  /** 게시 성공 한 줄(탭 머리 설명 자리). 판 번호를 받지 못했으면 번호 없이. */
+  published: (version: number | null) => (version === null
+    ? "브리프를 게시했습니다. 참석자에게 이 판이 보입니다."
+    : `브리프 v${version}${objectParticle(version)} 게시했습니다. 참석자에게 이 판이 보입니다.`),
+  /**
+   * 탭 머리 큰 문장: 회의에서 정할 것의 수. settled는 분류를 기다리는 후보도 "아직 안 된 것"도 없을 때다.
+   * 정리 전이면 "n개만 정하면 됩니다"·"없습니다"로 단정하지 않고 지금까지의 수나 정리 전이라는 사실만 말한다.
+   */
+  lead: (decide: number, settled: boolean) => (decide > 0
+    ? (settled ? `회의에서는 ${decide}개만 정하면 됩니다` : `지금까지 회의에서 정할 것은 ${decide}개입니다`)
+    : (settled ? "회의에서 따로 정할 것이 없습니다" : "회의에서 정할 것은 아직 정리되지 않았습니다")),
+} as const;

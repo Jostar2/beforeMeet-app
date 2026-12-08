@@ -13,7 +13,9 @@
 .chevron { align-self: center; color: var(--muted); transition: transform var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out); }
 .open .chevron { transform: rotate(90deg); color: var(--accent-text); }
 .title { font-weight: var(--weight-strong); }
-.summary { min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
+/* 제목 수준 2(탭 안의 섹션 제목 자리)는 다른 섹션 제목과 같은 700. 요약은 제목(h2·h3 기본 굵기)을 물려받지 않고 400 */
+h2.heading .title { font-weight: var(--weight-bold); }
+.summary { min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); overflow-wrap: anywhere; }
 .actions { display: inline-flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
 .panel { display: grid; gap: 16px; min-width: 0; padding: 4px 0 20px 28px; }
 @media (max-width: 420px) { .panel { padding-left: 0; } }

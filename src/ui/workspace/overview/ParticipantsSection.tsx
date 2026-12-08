@@ -7,7 +7,7 @@
 // 참석자 추가는 머리 ⋯ 메뉴("회의 동작")에서 연다.
 import { Check, Copy } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
-import type { ParticipantView } from "@/domain/view-types";
+import type { MeetingView, ParticipantView } from "@/domain/view-types";
 import type { TabProps } from "../types";
 import { formatDateTime, meetingPath } from "../../format";
 import { ROLE_SUGGESTIONS } from "../../labels";
@@ -15,10 +15,14 @@ import { Alert, LiveRegion } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
 import { Dialog } from "../../kit/Dialog";
+import { DoneNote } from "../../kit/DoneNote";
 import { TextField } from "../../kit/Field";
 import { List, ListRow } from "../../kit/List";
+import { RoleToken } from "../../kit/RoleToken";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { TooltipText } from "../../kit/Tooltip";
+import { rolePerson } from "../../role";
+import { noticeStage, useStageNotice } from "../stageNotice";
 import { saveIssuedLinks } from "../../store";
 import { absoluteUrl, useAction, useCopy } from "./hooks";
 import { INTENT_ADD_PERSON } from "./intents";
@@ -55,7 +59,8 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
   const [peopleOpen, setPeopleOpen] = useState(() => isOrganizer && view.participants.some((p) => !p.submittedAt));
   const [rotating, setRotating] = useState<ParticipantView | null>(null);
   const [removing, setRemoving] = useState<ParticipantView | null>(null);
-  const [fresh, setFresh] = useState<FreshLink | null>(null);
+  // 추가·재발급 성공은 상자 없이 한 줄(DoneNote + 새 링크 복사), 단계가 바뀌면 그리지 않는다(성공 알림 공통 규칙)
+  const [fresh, setFresh] = useStageNotice<FreshLink>(noticeStage(view));
   const [copiedName, setCopiedName] = useState<string | null>(null);
   const remove = useAction();
   const urlOf = useIssuedUrl(view);
@@ -90,21 +95,18 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
       onOpenChange={setPeopleOpen}
       className={styles.peopleFold}
     >
-      {fresh ? (
-        <Alert
-          tone="success"
-          title={fresh.kind === "added" ? `${fresh.name} 님을 추가했습니다` : `${fresh.name} 님의 링크를 재발급했습니다`}
-          onDismiss={() => setFresh(null)}
-          action={
+      <LiveRegion>
+        {fresh ? (
+          <DoneNote action={
             <Button size="sm" onClick={() => void copy(`fresh-${fresh.participantId}`, fresh.url)}
               icon={copied === `fresh-${fresh.participantId}` ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}>
               {copied === `fresh-${fresh.participantId}` ? "복사함" : "새 링크 복사"}
             </Button>
-          }
-        >
-          {fresh.kind === "rotated" ? "예전 링크는 더 이상 열리지 않습니다. " : ""}새 링크를 본인에게만 보내세요.
-        </Alert>
-      ) : null}
+          }>
+            {fresh.kind === "added" ? `${fresh.name} 님을 추가했습니다. ` : `${fresh.name} 님의 링크를 재발급했습니다. 예전 링크는 더 이상 열리지 않습니다. `}새 링크를 본인에게만 보내세요.
+          </DoneNote>
+        ) : null}
+      </LiveRegion>
 
       <List label="참석자">
         {view.participants.map((p) => {
@@ -113,6 +115,8 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
             <ListRow
               key={p.id}
               id={p.id}
+              // 역할 토큰(다른 탭과 같은 역할 톤·머리글자). 입장을 낸 사람은 채운 원, 아직이면 속이 빈 원. 글자 상태는 오른쪽에 그대로
+              leading={<ParticipantToken view={view} id={p.id} submitted={!!p.submittedAt} />}
               title={`${p.name} · ${p.roleLabel}`}
               meta={p.isOrganizer || isMe || isSynthetic(view, p.id)
                 ? [p.isOrganizer ? "여는 사람" : null, isMe ? "나" : null, isSynthetic(view, p.id) ? <SyntheticMark key="synthetic" bare /> : null]
@@ -164,6 +168,8 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
           onCancel={() => onAddingChange(false)}
           onSubmit={async (v) => {
             const result = await send<{ participantId?: string; token?: string }>({ type: "add-participant", ...v });
+            // 양식이 닫혀도 접기 줄은 펼친 채 둔다: 성공 줄·"새 링크 복사"가 이 접힘 안에 있다(모두 제출해 접혀 있던 회의에서도 보이고 읽히게).
+            setPeopleOpen(true);
             onAddingChange(false);
             if (result?.token && result.participantId) {
               saveIssuedLinks(view.meeting.id, { [result.participantId]: result.token });
@@ -234,4 +240,10 @@ function PersonForm({ id: formId, title, submitLabel, initial, onCancel, onSubmi
       </div>
     </form>
   );
+}
+
+/** 참석자 행 앞 역할 토큰(sm 24px). 이름·역할은 행 제목에 있어 토큰은 장식으로 숨긴다. */
+function ParticipantToken({ view, id, submitted }: { view: MeetingView; id: string; submitted: boolean }) {
+  const who = rolePerson(view, id);
+  return <RoleToken tone={who.tone} initial={who.initial} size="sm" hollow={!submitted} />;
 }
