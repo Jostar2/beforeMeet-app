@@ -93,3 +93,16 @@
 @container (max-width: 480px) {
   .plain { padding: var(--space-4); }
 }
+
+/* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 수락 양식의 수락 줄(수락·기각·⋯)이 갈린 지점 카드 안에서 화면 아래에 붙는다.
+   sticky는 부모 상자 안에서만 붙으므로 수락 줄과 카드 사이의 묶음(바닥 → 결정 → 양식 → 분류·경로 줄)을 이 폭에서만 display: contents로 풀어
+   수락 줄이 카드 전체 높이에서 붙게 한다. DOM·양식(제출·라벨)·버튼 요소·id·포커스 순서는 그대로다(CSS만). 내용이 짧으면 제자리. */
+@media (max-width: 540px) {
+  .decide:has(> .form[id="triage-accept"]), .decide > .form[id="triage-accept"], .form[id="triage-accept"] > div:has(.actions) { display: contents; }
+  .form[id="triage-accept"] .actions {
+    position: sticky; bottom: 0; z-index: 6; flex-wrap: nowrap;
+    padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+    background: var(--surface); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--surface) 1px) fill 0 / 0 / 0 var(--space-4);
+  }
+  .form[id="triage-accept"] .actions > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); }
+}

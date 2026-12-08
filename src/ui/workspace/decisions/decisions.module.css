@@ -109,8 +109,11 @@
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) {
     position: sticky; bottom: 0; z-index: 6; gap: var(--space-1);
     padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); border-top: 0;
-    background: var(--surface); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--surface) 1px) fill 0 / 0 / 0 100vw;
+    background: var(--surface); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--surface) 1px) fill 0 / 0 / 0 var(--card-pad, 20px);
   }
-  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow { flex-wrap: nowrap; }
+  /* 한 줄에 승인·고쳐 쓰기·⋯가 들게: 글자는 꺾지 않고, 보조 버튼은 아이콘 없이 좁은 여백(승인의 선형 체크는 둔다). 더 좁으면 줄을 바꾼다. */
+  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > * { white-space: nowrap; }
+  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button:not([class*="__primary"]) { padding-inline: 14px; }
+  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button:not([class*="__primary"]) > svg { display: none; }
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); }
 }

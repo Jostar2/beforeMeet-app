@@ -56,7 +56,7 @@
 .line { display: grid; gap: var(--space-2); min-width: 0; }
 .lineHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); min-width: 0; }
 .lineHead > :first-child { flex: none; }
-.lineSentence { flex: 1 1 320px; min-width: 0; margin: 0; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere; word-break: keep-all; }
+.lineSentence { flex: 1 1 320px; min-width: 0; margin: 0; color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); overflow-wrap: anywhere; word-break: keep-all; }
 .lineStatus { flex: none; display: inline-flex; }
 /* 누름 영역(32)은 지키고 글자 줄은 문장 줄(22)에 맞춘다: 위아래로 (22 - 32) / 2 */
 .lineToggle { --line-trim: calc((var(--lh-body) - var(--toggle-h)) / 2); flex: none; margin: var(--line-trim) calc(-1 * var(--space-1)) var(--line-trim) auto; white-space: nowrap; }
@@ -70,3 +70,5 @@
   .lineStatus { margin-left: var(--space-2); vertical-align: middle; }
   .lineToggle { display: inline-flex; align-items: center; vertical-align: baseline; margin-left: var(--space-2); }
 }
+/* 540px 이하: 수락 줄이 카드 전체에서 아래에 붙도록 바닥 묶음을 풀어 카드 격자에 바로 놓는다(triage.module.css의 고정 주 버튼 주석). */
+@media (max-width: 540px) { .footer:has([id="triage-accept"]) { display: contents; } }

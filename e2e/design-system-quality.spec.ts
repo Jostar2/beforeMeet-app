@@ -43,6 +43,28 @@ async function expectNeutralPerimeter(element: Locator, label: string) {
   expect(border.channelSpread, `${label}: 중립색 외곽선`).toBeLessThanOrEqual(24);
 }
 
+/**
+ * 테두리 없는 카드(E4 5차, ui-rules 14절): 네 면 모두 선이 없고(한쪽 강조선도 없음) 그림자도 없으며,
+ * 경계는 흰 면과 페이지 바탕의 명도 차로 유지한다(카드 면 ≠ 바탕).
+ */
+async function expectFlatSurface(element: Locator, label: string) {
+  const surface = await element.evaluate((node) => {
+    const css = getComputedStyle(node);
+    const page = getComputedStyle(document.body).backgroundColor;
+    return {
+      widths: [css.borderTopWidth, css.borderRightWidth, css.borderBottomWidth, css.borderLeftWidth],
+      shadow: css.boxShadow,
+      background: css.backgroundColor,
+      page,
+      white: css.backgroundColor === "rgb(255, 255, 255)",
+    };
+  });
+  expect(surface.widths, `${label}: 위·오른쪽·아래·왼쪽 테두리 없음(한쪽 강조선도 없음)`).toEqual(["0px", "0px", "0px", "0px"]);
+  expect(surface.shadow, `${label}: 그림자 없음`).toBe("none");
+  expect(surface.white, `${label}: 흰 면`).toBe(true);
+  expect(surface.background, `${label}: 바탕과 다른 면으로 경계를 유지`).not.toBe(surface.page);
+}
+
 async function appearance(element: Locator) {
   return element.evaluate((node) => {
     const css = getComputedStyle(node);
@@ -229,7 +251,7 @@ test("복구 카드는 장식선 없이 경계를 유지하고 긴 알림의 복
     const card = page.locator("#ds-alert-card");
     await card.scrollIntoViewIfNeeded();
     await expectFitsViewport(card, `복구 안내 카드 ${width}px`);
-    await expectNeutralPerimeter(card, `복구 안내 카드 ${width}px`);
+    await expectFlatSurface(card, `복구 안내 카드 ${width}px`);
     await screenshot(page, `recovery-card-${width}-600`, info);
 
     const close = page.getByRole("button", { name: "알림 닫기", exact: true });

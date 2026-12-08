@@ -467,9 +467,9 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expectDoneLine(lead, /^브리프 v1을 게시했습니다/, "게시 성공");
     await expect(lead.getByRole("status")).toHaveText(/^브리프 v1을 게시했습니다/);
     await expect(pm.page.getByText("게시본 v1").first()).toBeVisible();
-    // "회의에서 정할 것" 항목 제목은 이 화면의 한 메시지라 20/700. 준비도의 0인 줄(열린 이의 0)은 그리지 않는다
+    // "회의에서 정할 것" 항목 제목은 이 화면의 한 메시지라 22/700(E4 5차 구역 제목). 준비도의 0인 줄(열린 이의 0)은 그리지 않는다
     const decideTitle = pm.page.locator('[aria-labelledby="brief-decide-title"] h3').first();
-    await expect(decideTitle).toHaveCSS("font-size", "20px");
+    await expect(decideTitle).toHaveCSS("font-size", "22px");
     await expect(decideTitle).toHaveCSS("font-weight", "700");
     await expect(pm.page.getByRole("list", { name: "준비도 지표" })).not.toContainText("열린 이의");
   });

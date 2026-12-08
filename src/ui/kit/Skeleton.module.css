@@ -5,10 +5,10 @@
 .group { display: grid; gap: var(--space-2); min-width: 0; }
 .bar { display: block; max-width: 100%; border-radius: var(--radius-sm); background: var(--skeleton, var(--sunken)); }
 .title { height: 25px; }
-.lead { height: 34px; }
-.line { height: 14px; margin-block: 4px; }
-.meta { height: 12px; margin-block: 3px; }
-.goal { height: 14px; margin-block: 4px; }
+.lead { height: 36px; }
+.line { height: 16px; margin-block: 4px; }
+.meta { height: 14px; margin-block: 3px; }
+.goal { height: 16px; margin-block: 4px; }
 .tab { height: 20px; }
 .tabs { display: flex; flex-wrap: nowrap; gap: var(--space-4); min-width: 0; overflow: hidden; padding: 12px 0; border-bottom: 1px solid var(--line-subtle); }
 .rows { display: grid; min-width: 0; border-radius: var(--radius-panel); background: var(--surface); }
@@ -17,26 +17,26 @@
 
 /*
  * 작업공간: 받은 뒤 머리(Workspace.module.css .head·.tabs, ui-rules 13절)와 같은 자리.
- * 머리 위 당김 -28 → 제목 줄 32(제목·상태 문장 한 줄. 1279px 이하는 AI 안내 한 줄 18 더) → 8 → 탭 줄 36+1 → 탭 본문 8.
+ * 머리 위 당김 -28 → 제목 줄 32(제목·상태 문장 한 줄. 1439px 이하는 AI 안내 한 줄 20 더) → 8 → 탭 줄 36+1 → 탭 본문 8.
  */
 .workspace { gap: 0; min-height: 320px; align-content: start; margin-top: -28px; }
 .wsHead { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-width: 0; min-height: 32px; }
 .workspace .label { height: 20px; line-height: 20px; overflow: hidden; }
-/* AI 안내 자리(1279px 이하에서 제목 줄 아래 한 줄) */
-.workspace .goal { flex: 1 1 100%; height: 12px; margin-block: 3px; }
+/* AI 안내 자리(1439px 이하에서 제목 줄 아래 한 줄, 13/20) */
+.workspace .goal { flex: 1 1 100%; height: 14px; margin-block: 3px; }
 .wsRail { display: grid; min-width: 0; margin-top: var(--space-2); }
 .workspace .tabs { min-height: 37px; align-items: center; padding: 0 0 0 16px; gap: var(--space-6); }
 .workspace .group { margin-top: var(--space-2); }
 /* 제목 줄 높이 32(제목 막대 25 + 위아래 3.5) */
 @media (min-width: 541px) { .workspace .wsHead .title { margin-block: 3.5px; } }
-@media (min-width: 1280px) { .workspace .goal { display: none; } }
-/* 체험 안내 자리(DemoGuide .guide): 탭 본문 8 → 한 줄 32 + 아래 8. 좁은 화면은 안내가 두 줄(44)이다. 탭 머리는 그 아래 8. */
-.wsGuide { display: flex; align-items: center; min-height: 32px; margin-top: var(--space-2); }
+@media (min-width: 1440px) { .workspace .goal { display: none; } }
+/* 체험 안내 자리(DemoGuide .guide): 탭 본문 8 → 한 줄 36(작은 버튼 36, E4 5차) + 아래 8. 좁은 화면은 안내가 두 줄(16/24 × 2 = 48)이다. 탭 머리는 그 아래 8. */
+.wsGuide { display: flex; align-items: center; min-height: 36px; margin-top: var(--space-2); }
 /* 좁은 화면: 제목 24 → 상태·"회의 정보" 줄 32 → AI 안내 한 줄 18. 단계 줄은 받은 뒤처럼 없다. */
 @media (max-width: 540px) {
   .workspace { margin-top: -20px; }
   .wsHead { display: grid; gap: 0; }
   .workspace .title { height: 24px; }
   .workspace .label { height: 32px; line-height: 32px; }
-  .wsGuide { min-height: 44px; }
+  .wsGuide { min-height: 48px; }
 }

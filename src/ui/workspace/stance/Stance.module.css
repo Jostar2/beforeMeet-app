@@ -189,12 +189,12 @@
 .roles.roles:focus { outline: none; }
 
 /* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 제출이 주 버튼일 때만 이 단계 안에서 화면 아래에 붙는다(CSS sticky. DOM·버튼 요소·포커스 순서 그대로).
-   흰 면 + 위쪽 머리카락 선을 화면 폭으로(border-image 바깥 그리기, 가로 넘침 없음), 안전 영역 여백. blur·그림자 없음. 내용이 짧으면 제자리. */
+   흰 면 + 위쪽 머리카락 선을 본문 옆 여백까지(border-image 바깥 그리기, 가로 넘침 없음), 안전 영역 여백. blur·그림자 없음. 내용이 짧으면 제자리. */
 @media (max-width: 540px) {
   .submitBar:has(> div > button[class*="__primary"]) {
     position: sticky; bottom: 0; z-index: 6; justify-items: stretch;
     padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); border-top: 0;
-    background: var(--surface); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--surface) 1px) fill 0 / 0 / 0 100vw;
+    background: var(--surface); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--surface) 1px) fill 0 / 0 / 0 20px;
   }
   .submitBar:has(> div > button[class*="__primary"]) > div > button { width: 100%; min-height: var(--control-h-sticky); }
 }
