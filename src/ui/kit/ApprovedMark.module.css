@@ -2,6 +2,6 @@
 .mark { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; color: var(--success-text); font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); }
 .icon { flex: none; }
 .sep { color: var(--success-text); font-weight: var(--weight-regular); }
-.code { font-family: var(--font-mono); font-size: var(--text-md); color: inherit; text-underline-offset: 3px; }
+.code { font-family: var(--font-mono); font-size: var(--text-md); color: inherit; text-underline-offset: 3px; white-space: nowrap; }
 a.code:hover { color: var(--ink); }
 .extra { color: var(--attention-text); font-weight: var(--weight-regular); }

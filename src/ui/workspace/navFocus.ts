@@ -83,6 +83,49 @@ export function watchScrollInput(s: ScrollWatch, e: ScrollInput): ScrollWatch {
   }
 }
 
+/** 기다리는 동안의 스크롤 듣기. moved()는 듣기 시작한 뒤 사람이 화면을 스크롤했는지(watchScrollInput 규칙), stop()은 듣기를 끝낸다. */
+export interface ScrollWatchHandle { moved: () => boolean; stop: () => void }
+
+/** 사람의 스크롤 입력(휠·터치 끌기·스크롤 키·누른 채 움직인 스크롤바)을 듣기 시작한다. 사례 답 제출(CaseCard)과 같은 규칙. */
+export function startScrollWatch(): ScrollWatchHandle {
+  let watch: ScrollWatch = { moved: false, pressed: false };
+  const feed = (e: ScrollInput) => { watch = watchScrollInput(watch, e); };
+  const onWheel = () => feed({ kind: "wheel" });
+  const onTouch = () => feed({ kind: "touchmove" });
+  const onKey = (e: KeyboardEvent) => feed({ kind: "key", key: e.key, editable: isEditableTarget(e.target) });
+  const onDown = () => feed({ kind: "pointerdown" });
+  const onUp = () => feed({ kind: "pointerup" });
+  const onScroll = () => feed({ kind: "scroll" });
+  const passive = { passive: true, capture: true } as const;
+  window.addEventListener("wheel", onWheel, passive);
+  window.addEventListener("touchmove", onTouch, passive);
+  window.addEventListener("keydown", onKey, true);
+  window.addEventListener("pointerdown", onDown, true);
+  window.addEventListener("pointerup", onUp, true);
+  window.addEventListener("pointercancel", onUp, true);
+  window.addEventListener("scroll", onScroll, { passive: true });
+  let stopped = false;
+  return {
+    moved: () => watch.moved,
+    stop: () => {
+      if (stopped) return;
+      stopped = true;
+      window.removeEventListener("wheel", onWheel, passive);
+      window.removeEventListener("touchmove", onTouch, passive);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onUp, true);
+      window.removeEventListener("scroll", onScroll);
+    },
+  };
+}
+
+/** 대상이 화면(띠 아래부터 화면 아래끝까지)과 전혀 겹치지 않는지. */
+export function isOffscreen(top: number, bottom: number, inset: number, viewportHeight: number): boolean {
+  return bottom <= inset || top >= viewportHeight;
+}
+
 /** 키 입력 대상이 글을 쓰거나 값을 고르는 칸인지(입력칸·글상자·선택 상자·편집 가능한 요소). */
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) return false;
@@ -105,6 +148,27 @@ export function searchWithTab(search: string, tab: WorkspaceTab): string {
 }
 
 const activeIsBody = () => { const a = document.activeElement; return !a || a === document.body; };
+
+/**
+ * 한 자리 안의 동작(이의·상태 바꾸기·AI 초안 받기 등)으로 누른 버튼이 사라졌을 때 그 결과 자리로 한 번 옮긴다.
+ * 포커스를 잃었을 때(body)만 옮긴다(사람이 이미 옮긴 자리는 빼앗지 않는다). scroll이면 대상이 화면 밖일 때만 targetScroll 규칙으로
+ * 옮기고(전부 보이면 그대로), 아니면 스크롤하지 않는다. onlyInView면 대상이 화면과 전혀 겹치지 않을 때 스크롤·포커스 모두 하지 않는다
+ * (늦게 도착한 결과가 읽던 자리를 빼앗지 않게). 포커스를 받지 못하는 요소면 tabindex=-1을 붙인다. 옮겼으면 true.
+ */
+export function focusIfLost(el: HTMLElement | null, { scroll = false, onlyInView = false }: { scroll?: boolean; onlyInView?: boolean } = {}): boolean {
+  if (!el || !shouldFocusTarget(false, activeIsBody())) return false;
+  const inset = Number.parseFloat(getComputedStyle(el).getPropertyValue("--sticky-top")) || 0;
+  const r = el.getBoundingClientRect();
+  if (onlyInView && isOffscreen(r.top, r.bottom, inset, window.innerHeight)) return false;
+  if (scroll) {
+    const how = targetScroll(r.top, r.bottom, inset, window.innerHeight);
+    if (how === "top") window.scrollBy({ top: r.top - inset });
+    else if (how === "into") el.scrollIntoView({ block: "center" });
+  }
+  if (!el.hasAttribute("tabindex") && el.tabIndex < 0) el.setAttribute("tabindex", "-1");
+  el.focus({ preventScroll: true });
+  return true;
+}
 
 export interface NavigationFocusOptions {
   /** false면 아직 보지 않는다(예: 제출 전 잠긴 탭). 준비된 뒤의 커밋은 "뒤의 커밋" 규칙을 따른다. */

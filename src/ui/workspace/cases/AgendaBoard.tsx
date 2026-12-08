@@ -13,7 +13,7 @@ import { OriginTag } from "../../kit/OriginTag";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { RunStatus } from "../../kit/RunStatus";
 import { cardConfirmedBy } from "../confirm";
-import { latestRun, meetingPath, runResultParts, runResultSummary } from "../../format";
+import { latestRun, meetingPath, personShort, runResultParts, runResultSummary } from "../../format";
 import { dismissRun, useRunDismissed } from "../../store";
 import { CARD_KIND_LABEL, CASE_STATUS_LABEL, DEMO_TEXT, REVERSIBILITY_LABEL, LOCK_TEXT, STAGE_LABEL } from "../../labels";
 import type { TabProps } from "../types";
@@ -22,7 +22,7 @@ import { CaseEditor } from "./CaseEditor";
 import { isReplayedRun, isSynthetic } from "../../demo/model";
 import { SyntheticMark } from "../../demo/SyntheticMark";
 import styles from "./cases.module.css";
-import { cardLabel, casesOfAgenda, personLabel, personOf, visibleSharedCards, type AgendaStep } from "./model";
+import { cardLabel, casesOfAgenda, personOf, visibleSharedCards, type AgendaStep } from "./model";
 import { runDismissible, runFoldsIntoHead, runVisible, type AgendaRuns, type RunStage } from "./runs";
 import { useRefocusWhenLost } from "./hooks";
 
@@ -99,8 +99,9 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
   const inline = stepLine && !(stepLine.text === headText && !stepLine.action) ? stepLine : null;
 
   const agendaMeta = [
-    owner ? `결정권자 ${personLabel(owner)}` : <span key="owner" className={styles.human}>결정권자 없음</span>,
-    REVERSIBILITY_LABEL[agenda.reversibility],
+    owner ? `결정권자 ${personShort(owner.name, owner.roleLabel)}` : <span key="owner" className={styles.human}>결정권자 없음</span>,
+    // 되돌림 "모름"은 미정이라 메타에 쓰지 않는다(ui-rules 5절). 개요 안건 행만 설정 값으로 "되돌림 모름"을 보인다.
+    agenda.reversibility === "unknown" ? null : REVERSIBILITY_LABEL[agenda.reversibility],
   ];
   const toolsId = `${agenda.id}-tools`;
   const toolsMenu = org ? <Overflow id={toolsId} label={`안건 ${no} 사례 도구`} items={tools} /> : null;
