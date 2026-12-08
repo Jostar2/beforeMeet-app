@@ -19,7 +19,7 @@
 .splitMark { color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-style: normal; font-weight: var(--weight-strong); white-space: nowrap; }
 /* 카드 안쪽 여백은 역할 카드 기본(16), 칸 사이는 좁은 칸이라 8. 두 클래스를 겹쳐 특정도로 이긴다(CSS가 실리는 순서에 기대지 않는다). */
 .previewCard.previewCard { gap: var(--space-2); padding: var(--space-4); }
-.splitCard.splitCard { border-color: var(--accent-line); }
+.splitCard.splitCard { border: 1px solid var(--accent-line); padding: calc(var(--space-4) - 1px); }
 @media (max-width: 700px) {
   .preview { padding: var(--space-5); border-left: 0; border-top: 1px solid var(--line-subtle); }
 }
