@@ -94,8 +94,8 @@ export function Detail({ view, token, send, navigate, d, mode, setMode, onSnooze
   const snoozed = d.status === "snoozed";
   const footer = (
     <div className={styles.decide} role="group" aria-label="이 항목 처리">
-      {/* 체험에서는 안내(4/5)가 "수락한 것만 브리프에 들어가고"를 이미 말해 뒤 절을 뺀다(같은 말을 한 화면에 두 번 쓰지 않는다). */}
-      <p className={styles.human}>{view.demo ? TRIAGE_TEXT.humanDecides : `${TRIAGE_TEXT.humanDecides} ${TRIAGE_TEXT.notInBrief}`}</p>
+      {/* 수락 전 화면에서 "수락해야 브리프에 들어간다"를 말하는 곳은 여기 한 곳이다(체험 안내 4/5는 결정 근거 조건을 말한다). */}
+      <p className={styles.human}>{`${TRIAGE_TEXT.humanDecides} ${TRIAGE_TEXT.notInBrief}`}</p>
       {mode === "decline" ? <DeclineForm key={`d-${d.id}`} view={view} send={send} d={d} onDone={(m) => onDone(m, true)} onCancel={() => setMode(null)} /> : null}
       {mode === "merge" ? <MergeForm key={`m-${d.id}`} view={view} send={send} d={d} onDone={(m) => onDone(m, false)} onCancel={() => setMode(null)} /> : null}
       {mode === null ? (

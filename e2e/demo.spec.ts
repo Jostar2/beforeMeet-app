@@ -269,7 +269,11 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect(page.locator("#triage-accept-submit")).toBeFocused();
   for (let left = 3; left > 0; left -= 1) {
     await expect(guide(page)).toContainText(`갈린 지점 후보 ${left}개`);
-    await expectAcceptInFirstScreen(page, `체험 수락 ${4 - left}`);
+    const acceptBottom = await expectAcceptInFirstScreen(page, `체험 수락 ${4 - left}`);
+    // 1440×900 영상 장면: 수락 버튼 아래끝 760 이하(테스트 띠를 뺀 값, 카드 바닥 문장 두 절 포함)
+    expect(acceptBottom, `체험 수락 ${4 - left}: 수락 버튼 아래끝 ${Math.round(acceptBottom)}`).toBeLessThanOrEqual(760);
+    // 수락 전 화면에서 "수락해야 브리프에 들어간다"는 카드 바닥 문장 한 곳에만(체험 안내는 결정 근거 조건을 말한다)
+    if (left === 3) await expect(page.getByText(/브리프에 들어/), "수락 전: 브리프에 들어가는 조건은 한 번").toHaveCount(1);
     // 안내 버튼은 수락 버튼이 이미 화면 안이면 스크롤하지 않는다: 진행 문장이 연속 수락 내내 화면 안에 남는다
     await expectTriageLeadOnScreen(page, `후보 3개 중 ${3 - left}개 분류함`, `체험 수락 ${4 - left}`);
     // 처리 결과 문장은 머리의 한 줄 설명 자리에 든다: 머리 높이가 그대로다(카드를 밀지 않는다)

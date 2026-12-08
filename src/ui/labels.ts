@@ -417,7 +417,7 @@ export const ROLE_TEXT = {
 /** 분류함·갈린 지점 카드 문구(E4 2차). "분류와 확정은 사람이 한다"는 분류함 카드 바닥에 한 번만 쓴다. */
 export const TRIAGE_TEXT = {
   humanDecides: "AI는 갈렸다고 본 지점과 근거를 제안할 뿐, 분류와 확정은 여는 사람이 합니다.",
-  /** 카드 바닥 문장의 뒤 절. 체험에서는 안내(4/5)가 같은 말("수락한 것만 브리프에 들어가고")을 해서 빼고 쓴다. */
+  /** 카드 바닥 문장의 뒤 절. 체험·일반 회의 모두 붙인다(수락 전 화면에서 이 뜻을 말하는 곳은 여기 하나). */
   notInBrief: "수락하기 전까지는 브리프에 들어가지 않습니다.",
   /** 탭 머리(StageLead) 큰 문장 */
   leadProgress: (total: number, classified: number) => `후보 ${total}개 중 ${classified}개 분류함`,
