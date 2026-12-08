@@ -1,4 +1,5 @@
-.body { display: grid; gap: 28px; min-width: 0; width: 100%; }
+/* 묶음 사이 24(소개 면 → 세 단계 → 초대 링크). 1440×900 첫 방문에서 초대 링크 카드까지 첫 화면에 들게(E4 3차, 미리보기가 커진 만큼 줄임). */
+.body { display: grid; gap: 24px; min-width: 0; width: 100%; }
 .headerNote { color: var(--muted); font-size: var(--text-base, 16px); line-height: 1.65; }
 .loading { padding: 48px 24px; color: var(--muted); text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); }
 /* 불러오는 중: 소개 면과 같은 자리·높이(그려진 뒤 배치가 튀지 않게). 움직임 없음. */
@@ -21,7 +22,7 @@
 /* 글자형 보조 행동(초대 링크로 참여, 체험이 켜졌을 때의 새 회의 만들기) */
 .textAction { flex: 0 0 auto; }
 .welcomeMain [role="alert"] { margin-top: 16px; }
-.workflow { display: grid; gap: 18px; min-width: 0; }
+.workflow { display: grid; gap: 14px; min-width: 0; }
 .workflowHeading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .workflowHeading h2 { font-size: 20px; letter-spacing: var(--tracking-title); }
 .steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0; padding: 0; margin: 0; list-style: none; }
@@ -32,7 +33,7 @@
 .stepTop > span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .steps h3 { font-size: 16px; letter-spacing: var(--tracking-title); margin-bottom: 6px; }
 .steps p { color: var(--muted); font-size: 14px; line-height: 1.75; }
-.stepLabel { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; font-size: 12px; font-weight: 600; color: var(--ink); }
+.stepLabel { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 12px; font-weight: 600; color: var(--ink); }
 .stepLabel::before { content: ''; width: 4px; height: 4px; background: var(--line-strong); border-radius: 50%; }
 
 .meetings { display: grid; gap: 16px; min-width: 0; }

@@ -28,8 +28,20 @@ for (const width of [1440, 390]) {
   test(`첫 방문 홈 미리보기는 역할 카드로 그려지고 넘치지 않는다(${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: width > 800 ? 900 : 844 });
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeVisible();
+    const heading = page.getByRole("heading", { level: 1, name: /회의 전에,\s*각자의 입장부터 맞춥니다/ });
+    await expect(heading).toBeVisible();
+    // 제목의 코랄 강조는 끝 낱말 하나(E4 3차 진단 4·10번)
+    await expect(heading.locator("span"), "제목 강조는 한 낱말").toHaveCount(1);
+    await expect(heading.locator("span")).toHaveText("맞춥니다");
     await expectPreviewParts(page, `홈 미리보기 ${width}px`);
+    // 미리보기의 답 문장과 갈린 지점 요약은 본문 크기(14px). 캡션처럼 작게 두지 않는다(기준 이미지 검사는 CI가 건너뛰므로 여기서 본다).
+    const figure = preview(page);
+    const sizes = await figure.evaluate((fig) => ({
+      answers: Array.from(fig.querySelectorAll<HTMLElement>('[data-state="revealed"] [class*="__answer"]')).map((el) => getComputedStyle(el).fontSize),
+      split: getComputedStyle(Array.from(fig.querySelectorAll<HTMLElement>("p")).find((el) => Array.from(el.classList).some((c) => /__split$/.test(c)))!).fontSize,
+    }));
+    expect(sizes.answers, "미리보기 답 문장 3개가 14px").toEqual(["14px", "14px", "14px"]);
+    expect(sizes.split, "갈린 지점 요약이 14px").toBe("14px");
   });
 }
 

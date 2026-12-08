@@ -30,9 +30,12 @@ import styles from "./Home.module.css";
 const primaryLink = [buttonStyles.button, buttonStyles.primary].join(" ");
 const ghostLink = [buttonStyles.button, buttonStyles.ghost, styles.textAction].join(" ");
 // 제목 둘째 줄은 끝 낱말("맞춥니다")만 코랄(E4 3차 진단 4·10번). 문장은 labels.ts 그대로, 마지막 띄어쓰기에서 나눈다.
-const HEADING_CUT = DEMO_TEXT.homeHeading[1].lastIndexOf(" ");
-const HEADING_LEAD = DEMO_TEXT.homeHeading[1].slice(0, HEADING_CUT);
-const HEADING_KEY = DEMO_TEXT.homeHeading[1].slice(HEADING_CUT + 1);
+// 자를 곳(띄어쓰기)이 없으면 줄 전체를 강조 없이 그린다.
+const HEADING_SECOND = DEMO_TEXT.homeHeading[1];
+const HEADING_CUT = HEADING_SECOND.lastIndexOf(" ");
+const headingSecond = HEADING_CUT > 0
+  ? <>{HEADING_SECOND.slice(0, HEADING_CUT)}{" "}<span>{HEADING_SECOND.slice(HEADING_CUT + 1)}</span></>
+  : HEADING_SECOND;
 
 const noop = () => () => {};
 /** 첫 hydration이 끝났는지. 저장된 링크는 브라우저에만 있어서, 그 전에는 빈 상태 문장을 보이지 않는다. */
@@ -168,7 +171,7 @@ function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, headingRef }
     <section className={styles.welcome} aria-labelledby="welcome-heading">
       <div className={styles.welcomeMain}>
         <p className={styles.welcomeEyebrow}><span aria-hidden="true" />{DEMO_TEXT.homeEyebrow}</p>
-        <h1 id="welcome-heading" ref={headingRef}>{DEMO_TEXT.homeHeading[0]}<br />{HEADING_LEAD}{" "}<span>{HEADING_KEY}</span></h1>
+        <h1 id="welcome-heading" ref={headingRef}>{DEMO_TEXT.homeHeading[0]}<br />{headingSecond}</h1>
         <p className={styles.welcomeDescription}>{DEMO_TEXT.homeDescription}</p>
         {actions}
       </div>
@@ -331,7 +334,7 @@ function OpenByLink({ folded }: { folded: boolean }) {
       {serverError ? <Alert tone="error">{serverError}</Alert> : null}
     </>
   );
-  const desc = "받은 개인 링크를 붙여 넣으면 바로 이어서 준비할 수 있어요.";
+  const desc = "받은 개인 링크를 붙여 넣으면 바로 이어서 준비할 수 있습니다.";
   if (folded) {
     return (
       <Collapsible level={2} title="초대 링크로 참여" summary="받은 개인 링크로 회의를 엽니다" className={styles.openFold}>
