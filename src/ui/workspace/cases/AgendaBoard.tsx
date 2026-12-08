@@ -102,7 +102,7 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
 
   const agendaMeta = [
     owner ? `결정권자 ${personShort(owner.name, owner.roleLabel)}` : <span key="owner" className={styles.human}>결정권자 없음</span>,
-    // 되돌림 "모름"은 미정이라 메타에 쓰지 않는다(ui-rules 5절). 개요 안건 행만 설정 값으로 "되돌림 모름"을 보인다.
+    // 되돌림 "모름"은 미정이라 메타에 쓰지 않는다(ui-rules 5절. 개요 안건 행도 같다). "모름"은 안건 편집의 선택지에만 있다.
     agenda.reversibility === "unknown" ? null : REVERSIBILITY_LABEL[agenda.reversibility],
   ];
   const toolsId = `${agenda.id}-tools`;
