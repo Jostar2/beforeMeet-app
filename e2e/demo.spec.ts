@@ -10,7 +10,7 @@ const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" }
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
 const SYNTHETIC_ANSWERS = SCENARIO.agenda[0].cases[0].answers.map((a) => a.answer);
 const SYNTHETIC_NAMES = SCENARIO.synthetic.map((p) => p.name);
-const DEMO_UNSUPPORTED = /안건 추가|참석자 추가|회의 JSON 내보내기|사례 직접 추가|입장 후보 뽑기|자료에서 추출|파일 선택|링크 재발급|판례 연결/;
+const DEMO_UNSUPPORTED = /안건 추가|참석자 추가|회의 백업 받기|사례 직접 추가|입장 후보 뽑기|자료에서 추출|파일 선택|링크 재발급|판례 연결/;
 
 /** 이 페이지가 받은 /api/* 응답 본문을 모은다(공개 전 합성 답이 응답에도 없는지 보려고). */
 function collectApi(page: Page): string[] {
@@ -961,6 +961,19 @@ test("한 걸음 벗어나도 막히지 않는다: 결정 항목을 기각하면
   await expect(detail, "고친 뒤 같은 카드로").toBeFocused();
 });
 
+test("관리자 실행 홈: 백업 복원 칸은 머리 메뉴 '회의 백업 받기'와 같은 낱말이고, 백업 파일이 아니면 그렇게 알린다(회의를 만들지 않는다)", async ({ page }) => {
+  await page.goto("/");
+  const fold = page.getByRole("button", { name: /^백업 파일에서 회의 복원/ });
+  await expect(fold).toContainText("받아 둔 백업 파일로 이어갑니다");
+  await expect(page.locator("main")).not.toContainText("JSON");
+  await fold.click();
+  await expect(page.getByText('회의 동작 메뉴의 "회의 백업 받기"로 받은 파일을 고르면 새 개인 링크로 복원합니다.', { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "회의 백업 가져오기", exact: true })).toBeVisible();
+  await page.getByLabel("회의 백업 파일 선택").setInputFiles({ name: "not-backup.json", mimeType: "application/json", buffer: Buffer.from("{ 백업 아님") });
+  await expect(page.getByText("올바른 회의 백업 파일이 아닙니다.", { exact: true })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("JSON");
+});
+
 test("관리자가 아니면 새 회의 버튼이 관리자 토큰 화면으로 보내지 않는다(홈·사이드바·완료 띠)", async ({ page, request }) => {
   await page.route("**/api/settings", async (route) => {
     const res = await route.fetch();
@@ -972,7 +985,8 @@ test("관리자가 아니면 새 회의 버튼이 관리자 토큰 화면으로 
   await expect(page.getByRole("button", { name: "혼자 체험해 보기" })).toBeVisible();
   await expect(page.getByRole("link", { name: "새 회의 만들기" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /회의 준비 시작하기/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "회의 JSON 가져오기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "회의 백업 가져오기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^백업 파일에서 회의 복원/ })).toHaveCount(0);
   const done = await seedDemo(request, "done");
   await page.goto(`${done.link}?tab=decisions`);
   const band = page.getByRole("region", { name: "체험을 마쳤습니다" });
