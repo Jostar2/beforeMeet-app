@@ -21,4 +21,4 @@
 .text { display: grid; min-width: 0; }
 .hint { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 
-@media (pointer: coarse) { .item { min-height: 44px; } }
+@media (pointer: coarse) { .item { min-height: 44px; } .trigger { min-width: 44px; height: 44px; } }

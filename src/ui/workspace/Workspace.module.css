@@ -19,8 +19,8 @@
 .title { min-width: 0; font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); overflow-wrap: anywhere; }
 /* AI 기본법 안내: 접지 않는다. 넓으면 제목 줄 오른쪽(첫 줄 가운데에 맞춤), 좁으면 제목 줄 아래 한 줄. */
 .aiLaw { grid-area: law; padding-block: 7px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap; }
-/* ⋯ 버튼(44px)이 제목 줄(32px)을 늘리지 않게 */
-.headActions { grid-area: actions; flex: none; margin-block: -6px; }
+/* ⋯ 버튼(48px)이 제목 줄(32px)을 늘리지 않게 */
+.headActions { grid-area: actions; flex: none; margin-block: -8px; }
 @media (max-width: 1279px) {
   .titleRow { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "flow details actions" "law law law"; }
   .aiLaw { padding-block: 0; white-space: normal; }
