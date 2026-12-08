@@ -9,12 +9,17 @@
 // - 대상이 없는 이동: 누른 버튼이 사라져 포커스가 body면 그 커밋에서 대체 자리로 한 번.
 // 분류함은 #28의 자체 효과(그린 커밋에서 카드로, 머리가 보이면 스크롤하지 않음)가 같은 규칙을 따른다.
 // 스크롤: 대상 전부가 이미 화면 안이면 스크롤하지 않고, 화면보다 긴 대상은 위끝을 띠 아래에 맞춘다(targetScroll).
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceTab } from "../format";
 
 /** 대상 포커스를 지금 옮길지: 들어온 커밋이면 옮기고, 뒤의 커밋이면 포커스를 잃었을 때만. */
 export function shouldFocusTarget(entering: boolean, activeIsBody: boolean): boolean {
   return entering || activeIsBody;
+}
+
+/** 처리 뒤 결과 자리로 포커스를 옮길지: 포커스를 잃었을 때(body)만. 기다리는 동안 사람이 옮긴 자리는 빼앗지 않는다(useFocusAfterAction). */
+export function shouldFocusAfterAction(activeIsBody: boolean): boolean {
+  return activeIsBody;
 }
 
 /** 작업공간의 대체 포커스(체험 안내·탭 내용)를 지금 옮길지: 탭을 옮겼고, 대상이 지정되지 않았고, 포커스를 잃었을 때만. */
@@ -193,22 +198,47 @@ export function useNavigationFocus(focusId: string | null, { ready = true, block
     if (!el) return;
     done.current = focusId;
     if (!shouldFocusTarget(entering, activeIsBody())) return;
-    const inset = Number.parseFloat(getComputedStyle(el).getPropertyValue("--sticky-top")) || 0;
-    const anchor = anchorId ? document.getElementById(anchorId) : null;
-    if (anchor) {
-      const a = anchor.getBoundingClientRect();
-      const delta = anchoredScrollDelta(a.top, a.bottom, inset, window.innerHeight);
-      if (delta !== 0) window.scrollBy({ top: delta });
-    } else {
-      const r = el.getBoundingClientRect();
-      const how = targetScroll(r.top, r.bottom, inset, window.innerHeight);
-      if (how === "top") window.scrollBy({ top: r.top - inset });
-      else if (how === "into") el.scrollIntoView({ block });
-    }
-    if (skipFocus) return;
-    if (!el.hasAttribute("tabindex") && el.tabIndex < 0) el.setAttribute("tabindex", "-1");
-    el.focus({ preventScroll: true });
+    scrollAndFocus(el, { block, skipFocus, anchorId });
   });
+}
+
+/** 대상이 화면 밖일 때만 스크롤하고(targetScroll·anchoredScrollDelta) 포커스한다. */
+function scrollAndFocus(el: HTMLElement, { block = "center", skipFocus = false, anchorId = null }: Pick<NavigationFocusOptions, "block" | "skipFocus" | "anchorId">): void {
+  const inset = Number.parseFloat(getComputedStyle(el).getPropertyValue("--sticky-top")) || 0;
+  const anchor = anchorId ? document.getElementById(anchorId) : null;
+  if (anchor) {
+    const a = anchor.getBoundingClientRect();
+    const delta = anchoredScrollDelta(a.top, a.bottom, inset, window.innerHeight);
+    if (delta !== 0) window.scrollBy({ top: delta });
+  } else {
+    const r = el.getBoundingClientRect();
+    const how = targetScroll(r.top, r.bottom, inset, window.innerHeight);
+    if (how === "top") window.scrollBy({ top: r.top - inset });
+    else if (how === "into") el.scrollIntoView({ block });
+  }
+  if (skipFocus) return;
+  if (!el.hasAttribute("tabindex") && el.tabIndex < 0) el.setAttribute("tabindex", "-1");
+  el.focus({ preventScroll: true });
+}
+
+/**
+ * 처리(게시·이의 걸기·참석자 추가) 뒤 결과 자리로 포커스를 옮기는 함수를 준다. 누른 버튼이 양식과 함께 사라져 포커스가 body로
+ * 떨어졌을 때만 옮긴다(shouldFocusAfterAction): 응답을 기다리는 동안 사람이 다른 입력칸으로 옮겨 타자 중이면 빼앗지 않는다.
+ * 대상이 그 커밋에 아직 없으면(뷰가 뒤 커밋에 온다) 대상이 생기는 커밋에서 한 번 본다. 부를 때마다 한 번(같은 id도 다시).
+ * 대상이 이미 화면 안이면 스크롤하지 않는다(읽던 자리를 당기지 않는다).
+ */
+export function useFocusAfterAction(block: ScrollLogicalPosition = "center"): (id: string) => void {
+  const [request, setRequest] = useState<{ id: string; seq: number } | null>(null);
+  const done = useRef(0);
+  useEffect(() => {
+    if (!request || done.current === request.seq) return;
+    const el = document.getElementById(request.id);
+    if (!el) return;
+    done.current = request.seq;
+    if (!shouldFocusAfterAction(activeIsBody())) return;
+    scrollAndFocus(el, { block });
+  });
+  return useCallback((id: string) => setRequest((r) => ({ id, seq: (r?.seq ?? 0) + 1 })), []);
 }
 
 /** 탭을 옮긴 커밋의 효과에서 대체 포커스(체험 안내, 없으면 탭 내용). 자식(옮겨 간 탭)의 대상 포커스 효과가 먼저 돈 뒤다. */
