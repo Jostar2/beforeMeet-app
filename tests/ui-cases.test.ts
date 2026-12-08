@@ -3,8 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Divergence } from "@/domain/types";
 import {
-  answerSplitMark, caseLockEntries, caseSplits, initialOf, roleOrder, splitLabel, splitSummaryLine,
+  answerSplitMark, caseLockEntries, caseSplits, initialOf, roleOrder, splitLabel, splitSummaryLine, splitSummaryParts,
 } from "@/ui/workspace/cases/model";
+import { runFoldsIntoHead } from "@/ui/workspace/cases/runs";
 
 const participants = [
   { id: "p_pm", name: "가람", roleLabel: "PM" },
@@ -82,4 +83,25 @@ test("roleOrder: 역할 카드 자리는 참석자 순서, 나는 맨 뒤, 회�
 test("caseLockEntries: 사람마다 역할 톤(참석자 순서)", () => {
   const entries = caseLockEntries({ participants }, { answerTargets: ["p_in", "p_pm"], answeredIds: ["p_in"] });
   assert.deepEqual(entries.map((e) => [e.id, e.tone]), [["p_in", 4], ["p_pm", 1]]);
+});
+
+test("splitSummaryParts: 접힌 행의 코랄 줄은 수 조각만, 행 이름은 수 · 첫 요지(문장을 다시 쪼개지 않는다)", () => {
+  assert.equal(splitSummaryParts([]), null);
+  assert.deepEqual(splitSummaryParts([div({ status: "candidate", summary: "후보 · 가운뎃점이 든 요지" })]), { count: "갈림 후보 1", summary: "후보 · 가운뎃점이 든 요지" });
+  assert.deepEqual(splitSummaryParts([div({ status: "candidate", summary: "후보" }), div({ summary: "수락" })]), { count: "갈린 지점 1", summary: "수락" });
+});
+
+test("runFoldsIntoHead: 결과가 화면에 실제로 보일 때만 완료 줄을 목록 머리 줄에 합친다", () => {
+  const run = (o: Partial<{ stage: string; status: string; staleInput: boolean; created: number; dropped: number; skipped: number }>) =>
+    ({ stage: "cases", status: "succeeded", staleInput: false, created: 2, dropped: 0, skipped: 0, ...o });
+  assert.equal(runFoldsIntoHead(run({}), 2), true, "사례 2개를 만들고 목록이 보이면 합친다");
+  assert.equal(runFoldsIntoHead(run({ dropped: 1 }), 2), true, "사례 실행의 버린 수는 머리 줄에 붙는다");
+  assert.equal(runFoldsIntoHead(run({ created: 0, dropped: 2 }), 0), false, "만든 0개(근거 검증이 모두 버림)는 완료 줄을 둔다(누른 사람에게 무반응으로 보이지 않게)");
+  assert.equal(runFoldsIntoHead(run({ created: 2 }), 0), false, "사례 목록이 보이지 않으면 완료 줄을 둔다");
+  assert.equal(runFoldsIntoHead(run({ staleInput: true }), 2), false, "실행 중 입력이 바뀐 결과는 경고와 함께 줄로");
+  assert.equal(runFoldsIntoHead(run({ status: "failed" }), 2), false);
+  assert.equal(runFoldsIntoHead(run({ stage: "compare", created: 3 }), 2), true, "갈린 지점 찾기: 버린·건너뛴 것이 없으면 합친다");
+  assert.equal(runFoldsIntoHead(run({ stage: "compare", created: 3, dropped: 1 }), 2), false, "갈린 지점 찾기의 버린 수는 줄에 남긴다");
+  assert.equal(runFoldsIntoHead(run({ stage: "compare", created: 3, skipped: 1 }), 2), false, "갈린 지점 찾기의 건너뛴 수도 줄에 남긴다");
+  assert.equal(runFoldsIntoHead(run({ stage: "compare", created: 0 }), 2), false, "갈린 지점 0개는 줄로");
 });

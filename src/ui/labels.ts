@@ -567,6 +567,10 @@ export const CASES_LEAD_TEXT = {
   revealed: (where: string, n: number) => `${where}사례 ${n}개의 답이 한꺼번에 열렸습니다`,
   /** 분류할 갈린 지점 후보가 있음(주 버튼 "분류함으로 가기") */
   candidates: (where: string, n: number) => `${where}갈린 지점 후보 ${n}개가 분류를 기다립니다`,
+  /** 할 일이 끝남: 명사("지금 할 일 없음") 대신 결과 문장(수는 서버 값). 비교 전이면 할 일이 없다는 문장. E4 3차 */
+  doneFound: (n: number) => `갈린 지점 ${n}개를 찾았습니다`,
+  doneNone: "갈린 지점 없이 비교를 마쳤습니다",
+  doneIdle: "지금 할 일이 없습니다",
 } as const;
 
 /** 숫자 뒤 목적격 조사: 읽을 때 끝소리에 받침이 있으면 "을"(0 영·1 일·3 삼·6 육·7 칠·8 팔), 없으면 "를"(2 이·4 사·5 오·9 구). */
