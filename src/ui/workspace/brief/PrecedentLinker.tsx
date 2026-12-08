@@ -8,9 +8,11 @@ import { errorMessage, getCasebook } from "../../api";
 import { casebookPath } from "../../format";
 import { Alert, LiveRegion } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
+import { DoneNote } from "../../kit/DoneNote";
 import { Label } from "../../kit/Label";
 import { Select } from "../../kit/Field";
-import { PRECEDENT_STATUS_LABEL } from "../../labels";
+import { objectParticle, PRECEDENT_STATUS_LABEL } from "../../labels";
+import { noticeStage, useStageNotice } from "../stageNotice";
 import type { TabProps } from "../types";
 import styles from "./brief.module.css";
 
@@ -20,7 +22,8 @@ export function PrecedentLinker({ view, token, send }: Pick<TabProps, "view" | "
   const [picked, setPicked] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // 성공은 상자 없이 한 줄(DoneNote), 단계가 바뀌면 그리지 않는다(성공 알림 공통 규칙)
+  const [notice, setNotice] = useStageNotice(noticeStage(view));
 
   const linked = new Set(view.precedentLinks.map((l) => l.precedentId));
   const choices = (list ?? []).filter((p) => !linked.has(p.id));
@@ -43,7 +46,7 @@ export function PrecedentLinker({ view, token, send }: Pick<TabProps, "view" | "
     setNotice(null);
     try {
       await send({ type: "link-precedent", precedentId, linked: linkedNow });
-      setNotice(linkedNow ? `${code}를 연결했습니다.` : `${code} 연결을 풀었습니다.`);
+      setNotice(linkedNow ? `${code}${objectParticle(Number(code.match(/\d+$/)?.[0] ?? 0))} 연결했습니다.` : `${code} 연결을 풀었습니다.`);
       if (linkedNow) setPicked("");
     } catch (e) {
       setError(errorMessage(e));
@@ -94,7 +97,7 @@ export function PrecedentLinker({ view, token, send }: Pick<TabProps, "view" | "
       )}
       <LiveRegion>
         {error ? <Alert tone="error" announce={false} onDismiss={() => setError(null)}>{error}</Alert> : null}
-        {!error && notice ? <Alert tone="success" announce={false} onDismiss={() => setNotice(null)}>{notice}</Alert> : null}
+        {!error && notice ? <DoneNote>{notice}</DoneNote> : null}
       </LiveRegion>
     </div>
   );

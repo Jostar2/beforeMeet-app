@@ -158,6 +158,9 @@ export const DEMO_TEXT = {
   bannerLabel: "체험 모드",
   bannerTitle: "체험 모드 · 합성 예시 회의입니다.",
   bannerDetail: (n: number) => `다른 참석자 ${n}명과 AI 결과는 미리 준비한 예시입니다.`,
+  /** 뷰를 받기 전(불러오는 중)의 체험 띠: 참석자 수를 아직 모른다. 받은 뒤 문장("다른 참석자 3명과 …")과 글자 폭을 맞춰(255 대 251px)
+   *  띠가 한 줄 ↔ 두 줄로 바뀌는 폭을 좁힌다(전에는 20px 차이로 617~636px에서 18px 튐). */
+  bannerDetailPending: "다른 참석자 모두와 AI 결과는 미리 준비한 예시입니다.",
   keepUntil: (date: string) => `${date}까지 다시 열 수 있습니다.`,
   precedentBannerTitle: "체험 모드 · 합성 예시 판례입니다.",
   precedentBannerDetail: "혼자 체험에서 만든 판례입니다. 다른 참석자의 답과 AI 결과는 미리 준비한 예시입니다.",
@@ -216,7 +219,9 @@ export const DEMO_TEXT = {
   doneDetail: "입장 제출 → 답을 비공개로 내기 → 한꺼번에 공개 → 갈린 지점 → 브리프 → 결정 → 판례까지 모두 거쳤습니다.",
   /** 띠 안 접힌 줄 이름(펼치면 doneDetail). 실제 회의 안내(doneNewMeeting·doneNeedsAdmin)는 접지 않는다. */
   doneStepsToggle: "지나온 단계",
-  donePrecedent: (code: string) => `판례 ${code} 보기`,
+  /** 주 행동. 판례 코드는 승인 표시 한 곳에서만 보인다(같은 코드를 세 번 쓰지 않는다). 판례가 둘 이상이면(한 안건에 결정 여러 건) 모든 버튼을 코드로 구분. */
+  donePrecedent: "판례 보기",
+  donePrecedentCode: (code: string) => `판례 ${code} 보기`,
   /** 관리자: 실제 회의 안내 한 줄. 가운데에 "새 회의 만들기"(newMeeting) 링크가 들어간다(따로 버튼을 두지 않는다). */
   doneNewMeeting: { before: "실제 회의는 ", after: "에서 자료와 참석자를 넣어 시작합니다." },
   doneNeedsAdmin: "실제 회의는 관리자가 만들어 참석자에게 링크를 보냅니다.",
@@ -370,6 +375,8 @@ export const FRAME_TEXT = {
   },
   fatalDetail: (message: string) => `서버 응답: ${message}`,
   goHome: "내 회의로 가기",
+  /** 없는 주소(앱 전체의 not-found) */
+  notFound: { title: "찾는 화면이 없습니다", cause: "주소가 바뀌었거나 없는 화면입니다. 내 회의에서 다시 찾아 주세요." },
   removeLink: "이 링크를 내 회의에서 지우기",
   removedLink: "목록에서 지웠습니다",
   staleTitle: "최신 상태를 불러오지 못했습니다",
@@ -420,14 +427,16 @@ export const TRIAGE_TEXT = {
   leadOnlySnoozed: "남은 후보는 보류한 것뿐입니다. 목록에서 골라 분류하세요.",
   leadSignals: "바꿔 말하기 거절 신호를 보고 갈린 지점으로 직접 추가할 수 있습니다.",
   leadCreating: "직접 만든 항목은 바로 수락되어 처리됨에 들어갑니다.",
-  leadBriefNext: "수락한 것만 브리프에 들어갑니다. 다음은 브리프 게시입니다.",
-  leadBriefNextDemo: "수락한 것만 브리프에 들어갑니다.",
-  leadRepublish: "게시한 뒤 분류가 바뀌었습니다. 브리프를 다시 게시하세요.",
-  leadBriefCurrent: (version: number) => `게시한 브리프 v${version}에 반영되어 있습니다.`,
+  /** 다 분류한 화면: 한 줄 요약(서버 값으로 센 수, doneSummary) 끝에 붙는 브리프 상태. 게시 전이면 붙이지 않는다(다음 행동이 말한다). */
+  doneBriefCurrent: (version: number) => `브리프 v${version}에 반영됨`,
+  doneRepublish: "게시한 뒤 분류가 바뀜 · 브리프 다시 게시 필요",
   goBrief: "브리프 탭으로 가기",
-  /** 후보 탭이 비었을 때(모두 처리함). 처리됨 목록으로 옮기는 버튼과 함께 */
-  queueEmpty: "남은 후보가 없습니다. 공개된 사례가 늘면 사례 탭에서 갈린 지점 찾기를 다시 돌리세요.",
-  showDone: (n: number) => `처리됨 ${n}개 보기`,
+  /** 탭 머리 오른쪽의 조용한 전환(처리됨이 1개 이상이고 후보가 남았을 때만). 탭 목록 이름과 각 탭 */
+  switchLabel: "분류함 목록",
+  switchQueue: "후보",
+  switchDone: "처리됨",
+  /** 다 분류한 화면의 처리됨 목록 머리 */
+  doneListTitle: (n: number) => `처리됨 ${n}개`,
   /** 상태 4종: 빈(찾기 전·찾았는데 0개), 불러오는 중, 실패 */
   emptyBeforeTitle: "갈린 지점 후보가 없습니다",
   emptyBeforeCompare: "사례 탭에서 공개된 사례로 'AI로 갈린 지점 찾기'를 돌리면 여기에 들어옵니다.",
@@ -512,8 +521,6 @@ export const DECISION_TEXT = {
   edit: "고쳐 쓰기",
   cancelEdit: "고치기 취소",
   approveHint: "승인하면 판례가 되어 판례집에 쌓입니다. 승인 뒤에는 고칠 수 없습니다.",
-  /** 승인 직후 완료 줄: "승인했습니다. 판례집에 올린 판례: BM-0001"(코드 뒤에 조사를 붙이지 않는다) */
-  approvedDone: "승인했습니다. 판례집에 올린 판례:",
   /** 결정권자가 아닌 사람이 결정 없는 안건을 볼 때(이름 뒤에 조사를 붙이지 않는다) */
   waitingOwner: (owner: string) => `결정권자가 쓰고 승인하면 여기에 결정문이 나옵니다. 결정권자: ${owner}`,
   emptyStatement: "결정문이 비어 있습니다.",
@@ -543,6 +550,8 @@ export const DECISION_TEXT = {
   basisAnswer: "공개된 답",
   /** 인용한 뒤 원문이 바뀐 근거(인용 칩의 "내용 바뀜"과 같은 말) */
   quoteStale: "내용 바뀜",
+  /** 체험의 초안 없음: 직접 쓰는 양식은 이 글자 버튼 뒤에 접는다(체험에서는 AI 초안 받기가 다음 행동) */
+  writeDirect: "직접 쓰기",
 } as const;
 
 /**
@@ -558,4 +567,28 @@ export const CASES_LEAD_TEXT = {
   revealed: (where: string, n: number) => `${where}사례 ${n}개의 답이 한꺼번에 열렸습니다`,
   /** 분류할 갈린 지점 후보가 있음(주 버튼 "분류함으로 가기") */
   candidates: (where: string, n: number) => `${where}갈린 지점 후보 ${n}개가 분류를 기다립니다`,
+  /** 할 일이 끝남: 명사("지금 할 일 없음") 대신 결과 문장(수는 서버 값). 비교 전이면 할 일이 없다는 문장. E4 3차 */
+  doneFound: (n: number) => `갈린 지점 ${n}개를 찾았습니다`,
+  doneNone: "갈린 지점 없이 비교를 마쳤습니다",
+  doneIdle: "지금 할 일이 없습니다",
+} as const;
+
+/** 숫자 뒤 목적격 조사: 읽을 때 끝소리에 받침이 있으면 "을"(0 영·1 일·3 삼·6 육·7 칠·8 팔), 없으면 "를"(2 이·4 사·5 오·9 구). */
+export function objectParticle(n: number): "을" | "를" {
+  return [0, 1, 3, 6, 7, 8].includes(Math.abs(Math.trunc(n)) % 10) ? "을" : "를";
+}
+
+/** 브리프 탭(E4 3차 B2) */
+export const BRIEF_TEXT = {
+  /** 게시 성공 한 줄(탭 머리 설명 자리). 판 번호를 받지 못했으면 번호 없이. */
+  published: (version: number | null) => (version === null
+    ? "브리프를 게시했습니다. 참석자에게 이 판이 보입니다."
+    : `브리프 v${version}${objectParticle(version)} 게시했습니다. 참석자에게 이 판이 보입니다.`),
+  /**
+   * 탭 머리 큰 문장: 회의에서 정할 것의 수. settled는 분류를 기다리는 후보도 "아직 안 된 것"도 없을 때다.
+   * 정리 전이면 "n개만 정하면 됩니다"·"없습니다"로 단정하지 않고 지금까지의 수나 정리 전이라는 사실만 말한다.
+   */
+  lead: (decide: number, settled: boolean) => (decide > 0
+    ? (settled ? `회의에서는 ${decide}개만 정하면 됩니다` : `지금까지 회의에서 정할 것은 ${decide}개입니다`)
+    : (settled ? "회의에서 따로 정할 것이 없습니다" : "회의에서 정할 것은 아직 정리되지 않았습니다")),
 } as const;

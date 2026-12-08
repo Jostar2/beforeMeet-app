@@ -49,6 +49,8 @@ const homeLink = [buttonStyles.button, buttonStyles.primary].join(" ");
 export function Workspace({ token }: { token: string }) {
   const state = useMeetingView(token);
   const { view, error, send, reload, loadedAt } = state;
+  // 이 브라우저에 체험 회의로 저장된 링크면 뷰를 받기 전에도 체험 띠 자리를 그린다(받은 뒤 화면이 띠 높이만큼 내려가며 튀지 않게).
+  const savedDemo = useSavedLinks().find((l) => l.token === token && !!l.demoExpiresAt) ?? null;
 
   // 뷰가 오면 이 브라우저의 "내 회의"에 저장(처음 연 참석자 링크도 저장된다). 제목·역할이 바뀌면 메타를 고친다.
   // 체험 회의면 보관 기한도 함께 저장한다(홈의 "이어서 하기"와 목록의 "체험" 표시).
@@ -67,15 +69,16 @@ export function Workspace({ token }: { token: string }) {
   if (!view) {
     if (error) return <FatalScreen error={error} token={token} onRetry={reload} />;
     // 불러오는 중: 머리·단계·탭·탭 머리 자리를 같은 높이의 고정 모양으로 잡아 뷰가 온 뒤 배치가 튀지 않게 한다.
+    // 저장된 체험 링크면 체험 띠도 먼저 그린다(참석자 수는 뷰를 받아야 알아 그 자리만 짧은 문장).
     return (
-      <AppShell>
+      <AppShell demoBanner={savedDemo ? <DemoBanner expiresAt={savedDemo.demoExpiresAt ?? null} detail={DEMO_TEXT.bannerDetailPending} compact /> : null}>
         <Skeleton shape="workspace" label={FRAME_TEXT.loadingMeeting} className={styles.loading} />
       </AppShell>
     );
   }
 
   return (
-    <AppShell testMode={view.testMode} demoBanner={view.demo ? <DemoBanner expiresAt={view.demo.expiresAt} detail={DEMO_TEXT.bannerDetail(view.demo.syntheticParticipantIds.length)} /> : null}>
+    <AppShell testMode={view.testMode} demoBanner={view.demo ? <DemoBanner expiresAt={view.demo.expiresAt} detail={DEMO_TEXT.bannerDetail(view.demo.syntheticParticipantIds.length)} compact /> : null}>
       <LoadedWorkspace view={view} token={token} send={send} reload={reload} error={error} loadedAt={loadedAt} />
     </AppShell>
   );

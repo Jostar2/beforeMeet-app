@@ -261,11 +261,17 @@ export function runFailureControls(run: { retryable?: boolean }, given: { retry:
 
 /** 성공한 실행의 결과 한 줄: "만든 3개 · 근거 검증에서 버린 1개 · 이미 있는 것과 같아 건너뜀 2개". 버린 것·건너뜀은 있을 때만. */
 export function runResultSummary(run: { created: number; dropped: number; skipped?: number }): string {
+  const { created, extra } = runResultParts(run);
+  return [created, ...extra].join(" · ");
+}
+
+/** runResultSummary의 조각: 만든 수와 덧붙는 수(버린 근거·건너뛴 것, 0이면 없음). 문장을 다시 쪼개지 않고 조각을 쓰는 곳용. */
+export function runResultParts(run: { created: number; dropped: number; skipped?: number }): { created: string; extra: string[] } {
   // 0은 표시하지 않는다(ui-rules 5절): 버린 근거·건너뛴 것은 있을 때만.
-  const parts = [`만든 ${run.created}개`];
-  if (run.dropped > 0) parts.push(`근거 검증에서 버린 ${run.dropped}개`);
-  if ((run.skipped ?? 0) > 0) parts.push(`이미 있는 것과 같아 건너뜀 ${run.skipped}개`);
-  return parts.join(" · ");
+  const extra: string[] = [];
+  if (run.dropped > 0) extra.push(`근거 검증에서 버린 ${run.dropped}개`);
+  if ((run.skipped ?? 0) > 0) extra.push(`이미 있는 것과 같아 건너뜀 ${run.skipped}개`);
+  return { created: `만든 ${run.created}개`, extra };
 }
 
 /**

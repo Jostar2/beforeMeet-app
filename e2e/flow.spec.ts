@@ -2,7 +2,7 @@
 // 브라우저 컨텍스트 4개: 여는 사람(PM) + 디자인·백엔드·인프라. API를 직접 부르지 않는다.
 // 합성 자료만 쓴다.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { confirmAiRun, expectRevealAnchored, expectTestModeBanner, openFold, openTab, recordRevealAnchor } from "./helpers";
+import { confirmAiRun, expectDoneLine, expectRevealAnchored, expectTestModeBanner, openFold, openTab, recordRevealAnchor } from "./helpers";
 import { chooseOption } from "./controls";
 
 interface Person { name: string; role: string; artifact: string; page: Page }
@@ -303,9 +303,31 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(panel.getByText("안건 1 · 아직 사례가 없습니다", { exact: true })).toBeVisible();
     await panel.getByRole("button", { name: "AI로 사례 만들기" }).first().click();
     await confirmAiRun(pm.page);
-    await expect(board.getByText("사례 만들기 완료")).toBeVisible({ timeout: 20_000 });
+    // 끝난 실행은 결과(사례 목록)가 보이면 따로 줄을 두지 않고 목록 머리 줄에 합친다. 끝났다는 것은 안건마다 늘 있는 낭독 자리가 읽는다.
+    await expect(board.locator("[aria-live]").filter({ hasText: "사례 만들기 완료" })).toHaveText(/^사례 만들기 완료 · 만든 2개/, { timeout: 20_000 });
     await expect(board.getByRole("list", { name: "안건 1의 사례" }).getByRole("listitem")).toHaveCount(2);
+    await expect(board.getByText(/^사례 2개 · 모두 초안/)).toBeVisible();
+    await expect(board.getByRole("status").filter({ hasText: "사례 만들기 완료" }), "결과가 보이면 완료 줄은 따로 없다").toHaveCount(0);
     await expect(board.getByText("판별력 낮음").first()).toBeVisible();
+
+    // 만든 0개(근거 검증이 모두 버림)는 결과가 화면에 없으므로 완료 줄을 그대로 둔다(누른 사람에게 무반응으로 보이지 않게).
+    // 서버에 명령을 보내지 않고 응답만 꾸민다: 결정권자 없는 안건의 "AI로 사례 만들기"에 그 안건의 0개 실행이 실린 지금 뷰를 돌려준다.
+    const other = agendaBoard(pm.page, AGENDA_UNOWNED);
+    await pm.page.route("**/api/command", async (route) => {
+      const body = route.request().postDataJSON() as { type?: string; agendaId?: string } | null;
+      if (body?.type !== "generate-cases") return route.fallback();
+      const res = await pm.page.request.get(new URL("/api/view", route.request().url()).href, { headers: { authorization: route.request().headers()["authorization"] ?? "" } });
+      const { view } = await res.json() as { view: { runs: Record<string, unknown>[] } };
+      const base = view.runs.find((r) => r.stage === "cases" && r.status === "succeeded")!;
+      view.runs.push({ ...base, id: "run_e2e_zero", targetId: body.agendaId, created: 0, dropped: 2, skipped: 0, staleInput: false });
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, result: { runId: "run_e2e_zero" }, view }) });
+    });
+    await other.getByRole("button", { name: "AI로 사례 만들기" }).click();
+    await confirmAiRun(pm.page);
+    const zeroLine = other.getByRole("status").filter({ hasText: "사례 만들기 완료" });
+    await expect(zeroLine).toContainText("만든 0개 · 근거 검증에서 버린 2개");
+    expect((await zeroLine.boundingBox())?.height ?? 0, "만든 0개의 완료 줄은 화면에 보인다(보조기기 전용 글자가 아니다)").toBeGreaterThan(8);
+    await pm.page.unroute("**/api/command");
 
     const cases = board.getByRole("list", { name: "안건 1의 사례" });
     for (let i = 0; i < 2; i++) {
@@ -390,16 +412,21 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(lead).not.toContainText(AGENDA_OWNED);
     await panel.getByRole("button", { name: "AI로 갈린 지점 찾기" }).first().click();
     await confirmAiRun(pm.page);
-    await expect(board.getByText("갈린 지점 찾기 완료")).toBeVisible({ timeout: 20_000 });
+    // 찾은 결과(요지·"갈림 후보")가 사례 행에 보이면 완료 줄은 따로 없고, 끝났다는 것은 안건의 낭독 자리가 읽는다.
+    await expect(board.locator("[aria-live]").filter({ hasText: "갈린 지점 찾기 완료" })).toHaveText(/^갈린 지점 찾기 완료 · 만든 [1-9]\d*개/, { timeout: 20_000 });
+    await expect(board.getByRole("status").filter({ hasText: "갈린 지점 찾기 완료" }), "결과가 보이면 완료 줄은 따로 없다").toHaveCount(0);
     // 수락 전: 여는 사람의 사례 탭 요지는 모두 "갈림 후보"(1440·390). 참석자에게는 후보가 오지 않는다(요지·"갈림 후보" 없음).
     await expectSplitMarks(pm.page, "갈림 후보");
     await refresh(design.page);
     await openTab(design.page, "사례");
     await expect(agendaBoard(design.page, AGENDA_OWNED).getByText("사례 2개 · 모두 공개됨", { exact: true })).toBeVisible();
+    // 참석자에게는 분류 전 후보가 오지 않는다(비교 실행 기록은 온다): 후보가 분류를 기다리는데 "갈린 지점 없이 비교를 마쳤습니다"라고 하지 않는다.
+    await expect(design.page.locator("#cases-lead").getByRole("heading", { level: 2 })).toHaveText("지금 할 일이 없습니다");
     await expect(design.page.getByText(/갈림 후보|갈린 지점 \d+ · /)).toHaveCount(0);
     await panel.getByRole("link", { name: "분류함으로 가기" }).first().click();
     await expect(pm.page.getByRole("tab", { name: /^분류함/ })).toHaveAttribute("aria-selected", "true");
-    await expect(pm.page.getByText("남은 후보 2")).toBeVisible();
+    // "남은 후보 n"은 낭독용 글자(sr-only)라 보이는지가 아니라 문서에 있는지를 본다
+    await expect(pm.page.getByText("남은 후보 2", { exact: true })).toBeAttached();
 
     for (let left = 2; left > 0; left--) {
       const item = pm.page.getByRole("region", { name: "분류할 항목" }).getByRole("button").first();
@@ -408,8 +435,10 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
       const form = pm.page.getByRole("form", { name: "수락: 분류와 경로 확정" });
       await expect(form).toBeVisible();
       await form.getByRole("button", { name: "수락", exact: true }).click();
-      await expect(pm.page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
-      await expect(pm.page.getByText(`남은 후보 ${left - 1}`)).toBeVisible();
+      // 마지막 후보를 처리하면 결과 문장 대신 다 분류한 화면이 결과를 말한다(분류함 설계).
+      if (left > 1) await expect(pm.page.getByText("수락했습니다. 브리프에 들어갑니다.")).toBeVisible();
+      else await expect(pm.page.getByRole("heading", { level: 2, name: "모두 분류했습니다" })).toBeVisible();
+      await expect(pm.page.getByText(`남은 후보 ${left - 1}`, { exact: true })).toBeAttached();
     }
     // 수락 뒤: 같은 요지가 "갈림"으로(1440·390)
     await openTab(pm.page, "사례");
@@ -420,8 +449,16 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await openTab(pm.page, "브리프");
     await pm.page.getByLabel("메모").fill("회의 첫 10분은 브리프를 읽습니다.");
     await pm.page.getByRole("button", { name: "게시", exact: true }).click();
-    await expect(pm.page.getByText(/브리프 v1를 게시했습니다/)).toBeVisible();
+    // 게시 성공은 탭 머리 한 줄 설명 자리에 한 줄(상자 없음, role="status"), 조사는 판 번호에 맞춘다
+    const lead = pm.page.locator("#brief-lead");
+    await expectDoneLine(lead, /^브리프 v1을 게시했습니다/, "게시 성공");
+    await expect(lead.getByRole("status")).toHaveText(/^브리프 v1을 게시했습니다/);
     await expect(pm.page.getByText("게시본 v1").first()).toBeVisible();
+    // "회의에서 정할 것" 항목 제목은 이 화면의 한 메시지라 20/700. 준비도의 0인 줄(열린 이의 0)은 그리지 않는다
+    const decideTitle = pm.page.locator('[aria-labelledby="brief-decide-title"] h3').first();
+    await expect(decideTitle).toHaveCSS("font-size", "20px");
+    await expect(decideTitle).toHaveCSS("font-weight", "700");
+    await expect(pm.page.getByRole("list", { name: "준비도 지표" })).not.toContainText("열린 이의");
   });
 
   await test.step("참석자가 '회의에서 정할 것' 항목에 이의를 건다", async () => {
@@ -429,12 +466,27 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await openTab(design.page, "브리프");
     await expect(design.page.getByText("게시본 v1")).toBeVisible();
     await expect(design.page.getByText("회의 첫 10분은 브리프를 읽습니다.")).toBeVisible();
+    // 참석자 게시본 머리: 결정권자 없는 안건을 비교하지 않아 "아직 안 된 것"이 남았으므로 "1개만 정하면 됩니다"라고 단정하지 않는다
+    await expect(design.page.locator("#brief-lead").getByRole("heading", { level: 2 })).toHaveText("지금까지 회의에서 정할 것은 1개입니다");
+    await expect(design.page.getByRole("region", { name: /^아직 안 된 것/ })).toContainText(AGENDA_UNOWNED);
+
+    // 다른 항목("아직 안 된 것")에 먼저 이의를 걸고 바로 해결한다(뒤 단계의 "열린 이의 1개"를 바꾸지 않는다).
+    const pending = design.page.getByRole("region", { name: /^아직 안 된 것/ });
+    await pending.getByRole("button", { name: /^이의 걸기:/ }).first().click();
+    await pending.getByLabel("이의 내용").fill("알림을 받을 사람부터 정해야 합니다.");
+    await pending.getByRole("button", { name: "이의 걸기", exact: true }).click();
+    await expectDoneLine(pending, "이의를 걸었습니다.", "첫 항목 이의");
+    await pending.getByRole("button", { name: "해결", exact: true }).click();
+    await expectDoneLine(pending, "이의를 해결로 표시했습니다.", "첫 항목 해결");
+
     const decide = design.page.getByRole("region", { name: /^회의에서 정할 것/ });
     await decide.getByRole("button", { name: /^이의 걸기:/ }).first().click();
     await decide.getByLabel("이의 내용").fill("진행 표시를 몇 초까지 보여 줄지가 빠졌습니다.");
     await decide.getByRole("button", { name: "이의 걸기", exact: true }).click();
-    await expect(decide.getByText("이의를 걸었습니다.")).toBeVisible();
+    await expectDoneLine(decide, "이의를 걸었습니다.", "정할 것 이의");
     await expect(decide.getByText("진행 표시를 몇 초까지 보여 줄지가 빠졌습니다.")).toBeVisible();
+    // 두 항목에 차례로 처리해도 성공 문장은 마지막으로 처리한 항목에만 하나(한 화면에 같은 뜻의 성공 문장 하나)
+    await expect(design.page.getByText(/^이의를 (걸었습니다|해결로 표시했습니다)\.$/)).toHaveCount(1);
   });
 
   const decisionCard = (page: Page) => page.locator("article").filter({ has: page.getByRole("heading", { level: 3, name: AGENDA_OWNED, exact: true }) });
@@ -461,16 +513,18 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
   await test.step("이의를 건 사람이 해결한다", async () => {
     const decide = design.page.getByRole("region", { name: /^회의에서 정할 것/ });
     await decide.getByRole("button", { name: "해결", exact: true }).click();
-    await expect(decide.getByText("이의를 해결로 표시했습니다.")).toBeVisible();
+    await expectDoneLine(decide, "이의를 해결로 표시했습니다.", "정할 것 이의 해결");
   });
 
   let code = "";
+  let pmWorkspace = "";
   await test.step("결정권자가 초안을 고쳐 저장하고 승인한다 → 판례 코드", async () => {
     // 판례 코드는 서버 전체에서 차례로 붙는다(재사용 안 함). 이 파일만 돌리면 BM-0001이고,
     // 다른 e2e 파일이 먼저 판례를 만들었으면 그다음 번호다. 승인 전 판례집 수를 화면에서 읽어 기대값을 정한다.
     // 혼자 체험 회의의 판례는 그 회의 참석자에게만 보여 이 판례집 수에 없지만 번호는 차지한다(demo.spec·a11y 체험 화면이 먼저 돈다).
     // 그래서 보이는 수 + 1 이상이다(뒤 단계가 판례집에서 이 번호를 한 번만 찾는다).
     const workspace = pm.page.url();
+    pmWorkspace = workspace.split("?")[0];
     const visibleBefore = await casebookTotal(pm.page);
     const minimum = visibleBefore + 1;
     await pm.page.goto(workspace);
@@ -489,11 +543,16 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(approve).toBeEnabled();
     await approve.click();
     await dialog(pm.page).getByRole("button", { name: "승인", exact: true }).click();
+    // 승인 직후: 승인 표시 한 줄이 "승인했습니다 · BM-xxxx"로 알린다(role="status", 완료 줄을 따로 두지 않는다).
     const done = card.getByRole("status").filter({ hasText: "승인했습니다" });
     await expect(done).toBeVisible();
     code = (await done.getByRole("link").textContent())!.trim();
     expect(code).toMatch(/^BM-\d{4}$/);
     expect(Number(code.slice(3)), `판례 번호는 보이던 ${visibleBefore}건 다음 번호 이상`).toBeGreaterThanOrEqual(minimum);
+    await expect(done).toContainText(`승인했습니다 · ${code}`);
+    await expect(card.getByText("승인했습니다. 판례집에 올린 판례", { exact: false })).toHaveCount(0);
+    // 다시 열면 같은 자리는 상태 표시 "승인됨 · BM-xxxx"
+    await pm.page.reload();
     await expect(card.getByText(`승인됨 · ${code}`)).toBeVisible();
   });
 
@@ -515,6 +574,28 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     expect(md).toContain(code);
     expect(md).toContain(AGENDA_OWNED);
     expect(md).toContain("진행 표시는 10초까지 보인다.");
+  });
+
+  await test.step("개요: 결정권자 없는 안건이 남으면 모두 결정했다고 하지 않는다. 모두 제출해 접힌 참석자에 추가하면 성공 줄이 보인다", async () => {
+    const page = pm.page;
+    await page.goto(`${pmWorkspace}?tab=overview`);
+    // 결정권자 없는 안건(AGENDA_UNOWNED)은 결정하지 못한 채 남았다
+    await expect(page.locator("#overview-todos").getByRole("heading", { level: 2 })).toHaveText("결정하지 않은 안건이 남았습니다");
+
+    // 네 명 모두 입장을 내 참석자 목록은 접혀 있다. 머리 ⋯ → 참석자 추가 뒤 성공 줄과 "새 링크 복사"가 접힘 안에 숨지 않는다.
+    const peopleFold = page.locator("#overview-people");
+    const toggle = peopleFold.locator("button[aria-expanded]").first();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await page.getByRole("button", { name: "회의 동작" }).click();
+    await page.getByRole("menuitem", { name: "참석자 추가" }).click();
+    const form = page.locator("#overview-add-person");
+    await form.getByRole("textbox", { name: "이름", exact: true }).fill("마루");
+    await form.getByRole("combobox", { name: "역할", exact: true }).fill("QA");
+    await form.getByRole("button", { name: "추가", exact: true }).click();
+    await expect(form).toHaveCount(0);
+    await expect(toggle, "추가 뒤에도 참석자 목록은 펼친 채").toHaveAttribute("aria-expanded", "true");
+    await expectDoneLine(peopleFold, /^마루 님을 추가했습니다\./, "참석자 추가");
+    await expect(peopleFold.getByRole("button", { name: "새 링크 복사" })).toBeVisible();
   });
 
   for (const p of people) await p.page.context().close();

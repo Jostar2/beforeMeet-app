@@ -22,6 +22,21 @@ export function runVisible(run: { status: string; retryable?: boolean } | null |
   return s.watched;
 }
 
+/**
+ * 끝난 실행의 완료 줄을 사례 목록 머리 줄에 합칠지(E4 3차 진단 3번의 3). 순수 함수. 결과가 화면에 실제로 보일 때만 합친다.
+ * - 성공했고 실행 중 입력이 바뀌지 않았으며 만든 것이 있어야 한다(만든 0개는 누른 사람에게 무반응으로 보이므로 완료 줄을 둔다).
+ * - 사례 만들기: 사례 목록이 보여야 한다(머리 줄이 그 목록에 있다). 버린 근거·건너뛴 수는 머리 줄에 붙는다.
+ * - 갈린 지점 찾기: 버린 근거·건너뛴 수가 있으면 완료 줄을 둔다(머리 줄은 사례 수를 말하는 자리라 비교의 수를 붙이지 않는다).
+ */
+export function runFoldsIntoHead(
+  run: { stage: string; status: string; staleInput?: boolean; created: number; dropped: number; skipped?: number },
+  casesShown: number,
+): boolean {
+  if (run.status !== "succeeded" || run.staleInput || run.created <= 0) return false;
+  if (run.stage === "cases") return casesShown > 0;
+  return run.dropped === 0 && (run.skipped ?? 0) === 0;
+}
+
 export interface AgendaRuns {
   start: (stage: RunStage, agendaId: string) => void;
   pending: (stage: RunStage, agendaId: string) => boolean;

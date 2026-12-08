@@ -4,7 +4,8 @@
 .trigger > svg { flex: none; color: var(--muted); }
 .trigger:hover:not(:disabled) { border-color: var(--accent); }
 .trigger[aria-expanded="true"] { border-color: var(--accent); }
-.trigger:focus-visible { outline: var(--focus); outline-offset: 2px; border-color: var(--accent); }
+/* 키보드 포커스는 입력 칸과 같게: 테두리는 그대로, 바깥 coral 윤곽선만 */
+.trigger:focus-visible { outline: var(--focus); outline-offset: 2px; }
 .trigger[aria-invalid="true"] { border-color: var(--danger); }
 .trigger[aria-invalid="true"]:focus-visible { outline-color: var(--danger); }
 .trigger:disabled { color: var(--muted); background: var(--surface-hover); border-color: var(--line); cursor: not-allowed; }

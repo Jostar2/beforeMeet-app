@@ -1,7 +1,12 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import type { PrecedentListItem } from "../src/domain/view-types";
 import { expectNoAxeViolations, expectNoHorizontalOverflow, seedMeeting, type Seeded, type SeededPerson } from "./helpers";
 import { chooseOption } from "./controls";
+
+// 이 파일의 테스트는 씨앗 회의를 읽기만 하므로(저장 링크·응답 가로채기는 브라우저 안) 회의 하나를 같이 쓴다
+// (e2e 서버의 회의 만들기 한도: 시간당 30개).
+let created: Promise<Seeded> | undefined;
+const seedCreated = (request: APIRequestContext) => (created ??= seedMeeting(request, "created"));
 
 async function saveLinks(page: Page, seeded: Seeded, people: SeededPerson[] = [seeded.organizer]) {
   await page.addInitScript((links) => localStorage.setItem("beforemeet.links", JSON.stringify(links)), people.map((person) => ({
@@ -14,7 +19,7 @@ async function saveLinks(page: Page, seeded: Seeded, people: SeededPerson[] = [s
 }
 
 test("홈 조회 실패를 다시 불러와도 저장한 회의 링크는 유지된다", async ({ page, request }) => {
-  const seeded = await seedMeeting(request, "created");
+  const seeded = await seedCreated(request);
   await saveLinks(page, seeded);
   let attempts = 0;
   await page.route("**/api/view", async (route) => {
@@ -50,7 +55,7 @@ test("홈 조회 실패를 다시 불러와도 저장한 회의 링크는 유지
 });
 
 test("키보드로 저장 링크를 지우면 다음 행·이전 행·페이지 제목으로 돌아간다", async ({ page, request }) => {
-  const seeded = await seedMeeting(request, "created");
+  const seeded = await seedCreated(request);
   const people = seeded.participants.slice(0, 3);
   await saveLinks(page, seeded, people);
   await page.goto("/");
@@ -89,7 +94,7 @@ const precedent: PrecedentListItem = {
 };
 
 test("판례 검색 중에는 이전 결과를 숨기고 초기화·실패 재시도 후 검색 위치를 유지한다", async ({ page, request }) => {
-  const seeded = await seedMeeting(request, "created");
+  const seeded = await seedCreated(request);
   await saveLinks(page, seeded);
   let releaseSearch!: () => void;
   let searchStarted!: () => void;

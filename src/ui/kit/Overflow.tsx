@@ -30,15 +30,18 @@ export interface OverflowProps {
   /** 버튼에 보이는 글자(기본은 ⋯ 아이콘만) */
   children?: ReactNode;
   size?: "md" | "sm";
+  /** 버튼의 id(없으면 자동). 버튼이 다른 자리로 옮겨 그려져 포커스를 잃었을 때 쓰는 쪽이 그 버튼으로 돌리려고 쓴다. */
+  id?: string;
 }
 
-export function Overflow({ label, items, align = "end", children, size = "sm" }: OverflowProps) {
+export function Overflow({ label, items, align = "end", children, size = "sm", id }: OverflowProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const firstFocus = useRef<"first" | "last">("first");
   const menuId = useId();
-  const triggerId = useId();
+  const autoId = useId();
+  const triggerId = id ?? autoId;
 
   const enabled = useCallback(() => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? []), []);
 
