@@ -286,6 +286,11 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(design.page.getByRole("button", { name: "내 입장 탭으로 가기" })).toBeVisible();
 
     for (const p of [design, backend, infra]) await submitStance(p);
+    // 모두 낸 뒤 참석자는 할 일이 없다: 개요 탭 머리 설명에 맥락 "지금"을 붙이지 않는다("지금 · 지금 할 일이 없습니다."가 되지 않게)
+    await openTab(design.page, "개요");
+    const todosLead = design.page.locator("#overview-todos");
+    await expect(todosLead.getByText("지금 할 일이 없습니다. 다른 사람이 움직이면 여기에 생깁니다.", { exact: false })).toBeVisible();
+    await expect(todosLead).not.toContainText("지금 · ");
     // 제출한 뒤에는 다른 사람 카드가 보인다.
     await expect(infra.page.locator("#stance-others").getByText(`${pm.role}가 보기에 결제 실패 때의 동작을 하나로 맞추는 회의다.`, { exact: false })).toBeVisible();
   });

@@ -236,8 +236,9 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
   // 고쳐 쓰기 → 결정 칸, 저장·고치기 취소 → 초안 결정 문장으로 옮긴다.
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const focusAfter = useRef<"edit" | "read" | null>(null);
-  const openEdit = () => { focusAfter.current = "edit"; setEditing(true); };
-  const openWrite = () => { focusAfter.current = "edit"; setWriteOpen(true); };
+  // 다시 쓰기 시작하면 앞선 성공 줄("저장했습니다.")은 지운다(닫기 버튼이 없는 한 줄이라 여기서 지운다).
+  const openEdit = () => { focusAfter.current = "edit"; setNotice(null); setEditing(true); };
+  const openWrite = () => { focusAfter.current = "edit"; setNotice(null); setWriteOpen(true); };
   const cancelEdit = () => { focusAfter.current = "read"; setForm(base); setRemoteChanged(false); setEditing(false); };
   useEffect(() => {
     const want = focusAfter.current;
