@@ -375,14 +375,14 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   const [labelY, statementY, runY] = [await yOf(page.getByText("AI 초안 · 아직 확정 아님", { exact: true })), await yOf(draftStatement), await yOf(page.getByText(/^결정 초안 완료/).first())];
   expect(labelY, "초안 표시가 결정 문장 위").toBeLessThan(statementY);
   expect(runY, "끝난 실행 줄이 결정 문장 아래").toBeGreaterThan(statementY);
-  // 다른 탭에서 안내로 결정 탭에 오면 대상(결정 카드)이 화면보다 길어 위끝을 띠 아래에 맞추므로 "판 1 승인"이 화면 안에 들어온다
+  // 다른 탭에서 안내로 결정 탭에 오면 대상(결정 카드)이 화면보다 길어 위끝을 띠 아래에 맞추므로 "이 결정 승인"이 화면 안에 들어온다
   // (대상 전부가 이미 화면 안일 때만 스크롤하지 않는다). 확인용으로 들른 것이라 클릭 수에 넣지 않는다.
   await page.getByRole("tab", { name: /^브리프/ }).click();
   await guide(page).getByRole("button", { name: "결정 탭으로 가기" }).click();
-  await expect(page.getByRole("button", { name: "판 1 승인" })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "이 결정 승인", exact: true })).toBeInViewport();
   await click(guide(page).getByRole("button", { name: "바로 가기" }));
-  await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
-  await click(page.getByRole("button", { name: "판 1 승인" }));
+  await expect(page.getByRole("button", { name: "이 결정 승인", exact: true })).toBeFocused();
+  await click(page.getByRole("button", { name: "이 결정 승인", exact: true }));
   await click(page.locator("dialog[open]").getByRole("button", { name: "승인", exact: true }));
   const done = page.getByRole("region", { name: "체험을 마쳤습니다" });
   await expect(done).toBeVisible({ timeout: 20_000 });
@@ -619,7 +619,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   await go(page.getByRole("button", { name: "AI 초안 받기" }), "AI 초안 받기");
   await expect(page.getByText("AI 초안 · 아직 확정 아님", { exact: true })).toBeVisible({ timeout: 20_000 });
   await go(guide(page).getByRole("button", { name: "바로 가기" }), "5/5 바로 가기");
-  await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "이 결정 승인", exact: true })).toBeFocused();
   await press("Enter");
   await go(page.locator("dialog[open]").getByRole("button", { name: "승인", exact: true }), "승인 확인");
   const done = page.getByRole("region", { name: "체험을 마쳤습니다" });
@@ -728,8 +728,8 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   await page.goto(`${demo.link}?tab=decisions`);
   await expectLeadHigh("decisions", "5/5 결정");
   await guide(page).getByRole("button", { name: "바로 가기" }).click();
-  await expect(page.getByRole("button", { name: "판 1 승인" })).toBeFocused();
-  await inView(page.getByRole("button", { name: "판 1 승인" }), "5/5 승인");
+  await expect(page.getByRole("button", { name: "이 결정 승인", exact: true })).toBeFocused();
+  await inView(page.getByRole("button", { name: "이 결정 승인", exact: true }), "5/5 승인");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "390 가로 넘침 없음").toBe(true);
 
   // 마친 뒤: 개요 탭 머리 문장(완료 띠 아래)도 같은 기준. 판례·판례집 띠에도 "합성 예시"가 보인다(설명을 숨기지 않는다).

@@ -222,7 +222,10 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
   await test.step("디자인은 '내 링크 새로 받기'로 링크를 바꾼다. 옛 링크는 열리지 않는다", async () => {
     const page = design.page;
     const notice = page.getByRole("region", { name: "내 링크 안내" });
-    await expect(notice.getByText("이 링크는 회의를 연 사람도 받은 링크입니다.", { exact: false })).toBeVisible();
+    await expect(notice.getByText("이 링크는 여는 사람도 갖고 있습니다.", { exact: false })).toBeVisible();
+    // 자리: 개요 큰 문장(지금 상태) 아래. 처음 읽는 것은 큰 문장이다.
+    const leadBox = (await page.locator("#overview-todos").getByRole("heading", { level: 2 }).boundingBox())!;
+    expect((await notice.boundingBox())!.y, "내 링크 안내는 큰 문장 아래").toBeGreaterThan(leadBox.y + leadBox.height);
     const before = page.url();
     await notice.getByRole("button", { name: "내 링크 새로 받기" }).click();
     await page.waitForURL((u) => u.toString() !== before && /\/p\/[^/?]+/.test(u.pathname));
@@ -507,13 +510,18 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     // 저장된 AI 초안은 문서처럼 읽어 보인다: "AI 초안 · 아직 확정 아님"과 초안 문장, 그 아래 승인 주 버튼.
     await expect(card.getByText("AI 초안 · 아직 확정 아님", { exact: true })).toBeVisible();
     await expect(card.getByRole("heading", { level: 4, name: /\[고정 응답\]/ })).toBeVisible();
-    const approve = card.getByRole("button", { name: /^판 \d+ 승인$/ });
+    const approve = card.getByRole("button", { name: "이 결정 승인", exact: true });
     await expect(approve).toBeDisabled();
     await expect(card.getByRole("list", { name: "승인할 수 없는 이유" })).toContainText("열린 이의가 1개 있습니다");
 
     // 결정권자 없는 안건은 결정을 쓸 수 없다.
     const unowned = pm.page.locator("article").filter({ has: pm.page.getByRole("heading", { level: 3, name: AGENDA_UNOWNED, exact: true }) });
     await expect(unowned.getByText("결정을 쓸 수 없습니다")).toBeVisible();
+    // 머리 맥락 줄: 결정권자는 "이름(역할)" 한 꼴, 되돌림이 미정("모름")이면 쓰지 않는다(ui-rules 5절)
+    await expect(card.getByText("결정권자 하늘(PM) · 나", { exact: true })).toBeVisible();
+    await expect(card.getByText("되돌리기 쉬움", { exact: true })).toBeVisible();
+    await expect(unowned.getByText("결정 · 안건 2", { exact: true })).toBeVisible();
+    await expect(unowned.getByText("모름")).toHaveCount(0);
   });
 
   await test.step("이의를 건 사람이 해결한다", async () => {
@@ -547,9 +555,12 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(card.getByRole("list", { name: "결정 경로" })).toContainText("AI 초안 → 본인 수정");
     await expect(card.getByRole("heading", { level: 4, name: /진행 표시는 10초까지 보인다\.$/ })).toBeVisible();
 
-    const approve = card.getByRole("button", { name: /^판 \d+ 승인$/ });
+    const approve = card.getByRole("button", { name: "이 결정 승인", exact: true });
     await expect(approve).toBeEnabled();
     await approve.click();
+    // 버튼은 "이 결정 승인", 어느 판을 승인하는지는 확인 창이 말하고 승인 기록(결정 경로)에 그대로 남는다.
+    await expect(dialog(pm.page).getByRole("heading", { name: "이 결정을 승인할까요?" })).toBeVisible();
+    const revision = (await dialog(pm.page).getByText(/저장된 판 \d+의 내용으로/).textContent())!.match(/판 (\d+)/)![1];
     await dialog(pm.page).getByRole("button", { name: "승인", exact: true }).click();
     // 승인 직후: 승인 표시 한 줄이 "승인했습니다 · BM-xxxx"로 알린다(role="status", 완료 줄을 따로 두지 않는다).
     const done = card.getByRole("status").filter({ hasText: "승인했습니다" });
@@ -562,6 +573,12 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     // 다시 열면 같은 자리는 상태 표시 "승인됨 · BM-xxxx"
     await pm.page.reload();
     await expect(card.getByText(`승인됨 · ${code}`)).toBeVisible();
+    await expect(card.getByRole("list", { name: "결정 경로" }), "승인 기록에 확인 창이 말한 판").toContainText(`판 ${revision}`);
+    // 남은 안건은 결정권자가 없다: 탭 머리는 "승인을 기다린다"가 아니라 "결정권자를 정하지 않은 안건이 있습니다"(여는 사람·참석자 모두)
+    const noOwner = "결정권자를 정하지 않은 안건이 있습니다";
+    await expect(pm.page.locator("#decisions-lead").getByRole("heading", { level: 2 })).toHaveText(noOwner);
+    await backend.page.goto(`${urls.get(backend)}?tab=decisions`);
+    await expect(backend.page.locator("#decisions-lead").getByRole("heading", { level: 2 })).toHaveText(noOwner);
   });
 
   await test.step("/casebook에 BM-0001, 상세와 Markdown 내보내기", async () => {

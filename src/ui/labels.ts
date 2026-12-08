@@ -531,6 +531,17 @@ export const DECISION_TEXT = {
   statementMore: "더 보기",
   statementLess: "접기",
   statementToggle: (label: string, open: boolean) => `${label} ${open ? "접기" : "더 보기"}`,
+  /** 결정 탭 머리 큰 문장(decisions/model.ts decisionsLead): 누가 무엇을 할 차례인지 */
+  lead: {
+    "all-decided": "모든 안건을 결정했습니다",
+    mine: "내가 승인할 결정이 남았습니다",
+    "waiting-owner": "결정권자의 승인을 기다리는 안건이 있습니다",
+    "no-owner": "결정권자를 정하지 않은 안건이 있습니다",
+  } as const,
+  /** 승인 주 버튼: 버튼은 "이 결정", 어느 판인지는 확인 창 설명과 결정 경로("확정 … 승인 · 시각 · 판 n")에 남는다 */
+  approve: "이 결정 승인",
+  approveConfirmTitle: "이 결정을 승인할까요?",
+  approveConfirmBody: (revision: number) => `저장된 판 ${revision}의 내용으로 판례가 만들어집니다. 판례는 고칠 수 없고, 바꾸려면 새 결정으로 대체해야 합니다.`,
   /** 결정 탭 머리의 다음 행동(좁은 화면에서도 첫 화면에): 내가 결정권자인 안건으로 */
   leadReview: "초안 읽고 승인하기",
   leadWrite: "결정 쓰러 가기",

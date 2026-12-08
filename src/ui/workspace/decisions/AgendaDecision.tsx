@@ -104,7 +104,7 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
             items={[
               DECISION_TEXT.cardEyebrow(label),
               ownerPresent ? `결정권자 ${people.short(agenda.ownerId)}${isOwner ? " · 나" : ""}` : null,
-              REVERSIBILITY_LABEL[agenda.reversibility],
+              agenda.reversibility === "unknown" ? null : REVERSIBILITY_LABEL[agenda.reversibility],
               decisions.length > 1 ? `결정 ${decisions.length}건 · 승인 ${approvedCount}건${draftCount > 0 ? ` · 작성 중 ${draftCount}건` : ""}` : null,
               decisions.length > 0 && left.length > 0 ? `아직 결정에 연결되지 않은 내용 결정 항목 ${left.length}개` : null,
             ]}
