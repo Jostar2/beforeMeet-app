@@ -51,7 +51,7 @@
 .agenda h4 { font-size: var(--text-md); font-weight: 600; line-height: 1.5; }
 .agenda p { margin-top: 8px; white-space: pre-wrap; }
 .evidence { margin-top: 8px; }
-.evidence blockquote { margin: 8px 0; padding: 0 0 0 12px; border-left: 2px solid var(--line-hover); color: var(--muted); font-size: var(--text-body); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.evidence blockquote { margin: 8px 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--nested-bg, var(--sunken)); color: var(--muted); font-size: var(--text-body); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .evidence cite { display: block; font-size: var(--text-meta); font-style: normal; margin-bottom: 4px; }
 .questions { padding-top: 20px; border-top: 1px solid var(--line-subtle); }
 .questions strong { font-size: var(--text-body); font-weight: 600; }

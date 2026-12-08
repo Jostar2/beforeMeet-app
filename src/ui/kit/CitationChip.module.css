@@ -14,7 +14,7 @@
 .missing { color: var(--muted); cursor: default; }
 .panel {
   display: grid; gap: 4px; width: min(100%, 560px); margin: 4px 0 0; padding: 2px 0 2px 12px;
-  border-left: 2px solid var(--line); color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body);
+  padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--nested-bg, var(--sunken)); color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body);
 }
 .quote { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }

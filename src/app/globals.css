@@ -204,8 +204,16 @@ svg { display: block; flex-shrink: 0; }
 
 :target { scroll-margin-top: 80px; }
 @media (max-width: 767px) { input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; } }
-/* 540px 이하에는 아래 고정 주 버튼이 있다(E4 5차 3-3): 포커스·건너뛰기로 스크롤할 때 대상이 그 줄 뒤에 가리지 않게 아래 여백을 둔다. */
-@media (max-width: 540px) { html { scroll-padding-bottom: 96px; } }
+/* 540px 이하에서 아래 고정 주 버튼(E4 5차 3-3, ui-rules 14절)이 있는 화면만: 포커스로 스크롤할 때 대상이 그 줄 뒤에 가리지 않게 아래 여백을 둔다.
+   고정 줄이 없는 화면의 스크롤 정렬은 바꾸지 않는다. 화면 모듈의 클래스는 "<파일>-module__<해시>__<이름>" 꼴이라 이름으로 찾는다. */
+@media (max-width: 540px) {
+  html:has(
+    [class*="Stance-module__"][class*="__submitBar"] > div > button[class*="__primary"],
+    [class*="cases-module__"][class*="__actions"] > button[class*="__primary"],
+    form[id="triage-accept"],
+    [class*="decisions-module__"][class*="__approve"] > [class*="__actionsRow"] > button[class*="__primary"]:not(:disabled)
+  ) { scroll-padding-bottom: 96px; }
+}
 
 /* 역할 톤(ui-rules 10절 "역할 톤과 역할 카드", 2026-12-07). 참석자 순서대로 1~6을 배정하고 7명째부터 되풀이한다(src/ui/role.ts roleTone).
    붉은·코랄 계열은 쓰지 않는다(코랄은 주 행동·"갈림" 전용). 색만으로 구분하지 않는다: 머리글자·역할·이름을 항상 함께 쓴다.

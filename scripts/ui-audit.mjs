@@ -243,6 +243,17 @@ function measurePage(clipH) {
 
   const headings = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].filter(isVis).map((h) => `${h.tagName}:${h.innerText.trim().slice(0, 30)}`);
 
+  // 한쪽 색 막대(ui-rules 14절, E4 5차): 한 변만 2px 이상 보이는 선이고 나머지 세 변은 0인 요소(왼쪽 색 띠 등). 높이 16 이상만 본다(밑줄형 글자 장식 제외).
+  const sideOf = (s, k) => (s[`border${k}Style`] !== "none" && !/rgba\(.*, 0\)$/.test(s[`border${k}Color`]) ? parseFloat(s[`border${k}Width`]) : 0);
+  const oneSideBars = all.filter((el) => {
+    if (!isVis(el)) return false;
+    const r = el.getBoundingClientRect(); if (r.height < 16) return false;
+    const s = getComputedStyle(el);
+    const w = ["Top", "Right", "Bottom", "Left"].map((k) => sideOf(s, k));
+    const thick = w.filter((x) => x >= 2).length, zero = w.filter((x) => x === 0).length;
+    return thick === 1 && zero === 3 && (w[1] >= 2 || w[3] >= 2);
+  }).map((el) => `${chainOf(el)} "${(el.innerText || "").trim().slice(0, 20)}"`);
+
   // 움직임(ui-rules 6절 "움직임"): 가만히 있을 때 도는 무한 반복 애니메이션. 로딩 표시(spinner 부품, aria-busy 안)만 예외.
   const isLoading = (el) => !!el && (!!el.closest('[aria-busy="true"]') || mods(el).some((m) => /\.spinner$/.test(m)));
   const infiniteAnimations = document.getAnimations()
@@ -276,7 +287,7 @@ function measurePage(clipH) {
     textTriggersInFold: controls.filter((el) => textTrigger(el) && inFold(el)).length, tabs: tabs.length,
     sameNameButtons: sortMap(dup).filter(([, c]) => c > 1),
     labels: labels.length, labelsInFold: labels.filter(inFold).length, labelTexts: sortMap(labelTexts).slice(0, 12),
-    headings, clipH,
+    headings, clipH, oneSideBars: oneSideBars.slice(0, 8), oneSideBarCount: oneSideBars.length,
     infiniteAnimations: infiniteAnimations.slice(0, 8), infiniteAnimationCount: infiniteAnimations.length,
     hoverMotion: [...new Set(hoverMotion)].slice(0, 8), hoverMotionCount: new Set(hoverMotion).size,
   };
@@ -300,6 +311,7 @@ function check(name, w, m) {
   if (wt.length > RULES.maxWeightKinds) fails.push({ rule: "굵기 종류", detail: `${wt.length}종 > ${RULES.maxWeightKinds}` });
   if (m.infiniteAnimationCount > 0) fails.push({ rule: "무한 반복 움직임", detail: `가만히 있을 때 도는 애니메이션 ${m.infiniteAnimationCount}개(로딩 표시 제외)`, samples: m.infiniteAnimations.slice(0, 4) });
   if (m.hoverMotionCount > 0) fails.push({ rule: "hover 움직임", detail: `hover에서 transform·그림자를 바꾸는 규칙 ${m.hoverMotionCount}개`, samples: m.hoverMotion.slice(0, 4) });
+  if (m.oneSideBarCount > 0) fails.push({ rule: "한쪽 색 막대", detail: `한 변만 2px 이상인 세로 막대 ${m.oneSideBarCount}개`, samples: m.oneSideBars.slice(0, 4) });
   if (m.maxBoxDepth > RULES.maxBoxDepth) fails.push({ rule: "상자 중첩", detail: `깊이 ${m.maxBoxDepth} > ${RULES.maxBoxDepth}: ${m.deepestChain}`, samples: m.nestedChains.slice(0, 4) });
   if (w === 1280) {
     if (m.labelsInFold > RULES.labelsInFold) fails.push({ rule: "첫 화면 Label", detail: `${m.labelsInFold} > ${RULES.labelsInFold}` });

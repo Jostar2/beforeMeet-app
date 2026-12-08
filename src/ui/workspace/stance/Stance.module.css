@@ -7,7 +7,7 @@
 .aside { min-width: 0; padding-top: var(--space-4); border-top: 1px solid var(--line); }
 @media (min-width: 1200px) {
   .layout { grid-template-columns: minmax(0, 1fr) 280px; gap: var(--space-6); }
-  .aside { position: sticky; top: calc(var(--sticky-top, 0px) + var(--space-4)); padding: 0 0 0 var(--space-5); border-top: 0; border-left: 1px solid var(--line); }
+  .aside { position: sticky; top: calc(var(--sticky-top, 0px) + var(--space-4)); padding: 0 0 0 var(--space-5); border-top: 0; }
 }
 .asideNote { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 
@@ -92,7 +92,7 @@
 .evWhere { display: block; font-family: var(--font-mono); font-size: var(--text-meta); line-height: var(--lh-meta); color: var(--muted); }
 .evCut { display: block; font-size: var(--text-meta); line-height: var(--lh-meta); color: var(--attention-text); }
 .evQuote {
-  margin: 2px 0 0; padding: var(--space-1) var(--space-2); border-left: 2px solid var(--line-strong); background: var(--surface);
+  margin: 2px 0 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface);
   white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow-y: auto;
 }
 
@@ -109,7 +109,7 @@
 .preview li { display: grid; gap: 1px; }
 .previewMeta { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .previewText { white-space: pre-wrap; overflow-wrap: anywhere; }
-.quoteBox { margin: 0; padding: var(--space-2) var(--space-3); border-left: 2px solid var(--line-strong); white-space: pre-wrap; overflow-wrap: anywhere; }.privateHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); min-width: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+.quoteBox { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--nested-bg, var(--sunken)); white-space: pre-wrap; overflow-wrap: anywhere; }.privateHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); min-width: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
 .privateHead .lockMark { margin-left: 0; }
 .sentenceOpen { font-weight: var(--weight-regular); white-space: pre-wrap; }
 .oneLine { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }

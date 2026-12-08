@@ -642,7 +642,8 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   const demo = await seedDemo(request, "start");
   const advance = (from: DemoStage, to: DemoStage) => advanceDemo(request, demo.token, from, to);
   // 390 첫 화면(ui-rules 13·14절, E4 5차 새 기준): 막 연 화면(스크롤 0)에서 탭 머리 큰 문장 전체가 체험 띠 아래·화면 안에 있고,
-  // 주 버튼(코랄 채움) 하나 이상이 화면 안에 보인다(안내의 탭 이동 주 버튼, 탭 머리 다음 행동, 아래 고정 주 버튼 중 하나).
+  // 다음 행동 버튼이 화면 안에 다 보인다: 코랄 주 버튼(안내의 탭 이동 주 버튼, 탭 머리 다음 행동, 아래 고정 주 버튼) 또는
+  // 그 화면의 다음 행동을 들고 있는 체험 안내의 버튼(같은 탭 아래로 가는 "바로 가기"는 13절에 따라 보조 버튼이다).
   // 14px 기준의 옛 좌표(띠 아래끝 → 문장 위끝 301px 이하)는 지시서 4절 3항에 따라 이 기준으로 바꿨다.
   const expectLeadHigh = async (tab: string, label: string) => {
     const lead = page.locator(`#ws-panel-${tab} h2`).first();
@@ -650,7 +651,8 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
     const fold = await lead.evaluate((el) => {
       const band = document.querySelector('[role="note"][aria-label="체험 모드"]')!.getBoundingClientRect().bottom;
       const r = el.getBoundingClientRect();
-      const primaries = [...document.querySelectorAll<HTMLElement>('main button[class*="__primary"], main a[class*="__primary"]')]
+      const guideButtons = [...document.querySelectorAll<HTMLElement>('section[aria-label="체험 안내"] button')];
+      const primaries = [...document.querySelectorAll<HTMLElement>('main button[class*="__primary"], main a[class*="__primary"]'), ...guideButtons]
         .map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
       return {
         top: Math.round(r.top + window.scrollY - band), bottom: Math.round(r.bottom + window.scrollY), vh: window.innerHeight,
@@ -659,7 +661,7 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
     });
     expect(fold.top, `${label}: 탭 머리 문장이 체험 띠 아래(${fold.top}px)`).toBeGreaterThanOrEqual(0);
     expect(fold.bottom, `${label}: 탭 머리 문장 아래끝 ${fold.bottom} ≤ 첫 화면 ${fold.vh}`).toBeLessThanOrEqual(fold.vh);
-    expect(fold.primaryInView, `${label}: 첫 화면에 주 버튼`).toBe(true);
+    expect(fold.primaryInView, `${label}: 첫 화면에 다음 행동 버튼(주 버튼 또는 체험 안내 버튼)`).toBe(true);
   };
 
   // 1/5 내 입장: 바로 가기 → 제출 버튼

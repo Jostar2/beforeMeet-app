@@ -29,8 +29,9 @@
 .workflowHeading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .workflowHeading h2 { font-size: var(--text-section); letter-spacing: var(--tracking-title); }
 .steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0; padding: 0; margin: 0; list-style: none; }
-.steps li { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 0 24px; border-left: 1px solid var(--line-subtle); }
-.steps li:first-child { padding-left: 0; border-left: 0; }
+/* 세 단계는 열 사이 선 없이 여백으로 나눈다(E4 5차) */
+.steps li { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 0 24px; }
+.steps li:first-child { padding-left: 0; }
 .steps li:last-child { padding-right: 0; }
 .stepTop { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 14px; color: var(--ink); }
 .stepTop > span { color: var(--muted); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
@@ -92,7 +93,7 @@
   .joinSection.joinSection { grid-template-columns: minmax(0,1fr); }
   .steps { grid-template-columns: minmax(0,1fr); gap: 20px; }
   .steps li, .steps li:first-child, .steps li:last-child { padding: 0 0 0 42px; border: 0; }
-  .steps li + li, .steps li + li:last-child { padding-top: 20px; border-top: 1px solid var(--line-subtle); }
+  .steps li + li, .steps li + li:last-child { padding-top: 20px; }
   .stepTop { position: absolute; width: 24px; left: 0; top: 0; flex-direction: column; gap: 8px; }
   .steps li + li .stepTop { top: 20px; }
   .steps p br { display: none; }

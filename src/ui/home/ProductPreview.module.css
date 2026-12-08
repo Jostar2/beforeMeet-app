@@ -1,5 +1,5 @@
 /* 첫 방문 홈의 제품 미리보기. 소개 면(.welcome) 오른쪽의 들어간 바탕(모서리 없음) 위에 공개 전 흰 카드 한 장과 공개 뒤 역할 카드 줄(1px 테두리, 그림자 없음). */
-.preview { display: grid; align-content: center; gap: var(--space-3); min-width: 0; margin: 0; padding: var(--space-6); background: var(--sunken); border-left: 1px solid var(--line-subtle); }
+.preview { display: grid; align-content: center; gap: var(--space-3); min-width: 0; margin: 0; padding: var(--space-6); background: var(--sunken); }
 .caption { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .caption strong { color: var(--ink); font-weight: var(--weight-strong); }
 .card { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-4); background: var(--surface); border: 0; --nested-bg: var(--sunken); border-radius: var(--radius-control); }
@@ -21,7 +21,7 @@
 .previewCard.previewCard { gap: var(--space-2); padding: var(--space-4); }
 .splitCard.splitCard { border: 1px solid var(--accent-line); padding: calc(var(--space-4) - 1px); }
 @media (max-width: 700px) {
-  .preview { padding: var(--space-5); border-left: 0; border-top: 1px solid var(--line-subtle); }
+  .preview { padding: var(--space-5); }
 }
 @media (max-width: 560px) {
   .preview { padding: var(--space-4); }
