@@ -4,7 +4,7 @@
 import { useId, useState, type FormEvent } from "react";
 import type { StanceCard } from "@/domain/types";
 import type { TabProps } from "../types";
-import { CARD_KIND_LABEL, PARAPHRASE_STATUS_LABEL } from "../../labels";
+import { CARD_KIND_LABEL, PARAPHRASE_STATUS_LABEL, STANCE_CARD_TEXT } from "../../labels";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
 import { EmptyState } from "../../kit/EmptyState";
@@ -20,9 +20,20 @@ import styles from "./Stance.module.css";
 import { isSynthetic } from "../../demo/model";
 import { SyntheticMark } from "../../demo/SyntheticMark";
 
-export function OthersCards({ view, send, expandSignal }: Pick<TabProps, "view" | "send"> & {
-  /** 값이 바뀌면 역할별 묶음을 모두 펼친다(방금 제출했을 때). */
+/** 역할 카드 줄이 한 열(줄 폭 420px 미만)인지. 그때 줄은 사람마다 앞 1장만 보인다(Stance.module.css 컨테이너 규칙과 같은 폭). */
+const NARROW_ROW = 420;
+
+/** 제출을 누른 그 순간(이벤트 처리 안)에 잰다: 역할 카드 줄이 한 열이면 제출 직후 사람별 목록을 펼친다. */
+export function roleRowIsNarrow(): boolean {
+  const row = document.querySelector<HTMLElement>(`#stance-roles [aria-label="${STANCE_CARD_TEXT.row}"]`);
+  return !!row && row.getBoundingClientRect().width < NARROW_ROW;
+}
+
+export function OthersCards({ view, send, expandSignal, expand }: Pick<TabProps, "view" | "send"> & {
+  /** 값이 바뀌면(방금 제출) expand일 때 사람별 묶음을 모두 펼친다. */
   expandSignal: number;
+  /** 제출한 순간 역할 카드 줄이 한 열이었는지(roleRowIsNarrow) */
+  expand: boolean;
 }) {
   const others = view.participants.filter((p) => p.id !== view.me.participantId);
   const people = others
@@ -30,16 +41,18 @@ export function OthersCards({ view, send, expandSignal }: Pick<TabProps, "view" 
     .filter((x) => x.cards.length > 0);
 
   const [picked, setPicked] = useState<string | null>(null);
-  // 기본은 접힘. 방금 제출했으면(expandSignal > 0으로 바뀜) 모두 펼친다. 하나씩 연 것·닫은 것은 openMap이 이긴다.
+  // 사람별 묶음은 기본 접힘. 방금 제출했을 때(E4 4차): 넓은 줄은 역할 카드가 사람마다 앞 2장을 보이고 "외 n장은 아래"가 이 목록을
+  // 가리키므로 접힌 채(펼치면 같은 문장이 두 번). 좁은 줄(한 열)은 앞 1장만 보여 이 목록이 나머지를 보는 곳이라 모두 펼친다(검토 M1).
+  // 줄 폭은 제출을 누른 순간 잰다(StanceTab). 하나씩 연 것·닫은 것은 openMap이 이긴다. 포커스·스크롤은 탭 머리(StanceTab)가 맡는다.
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
   const [allOpen, setAllOpen] = useState(false);
+  // 0에서 시작한다: 이 섹션은 제출이 그려진 그 커밋에 처음 붙으므로(제출 전에는 없다) 붙을 때 이미 바뀐 신호도 센다.
   const [seenSignal, setSeenSignal] = useState(0);
   if (seenSignal !== expandSignal) {
     setSeenSignal(expandSignal);
-    setAllOpen(true);
+    setAllOpen(expand);
     setOpenMap({});
   }
-  // 제출 직후 포커스·스크롤은 탭 머리(역할 카드 줄, StanceTab)가 맡는다. 이 섹션은 펼치기만 한다.
   return (
     <section id="stance-others" tabIndex={-1} className={styles.section} aria-labelledby="stance-others-title">
       <div className={styles.sectionHead}>

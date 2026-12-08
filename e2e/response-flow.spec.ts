@@ -77,7 +77,8 @@ test("두 안건의 답변을 확인 후 각각 제출하고 준비를 마친다
   await second.getByLabel("현재 생각").fill("다국어는 다음 배포에서 진행합니다.");
   await second.getByRole("button", { name: "이 답변 제출" }).click();
   await confirm.getByRole("button", { name: "확인하고 제출" }).click();
-  await expect(page.getByText("준비를 마쳤습니다", { exact: true })).toBeVisible();
+  // 낸 뒤 탭 머리(#stance-share)의 큰 문장은 낸 상태 셋 중 하나("준비를 마쳤습니다" 줄은 E4 4차에 뺐다)
+  await expect(page.locator("#stance-share").getByRole("heading", { level: 2 })).toHaveText(/^(모두 냈습니다|낸 사람의 입장이 보입니다|아직 나만 냈습니다)/);
   await expect(first.getByRole("button", { name: /결제를 포함/ })).toBeVisible();
   await expect(second.getByRole("button", { name: /다국어를 포함/ })).toBeVisible();
   const completed = await getView(request, token);

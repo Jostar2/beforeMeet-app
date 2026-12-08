@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, Download } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import type { FrameHint, PrecedentDetail } from "@/domain/view-types";
+import type { PrecedentDetail } from "@/domain/view-types";
 import { getPrecedent, getPrecedentMarkdown, isApiError } from "../api";
 import { casebookPath, formatDate, formatDateTime, personShort } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
@@ -46,16 +46,12 @@ type Load =
  * 판례 상세. 셸(AppShell)까지 여기서 그린다: 체험 링크로 연 판례면 맨 위에 체험 띠를 둔다.
  * 판례는 토큰마다 보이는 범위가 달라서(체험 판례는 그 체험 토큰으로만) 404면 저장된 다음 링크로 다시 묻는다.
  */
-export function PrecedentScreen({ code, frame }: { code: string; frame?: FrameHint }) {
+export function PrecedentScreen({ code }: { code: string }) {
   const links = useSavedLinks();
-  // 체험 띠의 보관 기한. 첫 그림은 서버가 마지막으로 연 회의 링크로 정한 값(frame), 판례를 받은 뒤에는 그 판례를 연 링크의 값.
-  const [demoUntil, setDemoUntil] = useState<{ expiresAt: string | null } | null>(frame?.demo ? { expiresAt: frame.demo.expiresAt } : null);
+  const [demoLink, setDemoLink] = useState<SavedLink | null>(null);
   return (
-    <AppShell testMode={frame?.testMode} demoBanner={demoUntil ? <DemoBanner expiresAt={demoUntil.expiresAt} title={DEMO_TEXT.precedentBannerTitle} detail={DEMO_TEXT.precedentBannerDetail} /> : null}>
-      <PrecedentBody code={code} links={links} onToken={(token) => {
-        const link = links.find((l) => l.token === token && !!l.demoExpiresAt);
-        setDemoUntil(link ? { expiresAt: link.demoExpiresAt ?? null } : null);
-      }} />
+    <AppShell demoBanner={demoLink ? <DemoBanner expiresAt={demoLink.demoExpiresAt ?? null} title={DEMO_TEXT.precedentBannerTitle} detail={DEMO_TEXT.precedentBannerDetail} /> : null}>
+      <PrecedentBody code={code} links={links} onToken={(token) => setDemoLink(links.find((l) => l.token === token && !!l.demoExpiresAt) ?? null)} />
     </AppShell>
   );
 }

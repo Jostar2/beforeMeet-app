@@ -92,10 +92,12 @@ export const LOCK_TEXT = {
   /** 잠긴 사례 Label의 설명 */
   stateTitle: "답은 공개 전까지 본인만 봅니다",
   /** 남의 답 안내(답할 사례 한 줄) */
-  peerNote: "남의 답은 공개 전까지 비공개입니다.",
+  peerNote: "공개 전에는 여는 사람도 남의 답을 볼 수 없습니다.",
   /** 답을 기다리는 사례 수 한 줄 */
   waiting: (n: number) => `잠긴 사례 ${n}개 · 답을 기다리는 중`,
-  /** 사례 공개 조건(안건마다 한 번, 개요 공개 전 현황에 한 번) */
+  /** 사례 탭이 기다리는 동안 머리 설명(공개 조건 첫 문장. 여는 사람·참석자 모두 사실. E4 4차 검토 M2) */
+  waitCondition: "답할 사람이 모두 내거나 여는 사람이 먼저 공개하면 한꺼번에 열립니다.",
+  /** 사례 공개 조건(개요 공개 전 현황에 한 번. E4 4차에 사례 탭의 안건마다 두던 문단은 뺐다) */
   caseCondition: "답할 사람이 모두 내거나 여는 사람이 먼저 공개하면 한꺼번에 열립니다. 그때까지 안 낸 사람은 미제출로 기록되고, 열리기 전에는 여는 사람도 답을 볼 수 없습니다.",
   /** 개요의 공개 전 현황 */
   overviewTitle: "공개 전 현황",
@@ -149,7 +151,8 @@ export const DEMO_TEXT = {
     { id: "design", name: "하람", roleLabel: "디자인", answer: "결제만 막고 나머지 기능은 쓰게 둔 채 업데이트 배너를 띄운다.", split: false },
     { id: "support", name: "도윤", roleLabel: "고객지원", answer: "업데이트를 강제하지 말고 웹 결제 링크로 안내한다.", split: true },
   ] as const,
-  previewMe: { id: "pm", name: "나", roleLabel: "기획" },
+  // 상태판 이름 줄에 "기획 나"(역할 + 이름 "나")가 한 덩어리로 읽혀서 "기획(나)" 한 낱말로 둔다(E4 4차). 머리글자는 "기".
+  previewMe: { id: "pm", name: "기획(나)", roleLabel: "" },
   /** 저장된 회의 목록 */
   savedTag: "체험",
   savedExpired: "체험 보관 기간이 끝났습니다. 이 링크는 목록에서 지워 주세요.",
@@ -474,6 +477,8 @@ export const CASE_CARD_TEXT = {
   answerToggle: (who: string, open: boolean) => `${who} 답 ${open ? "접기" : "더 보기"}`,
   /** 답 카드 안에서 카드 주인 자신의 입장 카드를 가리키는 인용(역할·이름은 카드 머리에 있어 뺀다. 누르면 펼침. E4 3차) */
   ownCards: (count: number) => `근거 카드 ${count}장`,
+  /** 사례를 연 뒤 성공 알림 한 줄(E4 4차: 열린 사례는 행의 "잠김"과 답할 사람의 탭 머리가 말해 꼬리 문장을 뺐다) */
+  opened: "사례를 열었습니다.",
 } as const;
 
 /**
@@ -481,7 +486,7 @@ export const CASE_CARD_TEXT = {
  * 문장은 실제 상태(내 제출 여부, 모두 냈는지)에 맞춰 고른다.
  */
 export const STANCE_CARD_TEXT = {
-  /** 탭 머리 큰 문장(StageLead). 제출 수는 단계 줄("입장 n/m")이 말한다. 낸 뒤에는 위에 "준비를 마쳤습니다"(done)가 붙는다. */
+  /** 탭 머리 큰 문장(StageLead). 제출 수는 단계 줄("입장 n/m")이 말한다. 낸 뒤의 세 문장이 내가 냈다는 사실을 담아 done 줄은 탭 머리에 두지 않는다(E4 4차). */
   headBefore: "각자 입장을 비공개로 냅니다",
   headMine: "낸 사람의 입장이 보입니다",
   /** 나만 냈을 때(보일 입장이 아직 없다) */
@@ -542,6 +547,8 @@ export const DECISION_TEXT = {
   approve: "이 결정 승인",
   approveConfirmTitle: "이 결정을 승인할까요?",
   approveConfirmBody: (revision: number) => `저장된 판 ${revision}의 내용으로 판례가 만들어집니다. 판례는 고칠 수 없고, 바꾸려면 새 결정으로 대체해야 합니다.`,
+  /** 결정 상태를 바꾼 뒤 성공 한 줄(조사는 낱말마다: "반려로", "미룸으로") */
+  statusDone: { draft: "초안으로 되돌렸습니다.", rejected: "반려로 바꿨습니다.", postponed: "미룸으로 바꿨습니다." } as const,
   /** 결정 탭 머리의 다음 행동(좁은 화면에서도 첫 화면에): 내가 결정권자인 안건으로 */
   leadReview: "초안 읽고 승인하기",
   leadWrite: "결정 쓰러 가기",
