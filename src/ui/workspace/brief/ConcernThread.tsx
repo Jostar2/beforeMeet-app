@@ -91,7 +91,8 @@ export function ConcernThread({ concerns, target, meId, canDismiss, people, send
     setText("");
     setOpen(false);
     const id = (ok.result as { concernId?: string } | null | undefined)?.concernId;
-    if (id) focusAfter(id);
+    // 결정 이의는 결정 탭이 그 결정의 이의 영역으로 옮긴다(DecisionsTab, 걸기·해결·기각 모두 같은 자리). 여기서 먼저 옮기면 그 규칙을 막는다.
+    if (id && target.type !== "decision") focusAfter(id);
   }
 
   const showHead = !!lead || openOnes.length > 0 || !raiseBlocked;
