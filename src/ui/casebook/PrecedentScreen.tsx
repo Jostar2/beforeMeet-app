@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, Download } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import type { PrecedentDetail } from "@/domain/view-types";
+import type { FrameHint, PrecedentDetail } from "@/domain/view-types";
 import { getPrecedent, getPrecedentMarkdown, isApiError } from "../api";
 import { casebookPath, formatDate, formatDateTime, personShort } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
@@ -46,12 +46,16 @@ type Load =
  * 판례 상세. 셸(AppShell)까지 여기서 그린다: 체험 링크로 연 판례면 맨 위에 체험 띠를 둔다.
  * 판례는 토큰마다 보이는 범위가 달라서(체험 판례는 그 체험 토큰으로만) 404면 저장된 다음 링크로 다시 묻는다.
  */
-export function PrecedentScreen({ code }: { code: string }) {
+export function PrecedentScreen({ code, frame }: { code: string; frame?: FrameHint }) {
   const links = useSavedLinks();
-  const [demoLink, setDemoLink] = useState<SavedLink | null>(null);
+  // 체험 띠의 보관 기한. 첫 그림은 서버가 마지막으로 연 회의 링크로 정한 값(frame), 판례를 받은 뒤에는 그 판례를 연 링크의 값.
+  const [demoUntil, setDemoUntil] = useState<{ expiresAt: string | null } | null>(frame?.demo ? { expiresAt: frame.demo.expiresAt } : null);
   return (
-    <AppShell demoBanner={demoLink ? <DemoBanner expiresAt={demoLink.demoExpiresAt ?? null} title={DEMO_TEXT.precedentBannerTitle} detail={DEMO_TEXT.precedentBannerDetail} /> : null}>
-      <PrecedentBody code={code} links={links} onToken={(token) => setDemoLink(links.find((l) => l.token === token && !!l.demoExpiresAt) ?? null)} />
+    <AppShell testMode={frame?.testMode} demoBanner={demoUntil ? <DemoBanner expiresAt={demoUntil.expiresAt} title={DEMO_TEXT.precedentBannerTitle} detail={DEMO_TEXT.precedentBannerDetail} /> : null}>
+      <PrecedentBody code={code} links={links} onToken={(token) => {
+        const link = links.find((l) => l.token === token && !!l.demoExpiresAt);
+        setDemoUntil(link ? { expiresAt: link.demoExpiresAt ?? null } : null);
+      }} />
     </AppShell>
   );
 }
@@ -80,12 +84,14 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
   }, [hydrated, hasLinks, links, code, retry]);
 
   const back = <Link href={casebookPath()} className={styles.back}><ArrowLeft size={16} aria-hidden="true" />판례집으로</Link>;
+  // 받기 전·실패 머리도 받은 뒤 머리와 같은 눈썹 줄(판례집으로 / 코드)이다. 판례를 받은 뒤 제목이 내려가지 않게.
+  const header = <PageHeader className={styles.header} title={code} eyebrow={<>{back} / <span className={styles.mono}>{code}</span></>} />;
 
-  if (!hydrated) return <PageHeader title={code} eyebrow="판례" />;
+  if (!hydrated) return header;
   if (!hasLinks) {
     return (
       <>
-        <PageHeader title={code} eyebrow="판례" />
+        {header}
         <EmptyState message="회의 링크가 있어야 판례집을 볼 수 있습니다. 받은 개인 링크로 회의를 한 번 열면 이 브라우저에 저장됩니다." action={<Link href="/" className={secondaryLink}>내 회의로</Link>} />
       </>
     );
@@ -93,7 +99,7 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
   if (load.state === "loading") {
     return (
       <>
-        <PageHeader title={code} eyebrow="판례" />
+        {header}
         <Skeleton shape="doc" label="판례를 불러오는 중입니다." />
       </>
     );
@@ -102,7 +108,7 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
     // 찾지 못함·링크 없음은 다시 불러와도 같다(다시 시도 없이 판례집으로). 그 밖의 실패만 다시 불러오기.
     return (
       <>
-        <PageHeader title={code} eyebrow="판례" />
+        {header}
         <FailureNote
           title={load.kind === "not-found" ? "판례를 찾지 못했습니다" : load.kind === "no-link" ? "판례집을 열 수 있는 링크가 없습니다" : "판례를 불러오지 못했습니다"}
           cause={load.message}

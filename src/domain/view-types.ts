@@ -208,6 +208,16 @@ export interface DemoView {
   expiresAt: IsoTime;
 }
 
+/**
+ * 첫 그림의 틀. 페이지(서버 컴포넌트)가 링크로 정해 화면에 넘긴다: 띠(테스트 모드·체험)가 데이터를 받은 뒤에 붙어
+ * 화면이 띠 높이만큼 밀리지 않게 한다. 토큰·비공개 내용을 담지 않는다.
+ */
+export interface FrameHint {
+  testMode: boolean;
+  /** 링크가 체험 회의면 체험 띠 문장에 쓰는 값(보관 기한, 합성 참석자 수). 아니거나 모르면 null. */
+  demo: { expiresAt: IsoTime; syntheticCount: number } | null;
+}
+
 export interface PrecedentListItem {
   id: Id;
   code: string;

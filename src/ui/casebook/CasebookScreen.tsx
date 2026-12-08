@@ -5,7 +5,7 @@ import Link from "next/link";
 import { BookOpen, Search, Upload, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import type { DivergenceCategory, PrecedentStatus } from "@/domain/types";
-import type { PrecedentListItem } from "@/domain/view-types";
+import type { FrameHint, PrecedentListItem } from "@/domain/view-types";
 import { errorMessage, filterByRole, getCasebook, importPrecedentJson } from "../api";
 import { casebookPath, formatDate } from "../format";
 import { Alert } from "../kit/Alert";
@@ -40,11 +40,12 @@ type Load =
  * 판례집. 셸(AppShell)까지 여기서 그린다: 판례집은 처음 통한 저장 링크의 회의 범위로 보이므로,
  * 그 링크가 체험 회의면 맨 위에 체험 띠를 두고 행마다 "합성 예시"를 붙인다.
  */
-export function CasebookScreen() {
-  const [demoLink, setDemoLink] = useState<SavedLink | null>(null);
+export function CasebookScreen({ frame }: { frame?: FrameHint }) {
+  // 체험 띠의 보관 기한. 첫 그림은 서버가 마지막으로 연 회의 링크로 정한 값(frame), 목록을 받은 뒤에는 처음 통한 링크의 값.
+  const [demoUntil, setDemoUntil] = useState<{ expiresAt: string | null } | null>(frame?.demo ? { expiresAt: frame.demo.expiresAt } : null);
   return (
-    <AppShell demoBanner={demoLink ? <DemoBanner expiresAt={demoLink.demoExpiresAt ?? null} title={DEMO_TEXT.casebookBannerTitle} detail={DEMO_TEXT.casebookBannerDetail} /> : null}>
-      <CasebookBody onDemo={setDemoLink} />
+    <AppShell testMode={frame?.testMode} demoBanner={demoUntil ? <DemoBanner expiresAt={demoUntil.expiresAt} title={DEMO_TEXT.casebookBannerTitle} detail={DEMO_TEXT.casebookBannerDetail} /> : null}>
+      <CasebookBody onDemo={(link) => setDemoUntil(link ? { expiresAt: link.demoExpiresAt ?? null } : null)} />
     </AppShell>
   );
 }
