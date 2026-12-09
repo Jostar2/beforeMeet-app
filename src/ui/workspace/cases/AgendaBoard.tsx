@@ -15,7 +15,7 @@ import { RunStatus } from "../../kit/RunStatus";
 import { cardConfirmedBy } from "../confirm";
 import { latestRun, meetingPath, personShort, runResultParts, runResultSummary } from "../../format";
 import { dismissRun, useRunDismissed } from "../../store";
-import { CARD_KIND_LABEL, CASE_STATUS_LABEL, DEMO_TEXT, REVERSIBILITY_LABEL, LOCK_TEXT, STAGE_LABEL } from "../../labels";
+import { CARD_KIND_LABEL, CASE_STATUS_LABEL, DEMO_TEXT, LOCK_TEXT, STAGE_LABEL } from "../../labels";
 import type { TabProps } from "../types";
 import { CaseRow, type CaseDialog } from "./CaseCard";
 import { CaseEditor } from "./CaseEditor";
@@ -87,9 +87,10 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
   // 끝났다는 낭독은 안건마다 늘 있는 낭독 자리(아래 aria-live)가 한다.
   const folded = (stage: RunStage) => { const r = run(stage); return r && runFoldsIntoHead(r, cases.length) ? r : null; };
   const casesRun = folded("cases");
+  // 재생 실행의 "합성 예시 · 미리 준비한 AI 결과"는 머리 줄에 다시 쓰지 않는다: 맨 위 체험 띠가 "AI 결과는 미리 준비한 예시"라고 화면에 한 번
+  // 말한다(E4 6차 덜어내기). 끝났다는 낭독(아래 announce)에는 그대로 든다. 버린 근거·건너뛴 수(0이 아닐 때)는 사실이라 남긴다.
   const runNote = casesRun ? [
     ...(runs.watched("cases", agenda.id) ? runResultParts(casesRun).extra : []),
-    isReplayedRun(casesRun) ? DEMO_TEXT.replayedRun : null,
   ].filter(Boolean).join(" · ") : "";
   const announce = (["cases", "compare"] as const).map((stage) => {
     const r = folded(stage);
@@ -100,10 +101,10 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
   // 탭 머리 큰 문장과 같은 말이고 버튼도 없으면 안건 아래에 다시 쓰지 않는다(E4 4차: "잠긴 사례 n개 · 답을 기다리는 중"이 28px·14px로 두 번).
   const inline = stepLine && !(stepLine.text === headText && !stepLine.action) ? (actionInHead ? { text: stepLine.text } : stepLine) : null;
 
+  // 메타 줄은 두 항목까지(E4 6차 덜어내기): "안건 n · 결정권자". 되돌림 가능성은 개요 안건 행에 있다.
+  // 안건이 하나라 질문이 목록 상자 머리 줄로 옮겨 가면(inBox) 머리는 "안건 1 · 질문" 한 줄이고 메타 줄을 두지 않는다(결정권자도 개요에).
   const agendaMeta = [
     owner ? `결정권자 ${personShort(owner.name, owner.roleLabel)}` : <span key="owner" className={styles.human}>결정권자 없음</span>,
-    // 되돌림 "모름"은 미정이라 메타에 쓰지 않는다(ui-rules 5절. 개요 안건 행도 같다). "모름"은 안건 편집의 선택지에만 있다.
-    agenda.reversibility === "unknown" ? null : REVERSIBILITY_LABEL[agenda.reversibility],
   ];
   const toolsId = `${agenda.id}-tools`;
   const toolsMenu = org ? <Overflow id={toolsId} label={`안건 ${no} 사례 도구`} items={tools} /> : null;
@@ -168,7 +169,6 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
           <div className={[styles.boxHead, toolsMenu ? styles.boxHeadTools : ""].filter(Boolean).join(" ")}>
             <div className={styles.boxTitle}>
               <h2 id={headingId} className={styles.boxQuestion}><span className={styles.boxNo}>안건 {no} · </span>{agenda.question}</h2>
-              <Meta items={agendaMeta} className={styles.boxMeta} />
             </div>
             <span className={styles.boxSide}><span className={styles.count}>{headSummary}</span>{toolsMenu ? <span className={styles.boxTools}>{toolsMenu}</span> : null}</span>
           </div>

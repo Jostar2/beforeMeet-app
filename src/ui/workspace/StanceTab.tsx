@@ -120,15 +120,10 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
           </header>
         ) : null}
 
-        {!view.me.submitted && !demo ? (
-          <div className={styles.methodChoices} role="group" aria-label="입장 준비 방법">
-            <button type="button" aria-pressed={method === "response"} onClick={() => setMethod("response")}>
-              <PenLine size={18} aria-hidden="true" /><span><strong>직접 작성 · 기본</strong><small>안건별로 답하고 필요하면 참고 자료 첨부</small></span>
-            </button>
-            <button type="button" aria-pressed={method === "artifacts"} onClick={() => setMethod("artifacts")}>
-              <FileText size={18} aria-hidden="true" /><span><strong>자료에서 추출 · 보조</strong><small>긴 문서·코드에서 입장 후보 뽑기</small></span>
-            </button>
-          </div>
+        {/* 자료에서 추출은 보조 도구라 첫 화면에 고르는 상자를 두지 않는다(E4 6차 덜어내기): 직접 작성이 기본이고, 추출은 아래 한 줄 버튼으로 연다.
+            추출 중이면 맨 위에 직접 작성으로 돌아가는 한 줄을 둔다. */}
+        {!view.me.submitted && !demo && method === "artifacts" ? (
+          <div><Button variant="ghost" size="sm" icon={<PenLine size={16} aria-hidden="true" />} onClick={() => setMethod("response")}>{STANCE_CARD_TEXT.backToWrite}</Button></div>
         ) : null}
 
         {hidden && (method === "response" || view.myResponses.length > 0) ? <p className={styles.help}>비공개 영역을 가렸습니다. 가리기 버튼으로 다시 볼 수 있습니다.</p> : null}
@@ -137,11 +132,11 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
             <ResponsePanel view={view} send={send} />
           </div>
         )}
+        {!view.me.submitted && !demo && method === "response" ? (
+          <div><Button variant="ghost" size="sm" icon={<FileText size={16} aria-hidden="true" />} onClick={() => setMethod("artifacts")}>{STANCE_CARD_TEXT.toExtract}</Button></div>
+        ) : null}
         {!view.me.submitted && method === "artifacts" ? (
-          <>
-            {demo ? null : <p className={styles.help}>보조 단계: 긴 문서·코드에서 AI가 입장 후보를 추려 줄 때만 씁니다. 평소에는 직접 작성만으로 충분합니다.</p>}
-            <PrepSteps view={view} token={token} send={send} ex={ex} step={step} onSubmitted={onSubmitted} />
-          </>
+          <PrepSteps view={view} token={token} send={send} ex={ex} step={step} onSubmitted={onSubmitted} />
         ) : null}
 
         {view.me.submitted ? (
@@ -154,8 +149,7 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
       </div>
       <aside className={styles.aside} aria-label="내 준비 현황">
         <div className={styles.preparationAside}>
-          <span className={styles.eyebrow}>내 준비 현황</span>
-          <h3>{view.me.name}<span>{view.me.roleLabel}</span></h3>
+          {/* 이름·역할은 맨 위 역할 카드 줄의 내 카드("나")가 말한다. 이 열은 진행 수와 비공개 안내만(E4 6차 덜어내기). */}
           {legacyComplete ? <div className={styles.completionCount}><strong>제출 완료</strong><span>공유 카드 {view.myCards.filter((c) => c.status === "shared").length}개</span></div>
             : demo && !view.me.submitted ? <div className={styles.completionCount}><strong>{DEMO_TEXT.stanceDraftCount(view.myCards.filter((c) => c.status === "draft").length)}</strong><span>{DEMO_TEXT.stanceDraftCards}</span></div>
             : <div className={styles.completionCount}><strong>{done}</strong><span>/ {view.agenda.length} 안건 제출</span></div>}

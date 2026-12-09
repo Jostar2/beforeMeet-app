@@ -35,6 +35,8 @@ async function createMeeting(page: Page) {
   await expectTestModeBanner(page);
   await page.getByRole("button", { name: "자료 없이 직접 작성", exact: true }).click();
   await page.locator("#title").fill("[합성] 결제 실패 처리 사전 조율");
+  // 목표·비목표·성공 기준은 선택이라 한 접힘 안에 있다(E4 6차 덜어내기). 펼친 뒤 쓴다.
+  await openFold(page, "목표 · 비목표 · 성공 기준");
   await page.locator("#goal").fill("결제 중 네트워크가 끊겼을 때의 동작을 출시 전에 하나로 맞춘다.");
 
   await page.locator("#me-name").fill(PEOPLE[0].name);

@@ -130,14 +130,18 @@ function Align({ view, send, navigate }: TabProps) {
 
             {showRun && (
               <div className={styles.runPrompt}>
-                <GitCompareArrows size={24} aria-hidden="true" />
-                <p>
-                  {changed
-                    ? "바뀐 카드·답변 기준으로 다시 정렬해 최신 공통점과 갈린 지점을 확인하세요."
-                    : lowRate
-                      ? "참여율이 낮아 자동 정렬을 멈췄습니다. 강제로 실행하면 결과에 참여율 주의 표시가 함께 남습니다."
-                      : "아직 정렬하지 않았습니다."}
-                </p>
+                {/* 정렬 전 기본 상태("아직 정렬하지 않았습니다")는 탭 머리 "정렬할 안건 n개"가 말한다(E4 6차: 안건마다 같은 회색 문장을 되풀이하지 않는다).
+                    다시 정렬·참여율 주의처럼 그 안건에만 있는 사실은 남긴다. */}
+                {changed || lowRate ? (
+                  <>
+                    <GitCompareArrows size={24} aria-hidden="true" />
+                    <p>
+                      {changed
+                        ? "바뀐 카드·답변 기준으로 다시 정렬해 최신 공통점과 갈린 지점을 확인하세요."
+                        : "참여율이 낮아 자동 정렬을 멈췄습니다. 강제로 실행하면 결과에 참여율 주의 표시가 함께 남습니다."}
+                    </p>
+                  </>
+                ) : null}
                 <Button
                   variant={progress.agendaId === firstRunAgenda ? "primary" : "secondary"}
                   loading={pending && runningAgenda === progress.agendaId}

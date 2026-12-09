@@ -281,7 +281,9 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   const agendaSection = page.locator("section").filter({ has: page.getByRole("list", { name: "안건 1의 사례" }) });
   await expect(agendaSection.getByRole("heading", { level: 2 })).toHaveCount(1);
   await expect(agendaSection.getByRole("heading", { level: 2 })).toHaveText(/^안건 1 · \S/);
-  await expect(agendaSection.getByText(/^결정권자 /)).toBeVisible();
+  // 머리 줄은 "안건 1 · 질문" 한 줄이다: 결정권자·되돌림 메타 줄은 두지 않는다(E4 6차 덜어내기, 개요 안건 행에 있다).
+  await expect(agendaSection.getByText(/^결정권자 /)).toHaveCount(0);
+  await expect(agendaSection.getByRole("heading", { level: 2 })).not.toContainText("결정권자");
   // 다른 탭에서 사례 탭으로 오면(개요의 다음 행동 "갈린 지점 찾기", 분류함의 체험 안내 "사례 탭으로 가기". 대상은 안건 1)
   // 탭 머리의 주 버튼 전체가 맨 위 띠 아래 화면 안에 있다(안건 위끝을 띠에 맞추면 바로 위 주 버튼이 띠에 가려진다).
   for (const [from, go] of [["개요", /^갈린 지점 찾기: /], ["분류함", /^사례 탭으로 가기$/]] as const) {

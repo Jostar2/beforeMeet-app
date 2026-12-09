@@ -134,6 +134,15 @@ export interface CaseRowProps {
   showStatus: boolean;
 }
 
+function CaseFacts({ c }: { c: CaseView }) {
+  return (
+    <dl className={styles.facts}>
+      <div className={styles.fact}><dt>상황</dt><dd>{c.scenario}</dd></div>
+      {c.rationale ? <div className={styles.fact}><dt>판별 이유</dt><dd className={styles.rationale}>{c.rationale}</dd></div> : null}
+    </dl>
+  );
+}
+
 export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, onDialog, showStatus }: CaseRowProps) {
   const org = view.me.isOrganizer;
   const me = view.me.participantId;
@@ -191,8 +200,8 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
       // 문서가 창보다 짧으면 더한 여백 일부가 창 높이 최소값(AppShell min-height 100vh)에 먹히므로 더한 뒤 한 번 더 재서 보탠다.
       const short = () => window.scrollY + delta - (document.documentElement.scrollHeight - window.innerHeight);
       const tab = row.closest<HTMLElement>("[data-cases-tab]");
-      if (tab && short() > 0) addRoom(tab, Math.ceil(short()));
-      if (tab && short() > 0) addRoom(tab, Math.ceil(short()));
+      // 더한 만큼이 다 먹히지 않을 수 있어 모자람이 없어질 때까지 몇 번 더 잰다(문서 끝 접힘 줄 등 높이에 따라 두 번으로 모자란 경우가 있다).
+      for (let i = 0; i < 4 && tab && short() > 0; i++) addRoom(tab, Math.ceil(short()));
       if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
     }
     const active = document.activeElement;
@@ -209,11 +218,12 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const splits = c.status === "revealed" ? caseSplits(view, c.id) : [];
   const split = splitSummaryParts(splits);
   const meta = [
-    open ? null : clip(c.scenario, 32), // 펼치면 상황 전문이 본문에 있다
+    open ? null : clip(c.scenario, 32), // 펼치면 상황 전문이 본문(초안) 또는 '상황과 판별 이유' 접힘에 있다
     c.status === "open" ? <span key="lock"><LockDots entries={lock} />제출 {formatRatio(progress.done, progress.total)}</span> : null,
     c.status === "revealed" && c.missingAtReveal.length > 0 ? `미제출 ${c.missingAtReveal.length}명` : null,
     c.status === "draft" ? <OriginTag key="origin" origin={c.origin} /> : null,
-    !c.discriminating ? "판별력 낮음" : null,
+    // "판별력 낮음"은 초안을 고르는 여는 사람에게만(열린 뒤에는 고칠 수 없어 답하는 사람에게 쓸모가 없다. E4 6차: 메타 두 항목)
+    !c.discriminating && org && c.status === "draft" ? "판별력 낮음" : null,
     showStatus && c.outcome ? CASE_OUTCOME_LABEL[c.outcome] : null,
   ];
   // 내 답이 필요한 사례는 접혀 있어도 "답할 사례"가 보인다. 첫 사례만 펼치므로 둘째부터는 이 표시가 없으면
@@ -279,11 +289,13 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
                 onDone={() => { setEditing(false); setNotice("초안을 고쳤습니다."); }} />
             </div>
           ) : (
-            // 상황 전문·판별 이유는 카드 줄 아래 한 덩어리(초안은 카드 줄이 없어 맨 위).
-            <dl className={[styles.facts, c.status === "draft" ? "" : styles.factsAfter].filter(Boolean).join(" ")}>
-              <div className={styles.fact}><dt>상황</dt><dd>{c.scenario}</dd></div>
-              {c.rationale ? <div className={styles.fact}><dt>판별 이유</dt><dd className={styles.rationale}>{c.rationale}</dd></div> : null}
-            </dl>
+            // 상황 전문·판별 이유는 카드 줄 아래 한 덩어리. 초안(여는 사람이 열기 전에 읽고 고치는 것)은 그대로 펼쳐 두고,
+            // 열린·공개된 사례에서는 접힘 한 줄로 둔다(E4 6차 덜어내기: 첫 화면은 역할 카드 줄 하나. 접힌 행 메타에 상황 앞부분이 있다).
+            c.status === "draft" ? <CaseFacts c={c} /> : (
+              <Collapsible className={styles.factsAfter} title={c.rationale ? CASE_CARD_TEXT.factsFold : CASE_CARD_TEXT.factsFoldScenario}>
+                <CaseFacts c={c} />
+              </Collapsible>
+            )
           )}
           {!c.discriminating && org && c.status === "draft" ? <p className={styles.muted}>판별력 낮음: 역할마다 답이 비슷하게 나올 수 있습니다. 상황을 더 구체적으로 고치거나 지우세요.</p> : null}
 

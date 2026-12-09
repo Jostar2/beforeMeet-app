@@ -118,7 +118,7 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
       {submitted ? <div className={styles.submittedAnswer}><p>{thought}</p>{blocker ? <p><strong>결정 필요한 것</strong>{blocker}</p> : null}</div> : <>
       <TextArea
         label="현재 생각"
-        hint={`1~3문장으로 지금 생각을 적어 주세요. (${thought.length} / ${THOUGHT_MAX}자)`}
+        hint={`${thought.length} / ${THOUGHT_MAX}자`} /* 쓰는 법은 예시 글(placeholder)이 말한다(E4 6차: 회색 설명 줄 덜기) */
         value={thought}
         placeholder="예: 이번 배포에서는 결제 흐름을 먼저 안정화해야 합니다."
         maxLength={THOUGHT_MAX}
@@ -131,7 +131,7 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
       <TextArea
         label="결정 필요한 것"
         optional
-        hint={`이 안건에서 결정권자가 정해야 할 것 (${blocker.length} / ${BLOCKER_MAX}자)`}
+        hint={`${blocker.length} / ${BLOCKER_MAX}자`}
         value={blocker}
         placeholder="예: 다국어 지원을 이번 범위에 포함할지 정해야 합니다."
         maxLength={BLOCKER_MAX}

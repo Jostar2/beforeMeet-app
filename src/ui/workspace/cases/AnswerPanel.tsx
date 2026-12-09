@@ -4,6 +4,7 @@
 import { useId, useState, type FormEvent } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Button } from "../../kit/Button";
+import { Collapsible } from "../../kit/Collapsible";
 import { DoneNote } from "../../kit/DoneNote";
 import { Checkbox, TextArea } from "../../kit/Field";
 import { RoleCard } from "../../kit/RoleCard";
@@ -132,27 +133,30 @@ function AnswerForm({ view, send, c, onDone, onCancel, primary, beforeSubmit, af
         <>
           <TextArea id={answerFieldId(c.id)} label="답" required rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={2000} error={answerError} />
           <TextArea id={`${id}-reason`} label="이유" required rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} error={reasonError} />
+          {/* 근거 카드 고르기는 선택이라 접힘 한 줄로(E4 6차 덜어내기: 보이는 입력은 답·이유 둘과 버튼 하나). 고를 카드가 없으면 줄도 두지 않는다. */}
           {myCards.length > 0 ? (
-            <fieldset>
-              <legend className={styles.legend}>근거로 고를 내 입장 카드 <span className={styles.count}>(선택)</span></legend>
-              <div className={styles.checks}>
-                {myCards.map((card) => (
-                  <Checkbox key={card.id} id={`${id}-card-${card.id}`} checked={cardIds.includes(card.id)} onChange={(e) => toggleCard(card.id, e.target.checked)}
-                    label={<><span className={styles.kind}>{CARD_KIND_LABEL[card.kind]} · </span>{card.text}</>} />
-                ))}
-              </div>
-            </fieldset>
-          ) : <p className={styles.muted}>이 안건에 공유한 내 입장 카드가 없어 근거 카드는 고르지 않습니다.</p>}
+            <Collapsible title={CASE_CARD_TEXT.pickCards} summary={cardIds.length > 0 ? CASE_CARD_TEXT.pickedCards(cardIds.length) : CASE_CARD_TEXT.pickOptional}>
+              <fieldset>
+                <legend className="sr-only">{CASE_CARD_TEXT.pickCards}</legend>
+                <div className={styles.checks}>
+                  {myCards.map((card) => (
+                    <Checkbox key={card.id} id={`${id}-card-${card.id}`} checked={cardIds.includes(card.id)} onChange={(e) => toggleCard(card.id, e.target.checked)}
+                      label={<><span className={styles.kind}>{CARD_KIND_LABEL[card.kind]} · </span>{card.text}</>} />
+                  ))}
+                </div>
+              </fieldset>
+            </Collapsible>
+          ) : null}
         </>
       ) : (
-        <TextArea id={`${id}-reason-nm`} label="이유" optional rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000}
-          hint="누구 소관인지 알면 적어 주세요." />
+        <TextArea id={`${id}-reason-nm`} label="이유" optional rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} />
       )}
       {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
       <div className={styles.actions}>
         <Button type="submit" variant={primary ? "primary" : "secondary"} loading={action.pending}>{mine ? "다시 제출" : "답 제출"}</Button>
         {onCancel ? <Button variant="ghost" onClick={onCancel} disabled={action.pending}>취소</Button> : null}
-        <span className={styles.muted}>{LOCK_TEXT.formNote}</span>
+        {/* "공개 전까지 다른 사람은 내 답을 보지 못합니다"는 낸 뒤 내 카드 바닥(비공개로 냈음 · 공개 전까지 나만 봅니다)과
+            탭 머리 설명(공개 전에는 여는 사람도 남의 답을 볼 수 없습니다)이 말한다(E4 6차: 회색 설명 줄 덜기). */}
       </div>
     </form>
   );
