@@ -143,13 +143,16 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
 
   const Content = TAB_COMPONENT[tab];
 
-  // 좁은 화면에서 탭 줄이 넘칠 때만(글자 확대 등) 오른쪽 끝을 흐린다: 오른쪽에 더 있으면 data-more. 숫자가 바뀌어도 다시 잰다.
+  // 좁은 화면에서 탭 줄이 넘칠 때만(글자 확대 등) 가려진 쪽 끝을 흐린다: 오른쪽에 더 있으면 data-more, 왼쪽에 더 있으면 data-before. 숫자가 바뀌어도 다시 잰다.
   const tabsRef = useRef<HTMLDivElement>(null);
   const countsKey = items.map((x) => x.count).join(",");
   useEffect(() => {
     const list = tabsRef.current?.querySelector<HTMLElement>('[role="tablist"]');
     if (!list) return;
-    const update = () => list.toggleAttribute("data-more", list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
+    const update = () => {
+      list.toggleAttribute("data-more", list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
+      list.toggleAttribute("data-before", list.scrollLeft > 1);
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(list);

@@ -5,7 +5,8 @@
 .main { max-width: var(--doc-w); }
 @media (min-width: 1024px) { .cols { grid-template-columns: minmax(0, 1fr) 300px; } }
 
-.muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
+/* 회색 꼬리 문장(요금제 인원, 복사함, 알림 결과, 기록 없음)은 목록보다 가볍게 메타 크기(검토 상위 9). 읽어야 하는 안내 문장은 아래 .sentence가 본문으로 덮는다 */
+.muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .strong { font-weight: var(--weight-strong); }
 /* 읽어야 하는 안내 문장(링크 보내기 알림·섹션 설명·수집 안내). 메타(13)는 메타와 칸 이름만이라 문장은 본문 16/24(ui-rules 글자).
    공통 부품(알림 줄·Section 설명)의 메타 크기 위에 덮으므로 두 번 쓴 클래스로 순서와 상관없이 이긴다. 색은 그 자리 것을 그대로 쓴다. */

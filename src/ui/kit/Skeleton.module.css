@@ -39,4 +39,7 @@
   .workspace .title { height: 24px; }
   .workspace .label { height: 32px; line-height: 32px; }
   .wsGuide { min-height: 48px; }
+  /* 받은 뒤 탭 줄이 누름 44 + 선 1, 탭 본문 위 여백 0(Workspace.module.css 검토 B11)이라 같은 자리에 맞춘다 */
+  .workspace .tabs { min-height: 45px; }
+  .wsRail + .wsGuide, .wsRail + .group { margin-top: 0; }
 }

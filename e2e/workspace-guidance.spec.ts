@@ -401,13 +401,20 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     await expect(card.getByText(/^판 \d+ 초안 · 고치는 중$/)).toBeVisible();
     await card.getByRole("button", { name: "고치기 취소", exact: true }).click();
     await expect(statementOf(card)).toBeFocused();
-    // 좁은 화면: 탭 머리의 다음 행동이 첫 화면에 있고, 누르면 그 안건 카드로 간다.
-    await page.setViewportSize({ width: 390, height: 844 });
+    // 넓은 화면: 탭 머리의 다음 행동 "초안 읽고 승인하기"가 첫 화면에 있고, 누르면 그 안건 카드로 간다.
     await page.goto(`${meeting.organizer.link}?tab=decisions`);
     const next = page.locator("#decisions-lead").getByRole("button", { name: "초안 읽고 승인하기", exact: true });
     await expect(next).toBeInViewport();
     await next.click();
     await expect(agendaCard(page, Q1)).toBeFocused();
+    // 좁은 화면(540 이하, 검토 B2): 승인 줄이 결정 카드 안에서 화면 아래에 붙어 첫 화면에 있으므로 건너뛰기 버튼은 두지 않고,
+    // 승인 줄의 안내 문장도 숨긴다(누르면 뜨는 확인 창이 같은 말을 한다). 승인 버튼은 첫 화면 안이다.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${meeting.organizer.link}?tab=decisions`);
+    await expect(card.getByText("AI 초안 · 아직 확정 아님", { exact: true })).toBeVisible();
+    await expect(next).toBeHidden();
+    await expect(approve).toBeInViewport();
+    await expect(card.getByText(/^승인하면 판례가 되어/)).toBeHidden();
     await expectNoHorizontalOverflow(page, "390px 결정 초안");
   });
 

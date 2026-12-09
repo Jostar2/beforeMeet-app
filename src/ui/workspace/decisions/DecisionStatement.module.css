@@ -12,3 +12,9 @@
 .clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; line-clamp: 8; overflow: hidden; }
 .empty { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); letter-spacing: 0; }
 .toggle { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--text-body); line-height: var(--lh-body); text-decoration: underline; text-underline-offset: 2px; }
+
+/* 좁은 화면·손가락 기기의 누름 44(검토 B11): 결정 문장 "더 보기"(글자 높이 24)는 위아래로만 누르는 영역을 늘린다. */
+@media (max-width: 540px), (pointer: coarse) {
+  .toggle { position: relative; }
+  .toggle::before { content: ""; position: absolute; inset: -10px 0; }
+}

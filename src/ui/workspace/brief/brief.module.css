@@ -19,7 +19,8 @@
 /* 회색 안내 문장(빈 섹션·게시 안내·판 안내). 문장이라 본문 크기(ui-rules 글자: 메타 13은 메타와 칸 이름만) */
 .muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-body); line-height: var(--lh-body); }
-.code { font-family: var(--font-mono); font-weight: var(--weight-strong); color: var(--ink); text-underline-offset: 3px; }
+/* 판례 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
+.code { font-variant-numeric: tabular-nums; font-weight: var(--weight-strong); color: var(--ink); text-underline-offset: 3px; }
 .tabLink { color: var(--ink); text-decoration: none; }
 .tabLink:hover { text-decoration: underline; text-underline-offset: 2px; }
 .metaButton { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; }
@@ -69,7 +70,8 @@
 .item { display: grid; gap: var(--space-1); min-width: 0; }
 .item:focus-visible { outline: var(--focus); outline-offset: 2px; }
 .itemHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--space-2); min-width: 0; }
-.nowrap { white-space: nowrap; }
+/* 메타 낱말은 줄 끝에서 갈리지 않게 한 덩어리로. 긴 이름이면 줄 폭에서 말줄임(390에서 가로 넘침 0, 검토 B10) */
+.nowrap { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .originLine { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .itemTitle { min-width: 0; margin: 0; font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 /* "회의에서 정할 것" 항목 제목: 이 화면의 한 메시지라 섹션 제목 크기(20/25·700). 상자는 두지 않는다 */
@@ -91,3 +93,9 @@
 .linkedText { flex: 1 1 160px; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
 .linkForm { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
 .linkForm > :first-child { flex: 1 1 220px; }
+
+/* 좁은 화면·손가락 기기의 누름 44(검토 B11): 메타 줄의 "근거 n"(글자 높이 20)은 위아래로만 누르는 영역을 늘린다(옆 낱말과 겹치지 않게). */
+@media (max-width: 540px), (pointer: coarse) {
+  .metaButton { position: relative; }
+  .metaButton::before { content: ""; position: absolute; inset: -12px 0; }
+}

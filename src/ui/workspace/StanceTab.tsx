@@ -159,7 +159,7 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
           {legacyComplete ? <div className={styles.completionCount}><strong>제출 완료</strong><span>공유 카드 {view.myCards.filter((c) => c.status === "shared").length}개</span></div>
             : demo && !view.me.submitted ? <div className={styles.completionCount}><strong>{DEMO_TEXT.stanceDraftCount(view.myCards.filter((c) => c.status === "draft").length)}</strong><span>{DEMO_TEXT.stanceDraftCards}</span></div>
             : <div className={styles.completionCount}><strong>{done}</strong><span>/ {view.agenda.length} 안건 제출</span></div>}
-          <div className={styles.completionTrack} aria-hidden="true"><span style={{ width: `${view.me.submitted ? 100 : view.agenda.length ? done / view.agenda.length * 100 : 0}%` }} /></div>
+          <div className={styles.completionTrack} aria-hidden="true" data-full={view.me.submitted || (view.agenda.length > 0 && done >= view.agenda.length) ? "" : undefined}><span style={{ width: `${view.me.submitted ? 100 : view.agenda.length ? done / view.agenda.length * 100 : 0}%` }} /></div>
           {/* 체험에서 제출 전: "제출하면 열린다"는 체험 안내와 아래 잠김 상자가 이미 말한다. 한 번만 쓴다. */}
           {/* "모든 안건을 제출하면 다른 사람의 입장이 열립니다"는 탭 머리 설명이 같은 말을 하지 않을 때만(먼저 낸 사람이 없을 때).
               낸 뒤의 "다른 사람의 입장을 볼 수 있습니다"는 탭 머리 문장이 말한다. */}

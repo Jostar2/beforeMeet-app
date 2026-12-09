@@ -243,16 +243,39 @@ function measurePage(clipH) {
 
   const headings = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].filter(isVis).map((h) => `${h.tagName}:${h.innerText.trim().slice(0, 30)}`);
 
-  // 한쪽 색 막대(ui-rules 14절, E4 5차): 한 변만 2px 이상 보이는 선이고 나머지 세 변은 0인 요소(왼쪽 색 띠 등). 높이 16 이상만 본다(밑줄형 글자 장식 제외).
+  // 한쪽 색 막대(ui-rules 14절, E4 5차. 검토 B6에서 구멍을 메움). 세 가지를 본다.
+  // ① 테두리: 한 변만 2px 이상이고 나머지 세 변은 1px 이하(`border: 1px … ; border-left: 3px …` 꼴 포함). 좌·우 변은 높이 16 이상, 위·아래 변은 폭 16 이상.
+  // ② 가짜 요소(::before·::after): 폭 2~6px·높이 16 이상의 색 있는 세로 조각(타임라인 연결선 1px은 걸리지 않는다).
+  // ③ inset 그림자: 가로 어긋남이 있고 흐림이 0인 `box-shadow: inset Npx 0 0 …`.
   const sideOf = (s, k) => (s[`border${k}Style`] !== "none" && !/rgba\(.*, 0\)$/.test(s[`border${k}Color`]) ? parseFloat(s[`border${k}Width`]) : 0);
-  const oneSideBars = all.filter((el) => {
-    if (!isVis(el)) return false;
-    const r = el.getBoundingClientRect(); if (r.height < 16) return false;
+  const painted = (c) => !!c && c !== "transparent" && !/rgba\(.*, 0\)$/.test(c);
+  const oneSideBars = [];
+  for (const el of all) {
+    if (!isVis(el)) continue;
+    const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
     const w = ["Top", "Right", "Bottom", "Left"].map((k) => sideOf(s, k));
-    const thick = w.filter((x) => x >= 2).length, zero = w.filter((x) => x === 0).length;
-    return thick === 1 && zero === 3 && (w[1] >= 2 || w[3] >= 2);
-  }).map((el) => `${chainOf(el)} "${(el.innerText || "").trim().slice(0, 20)}"`);
+    const thick = w.map((x, i) => (x >= 2 ? i : -1)).filter((i) => i >= 0);
+    if (thick.length === 1 && w.every((x, i) => i === thick[0] || x <= 1)) {
+      const side = thick[0];
+      if (((side === 1 || side === 3) && r.height >= 16) || ((side === 0 || side === 2) && r.width >= 16)) { oneSideBars.push(`${chainOf(el)} "${(el.innerText || "").trim().slice(0, 20)}" (테두리)`); continue; }
+    }
+    const sh = s.boxShadow;
+    if (sh && sh !== "none" && /inset/.test(sh)) {
+      const hit = sh.split(/,(?![^(]*\))/).some((part) => {
+        if (!/inset/.test(part)) return false;
+        const nums = (part.replace(/rgba?\([^)]*\)/, "").match(/-?\d+(\.\d+)?px/g) || []).map(parseFloat);
+        return nums.length >= 2 && nums[0] !== 0 && nums[1] === 0 && (nums[2] ?? 0) === 0;
+      });
+      if (hit && r.height >= 16) { oneSideBars.push(`${chainOf(el)} "${(el.innerText || "").trim().slice(0, 20)}" (inset 그림자)`); continue; }
+    }
+    for (const pseudo of ["::before", "::after"]) {
+      const p = getComputedStyle(el, pseudo);
+      if (!p.content || p.content === "none" || p.content === "normal" || p.display === "none") continue;
+      const pw = parseFloat(p.width), ph = parseFloat(p.height);
+      if (pw >= 2 && pw <= 6 && ph >= 16 && painted(p.backgroundColor)) { oneSideBars.push(`${chainOf(el)}${pseudo} "${(el.innerText || "").trim().slice(0, 20)}" (가짜 요소 ${pw}×${ph})`); break; }
+    }
+  }
 
   // 움직임(ui-rules 6절 "움직임"): 가만히 있을 때 도는 무한 반복 애니메이션. 로딩 표시(spinner 부품, aria-busy 안)만 예외.
   const isLoading = (el) => !!el && (!!el.closest('[aria-busy="true"]') || mods(el).some((m) => /\.spinner$/.test(m)));
@@ -311,7 +334,7 @@ function check(name, w, m) {
   if (wt.length > RULES.maxWeightKinds) fails.push({ rule: "굵기 종류", detail: `${wt.length}종 > ${RULES.maxWeightKinds}` });
   if (m.infiniteAnimationCount > 0) fails.push({ rule: "무한 반복 움직임", detail: `가만히 있을 때 도는 애니메이션 ${m.infiniteAnimationCount}개(로딩 표시 제외)`, samples: m.infiniteAnimations.slice(0, 4) });
   if (m.hoverMotionCount > 0) fails.push({ rule: "hover 움직임", detail: `hover에서 transform·그림자를 바꾸는 규칙 ${m.hoverMotionCount}개`, samples: m.hoverMotion.slice(0, 4) });
-  if (m.oneSideBarCount > 0) fails.push({ rule: "한쪽 색 막대", detail: `한 변만 2px 이상인 세로 막대 ${m.oneSideBarCount}개`, samples: m.oneSideBars.slice(0, 4) });
+  if (m.oneSideBarCount > 0) fails.push({ rule: "한쪽 색 막대", detail: `한 변만 2px 이상인 테두리·inset 그림자·폭 2~6px 가짜 요소 ${m.oneSideBarCount}개`, samples: m.oneSideBars.slice(0, 4) });
   if (m.maxBoxDepth > RULES.maxBoxDepth) fails.push({ rule: "상자 중첩", detail: `깊이 ${m.maxBoxDepth} > ${RULES.maxBoxDepth}: ${m.deepestChain}`, samples: m.nestedChains.slice(0, 4) });
   if (w === 1280) {
     if (m.labelsInFold > RULES.labelsInFold) fails.push({ rule: "첫 화면 Label", detail: `${m.labelsInFold} > ${RULES.labelsInFold}` });

@@ -62,6 +62,7 @@ async function expectFlatSurface(element: Locator, label: string) {
   expect(surface.widths, `${label}: 위·오른쪽·아래·왼쪽 테두리 없음(한쪽 강조선도 없음)`).toEqual(["0px", "0px", "0px", "0px"]);
   expect(surface.shadow, `${label}: 그림자 없음`).toBe("none");
   expect(surface.white, `${label}: 흰 면`).toBe(true);
+  // 값이 다르기만 하면 통과한다. 실제로는 흰 면(#ffffff)과 종이 바탕(#f7f6f1)의 명도 대비 1.08(토스·애플의 카드/바탕과 같은 범위, 검토 A-4).
   expect(surface.background, `${label}: 바탕과 다른 면으로 경계를 유지`).not.toBe(surface.page);
 }
 

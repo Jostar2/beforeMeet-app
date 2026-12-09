@@ -4,7 +4,8 @@
 .manualStart { font-size: var(--text-meta); padding-inline: 0; color: var(--muted); text-decoration: underline; text-underline-offset: 4px; }
 .eyebrow { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--text-meta); font-weight: 600; }
 .stepMark { display: inline-grid; place-items: center; width: 26px; height: 26px; font-variant-numeric: tabular-nums; }
-.header h2 { font-size: var(--text-title); line-height: 1.35; letter-spacing: var(--tracking-title); }
+/* 화면 제목(28)은 머리에 하나. 자료 패널 제목은 구역 제목 22(검토 상위 8) */
+.header h2 { font-size: var(--text-section); line-height: var(--lh-section); letter-spacing: var(--tracking-title); }
 .note { color: var(--muted); font-size: var(--text-body); line-height: 1.65; overflow-wrap: anywhere; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 248px; gap: 32px; align-items: start; min-width: 0; }
 .input { display: grid; gap: 12px; min-width: 0; }
@@ -30,14 +31,15 @@
 .preview summary, .evidence summary { min-height: 32px; cursor: pointer; color: var(--muted); font-size: var(--text-meta); line-height: 1.6; }
 .preview summary:hover, .evidence summary:hover { color: var(--ink); }
 .preview pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font: inherit; font-size: var(--text-body); line-height: 1.6; background: var(--sunken); padding: 12px; border-radius: var(--radius-sm); }
-.guide { padding: 28px 24px; background: var(--ink); color: var(--surface); border-radius: var(--radius-layer); }
-.guideEyebrow { color: #f3ab9f; font-size: var(--text-meta); font-weight: 600; margin-bottom: 12px; }
+/* 준비 안내: 화면에서 하나뿐이던 먹색 면을 옅은 면 + 먹색 글자로(검토 상위 8) */
+.guide { padding: 28px 24px; background: var(--sunken); color: var(--ink); border-radius: var(--radius-layer); }
+.guideEyebrow { color: var(--muted); font-size: var(--text-meta); font-weight: 600; margin-bottom: 12px; }
 .guide h3 { font-size: var(--text-section); line-height: 1.45; letter-spacing: var(--tracking-title); }
-.guide ol { padding: 0; margin: 28px 0; display: grid; gap: 24px; list-style: none; counter-reset: prepare; color: #d5d7da; font-size: var(--text-meta); line-height: 1.65; }
+.guide ol { padding: 0; margin: 28px 0; display: grid; gap: 24px; list-style: none; counter-reset: prepare; color: var(--muted); font-size: var(--text-meta); line-height: 1.65; }
 .guide li { position: relative; padding-left: 34px; counter-increment: prepare; }
-.guide li::before { content: counter(prepare, decimal-leading-zero); position: absolute; left: 0; top: 0; color: #f3ab9f; font-size: var(--text-meta); line-height: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.guide strong { display: block; margin-bottom: 4px; color: var(--surface); font-size: var(--text-body); font-weight: 600; }
-.guideFoot { padding-top: 20px; border-top: 1px solid rgb(255 255 255 / 18%); color: #d5d7da; font-size: var(--text-meta); line-height: 1.7; }
+.guide li::before { content: counter(prepare, decimal-leading-zero); position: absolute; left: 0; top: 0; color: var(--muted); font-size: var(--text-meta); line-height: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.guide strong { display: block; margin-bottom: 4px; color: var(--ink); font-size: var(--text-body); font-weight: 600; }
+.guideFoot { padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--text-meta); line-height: 1.7; }
 .result { display: grid; gap: 24px; min-width: 0; border-top: 1px solid var(--line); padding-top: 28px; }
 .result > div:first-child { display: grid; gap: 12px; }
 .result h3 { font-size: var(--text-title); line-height: 1.4; letter-spacing: var(--tracking-title); overflow-wrap: anywhere; scroll-margin-top: 28px; }

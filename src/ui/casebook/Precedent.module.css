@@ -1,6 +1,7 @@
 .muted { color: var(--muted); }
 .strong { font-weight: 600; }
-.mono { font-family: var(--font-mono); font-size: var(--text-meta); line-height: 1.5; color: var(--ink); white-space: nowrap; }
+/* 판례 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
+.mono { font-variant-numeric: tabular-nums; font-size: var(--text-meta); line-height: 1.5; color: var(--ink); white-space: nowrap; }
 .back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--muted); text-decoration: none; }
 .back:hover { color: var(--ink); }
 .link { color: var(--ink); overflow-wrap: anywhere; text-underline-offset: 3px; }

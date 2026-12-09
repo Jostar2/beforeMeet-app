@@ -115,7 +115,7 @@ export function DesignSystemScreen() {
       </Card>
       <div className={styles.geometry}>
         <p><strong>12px</strong><span>입력과 버튼</span></p><p><strong>16px</strong><span>선택 목록과 레이어</span></p><p><strong>20px</strong><span>독립된 패널</span></p>
-        <p><strong>44px</strong><span>기본 조작 높이</span></p>
+        <p><strong>48px</strong><span>기본 조작 높이</span></p>
       </div>
     </Section>
 
@@ -171,7 +171,7 @@ export function DesignSystemScreen() {
         </div>
         <Card className={styles.specimen}>
           <h3>문서 속성 예시</h3>
-          <PropertyPanel label="디자인 시스템 속성 예시"><PropertyField name="화면">컴포넌트 미리보기</PropertyField><PropertyField name="서체">SUIT Variable</PropertyField><PropertyField name="기본 조작 높이">44px</PropertyField></PropertyPanel>
+          <PropertyPanel label="디자인 시스템 속성 예시"><PropertyField name="화면">컴포넌트 미리보기</PropertyField><PropertyField name="서체">SUIT Variable</PropertyField><PropertyField name="기본 조작 높이">48px</PropertyField></PropertyPanel>
           <Collapsible title="접기와 펼치기 예시" summary="보조 정보">
             <p className={styles.bodyText}>지금 필요하지 않은 내용은 접고, 필요할 때 같은 자리에서 확인합니다.</p>
             <Meta items={["메타 정보 예시", "출처와 상태"]} />

@@ -3,7 +3,8 @@
 .muted { color: var(--muted); font-size: var(--text-body); line-height: 1.6; }
 .results { display: grid; gap: 14px; min-width: 0; }
 .count { color: var(--muted); font-size: var(--text-meta); line-height: 1.6; }
-.code { display: inline-block; margin-right: 10px; font-family: var(--font-mono); font-size: var(--text-meta); color: var(--muted); font-weight: 400; white-space: nowrap; }
+/* 판례 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
+.code { display: inline-block; margin-right: 10px; font-variant-numeric: tabular-nums; font-size: var(--text-meta); color: var(--muted); font-weight: 400; white-space: nowrap; }
 .statement { font-size: var(--text-body); line-height: 1.6; font-weight: 600; letter-spacing: var(--tracking-title); }
 .changed { color: var(--attention-text); }
 .filters { display: grid; gap: 18px; min-width: 0; padding: 24px; border: 0; --nested-bg: var(--sunken); border-radius: var(--radius-panel); background: var(--surface); }

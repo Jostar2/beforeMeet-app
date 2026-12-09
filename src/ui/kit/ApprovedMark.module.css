@@ -2,6 +2,7 @@
 .mark { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; color: var(--success-text); font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); }
 .icon { flex: none; }
 .sep { color: var(--success-text); font-weight: var(--weight-regular); }
-.code { font-family: var(--font-mono); font-size: var(--text-md); color: inherit; text-underline-offset: 3px; white-space: nowrap; }
+/* 판례 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
+.code { font-variant-numeric: tabular-nums; font-size: var(--text-md); color: inherit; text-underline-offset: 3px; white-space: nowrap; }
 a.code:hover { color: var(--ink); }
 .extra { color: var(--attention-text); font-weight: var(--weight-regular); }

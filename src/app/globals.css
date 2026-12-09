@@ -205,6 +205,7 @@ svg { display: block; flex-shrink: 0; }
 :target { scroll-margin-top: 80px; }
 @media (max-width: 767px) { input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; } }
 /* 540px 이하에서 아래 고정 주 버튼(E4 5차 3-3, ui-rules 14절)이 있는 화면만: 포커스로 스크롤할 때 대상이 그 줄 뒤에 가리지 않게 아래 여백을 둔다.
+   값은 가장 높은 고정 줄(359px 이하 결정 줄 두 줄 약 120, 320 사례 줄 약 112) + 8 = 128(검토 B2).
    고정 줄이 없는 화면의 스크롤 정렬은 바꾸지 않는다. 화면 모듈의 클래스는 "<파일>-module__<해시>__<이름>" 꼴이라 이름으로 찾는다. */
 @media (max-width: 540px) {
   html:has(
@@ -212,7 +213,7 @@ svg { display: block; flex-shrink: 0; }
     [class*="cases-module__"][class*="__actions"] > button[class*="__primary"],
     form[id="triage-accept"],
     [class*="decisions-module__"][class*="__approve"] > [class*="__actionsRow"] > button[class*="__primary"]:not(:disabled)
-  ) { scroll-padding-bottom: 96px; }
+  ) { scroll-padding-bottom: 128px; }
 }
 
 /* 역할 톤(ui-rules 10절 "역할 톤과 역할 카드", 2026-12-07). 참석자 순서대로 1~6을 배정하고 7명째부터 되풀이한다(src/ui/role.ts roleTone).

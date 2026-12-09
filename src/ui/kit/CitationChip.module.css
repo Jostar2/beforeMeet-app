@@ -7,7 +7,8 @@
 }
 .chip:hover:not(:disabled) .who { text-decoration-color: currentColor; }
 .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-hover); }
-.label { font-family: var(--font-mono); }
+/* 인용 칩의 이름은 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5) */
+.label { font-variant-numeric: tabular-nums; }
 .flag { white-space: nowrap; color: var(--attention-text); }
 .withdrawn { color: var(--muted); }
 .stale { color: var(--attention-text); }

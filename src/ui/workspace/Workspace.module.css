@@ -92,13 +92,22 @@
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
+/* 왼쪽으로 밀려 앞 탭이 잘릴 때도 그쪽 끝을 흐린다(검토 B12). 양쪽이면 둘 다 */
+.tabs > div > [role="tablist"][data-before] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px);
+  mask-image: linear-gradient(to right, transparent, #000 24px);
+}
+.tabs > div > [role="tablist"][data-before][data-more] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
 /*
- * 상단 보조 알림(내 링크 안내, 링크 보내기). 다음 행동(NextAction)보다 낮게: 들어간 면만, 테두리·coral 막대 없음(모서리 없음, 상자 아님).
+ * 상단 보조 알림(내 링크 안내, 링크 보내기). 다음 행동(NextAction)보다 낮게: 들어간 면만, 테두리·coral 막대 없음. 모서리는 다른 면과 같은 반경 16(검토 상위 9).
  * 그래서 안에 행을 두어도 상자가 겹치지 않는다(ui-rules 3·4절).
  */
 .notice {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0;
-  padding: var(--space-2) var(--space-4); background: var(--surface-soft);
+  padding: var(--space-2) var(--space-4); background: var(--surface-soft); border-radius: var(--radius-layer, 16px);
 }
 .noticeIcon { align-self: flex-start; margin-top: 3px; color: var(--muted); }
 .noticeText { display: grid; gap: 2px; flex: 1 1 280px; min-width: 0; }
@@ -107,7 +116,7 @@
 .noticeLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); min-width: 0; }
 .noticeLine > p { min-width: 0; }
 .noticeBody { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
-/* 제목 없이 문장 하나로 말하는 알림(내 링크 안내): 문장 크기(14/22) */
+/* 제목 없이 문장 하나로 말하는 알림(내 링크 안내): 본문 크기 */
 .noticeSentence { font-size: var(--text-body); line-height: var(--lh-body); }
 .noticeWarn { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .noticeError { color: var(--danger-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
@@ -120,3 +129,13 @@
 .estimate dt { color: var(--muted); }
 .estimate dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: var(--weight-strong); }
 .estimateNote { margin: var(--space-2) 0 0; font-size: var(--text-meta); color: var(--muted); }
+
+/* 좁은 화면·손가락 기기의 누름 44(검토 B11): 보이는 글자·밑줄은 그대로 두고 누르는 높이만 늘린다.
+   작업공간 탭은 36 → 44(탭 줄은 가로 스크롤 상자라 가짜 요소가 잘리므로 높이 자체를 늘리고, 탭 내용 위 여백 8을 0으로 돌려 첫 화면 위치는 그대로).
+   "회의 정보"는 32 → 44(위아래로만 늘린 가짜 요소. 옆 ⋯와 겹치지 않는다). */
+@media (max-width: 540px), (pointer: coarse) {
+  .tabs > div > [role="tablist"] > [role="tab"] { min-height: 44px; }
+  .tabs > div > [role="tabpanel"] { padding-top: 0; }
+  .detailsToggle { position: relative; }
+  .detailsToggle::before { content: ""; position: absolute; inset: -6px 0; }
+}

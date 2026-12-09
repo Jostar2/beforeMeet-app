@@ -72,6 +72,8 @@
 .progress { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--text-sm); line-height: 1.6; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .progressTrack { width: 64px; height: 4px; background: var(--sunken); overflow: hidden; border-radius: 4px; }
 .progressTrack > span { display: block; height: 100%; background: var(--ink); border-radius: inherit; }
+/* 다 찬 막대는 굵은 구분선처럼 읽히지 않게 낮춘다(검토 상위 10. 진행 수는 옆 글자가 말한다) */
+.progressTrack[data-full] > span { background: var(--line-hover); }
 .nextLink { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 32px; color: var(--ink); font-size: var(--text-sm); line-height: 1.6; font-weight: 600; text-decoration: none; text-align: right; border-radius: 4px; overflow-wrap: anywhere; }
 .nextLink svg { flex-shrink: 0; }
 .nextLink:hover { text-decoration: underline; text-underline-offset: 4px; }

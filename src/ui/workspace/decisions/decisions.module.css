@@ -4,7 +4,8 @@
 .tab > :first-child { padding-bottom: var(--space-2); }
 .muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-body); line-height: var(--lh-body); }
-.code { font-family: var(--font-mono); font-weight: var(--weight-regular); color: inherit; text-underline-offset: 3px; white-space: nowrap; }
+/* 판례 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
+.code { font-variant-numeric: tabular-nums; font-weight: var(--weight-regular); color: inherit; text-underline-offset: 3px; white-space: nowrap; }
 .link { color: var(--ink); overflow-wrap: anywhere; text-underline-offset: 3px; }
 .textLink { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
@@ -116,4 +117,13 @@
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button:not([class*="__primary"]) { padding-inline: 14px; }
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button:not([class*="__primary"]) > svg { display: none; }
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); }
+  /* 승인 줄의 안내 문장은 누르면 뜨는 확인 창이 같은 말(판례가 되고 고칠 수 없다)을 하므로 이 폭에서는 숨긴다(줄 높이 112 → 68, 검토 B2). */
+  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .muted { display: none; }
+  /* 탭 머리의 건너뛰기 "초안 읽고 승인하기"는 고정 승인 줄이 이미 첫 화면에 있으므로 숨긴다(Tab 순서에서도 빠진다. 승인 버튼·고쳐 쓰기·⋯는 그대로 닿는다). */
+  .tab:has(.approve > .actionsRow > button[class*="__primary"]:not(:disabled)) .leadReview { display: none; }
+}
+/* 359px 이하: 승인을 첫 줄 전폭에, "고쳐 쓰기"·⋯는 둘째 줄에 나란히(⋯ 혼자 둘째 줄에 남지 않게). */
+@media (max-width: 359px) {
+  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button[class*="__primary"] { flex-basis: 100%; }
+  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button:not([class*="__primary"]) { flex: 1 1 auto; }
 }

@@ -156,13 +156,19 @@
 .rationale { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 
 /* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 답 양식의 "답 제출"이 주 버튼일 때만 양식 안에서 화면 아래에 붙는다(CSS sticky, DOM 그대로).
-   흰 면 + 위쪽 머리카락 선(목록 폭까지), 안전 영역 여백. 같은 줄의 안내 문장은 13. */
+   흰 면 + 위쪽 머리카락 선, 안전 영역 여백. 같은 줄의 안내 문장은 13. 면은 내 카드 안쪽 여백(16 - 테두리 2)까지만 그려 2px 역할 톤 테두리를 덮지 않는다. */
 @media (max-width: 540px) {
   .actions:has(> button[class*="__primary"]) {
     position: sticky; bottom: 0; z-index: 6; row-gap: var(--space-1);
     padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
-    background: var(--nested-bg, var(--surface)); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--nested-bg, var(--surface)) 1px) fill 0 / 0 / 0 var(--space-4);
+    background: var(--nested-bg, var(--surface)); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--nested-bg, var(--surface)) 1px) fill 0 / 0 / 0 calc(var(--space-4) - 2px);
   }
   .actions:has(> button[class*="__primary"]) > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); }
   .actions:has(> button[class*="__primary"]) > .muted { flex: 1 1 100%; font-size: var(--text-meta); line-height: var(--lh-meta); }
+}
+
+/* 좁은 화면·손가락 기기의 누름 44(검토 B11): 답 카드의 "더 보기"(36)는 위아래로만 누르는 영역을 늘린다. */
+@media (max-width: 540px), (pointer: coarse) {
+  .more { position: relative; }
+  .more::before { content: ""; position: absolute; inset: -4px 0; }
 }

@@ -75,6 +75,8 @@
 .decideRow > .row2 { flex: 1 1 420px; max-width: 560px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+/* 단축키 줄은 키보드가 있는 기기에서만(손가락 기기에서는 누를 키가 없다, 검토 상위 4) */
+@media (pointer: coarse) { .keys { display: none; } }
 .form { display: grid; gap: var(--space-3); min-width: 0; }
 .formTitle { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
 .row2 { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); min-width: 0; }
