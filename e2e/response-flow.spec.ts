@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { call, expectNoAxeViolations, expectNoHorizontalOverflow, getView } from "./helpers";
+import { call, expectNoAxeViolations, expectNoHorizontalOverflow, getView, openFold } from "./helpers";
 
 test("두 안건의 답변을 확인 후 각각 제출하고 준비를 마친다", async ({ page, request }) => {
   const created = await call(request, "/api/meetings", { body: {
@@ -47,6 +47,8 @@ test("두 안건의 답변을 확인 후 각각 제출하고 준비를 마친다
   await expect(first.getByLabel("현재 생각")).toBeFocused();
   await expect(first.getByLabel("현재 생각")).toBeInViewport();
   await first.getByLabel("현재 생각").fill("결제 안정화가 먼저입니다.");
+  // "결정 필요한 것"은 선택 칸이라 접힘 안에 있다(E4 6차 덜어내기). 펼친 뒤 쓴다.
+  await openFold(page, "결정 필요한 것", first);
   await first.getByLabel("결정 필요한 것").fill("범위를 정해 주세요.");
   await page.getByRole("button", { name: "비공개 영역 가리기" }).click();
   await expect(first).toBeHidden();

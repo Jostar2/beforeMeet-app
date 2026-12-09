@@ -69,6 +69,12 @@ test("공개 전 현황과 잠긴 사례: 수·이름만 있고 답 내용은 DO
   await expect(toAnswer.last()).toHaveAttribute("aria-expanded", "false");
   const secondRow = toAnswer.last().locator("xpath=ancestor::li[@id][1]");
   await expect(secondRow.getByText("답할 사례", { exact: true }), "접힌 행의 '답할 사례' 표시(보이는 글자)").toBeVisible();
+  // 답 양식이 보이는 사례에는 상황 문장이 질문 바로 아래 펼친 채 보인다(질문은 상황 없이 뜻을 알 수 없다. #50 검토 높음). 판별 이유만 접힘.
+  const firstRow = toAnswer.first().locator("xpath=ancestor::li[@id][1]");
+  await expect(firstRow.getByRole("form", { name: "내 답 내기" })).toBeVisible();
+  const firstId = await firstRow.getAttribute("id");
+  const scenario = ((await getView(request, infra.token)).cases as unknown as { id: string; scenario: string }[]).find((c) => c.id === firstId)!.scenario;
+  await expect(firstRow.getByText(scenario, { exact: true }), "답 양식과 함께 상황 문장이 보인다").toBeVisible();
 
   // 답을 다 낸 참석자(디자인)는 기다린다: 사례 탭 머리 설명에 공개 조건 한 문장(보이는 글자), 같은 "잠긴 사례 n개" 줄은 머리 한 번.
   // 참석자의 개요 공개 전 현황에도 공개 조건이 보인다(E4 4차 검토 M2·L6).

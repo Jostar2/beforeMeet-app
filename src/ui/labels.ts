@@ -112,7 +112,6 @@ export const LOCK_TEXT = {
   answered: "답을 냈습니다. 공개 전까지 고칠 수 있습니다.",
   answeredAndOpened: "답을 냈습니다. 모두 답해 사례가 공개되었습니다.",
   mineOnly: "공개 전까지 나만 봅니다",
-  formNote: "공개 전까지 다른 사람은 내 답을 보지 못합니다.",
   /** 입장(사례와 달리 한꺼번에 열리지 않는다: 자기 입장을 제출하면 그때 남의 입장이 보인다) */
   stanceOpen: "다른 사람의 입장을 볼 수 있습니다.",
   stanceRemaining: (n: number) => `${n}개 안건이 남았습니다. 모든 안건을 제출하면 다른 사람의 입장이 열립니다.`,
@@ -180,6 +179,8 @@ export const DEMO_TEXT = {
   syntheticAll: "모두 합성 예시",
   /** 재생한 AI 실행(RunStatus) */
   replayedRun: "합성 예시 · 미리 준비한 AI 결과",
+  /** 사례 목록 머리에 합친 재생 실행 표시(합성 예시는 띠와 이름마다의 표시가 말한다. E4 6차) */
+  replayedRunShort: "미리 준비한 AI 결과",
   /** 체험 내 입장 탭(카드로만 준비) */
   stanceDraftCount: (n: number) => `${n}장`,
   stanceDraftCards: "제출 전 입장 카드",
@@ -512,6 +513,12 @@ export const CASE_CARD_TEXT = {
   answerMore: "더 보기",
   answerLess: "접기",
   answerToggle: (who: string, open: boolean) => `${who} 답 ${open ? "접기" : "더 보기"}`,
+  /** 열린·공개된 사례의 판별 이유 접힘 줄 이름(E4 6차 덜어내기. 상황은 질문 바로 아래 펼친 채, 초안은 둘 다 펼친 채) */
+  factsFold: "판별 이유",
+  /** 답 양식의 근거 카드 고르기(선택, 접힘 한 줄) */
+  pickCards: "근거로 고를 내 입장 카드",
+  pickOptional: "선택",
+  pickedCards: (n: number) => `${n}장 고름`,
   /** 답 카드 안에서 카드 주인 자신의 입장 카드를 가리키는 인용(역할·이름은 카드 머리에 있어 뺀다. 누르면 펼침. E4 3차) */
   ownCards: (count: number) => `근거 카드 ${count}장`,
   /** 사례를 연 뒤 성공 알림 한 줄(E4 4차: 열린 사례는 행의 "잠김"과 답할 사람의 탭 머리가 말해 꼬리 문장을 뺐다) */
@@ -530,7 +537,8 @@ export const STANCE_CARD_TEXT = {
   headMineAlone: "아직 나만 냈습니다",
   subMineAlone: "다른 사람이 내면 그 입장이 여기에 보입니다.",
   headAll: "모두 냈습니다. 역할별 입장을 나란히 봅니다",
-  subBefore: "내 입장을 제출하면 그때 먼저 낸 사람의 입장이 보입니다. 먼저 보면 내 생각이 그쪽으로 끌려가서 막아 둡니다.",
+  /** 제출 전 설명 한 줄(E4 6차: 까닭 문장 "먼저 보면 내 생각이 그쪽으로 끌려가서…"는 다른 탭의 제출 전 잠금 문장이 말한다) */
+  subBefore: "내 입장을 제출하면 먼저 낸 사람의 입장이 보입니다.",
   subMine: "아직 안 낸 사람의 입장은 그 사람이 낼 때까지 비어 있습니다.",
   done: "준비를 마쳤습니다",
   /** 낸 뒤 설명 줄: 서버 할 일이 있으면 그 문장, 브리프가 게시됐으면 브리프 안내 */
@@ -550,6 +558,9 @@ export const STANCE_CARD_TEXT = {
   /** 쓰는 곳 제목 */
   writeTitle: "내 입장 쓰기",
   writeMark: "나만 보임",
+  /** 자료에서 추출(보조 도구)은 고르는 상자 대신 쓰는 곳 아래 한 줄 버튼으로 연다(E4 6차 덜어내기) */
+  toExtract: "자료에서 추출해 입장 후보 뽑기",
+  backToWrite: "직접 작성으로 돌아가기",
 } as const;
 
 /** 결정·판례(E4 2차): 승인 전(초안 없음·초안 있음·고치는 중)과 승인 뒤를 나누는 문구. AI는 초안까지, 확정은 사람. */

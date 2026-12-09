@@ -139,10 +139,10 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
   </section>;
 
   return <section className={styles.panel} aria-labelledby="draft-panel-title">
-    <div className={styles.header}><div className={styles.headerLine}><p className={styles.eyebrow}><span className={styles.stepMark} aria-hidden="true">01</span>자료에서 시작하기</p>
-      {editing ? <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => { setCollapsed(true); requestAnimationFrame(() => expandButton.current?.focus()); }}>자료 접기</Button> : <Button variant="ghost" size="sm" className={styles.manualStart} onClick={() => { setCollapsed(true); onManual(); }} disabled={!!busy}>자료 없이 직접 작성</Button>}</div><h2 id="draft-panel-title" ref={sourceTitle} tabIndex={-1}>회의의 시작은, 이미 가진 자료에서.</h2>
-      <p className={styles.note}>기획서나 논의 내용을 넣으면 제목, 목표, 안건과 배경을 초안으로 정리합니다.</p></div>
-    <div className={styles.columns}>
+    {/* 큰 제목은 화면 머리의 "새 회의" 하나(E4 6차 덜어내기). 이 구역은 한 문장 제목 + 자료 칸 + 주 버튼 하나, "자료 없이 직접 작성"은 글자 링크. */}
+    <div className={styles.header}><div className={styles.headerLine}><span />
+      {editing ? <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => { setCollapsed(true); requestAnimationFrame(() => expandButton.current?.focus()); }}>자료 접기</Button> : <Button variant="ghost" size="sm" className={styles.manualStart} onClick={() => { setCollapsed(true); onManual(); }} disabled={!!busy}>자료 없이 직접 작성</Button>}</div><h2 id="draft-panel-title" ref={sourceTitle} tabIndex={-1}>자료를 넣으면 안건 초안을 만듭니다</h2></div>
+    <div>{/* 오른쪽 안내 열을 뺐으므로 두 열 틀(columns)을 쓰지 않는다 */}
       <div className={styles.input}>
         {settingsLoading ? <p className={styles.note} role="status">자료 설정 확인 중…</p> : null}
         {settingsError ? <Alert tone="error" title="자료 설정을 확인하지 못했습니다">{settingsError} 입력한 내용은 유지됩니다.<div className={styles.actions}><Button size="sm" onClick={() => { setSettingsError(null); setSettingsLoading(true); setSettingsAttempt(n => n + 1); }}>다시 확인</Button></div></Alert> : null}
@@ -173,11 +173,6 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
         </div>
         <p className={styles.privacy}><LockKeyhole size={14} aria-hidden="true" /><span>전송할 내용과 처리량을 확인한 뒤 AI가 작성합니다. 원문은 회의에 공유되지 않습니다.</span></p>
       </div>
-      <aside className={styles.guide} aria-label="자료로 준비하는 순서"><p className={styles.guideEyebrow}>회의를 만들기까지</p><h3>맥락을 모으고,<br />함께 답할 질문으로.</h3><ol>
-        <li><strong>자료 넣기</strong>이미 있는 문서나 메모를 가져옵니다.</li>
-        <li><strong>맥락과 질문 확인</strong>AI 초안을 근거와 함께 검토합니다.</li>
-        <li><strong>함께할 사람 정하기</strong>내용을 다듬고 회의를 만듭니다.</li>
-      </ol><p className={styles.guideFoot}>AI는 초안까지만.<br />무엇을 논의할지는 직접 정합니다.</p></aside>
     </div>
 
     {result ? <div className={styles.result} aria-label="자료에서 만든 회의 초안">

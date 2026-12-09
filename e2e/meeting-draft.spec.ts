@@ -131,6 +131,8 @@ test("초안을 다시 생성하고 추가해도 수동 작성과 결정권자 �
   await openNew(page);
   await page.getByRole("button", { name: "자료 없이 직접 작성", exact: true }).click();
   await page.locator("#title").fill("수동으로 정한 제목");
+  // 목표·비목표·성공 기준은 선택이라 한 접힘 안에 있다(E4 6차 덜어내기). 펼친 뒤 쓴다.
+  await openFold(page, "목표 · 비목표 · 성공 기준");
   await page.locator("#goal").fill("사람이 정한 목표");
   await page.locator("#when").fill("2026-12-01T10:00");
   await page.locator("#me-name").fill("가람");

@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { openFold } from "./helpers";
 
 test("새 회의 작성 중 메뉴 이동을 취소하면 입력을 유지하고 확인한 뒤에만 이동한다", async ({ page }) => {
   await page.goto("/new");
   await page.getByRole("button", { name: "자료 없이 직접 작성", exact: true }).click();
   await page.locator("#title").fill("보존할 회의 제목");
+  // 목표·비목표·성공 기준은 선택이라 한 접힘 안에 있다(E4 6차 덜어내기). 펼친 뒤 쓴다.
+  await openFold(page, "목표 · 비목표 · 성공 기준");
   await page.locator("#goal").fill("함께 검토할 목표");
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "설정", exact: true }).click();
   const confirmation = page.getByRole("dialog", { name: "작성 중인 내용을 버리고 이동할까요?" });

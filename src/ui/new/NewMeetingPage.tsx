@@ -93,7 +93,7 @@ export function NewMeetingPage() {
     <AppShell onNavigate={onNavigate}>
       <Link href="/" className={styles.back} onNavigate={(event) => onNavigate("/", event)}><ArrowLeft size={15} aria-hidden="true" />내 회의</Link>
       <PageHeader title="새 회의" divider={false}
-        meta={<p className={styles.intro}>자료를 바탕으로 맥락과 질문을 정리하고, 함께할 사람을 정하세요. 생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>} />
+        meta={<p className={styles.intro}>생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>} />
       {access.state === "checking" ? <p className={styles.note} role="status">권한 확인 중…</p> : null}
       {access.state === "error" ? <Alert tone="error" title="권한을 확인하지 못했습니다" action={<Button size="sm" onClick={() => { setAccess({ state: "checking" }); setRetry(n => n + 1); }}>다시 확인</Button>}>{access.message}</Alert> : null}
       {access.state === "need-token" ? (
@@ -123,6 +123,8 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
   const [collectionOpens, setCollectionOpens] = useState("");
   const [collectionCloses, setCollectionCloses] = useState("");
   const [collectionWindowOpen, setCollectionWindowOpen] = useState(false);
+  // 목표·비목표·성공 기준 접힘(제어): AI 초안을 적용해 값이 채워지면 펼친다(#50 검토 중간 3, 처음 한 번만 보는 defaultOpen이 아니라).
+  const [goalsOpen, setGoalsOpen] = useState(false);
   const [goal, setGoal] = useState("");
   const [nonGoals, setNonGoals] = useState("");
   const [success, setSuccess] = useState("");
@@ -160,6 +162,7 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
     setNonGoals(value => value.trim() ? value : draft.nonGoals ?? "");
     setSuccess(value => value.trim() ? value : draft.successCriteria ?? "");
     setAgenda([...existing, ...additions.map(a => ({ key: newKey("a"), question: a.question, context: a.context ?? "", ownerKey: "", reversibility: "unknown" as const }))]);
+    if (draft.goal || draft.nonGoals || draft.successCriteria) setGoalsOpen(true);
     setErrors({}); setApplyError(null); setDraftApplied(true); openForm();
     return true;
   }
@@ -311,7 +314,7 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
         <span className={styles.req} aria-hidden="true">*</span> 표시는 필수입니다. 선택 항목은 나중에 정해도 됩니다.
       </p>
 
-      <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">01</span>어떤 회의인가요?</span>} className={styles.section} description="제목은 함께 다룰 주제가 드러나게 적어 주세요.">
+      <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">01</span>어떤 회의인가요?</span>} className={styles.section}>
         <div className={styles.grid2}>
           <TextField id="title" label="제목" required maxLength={200} value={title}
             onChange={(e) => { setTitle(e.target.value); clearError("title"); }} error={errors.title} placeholder="예: 다음 출시 범위 정하기" />
@@ -335,25 +338,22 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
         </Collapsible>
       </Section>
 
-      <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">02</span>무엇을 이루고 싶나요?<span className={styles.optional}>선택</span></span>} className={styles.section} description="함께 목표로 삼을 기준입니다. 아직 정해지지 않았다면 비워 두세요.">
+      {/* 목표·비목표·성공 기준은 선택이라 한 접힘 줄로(E4 6차 덜어내기: 먼저 보이는 입력은 제목·안건·참석자). 값이 있으면 펼쳐 둔다.
+          목적이 비었을 때의 결과("참석자들이 이해한 목적의 차이가 첫 안건이 됩니다")는 접힘 요약에 둔다(접혀 있어도 보인다). */}
+      <Collapsible
+        className={styles.fold}
+        title="목표 · 비목표 · 성공 기준"
+        summary={[goal.trim() ? "목표 있음" : "선택 · 목적이 없으면 참석자들이 이해한 목적의 차이가 첫 안건이 됩니다", nonGoals.trim() ? "비목표 있음" : "", success.trim() ? "성공 기준 있음" : ""].filter(Boolean).join(" · ")}
+        open={goalsOpen} onOpenChange={setGoalsOpen}
+      >
         <TextArea id="goal" label="목표" optional rows={2} maxLength={2000} value={goal} onChange={(e) => setGoal(e.target.value)}
-          placeholder="예: 각 역할의 제약을 확인하고 출시 범위를 정한다."
-          hint={goal.trim() ? undefined : <span className={styles.consequence}>목적이 없으면 참석자들이 이해한 목적의 차이가 첫 안건이 됩니다.</span>} />
-        <Collapsible
-          className={styles.fold}
-          title="비목표 · 성공 기준"
-          summary={[nonGoals.trim() ? "비목표 있음" : "", success.trim() ? "성공 기준 있음" : ""].filter(Boolean).join(" · ") || "선택"}
-          defaultOpen={Boolean(nonGoals || success)}
-        >
-          <TextArea id="non-goals" label="비목표" optional rows={2} maxLength={2000} value={nonGoals} onChange={(e) => setNonGoals(e.target.value)}
-            hint={nonGoals.trim() ? undefined : "비우면 무엇을 다루지 않는지 정하지 않고 시작합니다."} />
-          <TextArea id="success" label="성공 기준" optional rows={2} maxLength={2000} value={success} onChange={(e) => setSuccess(e.target.value)}
-            hint={success.trim() ? undefined : "비우면 참석자마다 적는 \"내 역할에서의 성공 기준\"만으로 비교합니다."} />
-        </Collapsible>
-      </Section>
+          placeholder="예: 각 역할의 제약을 확인하고 출시 범위를 정한다." />
+        <TextArea id="non-goals" label="비목표" optional rows={2} maxLength={2000} value={nonGoals} onChange={(e) => setNonGoals(e.target.value)} />
+        <TextArea id="success" label="성공 기준" optional rows={2} maxLength={2000} value={success} onChange={(e) => setSuccess(e.target.value)} />
+      </Collapsible>
 
 
-      <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">03</span>함께 답할 질문은 무엇인가요?</span>} className={styles.section} description={<>서로의 생각을 비교할 수 있도록 질문으로 적어 주세요.</>}>
+      <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">02</span>함께 답할 질문은 무엇인가요?</span>} className={styles.section}>
         <ol className={styles.rows}>
           {agenda.map((a, i) => (
             <AgendaFields
@@ -376,7 +376,7 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
         </div>
       </Section>
 
-      <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">04</span>누가 함께하나요?</span>} className={styles.section} description="첫 행은 회의를 여는 나입니다. 각자의 이름과 이번 회의에서의 역할을 적어 주세요.">
+      <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">03</span>누가 함께하나요?</span>} className={styles.section}>
         <ol className={[styles.rows, styles.people].join(" ")}>
           <PersonFields row={me} index={0} label="나 (여는 사람)" errors={errors} clearError={clearError} onChange={(patch) => updatePerson("me", patch)} />
           {others.map((p, i) => (
