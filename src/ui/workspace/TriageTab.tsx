@@ -335,7 +335,7 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
       {srProgress}
       {/* 다 분류한 화면은 기본 크기(28/700) 큰 문장 + 서버 값 요약. 분류하는 동안은 16/24(갈림 문장 20/700이 화면에서 가장 크다). */}
       {/* 머리 크기·설명은 갈린 지점이 모두 분류됐는지로 가른다(바꿔 말하기 거절 신호가 큐에 남아 있어도 다 분류한 화면). 아래 목록은 큐로 가른다. */}
-      <StageLead id="triage-lead" size={finished ? "lead" : "section"} title={progressText(progress)}
+      <StageLead id="triage-lead" size={finished ? "lead" : "section"} title={progressText(progress)} slot={false}
         // 처리 결과 문장은 이 한 줄 설명 자리에 바뀌어 든다(한 줄이라 높이가 늘지 않아 카드·수락 버튼이 밀리지 않는다).
         // 결과 문장은 성공색·600, 낭독은 role="status"(ui-rules 11절 성공 알림). 둔 때의 단계가 지나면 그리지 않는다.
         description={(

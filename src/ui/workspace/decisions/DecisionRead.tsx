@@ -77,7 +77,7 @@ export function Rationale({ text, clamp, label }: { text: string; clamp: boolean
 }
 
 /** 결정자·근거 한 줄: 결정 경로 + "근거 · 갈린 지점 n · 입장 카드 n"(누르면 아래에 갈린 지점 요지와 인용). */
-function DecisionFacts({ decision, linked, people, view }: { decision: Decision; linked: Divergence[]; people: People; view: MeetingView }) {
+export function DecisionFacts({ decision, linked, people, view }: { decision: Decision; linked: Divergence[]; people: People; view: MeetingView }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   return (
@@ -113,9 +113,12 @@ export function recordRows(d: Decision): [string, string][] {
   ] as [string, string | null][]).filter((r): r is [string, string] => !!r[1] && !!r[1].trim());
 }
 
-/** 결정 기록 칸(값이 있는 것만). 비면 null. */
-export function RecordRows({ decision, supersedesCode }: { decision: Decision; supersedesCode: string | null }): ReactNode {
-  const rows = recordRows(decision);
+/** 결정 기록 앞에 두는 안건의 사실(E4 6차: 카드 머리의 맥락 줄을 여기로). [이름, 값] */
+export type AgendaFact = [string, string];
+
+/** 결정 기록 칸(안건의 사실 + 값이 있는 기록만). 비면 null. */
+export function RecordRows({ decision, supersedesCode, facts = [] }: { decision: Decision; supersedesCode: string | null; facts?: readonly AgendaFact[] }): ReactNode {
+  const rows = [...facts, ...recordRows(decision)];
   const hasSupersedes = !!(supersedesCode || decision.supersedes);
   if (rows.length === 0 && !hasSupersedes) return null;
   return (
@@ -136,14 +139,22 @@ export function RecordRows({ decision, supersedesCode }: { decision: Decision; s
   );
 }
 
-/** 접힌 "결정 기록" 줄의 요약(적은 칸 이름). 적은 칸이 없으면 빈 문자열. */
-export function recordSummary(decision: Decision, supersedesCode: string | null): string {
-  const names = recordRows(decision).map(([k]) => k);
-  if (supersedesCode || decision.supersedes) names.push("대체할 판례");
-  return names.join(" · ");
+/**
+ * 승인 뒤 접힌 "결정 기록" 줄의 요약: "판 n · 첫 항목 외 k". 항목은 접힘 안에 실제로 그리는 것(결정 경로 · 근거(연결한 갈린 지점이 있을 때) ·
+ * 안건 사실 · 적은 기록 칸 · 대체할 판례)이고 k는 그 수 - 1이다.
+ */
+export function recordSummary(decision: Decision, supersedesCode: string | null, facts: readonly AgendaFact[] = []): string {
+  const names = [
+    DECISION_TEXT.trailName,
+    ...(decision.divergenceIds.length > 0 ? [DECISION_TEXT.basisTitle] : []),
+    ...facts.map(([k]) => k),
+    ...recordRows(decision).map(([k]) => k),
+    ...(supersedesCode || decision.supersedes ? ["대체할 판례"] : []),
+  ];
+  return `판 ${decision.approvedRevision ?? decision.revision} · ${names[0]}${names.length > 1 ? ` 외 ${names.length - 1}` : ""}`;
 }
 
-export function DecisionRead({ decision, divergences, people, view, code, supersedesCode, headingRef, approvedOnScreen, label, justApproved = false, afterStatement }: {
+export function DecisionRead({ decision, divergences, people, view, code, supersedesCode, headingRef, approvedOnScreen, label, justApproved = false, afterStatement, facts = [] }: {
   decision: Decision;
   /** 이 안건의 수락된 갈린 지점·정렬 항목(연결한 것만 근거로 쓴다) */
   divergences: Divergence[];
@@ -161,11 +172,13 @@ export function DecisionRead({ decision, divergences, people, view, code, supers
   justApproved?: boolean;
   /** 결정 문장 바로 아래 한 줄(AI 초안을 만든 실행이 끝났을 때의 실행 줄). 결정 문장이 위로 올라온다. */
   afterStatement?: ReactNode;
+  /** 결정 기록 앞에 두는 안건의 사실(안건 n · 되돌림) */
+  facts?: readonly AgendaFact[];
 }) {
   const d = decision;
   const linked = divergences.filter((x) => d.divergenceIds.includes(x.id));
   const approved = d.status === "approved";
-  const record = approved ? null : <RecordRows decision={d} supersedesCode={supersedesCode} />;
+  const record = approved ? null : <RecordRows decision={d} supersedesCode={supersedesCode} facts={facts} />;
 
   return (
     <div className={styles.read}>
@@ -173,6 +186,8 @@ export function DecisionRead({ decision, divergences, people, view, code, supers
         {approved ? (
           <p className={styles.kicker}>
             <ApprovedMark code={code} href={code ? casebookPath(code) : undefined} extra={d.evidenceChanged ? "근거 변경됨" : null} just={justApproved} />
+            {/* 짧은 출처: 결정 경로는 접힌 "결정 기록" 안이라 AI가 확정하지 않았다는 것을 여기서 한 번 말한다 */}
+            <span className={styles.muted}> {DECISION_TEXT.approvedOrigin[d.origin]}</span>
           </p>
         ) : (
           <p className={styles.kicker}><Label tone={d.status === "draft" ? "attention" : "neutral"}>{draftLabelText(d)}</Label></p>
@@ -186,7 +201,8 @@ export function DecisionRead({ decision, divergences, people, view, code, supers
       </div>
       {afterStatement}
       {d.rationale.trim() ? <Rationale text={d.rationale} clamp={approved} label={label} /> : null}
-      <DecisionFacts decision={d} linked={linked} people={people} view={view} />
+      {/* 승인 뒤: 결정 경로(판 n)·근거는 카드 아래 "결정 기록" 접힘 안(AgendaDecision). 승인 표시 + 결정 문장 + 판례 코드만 먼저(E4 6차) */}
+      {approved ? null : <DecisionFacts decision={d} linked={linked} people={people} view={view} />}
       {/* 승인 전: AI가 쓴 나머지 칸도 펼친 채(승인 버튼은 이 아래) */}
       {record ? (
         <section className={styles.recordOpen} aria-label={DECISION_TEXT.record}>

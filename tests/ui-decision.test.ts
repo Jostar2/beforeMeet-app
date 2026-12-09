@@ -96,8 +96,11 @@ test("승인 전 Label과 결정 기록: 출처 + 아직 확정 아님, 적은 �
   assert.equal(draftLabelText(decision({ status: "postponed" })), "미룸");
   const filled = decision({ dissent: "반대", consequences: "디자인 · 애니메이션을 줄인다", confirmation: " ", reviewAt: "2027-01-15" });
   assert.deepEqual(recordRows(filled).map(([k]) => k), ["반대 의견", "손해 보는 역할", "재검토일"]);
-  assert.equal(recordSummary(filled, "BM-0002"), "반대 의견 · 손해 보는 역할 · 재검토일 · 대체할 판례");
-  assert.equal(recordSummary(decision({}), null), "");
+  // 승인 뒤 접힌 결정 기록의 요약: 판 번호 + 접힘 안 실제 항목(결정 경로 · 근거 · 안건 사실 · 기록 칸 · 대체할 판례)의 첫 이름과 나머지 수
+  const approved = { ...filled, status: "approved", approvedRevision: 2, divergenceIds: ["d1"] } as Decision;
+  assert.equal(recordSummary(approved, "BM-0002", [["안건", "안건 1"], ["되돌림", "되돌리기 쉬움"]]), "판 2 · 결정 경로 외 7");
+  assert.equal(recordSummary(decision({}), null), "판 1 · 결정 경로");
+  assert.equal(DECISION_TEXT.approvedOrigin["ai-draft"], "AI 초안 → 승인");
   assert.equal(DECISION_TEXT.trailOrigin.manual, "결정권자가 직접");
 });
 

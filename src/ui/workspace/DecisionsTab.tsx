@@ -95,14 +95,12 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
 
   return (
     <DocColumn className={styles.tab}>
-      {/* 탭 머리: 이 화면에서 가장 큰 글자는 결정 문장이라 머리 문장은 16/700(StageLead section). AI 초안 문장은 20, 승인 문장은 28.
-          승인 수는 설명 줄 맨 앞("안건 n개 중 m개 승인") 한 곳에서 말한다(작업공간 머리에는 회의 단계 하나). 머리 문장은 지금 누가 무엇을 할 차례인지. */}
+      {/* 탭 머리: 다른 탭과 같은 StageLead(제목 한 줄 + 받침 한 줄, E4 6차). 결정 문장은 카드 안에서 가장 큰 글자로 구분한다.
+          승인 수는 받침 줄("안건 n개 중 m개 승인") 한 곳에서 말한다(작업공간 머리에는 회의 단계 하나). 머리 문장은 지금 누가 무엇을 할 차례인지. */}
       {showLead ? <StageLead
         id="decisions-lead"
-        size="section"
         eyebrow={DECISION_TEXT.leadApproved(decided, agenda.length)}
         title={DECISION_TEXT.lead[lead]}
-        description="AI는 초안까지 쓰고, 확정은 결정권자가 승인으로 합니다."
         action={nextAgenda && !guideLeads && !nextFolded ? (
           <Button className={nextHasDraft ? styles.leadReview : undefined} onClick={() => navigate("decisions", nextAgenda.id)}>{nextHasDraft ? DECISION_TEXT.leadReview : DECISION_TEXT.leadWrite}</Button>
         ) : undefined}
