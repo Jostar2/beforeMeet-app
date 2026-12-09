@@ -92,8 +92,9 @@ export function PrivateWork({ view, token, send, ex }: Pick<TabProps, "view" | "
   const [hidden] = useHidePrivate();
   const pending = view.candidates.filter((c) => c.status === "pending").length;
   const handled = view.candidates.filter((c) => c.status === "included" || c.status === "excluded").length;
+  // 0은 쓰지 않는다(ui-rules 5절. E4 4차): 작업물이 없으면 수 없이 "작업물"(접힘 줄 이름은 남긴다).
   const summary = [
-    `작업물 ${view.artifacts.length}`,
+    view.artifacts.length > 0 ? `작업물 ${view.artifacts.length}` : "작업물",
     view.candidates.length > 0 ? `후보 ${handled}개 처리함` : null,
     pending > 0 ? `남은 후보 ${pending}개` : null,
   ].filter(Boolean).join(" · ");

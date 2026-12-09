@@ -192,7 +192,8 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
       )}
       </div>
       <Dialog open={preview !== null} title="이 답변을 공유할까요?" confirmLabel="확인하고 제출" loading={pending}
-        description="같은 회의 참석자에게 아래 답변과 표시된 압축문이 공유됩니다. 제출한 답변은 수정할 수 없으며, 이 안건에 붙여넣은 자료의 원문은 삭제됩니다."
+        // 공유되는 것은 아래에 보이는 것만이라 설명 문장은 "아래 내용"으로 말한다(압축문이 없을 때 없는 이름을 꺼내지 않는다. E4 4차, 일반 회의 비평 S7).
+        description="같은 회의 참석자에게 아래 내용이 공유됩니다. 제출한 답변은 수정할 수 없으며, 이 안건에 붙여넣은 자료의 원문은 삭제됩니다."
         onCancel={() => setPreview(null)}
         onConfirm={async () => {
           if (!preview) return;
