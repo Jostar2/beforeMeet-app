@@ -1,12 +1,11 @@
 "use client";
 // 첫 방문 홈의 제품 미리보기(합성 예시): Consumer Apple Craft v4.2 1040px 부상 쇼케이스 윈도우 + 좌측 3D 스튜디오 스테이지.
-// 기본 탭("전체 흐름")은 공개 전 상태판(LockBoard)과 공개 뒤 역할 카드 줄(RoleCardRow·RoleCard)·갈림 요약을 함께 그려
-// 첫 렌더부터 전체 흐름을 한눈에 보여 준다. 상단 캡슐 세그먼트 탭으로 각 단계를 직접 눌러 체험할 수 있다.
-// 모든 값은 labels.ts의 정적 예시다(서버 모듈·실제 회의·체험 대본을 읽지 않는다). 화면에 "합성 예시"로 표시한다.
+// 기업·운영 / 공공·교육·행사 / 의료·연구·현장 / 서비스·IT 4개 범용 도메인 시나리오와 3단계 조율 흐름을 직접 전환해 볼 수 있다.
 import Image from "next/image";
 import { ArrowRight, LockOpen } from "lucide-react";
 import { useId, useState, type KeyboardEvent } from "react";
 import { DEMO_TEXT, LOCK_TEXT } from "../labels";
+import { PREVIEW_SCENARIOS, type PreviewScenario, type PreviewScenarioPerson } from "../universal-presets";
 import { Button } from "../kit/Button";
 import { Label } from "../kit/Label";
 import { RoleCard, RoleCardRow } from "../kit/RoleCard";
@@ -15,21 +14,6 @@ import { roleInitial, roleTone } from "../role";
 import { LockBoard } from "../workspace/cases/LockBoard";
 import type { LockEntry } from "../workspace/cases/model";
 import styles from "./ProductPreview.module.css";
-
-// 체험 대본과 다른 주제다(체험의 공개 순간을 미리 보여 주지 않는다). 문구는 labels.ts DEMO_TEXT 한 곳.
-const PEOPLE = DEMO_TEXT.previewPeople;
-// 역할 톤은 미리보기의 참석자 순서(합성 셋, 그다음 나)로 배정한다(제품 화면과 같은 규칙).
-const ORDER = [...PEOPLE.map((p) => ({ id: p.id })), { id: DEMO_TEXT.previewMe.id }];
-const LOCK_ENTRIES: LockEntry[] = [
-  ...PEOPLE.map((p) => ({ id: p.id, name: p.name, roleLabel: p.roleLabel, done: true, tone: roleTone(ORDER, p.id) })),
-  { ...DEMO_TEXT.previewMe, done: false, tone: roleTone(ORDER, DEMO_TEXT.previewMe.id) },
-];
-const QUESTION = DEMO_TEXT.previewQuestion;
-const SPLIT_SUMMARY = DEMO_TEXT.previewSplit;
-const SPLIT_PAIR = [
-  { person: PEOPLE[0], stance: "결제 즉시 차단", reason: PEOPLE[0].answer },
-  { person: PEOPLE[2], stance: "웹 결제 우회", reason: PEOPLE[2].answer },
-] as const;
 
 type PreviewTab = "all" | "lock" | "reveal" | "split";
 
@@ -82,14 +66,20 @@ const STAGE_META: Record<PreviewTab, {
   },
 };
 
-function RevealedAnswerRow() {
+function RevealedAnswerRow({
+  people,
+  order,
+}: {
+  people: readonly PreviewScenarioPerson[];
+  order: readonly { id: string }[];
+}) {
   return (
     <RoleCardRow label={DEMO_TEXT.previewTableLabel} columns={3} className={styles.answers}>
-      {PEOPLE.map((p) => (
+      {people.map((p) => (
         <RoleCard
           key={p.id}
           state="revealed"
-          tone={roleTone(ORDER, p.id)}
+          tone={roleTone(order, p.id)}
           initial={roleInitial(p.roleLabel, p.name)}
           roleLabel={p.roleLabel}
           name={p.name}
@@ -105,7 +95,17 @@ function RevealedAnswerRow() {
 
 export function ProductPreview() {
   const [tab, setTab] = useState<PreviewTab>("all");
+  const [domainId, setDomainId] = useState<PreviewScenario["id"]>("corp");
   const baseId = useId();
+
+  const scenario = PREVIEW_SCENARIOS.find((item) => item.id === domainId) ?? PREVIEW_SCENARIOS[0];
+  const people = scenario.people;
+  const order = [...people.map((p) => ({ id: p.id })), { id: scenario.me.id }];
+  const lockEntries: LockEntry[] = [
+    ...people.map((p) => ({ id: p.id, name: p.name, roleLabel: p.roleLabel, done: true, tone: roleTone(order, p.id) })),
+    { ...scenario.me, done: false, tone: roleTone(order, scenario.me.id) },
+  ];
+  const splitPair = [people[0], people[2]] as const;
 
   function onTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next = -1;
@@ -118,6 +118,19 @@ export function ProductPreview() {
     const target = PREVIEW_TABS[next];
     setTab(target.id);
     document.getElementById(`${baseId}-tab-${target.id}`)?.focus();
+  }
+
+  function onDomainKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next = -1;
+    if (e.key === "ArrowRight") next = (index + 1) % PREVIEW_SCENARIOS.length;
+    else if (e.key === "ArrowLeft") next = (index - 1 + PREVIEW_SCENARIOS.length) % PREVIEW_SCENARIOS.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = PREVIEW_SCENARIOS.length - 1;
+    if (next < 0) return;
+    e.preventDefault();
+    const target = PREVIEW_SCENARIOS[next];
+    setDomainId(target.id);
+    document.getElementById(`${baseId}-domain-${target.id}`)?.focus();
   }
 
   const panelId = `${baseId}-panel`;
@@ -167,7 +180,31 @@ export function ProductPreview() {
               {DEMO_TEXT.previewCaption}
             </figcaption>
           </div>
-          <p className={styles.winStatus}>{stage.status}</p>
+
+          <div className={styles.winTitleRight}>
+            <div className={styles.domainTrack} role="tablist" aria-label="적용 분야 예시">
+              {PREVIEW_SCENARIOS.map((item, i) => {
+                const selected = scenario.id === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    id={`${baseId}-domain-${item.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    aria-controls={panelId}
+                    tabIndex={selected ? 0 : -1}
+                    className={styles.domainTab}
+                    onClick={() => setDomainId(item.id)}
+                    onKeyDown={(e) => onDomainKeyDown(e, i)}
+                  >
+                    {item.domainLabel}
+                  </button>
+                );
+              })}
+            </div>
+            <p className={styles.winStatus}>{stage.status}</p>
+          </div>
         </div>
 
         <div className={styles.winBody}>
@@ -198,14 +235,14 @@ export function ProductPreview() {
               <div className={styles.allFlow}>
                 <div className={styles.lockBlock}>
                   <p className={styles.kicker}>{DEMO_TEXT.previewLockTitle}</p>
-                  <p className={styles.question}>{QUESTION}</p>
-                  <LockBoard variant="row" entries={LOCK_ENTRIES} noun="답" />
+                  <p className={styles.question}>{scenario.question}</p>
+                  <LockBoard variant="row" entries={lockEntries} noun="답" />
                   <p className={styles.note}>{LOCK_TEXT.peerNote}</p>
                 </div>
                 <div className={styles.revealBlock}>
                   <p className={styles.kicker}><LockOpen size={14} aria-hidden="true" />{DEMO_TEXT.previewRevealTitle}</p>
-                  <p className={styles.split}><Label tone="coral">갈림</Label><span>{SPLIT_SUMMARY}</span></p>
-                  <RevealedAnswerRow />
+                  <p className={styles.split}><Label tone="coral">갈림</Label><span>{scenario.splitSummary}</span></p>
+                  <RevealedAnswerRow people={people} order={order} />
                 </div>
               </div>
             ) : null}
@@ -214,15 +251,15 @@ export function ProductPreview() {
               <div className={styles.stagePanel}>
                 <div className={styles.stageLead}>
                   <p className={styles.kicker}>{DEMO_TEXT.previewLockTitle}</p>
-                  <p className={styles.question}>{QUESTION}</p>
+                  <p className={styles.question}>{scenario.question}</p>
                   <p className={styles.note}>{LOCK_TEXT.peerNote}</p>
                 </div>
                 <div className={styles.lockRoleGrid}>
-                  {PEOPLE.map((p) => (
+                  {people.map((p) => (
                     <div key={p.id} className={styles.lockRoleCard}>
                       <div className={styles.lockRoleHead}>
                         <p className={styles.lockRoleWho}>
-                          <RoleToken tone={roleTone(ORDER, p.id)} initial={roleInitial(p.roleLabel, p.name)} size="sm" />
+                          <RoleToken tone={roleTone(order, p.id)} initial={roleInitial(p.roleLabel, p.name)} size="sm" />
                           <strong>{p.roleLabel}</strong> {p.name}
                         </p>
                         <p className={styles.lockRoleState}>비공개로 냈음</p>
@@ -237,12 +274,12 @@ export function ProductPreview() {
                     <div className={styles.lockRoleHead}>
                       <p className={styles.lockRoleWho}>
                         <RoleToken
-                          tone={roleTone(ORDER, DEMO_TEXT.previewMe.id)}
-                          initial={roleInitial(DEMO_TEXT.previewMe.roleLabel, DEMO_TEXT.previewMe.name)}
+                          tone={roleTone(order, scenario.me.id)}
+                          initial={roleInitial(scenario.me.roleLabel, scenario.me.name)}
                           size="sm"
                           hollow
                         />
-                        <strong>{DEMO_TEXT.previewMe.name}</strong>
+                        <strong>{scenario.me.name}</strong>
                       </p>
                       <p className={styles.lockRoleWait}>작성 중</p>
                     </div>
@@ -259,8 +296,8 @@ export function ProductPreview() {
             {tab === "reveal" ? (
               <div className={styles.stagePanel}>
                 <p className={styles.kicker}><LockOpen size={14} aria-hidden="true" />{DEMO_TEXT.previewRevealTitle}</p>
-                <p className={styles.split}><Label tone="coral">갈림</Label><span>{SPLIT_SUMMARY}</span></p>
-                <RevealedAnswerRow />
+                <p className={styles.split}><Label tone="coral">갈림</Label><span>{scenario.splitSummary}</span></p>
+                <RevealedAnswerRow people={people} order={order} />
                 <div className={styles.stageAction}>
                   <Button size="sm" variant="ghost" icon={<ArrowRight size={14} aria-hidden="true" />} onClick={() => setTab("split")}>
                     갈린 지점 정리 보기
@@ -276,33 +313,33 @@ export function ProductPreview() {
                 </div>
                 <p className={styles.splitHead}>
                   <Label tone="coral">갈림</Label>
-                  <strong>{QUESTION}</strong>
+                  <strong>{scenario.question}</strong>
                 </p>
                 <div className={styles.splitTray}>
                   <div className={styles.stanceTile}>
                     <p className={styles.stanceWho}>
                       <RoleToken
-                        tone={roleTone(ORDER, SPLIT_PAIR[0].person.id)}
-                        initial={roleInitial(SPLIT_PAIR[0].person.roleLabel, SPLIT_PAIR[0].person.name)}
+                        tone={roleTone(order, splitPair[0].id)}
+                        initial={roleInitial(splitPair[0].roleLabel, splitPair[0].name)}
                         size="sm"
                       />
-                      <span><strong>{SPLIT_PAIR[0].person.roleLabel}</strong> {SPLIT_PAIR[0].person.name}</span>
+                      <span><strong>{splitPair[0].roleLabel}</strong> {splitPair[0].name}</span>
                     </p>
-                    <p className={styles.stanceCore}>{SPLIT_PAIR[0].stance}</p>
-                    <p className={styles.stanceReason}>{SPLIT_PAIR[0].reason}</p>
+                    <p className={styles.stanceCore}>{splitPair[0].shortStance}</p>
+                    <p className={styles.stanceReason}>{splitPair[0].answer}</p>
                   </div>
                   <span aria-hidden="true" className={styles.bridge}>⇄</span>
                   <div className={styles.stanceTile}>
                     <p className={styles.stanceWho}>
                       <RoleToken
-                        tone={roleTone(ORDER, SPLIT_PAIR[1].person.id)}
-                        initial={roleInitial(SPLIT_PAIR[1].person.roleLabel, SPLIT_PAIR[1].person.name)}
+                        tone={roleTone(order, splitPair[1].id)}
+                        initial={roleInitial(splitPair[1].roleLabel, splitPair[1].name)}
                         size="sm"
                       />
-                      <span><strong>{SPLIT_PAIR[1].person.roleLabel}</strong> {SPLIT_PAIR[1].person.name}</span>
+                      <span><strong>{splitPair[1].roleLabel}</strong> {splitPair[1].name}</span>
                     </p>
-                    <p className={styles.stanceCore}>{SPLIT_PAIR[1].stance}</p>
-                    <p className={styles.stanceReason}>{SPLIT_PAIR[1].reason}</p>
+                    <p className={styles.stanceCore}>{splitPair[1].shortStance}</p>
+                    <p className={styles.stanceReason}>{splitPair[1].answer}</p>
                   </div>
                 </div>
               </div>

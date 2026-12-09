@@ -35,6 +35,23 @@
   padding: 12px 20px; background: var(--titlebar); border-bottom: 1px solid var(--hairline);
 }
 .winTitleLeft { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.winTitleRight { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
+.domainTrack {
+  display: inline-flex; align-items: center; gap: 2px; max-width: 100%; overflow-x: auto; scrollbar-width: none;
+  padding: 2px; border-radius: var(--radius-pill); background: var(--seg-track);
+}
+.domainTrack::-webkit-scrollbar { display: none; }
+.domainTab {
+  flex: 0 0 auto; min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-pill);
+  background: transparent; color: var(--seg-ink); font-size: var(--text-xs); line-height: var(--lh-xs);
+  font-weight: var(--weight-regular); white-space: nowrap;
+  transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+}
+.domainTab:hover { color: var(--ink); }
+.domainTab[aria-selected="true"] {
+  background: var(--surface); color: var(--ink); font-weight: var(--weight-strong);
+  box-shadow: var(--shadow-thumb);
+}
 .winDots { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .winDots > span { width: 10px; height: 10px; border-radius: 50%; background: #e5e5ea; }
 .caption { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); min-width: 0; }
