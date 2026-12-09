@@ -18,6 +18,28 @@ import styles from "./MeetingDraftPanel.module.css";
 type Evidence = MeetingDraft["evidence"][number];
 type Result = { draft: MeetingDraft; input: MeetingDraftInput; applied: boolean };
 
+const SAMPLE_MEMOS: readonly { label: string; content: string }[] = [
+  {
+    label: "예시: 부서 합동 예산·행사 조율",
+    content: [
+      "하반기 지역 문화행사 및 부서 합동 워크숍 운영안 검토.",
+      "- 기획·운영팀: 주말 방문객 증가에 대비해 현장 안전 인력 6명 증원과 예비 동선 확보를 요청.",
+      "- 재무·회계팀: 올해 행사 총예산 상한(3,500만 원)을 넘기지 않도록 인력 증원 대신 야간 프로그램 축소를 제안.",
+      "- 홍보·마케팅팀: 사전 참가 신청 안내 일정을 2주 앞당겨야 목표 모객을 달성할 수 있다는 입장.",
+      "- 최종 예산 조정 결정권자와 우천 시 대체 일정 기준은 아직 확정되지 않음.",
+    ].join("\n"),
+  },
+  {
+    label: "예시: 고객 환불·운영 정책 개편",
+    content: [
+      "다음 달부터 적용할 정기 이용권 환불 및 해지 안내 정책 개편 논의.",
+      "- 고객지원팀: 해지 신청 후 7일 이내 전액 환불 기준을 유지해야 민원과 이탈을 줄일 수 있다고 봄.",
+      "- 재무·법무팀: 이미 혜택을 사용한 건은 일할 공제 기준을 명시해야 손실과 분쟁 소지를 막을 수 있다는 의견.",
+      "- 운영·사업팀: 기존 가입자에게는 14일 사전 고지 유예 기간을 둘지, 일괄 적용할지 합의가 필요함.",
+    ].join("\n"),
+  },
+];
+
 function EvidenceList({ evidence, files }: { evidence: Evidence[]; files: MeetingDraftInput["files"] }) {
   return <details className={styles.evidence}><summary>자료 근거 {evidence.length}개</summary>
     {evidence.map((e, i) => <blockquote key={i}><cite>{files[e.fileIndex]?.name} · {e.startLine}–{e.endLine}행</cite>{e.quote}</blockquote>)}
@@ -196,7 +218,8 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
       <Button ref={expandButton} variant="ghost" size="sm" onClick={() => { setCollapsed(false); requestAnimationFrame(() => sourceTitle.current?.focus()); }}>{result ? "자료·초안 다시 보기" : "자료 추가하기"}</Button></div>
   </section>;
 
-  return <section className={styles.panel} aria-labelledby="draft-panel-title">
+  return <div className={styles.stack}>
+    <section className={styles.panel} aria-labelledby="draft-panel-title">
     {/* 큰 제목은 화면 머리의 "새 회의" 하나(E4 6차 덜어내기). 이 구역은 한 문장 제목 + 자료 칸 + 주 버튼 하나, "자료 없이 직접 작성"은 글자 링크. */}
     <div className={styles.header}><div className={styles.headerLine}><span />
       {editing ? <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => { setCollapsed(true); requestAnimationFrame(() => expandButton.current?.focus()); }}>자료 접기</Button> : <Button variant="ghost" size="sm" className={styles.manualStart} onClick={() => { setCollapsed(true); onManual(); }} disabled={!!busy}>자료 없이 직접 작성</Button>}</div><h2 id="draft-panel-title" ref={sourceTitle} tabIndex={-1}>자료를 넣으면 안건 초안을 만듭니다</h2></div>
@@ -217,7 +240,7 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
           <span className={styles.uploadIcon}><Upload size={24} aria-hidden="true" /></span><p className={styles.dropTitle}>파일을 놓거나 선택하세요.</p>
           <Button onClick={() => fileInput.current?.click()} disabled={!!busy || !settings}>파일 선택</Button>
           <input ref={fileInput} type="file" multiple hidden aria-label="회의 준비 자료" onChange={e => { const selected = Array.from(e.target.files ?? []); e.target.value = ""; void readFiles(selected); }} />
-          <p className={styles.fileFormats}>TXT · MD · 코드 · JSON{settings?.plan.formats.includes("pdf") ? " · DOCX · 텍스트 PDF" : ""}</p>
+          <p className={styles.fileFormats}>문서(TXT · MD{settings?.plan.formats.includes("pdf") ? " · DOCX · 텍스트 PDF" : ""}) · 회의록 · 표/설정(JSON) · 실무 자료</p>
         </div>
         <p id="draft-source-count" className={styles.sourceLimit} role="status" aria-atomic="true">{sourceCount ? `자료 ${sourceCount}/${MEETING_DRAFT_LIMITS.files}개 · 메모 포함` : `메모 포함 자료 ${MEETING_DRAFT_LIMITS.files}개까지`} · 스캔 PDF·이미지는 지원하지 않습니다.</p>
         {overLimit ? <Alert tone="warn" title="자료 수를 줄여 주세요">붙여넣은 메모도 자료 1개로 셉니다. 파일을 {sourceCount - MEETING_DRAFT_LIMITS.files}개 제외하거나 메모를 비우면 다시 초안을 만들 수 있습니다. 입력한 내용은 유지됩니다.</Alert> : null}
@@ -229,10 +252,17 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
         </li>)}</ul> : null}
         {excluded.length ? <Alert tone="warn" title={`자료 ${excluded.length}개를 가져오지 못했습니다`}><ul>{excluded.map((f, i) => <li key={i}>{f.path}: {f.reason}</li>)}</ul></Alert> : null}
         <Collapsible title="텍스트 붙여넣기" summary={paste.trim() ? `${paste.trim().length.toLocaleString("ko-KR")}자` : "회의 메모·대화 내용"}>
-          <TextArea id="draft-paste" label="회의 준비 자료" rows={5} value={paste} maxLength={100000} disabled={!!busy} onChange={e => setPaste(e.target.value)} placeholder="이미 정리한 내용이나 논의 중인 대화를 붙여 넣으세요." />
+          <div className={styles.sampleRow}>
+            {SAMPLE_MEMOS.map((sample) => (
+              <Button key={sample.label} size="sm" variant="secondary" disabled={!!busy} onClick={() => { setPaste(sample.content); setError(null); }}>
+                {sample.label}
+              </Button>
+            ))}
+          </div>
+          <TextArea id="draft-paste" label="회의 준비 자료" rows={5} value={paste} maxLength={100000} disabled={!!busy} onChange={e => setPaste(e.target.value)} placeholder="이미 정리한 메모나 논의 중인 대화 내용을 붙여 넣으세요." />
         </Collapsible>
         <Collapsible title="추가로 알려줄 내용" summary={instruction.trim() ? "입력함" : "선택"}>
-          <TextArea id="draft-instruction" label="이번에 논의할 범위" optional rows={2} maxLength={2000} value={instruction} disabled={!!busy} onChange={e => setInstruction(e.target.value)} placeholder="예: 일정과 출시 범위에 집중해 주세요." />
+          <TextArea id="draft-instruction" label="이번에 논의할 범위" optional rows={2} maxLength={2000} value={instruction} disabled={!!busy} onChange={e => setInstruction(e.target.value)} placeholder="예: 예산 상한, 시행 시기, 부서별 역할 분담에 집중해 주세요." />
         </Collapsible>
         {error ? (
           <FailureNote
@@ -259,8 +289,9 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
         <p className={styles.privacy}><LockKeyhole size={14} aria-hidden="true" /><span>전송할 내용과 처리량을 확인한 뒤 AI가 작성합니다. 원문은 회의에 공유되지 않습니다.</span></p>
       </div>
     </div>
+    </section>
 
-    {result ? <div className={styles.result} aria-label="자료에서 만든 회의 초안">
+    {result ? <section className={styles.result} aria-label="자료에서 만든 회의 초안">
       <div><p className={styles.eyebrow}>AI 초안 · 아직 회의를 만들지 않았습니다</p><h3 tabIndex={-1} ref={resultTitle}>{result.draft.title}</h3></div>
       {stale ? <Alert tone="warn" title="자료가 바뀌어 이전 초안입니다">파일·메모 또는 논의 범위가 바뀌었습니다. 변경한 자료로 새 초안을 만든 뒤 적용해 주세요. 이전 초안과 근거는 그대로 남아 있습니다.<div className={styles.actions}><Button size="sm" disabled={!canGenerate || !settings} aria-describedby="draft-source-count" loading={!!busy} onClick={() => void estimate()}>변경한 자료로 다시 만들기</Button></div></Alert> : null}
       <dl className={styles.facts}>{([
@@ -271,7 +302,7 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
       {result.draft.uncertainties.length ? <div className={styles.questions}><strong>확인이 필요한 내용</strong><ul>{result.draft.uncertainties.map((q, i) => <li key={i}>{q}</li>)}</ul></div> : null}
       <p className={styles.note}>참석자, 일시와 결정권자는 직접 확인해 주세요.{editing ? " 이미 작성한 값은 유지하고, 빈칸과 새 안건만 채웁니다." : " 초안을 가져온 뒤 모든 내용을 수정할 수 있습니다."}</p>
       <div className={styles.actions}><Button variant="primary" disabled={result.applied || stale || !!busy} onClick={() => { if (!stale && onApply(result.draft)) { setResult({ ...result, applied: true }); setCollapsed(true); } }}>{result.applied ? "양식에 반영함" : editing ? "기존 작성 유지하고 초안 추가" : "이 초안으로 작성"}</Button></div>
-    </div> : null}
+    </section> : null}
 
     <Dialog open={!!confirmation} title="이 자료로 초안을 만들까요?" confirmLabel="확인하고 초안 만들기" loading={false} confirmDisabled={!!confirmation?.estimate.blocked} onCancel={() => setConfirmation(null)} onConfirm={() => void generate()}>
       {confirmation ? <div className={styles.estimate}>
@@ -282,5 +313,5 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
         {confirmation.estimate.blocked ? <Alert tone="warn">{confirmation.estimate.blocked.message}</Alert> : null}
       </div> : null}
     </Dialog>
-  </section>;
+  </div>;
 }
