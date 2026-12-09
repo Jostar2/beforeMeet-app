@@ -9,6 +9,8 @@ import {
   isSensitiveName,
   MAX_BYTES,
   MAX_FILES,
+  MAX_PAYLOAD_BYTES,
+  resolveStanceRequestBody,
   scanSensitiveContent,
 } from '../src/payload.ts';
 
@@ -121,4 +123,38 @@ test('baseName: 윈도·유닉스 경로 모두 마지막 조각만 남긴다', 
   assert.equal(baseName('C:\\work\\a.md'), 'a.md');
   assert.equal(baseName('/tmp/x/y.md'), 'y.md');
   assert.equal(baseName('plain.md'), 'plain.md');
+});
+
+test('buildStancePayload: 개별 파일이 1 MiB 이하라도 직렬화 총합이 4 MiB를 넘으면 거부한다', () => {
+  assert.equal(MAX_PAYLOAD_BYTES, 4 * 1024 * 1024);
+  const chunk = 'a'.repeat(900 * 1024);
+  const fiveFiles = Array.from({ length: 5 }, (_, i) => ({ name: `part-${i}.txt`, content: chunk }));
+  assert.throws(() => buildStancePayload({ artifacts: fiveFiles }), /4 MiB/);
+});
+
+test('resolveStanceRequestBody: 사람이 쓰지 않은 고정 목적 문구를 넣지 않고 goal·message가 있을 때만 goal로 전달한다', () => {
+  const withoutGoal = buildStancePayload({
+    artifacts: [{ name: 'notes.md', content: '검토 메모' }],
+  });
+  const reqWithoutGoal = resolveStanceRequestBody(withoutGoal);
+  assert.equal(reqWithoutGoal.goal, undefined);
+
+  const withMessage = buildStancePayload({
+    artifacts: [{ name: 'notes.md', content: '검토 메모' }],
+    message: '  결제 장애 재시도 기준 합의  ',
+  });
+  assert.equal(resolveStanceRequestBody(withMessage).goal, '결제 장애 재시도 기준 합의');
+
+  const withExplicitGoal = buildStancePayload({
+    artifacts: [{ name: 'notes.md', content: '검토 메모' }],
+    message: '보조 메모',
+    goal: '명시한 목적',
+  });
+  assert.equal(resolveStanceRequestBody(withExplicitGoal).goal, '명시한 목적');
+
+  const withResponses = buildStancePayload({
+    responses: [{ agendaId: 'agd_1', thought: 'A안 찬성' }],
+    message: '응답 요약',
+  });
+  assert.equal(resolveStanceRequestBody(withResponses).goal, undefined);
 });

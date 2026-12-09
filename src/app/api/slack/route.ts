@@ -16,9 +16,9 @@ const PutSchema = z.strictObject({
 
 export async function GET(request: Request) {
   return handle(() => {
-    void request;
-    const db = getRuntime().db;
-    return ok({ slack: slackStatus(db) });
+    requireAdmin(request);
+    const ctx = getRuntime();
+    return ok({ slack: slackStatus(ctx.db, ctx.secret) });
   });
 }
 
@@ -26,9 +26,9 @@ export async function PUT(request: Request) {
   return handle(async () => {
     requireAdmin(request);
     const body = parseWith(PutSchema, await readJson(request, 8 * 1024));
-    const db = getRuntime().db;
-    setSlackSettings(db, body);
-    return ok({ slack: slackStatus(db) });
+    const ctx = getRuntime();
+    setSlackSettings(ctx.db, body, ctx.secret);
+    return ok({ slack: slackStatus(ctx.db, ctx.secret) });
   });
 }
 
@@ -36,15 +36,15 @@ export async function PUT(request: Request) {
 export async function POST(request: Request) {
   return handle(async () => {
     requireAdmin(request);
-    const db = getRuntime().db;
-    const settings = getSlackSettings(db);
+    const ctx = getRuntime();
+    const settings = getSlackSettings(ctx.db, ctx.secret);
     if (!settings.webhookUrl) {
-      return ok({ slack: slackStatus(db), sent: false, error: "Webhook URL을 먼저 저장하세요." });
+      return ok({ slack: slackStatus(ctx.db, ctx.secret), sent: false, error: "Webhook URL을 먼저 저장하세요." });
     }
     const result = await sendWebhook(settings, {
       text: "beforeMeet 연결 시험입니다. 이 메시지가 보이면 연동이 끝났습니다.",
       blocks: [{ type: "section", text: { type: "mrkdwn", text: "*beforeMeet 연결 시험*\n이 메시지가 보이면 연동이 끝났습니다." } }],
     });
-    return ok({ slack: slackStatus(db), sent: result.ok, error: result.error });
+    return ok({ slack: slackStatus(ctx.db, ctx.secret), sent: result.ok, error: result.error });
   });
 }

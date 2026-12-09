@@ -104,8 +104,8 @@ export interface SlackStatus {
   hasSigningSecret: boolean;
 }
 
-export function slackStatus(db: Db): SlackStatus {
-  const s = getSlackSettings(db);
+export function slackStatus(db: Db, secret?: Buffer): SlackStatus {
+  const s = getSlackSettings(db, secret);
   let host: string | null = null;
   if (s.webhookUrl) {
     try { host = new URL(s.webhookUrl).host; } catch { host = null; }
@@ -123,6 +123,17 @@ export function slackStatus(db: Db): SlackStatus {
  * `null`을 명시적으로 넘기면 그 값을 지운다(연동 해제). 넘기지 않은 항목은 건드리지 않는다.
  */
 export function setSlackSettings(db: Db, patch: Partial<SlackSettings>, secret?: Buffer): void {
+  let rawStored: Partial<Record<keyof SlackSettings, unknown>> | null = null;
+  const raw = getSetting(db, SLACK_KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        rawStored = parsed as Partial<Record<keyof SlackSettings, unknown>>;
+      }
+    } catch { /* ignore */ }
+  }
+
   const current = getSlackSettings(db, secret);
   const next: SlackSettings = { ...current };
 
@@ -148,10 +159,17 @@ export function setSlackSettings(db: Db, patch: Partial<SlackSettings>, secret?:
     next.signingSecret = v;
   }
 
+  const encodeField = (field: keyof SlackSettings, value: string | null): string | null => {
+    if (field in patch) return value ? encryptSlackField(value, secret) : null;
+    if (value) return encryptSlackField(value, secret);
+    const prevRaw = rawStored?.[field];
+    return typeof prevRaw === "string" && prevRaw.startsWith(ENC_PREFIX) ? prevRaw : null;
+  };
+
   const stored = {
-    webhookUrl: next.webhookUrl ? encryptSlackField(next.webhookUrl, secret) : null,
-    botToken: next.botToken ? encryptSlackField(next.botToken, secret) : null,
-    signingSecret: next.signingSecret ? encryptSlackField(next.signingSecret, secret) : null,
+    webhookUrl: encodeField("webhookUrl", next.webhookUrl),
+    botToken: encodeField("botToken", next.botToken),
+    signingSecret: encodeField("signingSecret", next.signingSecret),
   };
   setSetting(db, SLACK_KEY, JSON.stringify(stored));
 }
@@ -170,6 +188,8 @@ export interface SlackSendResult {
   error: string | null;
 }
 
+const SLACK_FETCH_TIMEOUT_MS = 10_000;
+
 /**
  * Incoming Webhook으로 보낸다. 채널은 Webhook이 정한다(우리가 채널을 고르지 않는다).
  * fetch는 테스트가 주입한다.
@@ -185,6 +205,7 @@ export async function sendWebhook(
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text: message.text, blocks: message.blocks }),
+      signal: AbortSignal.timeout(SLACK_FETCH_TIMEOUT_MS),
     });
     if (!res.ok) {
       return { ok: false, error: `Slack이 요청을 거부했습니다(HTTP ${res.status}). Webhook URL을 확인하세요.` };
@@ -211,6 +232,7 @@ export async function openView(
       method: "POST",
       headers: { "Content-Type": "application/json; charset=utf-8", Authorization: `Bearer ${settings.botToken}` },
       body: JSON.stringify({ trigger_id: triggerId, view }),
+      signal: AbortSignal.timeout(SLACK_FETCH_TIMEOUT_MS),
     });
     const json = await res.json() as { ok: boolean; error?: string };
     if (!json.ok) return { ok: false, error: `views.open 실패: ${json.error ?? "알 수 없는 오류"}` };
@@ -236,6 +258,7 @@ export async function updateView(
       method: "POST",
       headers: { "Content-Type": "application/json; charset=utf-8", Authorization: `Bearer ${settings.botToken}` },
       body: JSON.stringify({ view_id: viewId, view }),
+      signal: AbortSignal.timeout(SLACK_FETCH_TIMEOUT_MS),
     });
     const json = await res.json() as { ok: boolean; error?: string };
     if (!json.ok) return { ok: false, error: `views.update 실패: ${json.error ?? "알 수 없는 오류"}` };

@@ -15,7 +15,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, } from '@modelcontextprotocol/sdk/types.js';
-import { buildStancePayload, formatBriefMarkdown, } from './payload.js';
+import { buildStancePayload, formatBriefMarkdown, resolveStanceRequestBody, } from './payload.js';
 const server = new Server({
     name: 'beforemeet-mcp-server',
     version: '0.1.0',
@@ -25,6 +25,7 @@ const server = new Server({
     },
 });
 const BM_URL = (process.env.BM_SERVER_URL || 'http://127.0.0.1:3010').replace(/\/+$/, '');
+const FETCH_TIMEOUT_MS = 15_000;
 server.setRequestHandler(ListToolsRequestSchema, async () => {
     return {
         tools: [
@@ -132,6 +133,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             const { token } = args;
             const response = await fetch(`${BM_URL}/api/participant`, {
                 headers: { Authorization: `Bearer ${token}` },
+                signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
             });
             if (!response.ok) {
                 throw new Error(`API error: ${response.status} ${await response.text()}`);
@@ -145,6 +147,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             const meeting = data.meetings[0];
             const viewResponse = await fetch(`${BM_URL}/api/view`, {
                 headers: { Authorization: `Bearer ${token}` },
+                signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
             });
             let statusText = `✓ Connected to beforeMeet\n\nMeeting: ${meeting.title}\nMeeting ID: ${meeting.meetingId}\nParticipant ID: ${meeting.participantId}`;
             if (viewResponse.ok) {
@@ -169,10 +172,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (name === 'submit_stance') {
             const { token, artifacts: inputs, message, goal, cards, responses } = args;
             const payload = buildStancePayload({ artifacts: inputs, message, goal, cards, responses });
-            // responses 없이 파일·카드만 제출할 때 목적 이해 카드가 빠지지 않도록 goal 기본값을 채운다.
-            const requestBody = !payload.responses && !payload.goal
-                ? { ...payload, goal: payload.message.trim() || '회의 목적 확인 및 입장 공유' }
-                : payload;
+            const requestBody = resolveStanceRequestBody(payload);
             const response = await fetch(`${BM_URL}/api/participant/stance`, {
                 method: 'POST',
                 headers: {
@@ -180,6 +180,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                     Authorization: `Bearer ${token}`,
                 },
                 body: JSON.stringify(requestBody),
+                signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
             });
             if (!response.ok) {
                 const text = await response.text();
@@ -215,6 +216,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             const { token } = args;
             const response = await fetch(`${BM_URL}/api/participant/brief`, {
                 headers: { Authorization: `Bearer ${token}` },
+                signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
             });
             if (!response.ok) {
                 if (response.status === 404) {

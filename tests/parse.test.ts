@@ -291,3 +291,55 @@ test("POST /api/parse: 긴 텍스트는 작업물 텍스트 한도 직전에서 
   assert.ok(ok.bytes <= ARTIFACT_LIMITS.fileBytes, `잘린 크기: ${ok.bytes}`);
   assert.ok(ok.text.startsWith("0 "), "앞부분은 보존한다");
 });
+
+test("POST /api/parse: 손상된 DOCX·PDF(시그니처 불일치·잘린 아카이브)는 500이 아닌 422로 거부한다", async () => {
+  const badDocxSig = await post(fileRequest("fake.docx", Buffer.from("not a zip archive")));
+  assert.equal(badDocxSig.status, 422);
+  assertInvalid(badDocxSig.body, /손상되었거나 지원하지 않는 파일/);
+
+  const validDocx = await buildDocx("정상 문단");
+  const truncatedDocx = await post(fileRequest("cut.docx", validDocx.subarray(0, 24)));
+  assert.equal(truncatedDocx.status, 422);
+  assertInvalid(truncatedDocx.body, /손상되었거나 지원하지 않는 파일/);
+
+  const badPdfSig = await post(fileRequest("fake.pdf", Buffer.from("not a pdf")));
+  assert.equal(badPdfSig.status, 422);
+  assertInvalid(badPdfSig.body, /손상되었거나 지원하지 않는 파일/);
+
+  const brokenPdf = await post(fileRequest("broken.pdf", Buffer.from("%PDF-1.4\ngarbage-without-xref")));
+  assert.equal(brokenPdf.status, 422);
+  assertInvalid(brokenPdf.body, /손상되었거나 지원하지 않는 파일/);
+});
+
+test("POST /api/parse: DOCX 내부 항목 수(1,000개) 또는 비압축 합계(100MB) 상한을 넘는 ZIP 폭탄은 422로 차단한다", async () => {
+  const manyEntriesZip = new JSZip();
+  for (let i = 0; i < 1005; i++) {
+    manyEntriesZip.file(`part-${i}.xml`, "<x/>");
+  }
+  const manyBuf = await manyEntriesZip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  const manyRes = await post(fileRequest("many.docx", manyBuf));
+  assert.equal(manyRes.status, 422);
+  assertInvalid(manyRes.body, /손상되었거나 지원하지 않는 파일/);
+
+  const bombZip = new JSZip();
+  const oneMbZeros = Buffer.alloc(1024 * 1024, 0x41);
+  for (let i = 0; i < 102; i++) {
+    bombZip.file(`chunk-${i}.xml`, oneMbZeros);
+  }
+  const bombBuf = await bombZip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 9 } });
+  assert.ok(bombBuf.byteLength < 2 * 1024 * 1024, `압축본은 작다: ${bombBuf.byteLength}`);
+  const bombRes = await post(fileRequest("bomb.docx", bombBuf));
+  assert.equal(bombRes.status, 422);
+  assertInvalid(bombRes.body, /손상되었거나 지원하지 않는 파일/);
+});
+
+test("POST /api/parse: 깊게 중첩된 JSON에서도 스택 오버플로(500) 없이 422로 안전하게 거부한다", async () => {
+  let nested: unknown = "깊은 내용";
+  for (let i = 0; i < 400; i++) {
+    nested = { content: [nested] };
+  }
+  const payload = JSON.stringify({ messages: [{ role: "user", content: nested }] });
+  const res = await post(fileRequest("deep.json", Buffer.from(payload, "utf8")));
+  assert.equal(res.status, 422);
+  assertInvalid(res.body, /AI 대화 내보내기 형식/);
+});

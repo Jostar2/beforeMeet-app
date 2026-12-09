@@ -167,27 +167,42 @@ export function secureDbPermissions(path: string): void {
 /** 파기 트랜잭션 커밋 직후 SQLite free page와 WAL의 원문 바이트를 덮어쓴다. */
 export function purgeVacuum(db: Db): void {
   try {
-    db.exec("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
-  } catch { /* VACUUM 실패는 제출 성공을 막지 않는다 */ }
+    db.exec("VACUUM;");
+  } catch (error) {
+    console.error("[db] VACUUM 실패:", error instanceof Error ? error.message : String(error));
+  }
+  try {
+    db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+  } catch (error) {
+    console.error("[db] wal_checkpoint(TRUNCATE) 실패:", error instanceof Error ? error.message : String(error));
+  }
 }
 
 /** path가 ":memory:"면 테스트용 메모리 DB. */
 export function openDb(path: string): Db {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
-  db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;");
+  db.exec("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 2000; PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON;");
   migrate(db);
   secureDbPermissions(path);
   return db;
 }
 
 function migrate(db: Db) {
-  const row = db.prepare("PRAGMA user_version").get() as { user_version: number };
-  const from = row.user_version;
-  if (from === SCHEMA_VERSION) return;
-  if (from > SCHEMA_VERSION || (from !== 0 && !MIGRATIONS[from])) throw new Error(`알 수 없는 DB 스키마 버전 ${from}`);
+  const preRow = db.prepare("PRAGMA user_version").get() as { user_version: number };
+  const preFrom = preRow.user_version;
+  if (preFrom === SCHEMA_VERSION) return;
+  if (preFrom > SCHEMA_VERSION || (preFrom !== 0 && !MIGRATIONS[preFrom])) throw new Error(`알 수 없는 DB 스키마 버전 ${preFrom}`);
   db.exec("BEGIN IMMEDIATE");
+  let from = preFrom;
   try {
+    const row = db.prepare("PRAGMA user_version").get() as { user_version: number };
+    from = row.user_version;
+    if (from >= SCHEMA_VERSION) {
+      db.exec("COMMIT");
+      return;
+    }
+    if (from !== 0 && !MIGRATIONS[from]) throw new Error(`알 수 없는 DB 스키마 버전 ${from}`);
     if (from === 0) {
       db.exec(SCHEMA);
     } else {
@@ -200,7 +215,9 @@ function migrate(db: Db) {
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     db.exec("COMMIT");
   } catch (error) {
-    db.exec("ROLLBACK");
+    try {
+      db.exec("ROLLBACK");
+    } catch { /* 이미 닫힘 */ }
     throw error;
   }
   if (from > 0) purgeVacuum(db);
@@ -214,7 +231,9 @@ export function transaction<T>(db: Db, fn: () => T): T {
     db.exec("COMMIT");
     return result;
   } catch (error) {
-    db.exec("ROLLBACK");
+    try {
+      db.exec("ROLLBACK");
+    } catch { /* 이미 닫힘 */ }
     throw error;
   }
 }
