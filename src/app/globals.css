@@ -1,5 +1,5 @@
 /* beforeMeet web system · 2026-12 (E4 6차, 애플 홈페이지·iOS 기준). Brand assets stay unchanged.
- * 흰 바탕, 구역만 #f5f5f7, 먹 #1d1d1f, 강조색은 코랄 하나(주 버튼·링크·갈림).
+ * 흰 바탕, 카드·구역 #f5f5f7, 먹 #1d1d1f, 강조색은 코랄 하나(주 버튼·갈림·로고).
  * See docs/research/2026-11-13-web-ux-sources.md and docs/spec/ui-rules.md.
  */
 /* 본문이 가려지는 높이(AppShell: 띠 묶음 + 위 막대). 길이로 등록해 getComputedStyle이 "76px"처럼 계산된 값을 준다(스크롤·포커스 맞춤 JS가 읽는다). */
@@ -43,7 +43,7 @@
   --coral-text: #c44535;
   --coral-wash: #fff0eb;
 
-  /* 글자 단계(E4 6차, 애플 기준): 꼬리표 13/18 · 보조 15/21 · 본문 17/25 · 구역 제목 21/26 · 화면 제목 32/38(390 28/34) · 홈 큰 제목 56/60(390 36/40).
+  /* 글자 단계(E4 6차, apple.com 실측): 꼬리표 12/17 · 메타 13/18 · 보조 14/22 · 본문 17/27 · 구역 제목 21/26 · 구역 머리 28/35 · 화면 제목 32/38(390 28/34) · 큰 제목 56/66 · 홈 맨 위 64/75.
      12(--text-xs)는 칩·키 표시·표의 숫자 꼬리표 같은 낱말에만 쓴다. 문장은 13 이상. */
   --text-meta: 13px;
   --lh-meta: 18px;
@@ -112,7 +112,7 @@
   --control-h: 44px;
   --control-h-sm: 36px;
   --control-h-sticky: 50px;
-  /* 맨 위 줄(E4 6차: 사이드바 없음) 높이 48. 본문 최대 폭 980, 읽는 글 692 */
+  /* 맨 위 줄(E4 6차: 사이드바 없음) 높이 44(540px 이하 48). 본문 최대 폭 980, 읽는 글 692 */
   --topbar-h: 44px;
   --page-w: 980px;
   --read-w: 692px;
@@ -152,9 +152,9 @@ button, input, select, textarea { font: inherit; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button { cursor: pointer; color: inherit; }
 button:disabled, input:disabled, textarea:disabled, select:disabled { cursor: not-allowed; }
-/* 링크(E4 6차, 애플): 코랄 글자, 밑줄은 호버에서만. 코랄은 주 버튼·링크·"갈림"에만. */
-a { color: var(--accent-text); text-decoration: none; text-underline-offset: 3px; }
-a:hover { text-decoration: underline; }
+/* 링크는 먹색 + 옅은 밑줄(E4 5차 그대로. E4 6차 지휘: 코랄은 주 버튼 하나·"갈림"·로고에만). */
+a { color: var(--ink); text-underline-offset: 3px; text-decoration-color: var(--line-hover); }
+a:hover { text-decoration-color: currentColor; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: var(--focus); outline-offset: 2px; }
 /* 입력칸(E4 6차, apple.com 실측): 높이 44, 반경 12, 흰 바탕 + 1px #d2d2d7. 포커스는 먹색 2px 고리. */
 input, select, textarea {

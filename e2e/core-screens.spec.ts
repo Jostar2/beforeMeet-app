@@ -357,7 +357,8 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
         await expect(page.getByRole("region", { name: "분류할 항목" })).toHaveCount(0);
         await expect(card, "남은 하나의 카드로 포커스").toBeFocused();
       }
-      expect((await card.boundingBox())?.y ?? -1, "카드 머리가 화면 안").toBeGreaterThanOrEqual(0);
+      // html은 부드러운 스크롤이라 맞춤이 끝날 때까지 기다린다
+      await expect.poll(async () => (await card.boundingBox())?.y ?? -1, { message: "카드 머리가 화면 안" }).toBeGreaterThanOrEqual(0);
       return card;
     };
     const more = (card: Locator) => card.getByRole("button", { name: "이 항목 다른 동작" });

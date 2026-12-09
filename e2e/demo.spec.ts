@@ -376,13 +376,18 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   const [labelY, statementY, runY] = [await yOf(page.getByText("AI 초안 · 아직 확정 아님", { exact: true })), await yOf(draftStatement), await yOf(page.getByText(/^결정 초안 완료/).first())];
   expect(labelY, "초안 표시가 결정 문장 위").toBeLessThan(statementY);
   expect(runY, "끝난 실행 줄이 결정 문장 아래").toBeGreaterThan(statementY);
-  // 다른 탭에서 안내로 결정 탭에 오면 대상(결정 카드)이 화면보다 길어 위끝을 띠 아래에 맞추므로 "이 결정 승인"이 화면 안에 들어온다
-  // (대상 전부가 이미 화면 안일 때만 스크롤하지 않는다). 확인용으로 들른 것이라 클릭 수에 넣지 않는다.
+  // 다른 탭에서 안내로 결정 탭에 오면 대상(결정 카드)이 화면보다 길어 위끝을 띠·위 막대 아래에 맞춘다(대상 전부가 이미 화면 안일 때만 스크롤하지 않는다).
+  // E4 6차(본문 17/27)에서는 1280×720에서 카드가 화면보다 길어 "이 결정 승인"은 "바로 가기"가 화면 안으로 데려온다. 확인용으로 들른 것이라 클릭 수에 넣지 않는다.
   await page.getByRole("tab", { name: /^브리프/ }).click();
   await guide(page).getByRole("button", { name: "결정 탭으로 가기" }).click();
-  await expect(page.getByRole("button", { name: "이 결정 승인", exact: true })).toBeInViewport();
+  const decisionCard = page.locator("#ws-panel-decisions article").first();
+  await expect.poll(async () => {
+    const [box, inset] = [await decisionCard.boundingBox(), await page.evaluate(() => Number.parseFloat(getComputedStyle(document.querySelector("main")!).getPropertyValue("--sticky-top")))];
+    return box ? Math.round(box.y - inset) : null;
+  }, { message: "결정 카드 위끝이 띠·위 막대 아래(가려지지 않음)" }).toBeGreaterThanOrEqual(0);
   await click(guide(page).getByRole("button", { name: "바로 가기" }));
   await expect(page.getByRole("button", { name: "이 결정 승인", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "이 결정 승인", exact: true })).toBeInViewport();
   await click(page.getByRole("button", { name: "이 결정 승인", exact: true }));
   await click(page.locator("dialog[open]").getByRole("button", { name: "승인", exact: true }));
   const done = page.getByRole("region", { name: "체험을 마쳤습니다" });
