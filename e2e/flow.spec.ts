@@ -282,8 +282,9 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await refresh(design.page);
     // 맨 위 역할 카드 줄: PM은 비공개로 냈고(잠김), 나머지는 아직. PM의 카드 내용은 화면 어디에도 없다.
     const roles = design.page.getByRole("list", { name: "역할별 입장" });
-    // 제출 수는 틀의 단계 줄이 한 번 말한다(탭 머리 큰 문장에서는 거듭 말하지 않는다).
-    await expect(design.page.getByRole("navigation", { name: "회의 진행 단계", exact: true })).toContainText("입장 1/4");
+    // 회의 단계는 머리의 상태 하나가 말한다(단계 줄 없음). 제출 수는 개요의 참석자 요약이 한 번 말한다(아래, 탭 머리 큰 문장에서는 거듭 말하지 않는다).
+    await expect(design.page.getByRole("navigation", { name: "회의 진행 단계" })).toHaveCount(0);
+    await expect(design.page.locator("main header").getByText("입장 수집 중", { exact: true })).toBeVisible();
     await expect(design.page.locator("#stance-roles")).not.toContainText("1/4");
     await expect(roles.locator('[data-state="locked"]')).toHaveCount(1);
     await expect(roles.locator('[data-state="locked"]')).toContainText(pm.name);
@@ -294,6 +295,9 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await openTab(design.page, "사례");
     await expect(design.page.getByText("남의 입장을 먼저 보면 내 답이 그쪽으로 끌려갈 수 있어, 내 입장을 제출한 뒤에 보입니다.")).toBeVisible();
     await expect(design.page.getByRole("button", { name: "내 입장 탭으로 가기" })).toBeVisible();
+    // 제출 수(입장 1/4)는 개요의 참석자 접기 줄 요약에 있다
+    await openTab(design.page, "개요");
+    await expect(design.page.locator("#overview-people")).toContainText("4명 · 입장 제출 1");
 
     for (const p of [design, backend, infra]) await submitStance(p);
     // 모두 낸 뒤 참석자는 할 일이 없다: 개요 탭 머리 설명에 맥락 "지금"을 붙이지 않는다("지금 · 지금 할 일이 없습니다."가 되지 않게)

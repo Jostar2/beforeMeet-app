@@ -46,16 +46,17 @@ test("좁은 작업공간에서도 직접 진입·화면 축소·다음 행동�
     }).toBeLessThanOrEqual(1);
   }
 
-  // 단계 줄은 541px 이상에만 있다(540px 이하는 머리의 주 상태와 탭 줄이 같은 것을 말해 숨긴다). 가장 좁은 541px에서 본다.
+  // 탐색은 탭 한 줄이다(단계 줄 없음). 541px에서 탭 줄의 "결정"을 눌러 옮겨도 현재 탭이 온전히 보이고 세로 위치가 그대로다.
   await page.setViewportSize({ width: 541, height: 844 });
   await page.goto(meeting.organizer.link);
-  const decisionStep = page.getByRole("navigation", { name: "회의 진행 단계", exact: true }).getByRole("button", { name: /결정/ });
-  await decisionStep.scrollIntoViewIfNeeded();
+  await expect(page.getByRole("navigation", { name: "회의 진행 단계" })).toHaveCount(0);
+  const decisionTab = rail.locator("#ws-tab-decisions");
+  await decisionTab.scrollIntoViewIfNeeded();
   const beforeJourney = await page.evaluate(() => window.scrollY);
-  await decisionStep.click();
-  await expectCurrentTabFits("decisions", "진행 단계의 결정 버튼으로 이동");
+  await decisionTab.click();
+  await expectCurrentTabFits("decisions", "탭 줄의 결정 탭으로 이동");
   await expect.poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - beforeJourney), {
-    message: "진행 단계에서 탭을 바꾸면 읽던 세로 위치를 유지합니다",
+    message: "탭을 바꾸면 읽던 세로 위치를 유지합니다",
   }).toBeLessThanOrEqual(1);
 
   await page.goto(`${meeting.participants[3].link}?tab=stance`);
@@ -190,45 +191,56 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     await api.dispose();
   });
 
-  test("한 줄 제목이면 탭 아래까지 165px 이하이고, 단계와 탭이 한 덩어리로 현재 위치를 보인다(ui-rules 11절)", async ({ page }) => {
+  test("한 줄 제목이면 탭 아래까지 133px 이하이고, 회의 단계는 머리 상태 하나, 현재 위치는 선택된 탭 하나로 보인다(ui-rules 13절)", async ({ page }) => {
     const rail = page.getByRole("tablist", { name: "회의 작업공간", exact: true });
-    const stages = page.getByRole("navigation", { name: "회의 진행 단계", exact: true });
+    const head = page.locator("main header").first();
+    const PHASE = /^(준비 중|입장 수집 중|비교 중|분류 중|브리프 준비 중|브리프 게시|결정 중|완료)$/;
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const tab of ["overview", "brief", "decisions"] as const) {
       await page.goto(`${meeting.organizer.link}?tab=${tab}`);
       await expect(rail.locator(`#ws-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
-      // 씨앗 회의의 제목은 한 줄이다. 화면 위(테스트 모드 띠 1개 포함)부터 탭 줄 아래까지 165px 이하(ui-rules 13절 틀, 지금 약 149). 회의 제목은 문서 제목(20px).
+      // 씨앗 회의의 제목은 한 줄이다. 화면 위(테스트 모드 띠 1개 포함)부터 탭 줄 아래까지 133px 이하(ui-rules 13절 틀, 지금 약 117). 회의 제목은 문서 제목(20px).
       const bottom = await rail.evaluate((el) => el.getBoundingClientRect().bottom);
-      expect(bottom, `${tab}: 머리 높이(탭 아래 ${Math.round(bottom)}px)`).toBeLessThanOrEqual(165);
+      expect(bottom, `${tab}: 머리 높이(탭 아래 ${Math.round(bottom)}px)`).toBeLessThanOrEqual(133);
       await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "20px");
+      // 탐색은 탭 한 층: 단계 줄이 없고, 회의 단계는 머리의 상태 하나다.
+      await expect(page.getByRole("navigation", { name: "회의 진행 단계" })).toHaveCount(0);
+      await expect(head.getByText(PHASE)).toHaveCount(1);
+      // 현재 위치는 선택된 탭 하나: 선택 표시(코랄 글자 + 밑줄)는 그 탭에만, 옅은 바탕은 없다.
+      const marks = await rail.evaluate((el) => [...el.querySelectorAll<HTMLElement>('[role="tab"]')].map((t) => ({
+        selected: t.getAttribute("aria-selected") === "true",
+        color: getComputedStyle(t).color,
+        before: getComputedStyle(t, "::before").backgroundColor,
+        underline: getComputedStyle(t, "::after").content !== "none" && getComputedStyle(t, "::after").content !== "normal",
+      })));
+      expect(marks.filter((m) => m.selected), `${tab}: 선택된 탭 하나`).toHaveLength(1);
+      expect(marks.filter((m) => m.underline).length, `${tab}: 밑줄은 선택된 탭에만`).toBe(1);
+      expect(new Set(marks.filter((m) => !m.selected).map((m) => m.color)).size, `${tab}: 선택되지 않은 탭 글자색은 하나`).toBe(1);
+      expect(marks.filter((m) => !m.selected).some((m) => m.color === marks.find((x) => x.selected)!.color), `${tab}: 선택 글자색은 선택된 탭에만`).toBe(false);
+      expect(marks.every((m) => m.before === "rgba(0, 0, 0, 0)"), `${tab}: 탭에 바탕 면이 없다`).toBe(true);
     }
-    // 탭 간격은 고르다(단계 표시가 탭 칸을 넓히지 않는다). 선택된 탭도 글자 폭 그대로라 간격이 같다.
+    // 탭 간격은 고르다. 선택된 탭도 글자 폭 그대로라 간격이 같다.
     const gaps = await rail.evaluate((el) => {
       const tabs = [...el.querySelectorAll<HTMLElement>('[role="tab"]')].map((t) => t.getBoundingClientRect());
       return tabs.slice(1).map((r, i) => Math.round(r.left - tabs[i].right));
     });
     expect(Math.max(...gaps) - Math.min(...gaps), `탭 사이 간격이 고르다: ${gaps.join(", ")}`).toBeLessThanOrEqual(1);
-    // 넓은 화면: 단계 버튼이 자기 탭들 위에 걸친다(준비 = 개요·내 입장, 비교 = 사례~브리프, 결정 = 결정).
-    const box = async (loc: ReturnType<typeof page.locator>) => (await loc.boundingBox())!;
-    const decide = await box(stages.getByRole("button", { name: /결정/ }));
-    const decisionsTab = await box(rail.locator("#ws-tab-decisions"));
-    expect(Math.abs(decide.x - decisionsTab.x), "결정 단계와 결정 탭의 왼쪽이 맞는다").toBeLessThanOrEqual(1);
-    const compare = await box(stages.getByRole("button", { name: /비교/ }));
-    const casesTab = await box(rail.locator("#ws-tab-cases"));
-    const briefTab = await box(rail.locator("#ws-tab-brief"));
-    expect(Math.abs(compare.x - casesTab.x), "비교 단계는 사례 탭에서 시작한다").toBeLessThanOrEqual(1);
-    expect(Math.abs(compare.x + compare.width - (briefTab.x + briefTab.width)), "비교 단계는 브리프 탭에서 끝난다").toBeLessThanOrEqual(1);
-    // 현재 탭(결정)이 속한 단계만 현재 단계로 표시된다.
-    await expect(stages.locator('[aria-current="step"]')).toHaveCount(1);
-    await expect(stages.locator('[aria-current="step"]')).toContainText("결정");
+    // "회의 정보"는 경로 줄이 아니라 ⋯ 왼쪽의 펼침(아래 화살표)이다.
+    const toggle = head.getByRole("button", { name: "회의 정보", exact: true });
+    const more = head.getByRole("button", { name: "회의 동작" });
+    const [t, m, h1] = [await toggle.boundingBox(), await more.boundingBox(), await page.getByRole("heading", { level: 1 }).boundingBox()];
+    expect(t!.x, "회의 정보는 제목 뒤 오른쪽").toBeGreaterThan(h1!.x + h1!.width);
+    expect(m!.x - (t!.x + t!.width), "회의 정보 바로 오른쪽이 ⋯").toBeLessThanOrEqual(24);
     await expectNoHorizontalOverflow(page, "1440px 머리");
 
-    // 701~1099px(예: 900px): 단계 줄은 한 줄이고, 개요에서도 세 단계의 진행 수가 모두 보인다.
+    // 진행 수는 각 탭이 한 번 말한다(머리에 두지 않는다): 제출 수는 개요의 참석자 요약, 브리프 판은 브리프 탭, 승인 수는 결정 탭 머리.
     await page.setViewportSize({ width: 900, height: 900 });
     await page.goto(meeting.organizer.link);
-    for (const detail of [/^입장 \d+\/\d+$/, /^(브리프 v\d+|갈린 지점 확인)$/, /^승인 \d+\/\d+$/]) {
-      await expect(stages.getByText(detail), `900px 진행 수 ${detail}`).toBeVisible();
-    }
+    await expect(page.locator("#overview-people")).toContainText(/\d+명 · 입장 제출 \d+/);
+    await page.goto(`${meeting.organizer.link}?tab=brief`);
+    await expect(page.getByText(/^게시본 v\d+/).first()).toBeVisible();
+    await page.goto(`${meeting.organizer.link}?tab=decisions`);
+    await expect(page.locator("#decisions-lead")).toContainText(/안건 \d+개 중 \d+개 승인/);
     await expectNoHorizontalOverflow(page, "900px 머리");
 
     // 좁은 화면: 메타·목적은 "회의 정보" 한 줄로 접히고(누르면 펼침) AI 기본법 안내는 보인다. 첫 화면에 탭 머리 큰 문장과 다음 행동이 함께 있다.
@@ -237,9 +249,7 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     const lead = page.locator("#overview-todos");
     await expect(lead.getByRole("heading", { level: 2 })).toBeInViewport();
     await expect(lead.getByRole("button").first()).toBeInViewport();
-    const head = page.locator("main header").first();
     await expect(head.getByText("생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다", { exact: true }).filter({ visible: true })).toHaveCount(1);
-    const toggle = head.getByRole("button", { name: "회의 정보", exact: true });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(head.getByText(/^목적 \S/)).toBeHidden();
     await toggle.click();
@@ -247,9 +257,8 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     await expect(head.getByText(/^목적 \S/)).toBeVisible();
     await expectNoHorizontalOverflow(page, "390px 머리");
     await expect(rail.locator("#ws-tab-decisions")).toBeVisible();
-    // 540px 이하는 단계 줄이 없다: 머리의 주 상태와 탭 줄이 같은 것을 말한다(ui-rules 13절).
-    await expect(stages).toBeHidden();
-    await expect(head.getByText(/^(준비 중|입장 수집 중|비교 중|분류 중|브리프 게시|결정 중|완료)$/)).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "회의 진행 단계" })).toHaveCount(0);
+    await expect(head.getByText(PHASE)).toBeVisible();
   });
 
   test("탭 숫자(1440): 없음과 한 자리는 탭 오른쪽 여백이 같아 탭이 움직이지 않고, 두 자리와 \"99+\"도 탭 이름과 겹치지 않는다", async ({ page }) => {

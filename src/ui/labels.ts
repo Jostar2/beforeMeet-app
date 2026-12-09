@@ -344,6 +344,8 @@ export const PHASE_LABEL: Record<Phase, string> = {
   deciding: "결정 중",
   done: "완료",
 };
+/** 머리 칩: 분류를 끝내고 게시 전(서버 단계는 "비교 중"으로 돌아간다). format.headPhase */
+export const PHASE_BRIEF_PREPARING = "브리프 준비 중";
 
 export const TAB_LABEL: Record<Todo["tab"], string> = {
   overview: "개요",
@@ -360,6 +362,26 @@ export const TAB_ORDER: readonly Todo["tab"][] = ["overview", "stance", "cases",
 
 /** /new 역할 제안 칩. 역할 목록은 고정이 아니며 자유 입력이다. */
 export const ROLE_SUGGESTIONS: readonly string[] = ["디자인", "퍼블리셔", "기획", "백엔드", "프론트", "PM", "PO", "PL", "인프라", "QA"];
+
+/** 백업·판례 파일 이름(E4 4차): 파일 형식(JSON) 대신 무엇을 받고 가져오는지로 부른다. */
+export const BACKUP_TEXT = {
+  /** 머리 ⋯ "회의 동작": 공유 산출물만 담은 복원용 파일 */
+  meetingExport: "회의 백업 받기",
+  /** 홈 "백업 파일에서 회의 복원"(관리자 실행에서만 보인다): 머리 ⋯ "회의 백업 받기"로 받은 파일을 넣는다 */
+  meetingRestoreTitle: "백업 파일에서 회의 복원",
+  meetingRestoreSummary: "받아 둔 백업 파일로 이어갑니다",
+  meetingRestoreNote: "회의 동작 메뉴의 \"회의 백업 받기\"로 받은 파일을 고르면 새 개인 링크로 복원합니다.",
+  meetingImport: "회의 백업 가져오기",
+  meetingImporting: "복원 중…",
+  meetingPick: "회의 백업 파일 선택",
+  meetingBadFile: "올바른 회의 백업 파일이 아닙니다.",
+  /** 판례 상세 "내보내기": 다른 판례집에서 "판례 가져오기"로 넣는 파일 */
+  precedentExport: "판례 파일 받기",
+  /** 판례집 머리 */
+  precedentImport: "판례 가져오기",
+  precedentPick: "판례 파일 선택",
+  precedentBadFile: "올바른 판례 파일이 아닙니다.",
+} as const;
 
 /** 작업공간 틀(E4 2차): 머리 안내와 상태 4종(빈·불러오는 중·실패·완료)의 공통 문구. ui-rules 11절. */
 export const FRAME_TEXT = {
@@ -390,12 +412,8 @@ export const FRAME_TEXT = {
   staleTitle: "최신 상태를 불러오지 못했습니다",
   staleBody: (message: string) => `${message} 화면은 마지막으로 받은 상태입니다.`,
   reload: "다시 불러오기",
-  /** 좁은 화면에서 메타·목적을 접은 한 줄 */
+  /** 머리 오른쪽(⋯ 왼쪽)의 펼침: 메타·목적 */
   headDetails: "회의 정보",
-  /** 단계 옆 진행 사실 */
-  stagePrepare: (submitted: number, total: number) => `입장 ${submitted}/${total}`,
-  stageCompare: (version: number | null) => (version ? `브리프 v${version}` : "갈린 지점 확인"),
-  stageDecide: (approved: number, total: number) => `승인 ${approved}/${total}`,
 } as const;
 
 /**
@@ -525,6 +543,8 @@ export const STANCE_CARD_TEXT = {
 
 /** 결정·판례(E4 2차): 승인 전(초안 없음·초안 있음·고치는 중)과 승인 뒤를 나누는 문구. AI는 초안까지, 확정은 사람. */
 export const DECISION_TEXT = {
+  /** 결정 탭 머리 설명 줄 맨 앞(굵게): 승인된 안건 수. 회의 전체의 승인 수는 여기 한 곳에서 말한다(머리에는 회의 단계 하나). */
+  leadApproved: (approved: number, total: number) => `안건 ${total}개 중 ${approved}개 승인`,
   cardEyebrow: (agendaLabel: string) => `결정 · ${agendaLabel}`,
   none: "결정문 없음",
   /** 승인 전 결정의 Label: 출처 + 아직 확정 아님 */

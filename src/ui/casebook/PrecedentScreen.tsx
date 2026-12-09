@@ -25,7 +25,7 @@ import { PageHeader } from "../kit/PageHeader";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
 import { ACTION_STATUS_LABEL, ANSWER_STANCE_LABEL, CATEGORY_LABEL, DECISION_TEXT, PRECEDENT_STATUS_LABEL, ROUTE_LABEL } from "../labels";
 import { useSavedLinks, type SavedLink } from "../store";
-import { DEMO_TEXT } from "../labels";
+import { BACKUP_TEXT, DEMO_TEXT } from "../labels";
 import { AppShell } from "../kit/AppShell";
 import { DemoBanner } from "../demo/DemoBanner";
 import { SyntheticMark } from "../demo/SyntheticMark";
@@ -306,7 +306,7 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
             <PropertyField name="내보내기">
               <span className={styles.exports}>
                 <Button size="sm" variant="ghost" icon={<Download size={14} aria-hidden="true" />} onClick={exportMarkdown} loading={busy === "md"} loadingLabel="받는 중">Markdown 받기</Button>
-                <Button size="sm" variant="ghost" icon={<Download size={14} aria-hidden="true" />} onClick={exportJson}>JSON 받기</Button>
+                <Button size="sm" variant="ghost" icon={<Download size={14} aria-hidden="true" />} onClick={exportJson}>{BACKUP_TEXT.precedentExport}</Button>
               </span>
               <LiveRegion>{exportError ? <Alert tone="error" announce={false} onDismiss={() => setExportError(null)}>{exportError}</Alert> : null}</LiveRegion>
             </PropertyField>

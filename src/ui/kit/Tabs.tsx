@@ -1,6 +1,6 @@
 "use client";
 // 쓰임새: 화면 안 탭(작업공간 개요·내 입장·…). 탭 옆 숫자는 Counter(0이면 안 그림).
-import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { useLayoutEffect, useRef } from "react";
 import { Counter } from "./Counter";
 import styles from "./Tabs.module.css";
@@ -24,11 +24,6 @@ export interface TabsProps<V extends string = string> {
   idPrefix?: string;
   /** 열린 탭의 내용 */
   children?: ReactNode;
-  /**
-   * 탭 줄 바로 위에 붙는 줄(작업공간의 단계 탐색). 탭 줄과 같은 격자를 써서, 넓은 화면에서는 이 줄의 항목이 grid-column으로
-   * 자기 탭들 위에 걸친다(탭마다 한 칸, 칸 수 --tab-count). 탭 목록 밖이라 탭 역할·키보드 동작에는 끼지 않는다.
-   */
-  rail?: ReactNode;
 }
 
 const tabId = (prefix: string, v: string) => `${prefix}-tab-${v}`;
@@ -38,7 +33,7 @@ const panelId = (prefix: string, v: string) => `${prefix}-panel-${v}`;
  * WAI-ARIA tabs(자동 활성화). ←/→로 옮기며 바로 연다. Home/End는 처음/끝.
  * 열린 탭만 tabIndex 0이고, 패널은 열린 탭 하나만 그린다.
  */
-export function Tabs<V extends string>({ items, value, onChange, label, idPrefix = "tabs", children, rail }: TabsProps<V>) {
+export function Tabs<V extends string>({ items, value, onChange, label, idPrefix = "tabs", children }: TabsProps<V>) {
   const listRef = useRef<HTMLDivElement>(null);
 
   // A deep link or a workflow action can select a tab without focusing it.
@@ -101,7 +96,7 @@ export function Tabs<V extends string>({ items, value, onChange, label, idPrefix
 
   return (
     <div>
-      {rail ? <div className={styles.rail} style={{ "--tab-count": items.length } as CSSProperties}>{rail}{list}</div> : list}
+      {list}
       <div role="tabpanel" id={panelId(idPrefix, value)} aria-labelledby={tabId(idPrefix, value)} tabIndex={0} className={styles.panel}>
         {children}
       </div>

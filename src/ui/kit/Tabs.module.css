@@ -1,27 +1,17 @@
-/* A stable rail, with one selected surface and a coral baseline. */
+/* 탭 줄: 아래 구분선 하나. 선택 표시는 하나(글자 색·굵기 + 2px 밑줄), 호버는 글자 색만. */
 .list {
   position: relative; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: thin;
   scrollbar-color: var(--line-hover) transparent; border-bottom: 1px solid var(--line); scroll-padding-inline: 8px;
 }
 .tab {
   position: relative; z-index: 0; display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; min-height: 48px; padding: 0 16px;
-  border: 0; border-radius: var(--radius-control, 12px) var(--radius-control, 12px) 0 0; background: transparent; color: var(--muted);
+  border: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: transparent; color: var(--muted);
   font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-regular); white-space: nowrap; transition: color var(--duration-hover) var(--ease-out);
 }
-.tab::before { content: ""; position: absolute; inset: 5px 0 6px; z-index: -1; border-radius: 9px; transition: background var(--duration-hover) var(--ease-out); }
 .tab:hover { color: var(--ink); }
-.tab:hover::before { background: var(--surface-hover); }
 .tab[aria-selected="true"] { color: var(--accent-text); font-weight: var(--weight-strong); --counter-bg: var(--surface); --counter-ink: var(--accent-text); --counter-border: var(--accent-line); }
-.tab[aria-selected="true"]::before { background: var(--accent-wash); }
-.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
+.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; background: var(--accent); }
 .tab:focus-visible { outline-offset: -3px; }
 .panel { min-width: 0; padding-top: var(--space-5); }
 .panel:focus-visible { outline-offset: 4px; border-radius: var(--radius-control, 12px); }
 @media (max-width: 540px) { .tab { padding-inline: 12px; gap: 6px; } }
-/* 탭 줄 위 줄(rail, 작업공간의 단계 탐색)과 탭 줄을 한 덩어리로. 넓은 화면에서는 같은 격자(탭마다 한 칸 + 남는 폭 한 칸)를 써서
-   위 줄의 항목이 grid-column으로 자기 탭들 위에 걸친다. 좁으면 격자를 풀고 탭 줄만 가로로 넘긴다(위 줄은 자기 모양). */
-.rail { min-width: 0; }
-@media (min-width: 1100px) {
-  .rail { display: grid; grid-template-columns: repeat(var(--tab-count, 1), max-content) minmax(0, 1fr); column-gap: 4px; }
-  .rail > .list { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; gap: 0 4px; overflow: visible; }
-}

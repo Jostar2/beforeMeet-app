@@ -8,10 +8,11 @@
   transition: background var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
 }
 .toggle:hover { background: var(--surface-hover); }
-.toggle:hover .title, .toggle:focus-visible .title { color: var(--accent-text); }
+/* 호버·펼친 화살표는 ink(코랄은 주 버튼·갈림·글자 링크·선택 탭에만, ui-rules 13절). 호버는 면으로도 보인다 */
+.toggle:hover .title, .toggle:focus-visible .title { color: var(--ink); }
 .toggle:focus-visible { outline-offset: -2px; }
 .chevron { align-self: center; color: var(--muted); transition: transform var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out); }
-.open .chevron { transform: rotate(90deg); color: var(--accent-text); }
+.open .chevron { transform: rotate(90deg); color: var(--ink); }
 .title { font-weight: var(--weight-strong); }
 /* 제목 수준 2(탭 안의 섹션 제목 자리)는 다른 섹션 제목과 같은 700. 요약은 제목(h2·h3 기본 굵기)을 물려받지 않고 400 */
 h2.heading .title { font-weight: var(--weight-bold); }

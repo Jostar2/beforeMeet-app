@@ -23,7 +23,7 @@ import { OverviewTab } from "./OverviewTab";
 import { AlignTab } from "./AlignTab";
 import { StanceTab } from "./StanceTab";
 import { TriageTab } from "./TriageTab";
-import { StageRail, stageGroups, WorkspaceHeader } from "./WorkspaceHeader";
+import { WorkspaceHeader } from "./WorkspaceHeader";
 import { useAiEstimateGate } from "./AiEstimateGate";
 import { resolveFocusId } from "./lock";
 import { searchWithTab, shouldFollowUrlTab, tabOfSearch, useFallbackFocus } from "./navFocus";
@@ -167,8 +167,8 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
         </Alert>
       ) : null}
       <div ref={tabsRef} className={styles.tabs}>
-        <Tabs items={items} value={tab} onChange={(v) => changeTab(v)} label="회의 작업공간" idPrefix="ws"
-          rail={<StageRail groups={stageGroups(view, allowed)} activeTab={tab} allowed={allowed} navigate={navigate} />}>
+        {/* 탐색은 탭 한 줄. 회의 단계는 머리의 상태 하나가 말한다(단계 줄을 두지 않는다). */}
+        <Tabs items={items} value={tab} onChange={(v) => changeTab(v)} label="회의 작업공간" idPrefix="ws">
           {view.demo ? <DemoGuide view={view} token={token} tab={tab} navigate={navigate} /> : null}
           <Content key={`${tab}:${focus.seq}`} view={view} token={token} send={send} navigate={navigate} focusId={focus.id} />
         </Tabs>

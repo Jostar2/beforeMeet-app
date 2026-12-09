@@ -18,7 +18,7 @@ import { List, ListRow } from "../kit/List";
 import { PageHeader } from "../kit/PageHeader";
 import { SelectControl } from "../kit/SelectControl";
 import { TooltipText, useTooltip } from "../kit/Tooltip";
-import { CATEGORY_LABEL, DEMO_TEXT } from "../labels";
+import { BACKUP_TEXT, CATEGORY_LABEL, DEMO_TEXT } from "../labels";
 import { useSavedLinks, type SavedLink } from "../store";
 import buttonStyles from "../kit/Button.module.css";
 import { AppShell } from "../kit/AppShell";
@@ -88,7 +88,7 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
     } catch (err) {
       setImportNotice({
         tone: "error",
-        text: err instanceof SyntaxError ? "올바른 JSON 파일이 아닙니다." : errorMessage(err),
+        text: err instanceof SyntaxError ? BACKUP_TEXT.precedentBadFile : errorMessage(err),
       });
     } finally {
       setImporting(false);
@@ -139,9 +139,9 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
 
   const importAction = (
     <>
-      <input ref={fileRef} type="file" accept=".json,application/json" className="sr-only" aria-label="판례 JSON 파일 선택" onChange={(e) => void onPickPrecedentJson(e)} />
+      <input ref={fileRef} type="file" accept=".json,application/json" className="sr-only" aria-label={BACKUP_TEXT.precedentPick} onChange={(e) => void onPickPrecedentJson(e)} />
       <Button size="sm" icon={<Upload size={14} aria-hidden="true" />} loading={importing} loadingLabel="가져오는 중" onClick={() => fileRef.current?.click()}>
-        JSON 가져오기
+        {BACKUP_TEXT.precedentImport}
       </Button>
     </>
   );
