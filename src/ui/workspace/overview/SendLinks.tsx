@@ -15,6 +15,7 @@ import { Collapsible } from "../../kit/Collapsible";
 import { issuedLinkStale, needsLanNotice, useHostname, useIssuedLinks, useServerSettings } from "../../store";
 import { absoluteUrl, useCopy } from "./hooks";
 import { RotateLinkDialog } from "./RotateLink";
+import { useFocusAfterAction } from "../navFocus";
 import notice from "../Workspace.module.css";
 import styles from "./Overview.module.css";
 
@@ -49,6 +50,8 @@ export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["s
   const { copied, failed, copy } = useCopy();
   const urlOf = useIssuedUrl(view);
   const [rotating, setRotating] = useState<ParticipantView | null>(null);
+  // 재발급하면 누른 "재발급" 버튼이 새 링크 칸으로 바뀌어 사라진다: 포커스를 잃었으면 그 사람의 새 링크 칸으로(E4 6차 확인 중 발견, main에도 있던 결함)
+  const focusAfter = useFocusAfterAction();
   const targets = view.participants.filter((p) => !p.isOrganizer && !p.submittedAt);
   if (!view.me.isOrganizer || targets.length === 0) return null;
 
@@ -109,7 +112,7 @@ export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["s
         {copied ? <span className="sr-only">링크를 복사했습니다.</span> : null}
         {failed ? <p className={notice.noticeError}>{failed === "all" ? "링크를" : `${failedName ?? "참석자"} 링크를`} 복사하지 못했습니다. 칸을 눌러 직접 복사하세요.</p> : null}
       </LiveRegion>
-      <RotateLinkDialog target={rotating} meetingId={view.meeting.id} send={send} onClose={() => setRotating(null)} />
+      <RotateLinkDialog target={rotating} meetingId={view.meeting.id} send={send} onClose={() => setRotating(null)} onRotated={(p) => focusAfter(`send-link-${p.id}`)} />
     </section>
   );
 }

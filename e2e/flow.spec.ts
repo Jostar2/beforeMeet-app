@@ -215,14 +215,18 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     const other = await pm.page.context().newPage();
     await other.goto(pm.page.url());
     const otherSend = other.getByRole("region", { name: "참석자에게 링크를 보내세요" });
-    // 저장된 링크가 없으면 참석자별 줄은 접혀 있다(요약 "재발급 필요 3").
+    // 갓 발급한 링크가 없으면 링크 보내기가 든 참석자 접힘도 닫혀 있다(E4 6차). 펼치면 참석자별 줄은 접혀 있다(요약 "재발급 필요 3").
+    await openFold(other, "참석자");
     await openFold(other, "참석자별 링크", otherSend);
     await expect(otherSend.getByText("링크는 발급할 때 한 번만 보입니다. 잃어버린 링크는 재발급하세요.")).toBeVisible();
     await expect(otherSend.getByRole("button", { name: `${design.name} 링크 재발급` })).toBeVisible();
     await expect(otherSend.getByRole("textbox")).toHaveCount(0);
     await other.close();
-    // 개요: 결정권자 없는 안건 표시
-    await expect(pm.page.locator("#overview-agenda").getByText("결정권자 없음").first()).toBeVisible();
+    // 개요: 결정권자 없는 안건 표시. 행은 질문과 상태뿐이고(E4 6차) 행을 펼치면 맨 위에 보인다
+    const unowned = pm.page.locator("#overview-agenda li").filter({ hasText: AGENDA_UNOWNED });
+    await expect(unowned.getByText("결정권자 없음")).toHaveCount(0);
+    await unowned.getByRole("button", { name: AGENDA_UNOWNED }).click();
+    await expect(unowned.getByText("결정권자 없음")).toBeVisible();
   });
 
   await test.step("디자인은 '내 링크 새로 받기'로 링크를 바꾼다. 옛 링크는 열리지 않는다", async () => {
@@ -505,7 +509,7 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
   await test.step("브리프를 게시한다", async () => {
     await openTab(pm.page, "브리프");
     await pm.page.getByLabel("메모").fill("회의 첫 10분은 브리프를 읽습니다.");
-    // 본문을 아래까지 읽다가(넓은 화면은 속성 열이 붙어 있다) 게시해도 읽던 자리로 남는다
+    // 본문을 아래까지 읽다가(게시 자리는 문서 끝) 게시해도 읽던 자리로 남는다
     const publishButton = pm.page.getByRole("button", { name: "게시", exact: true });
     await pm.page.mouse.move(400, 400);
     await pm.page.mouse.wheel(0, 600);
@@ -520,19 +524,24 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     // 누른 "게시"가 양식과 함께 사라져도 포커스는 양식이 있던 자리의 "새 판 게시"로(결과 문장은 role="status"가 읽는다). 스크롤하지 않는다
     await expectFocusNotLost(pm.page, "브리프 게시 뒤");
     await expect(pm.page.locator("#brief-publish-open")).toBeFocused();
-    expect(Math.abs((await pm.page.evaluate(() => window.scrollY)) - readingAt), "게시 뒤 읽던 자리로 남는다").toBeLessThanOrEqual(1);
+    // 게시 자리는 문서 끝이라(E4 6차) 양식이 접힌 만큼 문서가 짧아지면 브라우저가 끝에 맞춰 줄인다. 그 밖에는 움직이지 않는다
+    const after = await pm.page.evaluate(() => ({ y: window.scrollY, max: document.documentElement.scrollHeight - window.innerHeight }));
+    expect(Math.abs(after.y - Math.min(readingAt, after.max)), "게시 뒤 읽던 자리로 남는다(문서 끝에 맞춘 것 말고는 스크롤하지 않는다)").toBeLessThanOrEqual(1);
+    await expect(pm.page.locator("#brief-publish-open"), "게시 뒤 새 판 게시가 화면 안").toBeInViewport();
     await expect(pm.page.getByText("게시본 v1").first()).toBeVisible();
     // "회의에서 정할 것" 항목 제목은 이 화면의 한 메시지라 22/700(E4 5차 구역 제목). 준비도의 0인 줄(열린 이의 0)은 그리지 않는다
     const decideTitle = pm.page.locator('[aria-labelledby="brief-decide-title"] h3').first();
     await expect(decideTitle).toHaveCSS("font-size", "21px");
     await expect(decideTitle).toHaveCSS("font-weight", "700");
+    await openFold(pm.page, "브리프 정보");
     await expect(pm.page.getByRole("list", { name: "준비도 지표" })).not.toContainText("열린 이의");
   });
 
   await test.step("참석자가 '회의에서 정할 것' 항목에 이의를 건다", async () => {
     await refresh(design.page);
     await openTab(design.page, "브리프");
-    await expect(design.page.getByText("게시본 v1")).toBeVisible();
+    // 판은 문서 끝 접기 줄 "브리프 정보"의 요약에 보인다(E4 6차)
+    await expect(design.page.getByRole("button", { name: /브리프 정보.*게시본 v1/ })).toBeVisible();
     await expect(design.page.getByText("회의 첫 10분은 브리프를 읽습니다.")).toBeVisible();
     // 참석자 게시본 머리: 결정권자 없는 안건을 비교하지 않아 "아직 안 된 것"이 남았으므로 "1개만 정하면 됩니다"라고 단정하지 않는다
     await expect(design.page.locator("#brief-lead").getByRole("heading", { level: 2 })).toHaveText("지금까지 회의에서 정할 것은 1개입니다");

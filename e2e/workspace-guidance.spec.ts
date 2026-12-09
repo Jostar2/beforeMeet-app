@@ -70,6 +70,9 @@ test("카드 제출과 직접 답변을 구분하고 완료한 참석자에게 �
   await page.goto(meeting.organizer.link);
   const collection = page.locator("#overview-collection");
   await expect(collection.getByRole("heading", { name: "직접 답변 수집" })).toBeVisible();
+  // 직접 답변 수집은 접기 줄(E4 6차): 요약에 합계, 펼치면 집계 범위 문장과 안건별 행
+  await expect(collection.getByRole("button", { name: /직접 답변 수집.*직접 답변 0\/8 제출/ })).toBeVisible();
+  await openFold(page, "직접 답변 수집", collection);
   // 섹션 설명은 읽어야 하는 문장이라 본문 16/24(E4 5차. 메타 13px은 메타·칸 이름만). 카드로 준비한 회의는 카드를 어디서 비교하는지를 같은 한 문장에.
   await expect(collection.getByText("카드로 준비한 입장은 사례에서 비교하고, 여기서는 안건에 직접 작성해 제출한 답변만 집계합니다.", { exact: true })).toHaveCSS("font-size", "17px");
   // 카드로 준비한 회의에서 직접 답변(0/n)은 곁가지라 회의 본문(안건·참석자) 아래에 있다.
@@ -77,14 +80,14 @@ test("카드 제출과 직접 답변을 구분하고 완료한 참석자에게 �
   const topOf = async (id: string) => page.locator(id).evaluate((el) => el.getBoundingClientRect().top);
   expect(await topOf("#overview-collection"), "직접 답변 수집은 참석자 아래").toBeGreaterThanOrEqual(await bottomOf("#overview-people"));
   expect(await bottomOf("#overview-agenda"), "안건은 참석자 위").toBeLessThanOrEqual(await topOf("#overview-people"));
-  // 타임라인 시각("방금")은 다음 줄 맨 앞에 홀로 떨어지지 않는다(줄이 넘치면 마지막 낱말과 함께 내려간다).
+  // 타임라인 시각("방금")은 다음 줄 맨 앞에 홀로 떨어지지 않는다(줄이 넘치면 마지막 낱말과 함께 내려간다). 타임라인은 접기 줄이라 펼쳐서 본다(E4 6차).
+  await openFold(page, "타임라인");
   const times = page.locator("#overview-timeline time").filter({ visible: true });
   expect(await times.count(), "보이는 타임라인 줄").toBeGreaterThan(5);
   const alone = await times.evaluateAll((els) => els.filter((t) => Math.abs(t.getBoundingClientRect().left - t.closest("p")!.getBoundingClientRect().left) < 1).map((t) => t.closest("p")!.textContent));
   expect(alone, "줄 맨 앞에 홀로 떨어진 시각").toEqual([]);
-  await expect(collection.getByRole("button", { name: /안건별 직접 답변.*0\/8개 제출/ })).toBeVisible();
-  await expect(collection.getByRole("list", { name: "안건별 직접 답변 제출 현황" })).toBeHidden();
-  await openFold(page, "안건별 직접 답변", collection);
+  // 안건별 행은 접기 줄 안에 바로 있다(안의 "안건별 직접 답변" 접힘은 E4 6차에 풀었다)
+  await expect(collection.getByRole("list", { name: "안건별 직접 답변 제출 현황" })).toBeVisible();
   await expect(collection.getByText("직접 답변 0/4", { exact: true })).toHaveCount(2);
   await expect(collection.getByText("아직 제출한 사람이 없습니다.", { exact: false })).toHaveCount(0);
   await expectNoHorizontalOverflow(page, "카드 제출 회의의 직접 답변 현황");
@@ -162,6 +165,7 @@ test("Slack 수집 알림의 실패와 미전송·성공 결과를 구분한다"
   });
   await page.goto(meeting.organizer.link);
   const collection = page.locator("#overview-collection");
+  await openFold(page, "직접 답변 수집", collection);
   // 아무도 내지 않았으면 안건마다 같은 안내는 행마다 되풀이하지 않고 목록 아래 한 번(합계 문장은 행의 수와 같은 말이라 없다)
   await expect(collection.getByText("아직 제출한 사람이 없습니다.", { exact: false })).toHaveCount(1);
   await expect(collection.getByText("아직 제출한 사람이 없습니다. 답변이 모이면 정렬할 수 있습니다.", { exact: true })).toBeVisible();

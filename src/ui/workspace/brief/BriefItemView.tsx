@@ -1,5 +1,6 @@
 "use client";
-// 브리프 항목 하나: 제목(14/600, "회의에서 정할 것"은 20/700) + 본문 + 메타 한 줄(결정권자 · 되돌림 · 분류 · 근거 n · 출처). id = item.key. 담당: B3.
+// 브리프 항목 하나: 제목(14/600, "회의에서 정할 것"은 20/700) + 본문 + "근거 n"(E4 6차: 읽는 문서라 보이는 메타는 근거 수뿐).
+// 결정권자 · 되돌림 · 분류 · 출처 · 결정 탭 링크는 "근거 n"(근거가 없으면 "자세히")을 펼친 안에. id = item.key. 담당: B3.
 // 상자 없이 구분선으로 나눈다. 인용 칩은 "근거 n"을 펼쳤을 때만, "이의 걸기"는 항목에 올리거나 포커스했을 때만 보인다.
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
@@ -60,20 +61,27 @@ export function BriefItemView({ item, view, token, people, send, navigate, markR
     return summaries.findIndex((x) => key(x) === key(d)) === i;
   });
   const evidenceCount = goalCards.length + otherRefs.length + cases.length;
-  const hasPanel = evidenceCount > 0 || origins.length > 0;
   const H = `h${level}` as const;
   const titleId = `${item.key}-title`;
   const ownerMissing = (item.section === "decide" || item.section === "owner") && !item.ownerId;
   const warn = item.section === "goal" || item.section === "owner";
   const who = people.short;
 
-  // 메타 한 줄: 결정권자 · 되돌림 · 분류 · 근거 n. 출처(AI 제안 · 여는 사람 확정 · 시각)는 근거를 펼쳤을 때만.
-  const meta: ReactNode[] = [];
+  // 펼친 안 첫 줄: 결정권자 · 되돌림 · 분류(E4 6차에 보이는 메타 줄에서 옮김). 출처(AI 제안 · 여는 사람 확정 · 시각)는 그 아래.
+  const facts: ReactNode[] = [];
   const word = (t: string) => <span className={styles.nowrap} title={t}>{t}</span>;
-  if ((item.section === "decide" || item.section === "owner") && item.ownerId) meta.push(word(`결정권자 ${who(item.ownerId)}`));
+  if ((item.section === "decide" || item.section === "owner") && item.ownerId) facts.push(word(`결정권자 ${who(item.ownerId)}`));
   // 되돌림을 모르면("모름") 쓰지 않는다(미정은 표시하지 않는다, ui-rules 5절)
-  if ((item.section === "decide" || item.section === "owner") && item.reversibility && item.reversibility !== "unknown") meta.push(word(REVERSIBILITY_LABEL[item.reversibility]));
-  if (item.section !== "owner" && item.section !== "goal") for (const c of item.categories) meta.push(word(CATEGORY_LABEL[c]));
+  if ((item.section === "decide" || item.section === "owner") && item.reversibility && item.reversibility !== "unknown") facts.push(word(REVERSIBILITY_LABEL[item.reversibility]));
+  if (item.section !== "owner" && item.section !== "goal") for (const c of item.categories) facts.push(word(CATEGORY_LABEL[c]));
+  // 결정 탭으로 가는 링크는 펼친 안 첫 줄 끝. 결정권자 지정(머리 경고의 할 일)은 보이는 줄에 남긴다.
+  const decideJump = item.section === "decide" && item.agendaId ? (
+    <TabLink token={token} tab="decisions" targetId={item.agendaId} navigate={navigate} label={`결정 탭에서 보기: ${item.title}`}>결정 탭에서 보기</TabLink>
+  ) : null;
+  if (decideJump) facts.push(<span className={styles.nowrap}>{decideJump}</span>);
+  const hasPanel = evidenceCount > 0 || origins.length > 0 || facts.length > 0;
+  const toggleText = evidenceCount > 0 ? `근거 ${evidenceCount}` : "자세히";
+  const meta: ReactNode[] = [];
   if (hasPanel) {
     meta.push(
       <button
@@ -81,18 +89,16 @@ export function BriefItemView({ item, view, token, people, send, navigate, markR
         className={styles.metaButton}
         aria-expanded={showRefs}
         aria-controls={refsId}
-        aria-label={`${evidenceCount > 0 ? `근거 ${evidenceCount}` : "출처"}: ${item.title}`}
+        aria-label={`${toggleText}: ${item.title}`}
         onClick={() => setShowRefs((v) => !v)}
       >
-        {evidenceCount > 0 ? `근거 ${evidenceCount}` : "출처"}
+        {toggleText}
       </button>,
     );
   }
 
-  // 다른 탭으로 가는 링크는 메타 줄 끝(항목의 보조 동작)
-  const jump = item.section === "decide" && item.agendaId ? (
-    <TabLink token={token} tab="decisions" targetId={item.agendaId} navigate={navigate} label={`결정 탭에서 보기: ${item.title}`}>결정 탭에서 보기</TabLink>
-  ) : item.section === "owner" && isOrganizer && item.agendaId ? (
+  // 결정권자 지정하러 가기(여는 사람의 할 일)는 보이는 줄 끝
+  const jump = item.section === "owner" && isOrganizer && item.agendaId ? (
     <TabLink token={token} tab="overview" targetId={item.agendaId} navigate={navigate} label={`결정권자 지정하러 가기: ${item.title}`}>결정권자 지정하러 가기</TabLink>
   ) : null;
 
@@ -103,6 +109,7 @@ export function BriefItemView({ item, view, token, people, send, navigate, markR
       <Meta items={meta} as="div" className={styles.metaLine} />
       {hasPanel ? (
         <div id={refsId} hidden={!showRefs} className={styles.refs}>
+          {facts.length > 0 ? <Meta items={facts} as="div" className={styles.metaLine} /> : null}
           {origins.length > 0 ? (
             <p className={styles.originLine}>
               <span className={styles.goalWho}>요지 출처</span>{" "}

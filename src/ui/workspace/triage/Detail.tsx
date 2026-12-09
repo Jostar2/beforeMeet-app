@@ -1,6 +1,7 @@
 "use client";
 // 분류함의 고른 항목 1개(E4 2차): 갈린 지점 카드 한 장. 윗줄(갈림 표시·분류·출처·안건) → 갈림 문장(가장 큼) → 근거 인용 카드
-// → 사실 줄(관련 참석자·경로) → 바닥(한 문장 "수락하기 전까지는 브리프에 들어가지 않습니다.", 수락 양식: 분류·경로 + 주 버튼 "수락", 보조 "기각", ⋯ 병합·보류).
+// → (정보 공유면 전달 문장) → 바닥(주 버튼 "수락", 보조 "기각", ⋯ 병합·보류. "수락한 것만 브리프에 들어간다"는 탭 머리 받침 한 곳, E4 6차,
+// 그 아래 "자세히" 접힘: 관련 참석자·제안 경로, 분류·경로 선택칸, 단축키. E4 6차).
 // 카드 아래 접기 줄 "관련 사례의 답"(사례 탭으로 가는 링크 포함). 처리됨 항목은 상태 Label, 고치기·되돌리기.
 import { useState } from "react";
 import type { Divergence } from "@/domain/types";
@@ -11,7 +12,7 @@ import { Label } from "../../kit/Label";
 import { KeyHint } from "../../kit/KeyHint";
 import { Overflow } from "../../kit/Overflow";
 import { formatDateTime, meetingPath } from "../../format";
-import { DIVERGENCE_STATUS_LABEL, ROUTE_LABEL, TRIAGE_TEXT } from "../../labels";
+import { DIVERGENCE_STATUS_LABEL, ROUTE_LABEL } from "../../labels";
 import { RevealedAnswers } from "../cases/RevealedAnswers";
 import { namesOf, personLabel, personOf } from "../cases/model";
 import { useAction } from "../cases/hooks";
@@ -51,15 +52,17 @@ function informPath(view: MeetingView, inform: NonNullable<Divergence["inform"]>
  * 정보 공유의 전달 문장(무엇을 알릴지)은 접지 않고 14px 문장으로 늘 보인다: 여는 사람이 수락으로 확정하는 대상이 그 문장이다
  * (보지 않고 확정하지 않게. 지휘 결정 2026-12-08). 접는 것은 근거 출처뿐이다.
  */
-function Facts({ view, d }: { view: MeetingView; d: Divergence }) {
+function Facts({ view, d, only }: { view: MeetingView; d: Divergence; only?: "list" | "what" }) {
   const inform = d.route === "inform" ? d.inform : null;
   return (
     <>
-      <dl className={styles.facts}>
+      {only === "what" ? null : <dl className={styles.facts}>
         {d.participantIds.length > 0 ? <div><dt>관련 참석자</dt><dd><People view={view} ids={d.participantIds} /></dd></div> : null}
-        <div><dt>{d.status === "accepted" ? "경로" : "제안 경로"}</dt><dd>{ROUTE_LABEL[d.route]}{inform ? ` · ${informPath(view, inform)}` : ""}</dd></div>
-      </dl>
-      {inform ? <p className={styles.informWhat}><span className="sr-only">전달할 내용: </span>{inform.what}</p> : null}
+        <div><dt>{d.status === "accepted" ? "경로" : "제안 경로"}</dt><dd>{ROUTE_LABEL[d.route]}{inform && only !== "list" ? ` · ${informPath(view, inform)}` : ""}</dd></div>
+      </dl>}
+      {/* 카드에 늘 보이는 것(E4 6차 검토 중간): 누가 누구에게(13px 메타 한 줄) + 무엇을. 수락으로 확정하는 대상이라 "자세히"에 접지 않는다 */}
+      {only === "what" && inform ? <p className={styles.facts}><span className="sr-only">전달 방향: </span>{informPath(view, inform)}</p> : null}
+      {only !== "list" && inform ? <p className={styles.informWhat}><span className="sr-only">전달할 내용: </span>{inform.what}</p> : null}
     </>
   );
 }
@@ -92,25 +95,27 @@ function RelatedCases({ view, token, navigate, d }: Pick<DetailProps, "view" | "
 export function Detail({ view, token, send, navigate, d, mode, setMode, onSnooze, snoozing, onDone, enter = false, onEntered }: DetailProps) {
   const headingId = `${d.id}-title`;
   const snoozed = d.status === "snoozed";
+  // 단축키 줄은 "자세히" 안(E4 6차). 키는 접혀 있어도 듣는다.
+  const keys = (
+    <p className={styles.keys} aria-label="단축키: A 수락, D 기각, M 병합, S 보류, J와 K 이동">
+      <KeyHint keys={["A"]} label="수락" /><KeyHint keys={["D"]} label="기각" /><KeyHint keys={["M"]} label="병합" />
+      <KeyHint keys={["S"]} label={snoozed ? "보류 풀기" : "보류"} /><KeyHint keys={["J", "K"]} label="이동" />
+    </p>
+  );
   const footer = (
     <div className={styles.decide} role="group" aria-label="이 항목 처리">
-      {/* 수락 전 화면에서 "수락해야 브리프에 들어간다"를 말하는 곳은 여기 한 곳이다(체험 안내 4/5는 결정 근거 조건을 말한다). */}
-      {/* 카드 안 설명은 이 한 문장. "AI가 제안하고 사람이 확정한다"는 카드 머리의 출처("AI 제안")·수락·기각 버튼과 작업공간 머리의 AI 기본법 안내가 말한다 */}
-      <p className={styles.human}>{TRIAGE_TEXT.notInBrief}</p>
+      {/* 카드 안 설명 문장은 없다(E4 6차). "수락한 것만 브리프에 들어간다"는 탭 머리 받침, "AI가 제안하고 사람이 확정한다"는 카드 머리 출처("AI 제안")·수락·기각 버튼 */}
       {mode === "decline" ? <DeclineForm key={`d-${d.id}`} view={view} send={send} d={d} onDone={(m) => onDone(m, true)} onCancel={() => setMode(null)} /> : null}
       {mode === "merge" ? <MergeForm key={`m-${d.id}`} view={view} send={send} d={d} onDone={(m) => onDone(m, false)} onCancel={() => setMode(null)} /> : null}
       {mode === null ? (
         <AcceptForm key={`a-${d.id}`} mode="accept" view={view} send={send} d={d} onDone={(m) => onDone(m, true)} onCancel={() => setMode(null)}
           extra={<Button aria-keyshortcuts="D" onClick={() => setMode("decline")}>기각</Button>}
+          details={{ facts: <Facts view={view} d={d} only="list" />, after: keys }}
           menu={[
             { label: "병합", hint: "다른 후보나 수락 항목에 합칩니다 (M)", onSelect: () => setMode("merge") },
             { label: snoozed ? "보류 풀기" : "보류", hint: snoozed ? "다시 후보로 (S)" : "큐 아래쪽에 남깁니다 (S)", disabled: snoozing, onSelect: onSnooze },
           ]} />
       ) : null}
-      <p className={styles.keys} aria-label="단축키: A 수락, D 기각, M 병합, S 보류, J와 K 이동">
-        <KeyHint keys={["A"]} label="수락" /><KeyHint keys={["D"]} label="기각" /><KeyHint keys={["M"]} label="병합" />
-        <KeyHint keys={["S"]} label={snoozed ? "보류 풀기" : "보류"} /><KeyHint keys={["J", "K"]} label="이동" />
-      </p>
     </div>
   );
   // 수락·기각 뒤 들어온 카드만 한 번 떠오른다(ui-rules 움직임). J/K·목록 선택·탭 전환·새로고침에는 없다.
@@ -120,7 +125,7 @@ export function Detail({ view, token, send, navigate, d, mode, setMode, onSnooze
       data-enter={enter ? "playing" : undefined} onAnimationEnd={(e) => { if (enter && e.target === e.currentTarget) onEntered?.(); }}>
       <DivergenceCard view={view} d={d} size="lg" level={2} headingId={headingId}
         status={snoozed ? <Label>{DIVERGENCE_STATUS_LABEL.snoozed}</Label> : null} footer={footer}>
-        <Facts view={view} d={d} />
+        <Facts view={view} d={d} only="what" />
       </DivergenceCard>
       <RelatedCases view={view} token={token} navigate={navigate} d={d} />
     </section>
