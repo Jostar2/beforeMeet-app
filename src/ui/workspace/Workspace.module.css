@@ -31,7 +31,9 @@
 .headDetails[hidden] { display: none; }
 .headMeta { min-width: 0; }
 /* 머리 상태(회의 단계): 테두리형 중립 Label의 글자를 ink로(완료는 성공색 그대로). Label .neutral보다 특정도를 높여 CSS 실림 순서에 기대지 않는다. */
-.head .phase { color: var(--ink); }
+/* 상태 꼬리표(E4 6차): 채움 칩 대신 제목 옆 작은 회색 글자 */
+.head .phaseSlot.phaseSlot { min-height: 0; padding: 0; border: 0; background: transparent; font-size: var(--text-sub); line-height: var(--lh-sub); font-weight: 400; }
+.head .phase.phase { color: var(--muted); }
 /* 좁은 화면: 회의 제목은 17/25. 경로는 바로 위 맨 위 줄의 "내 회의"와 같아 숨긴다.
    제목은 ⋯ 옆 한 줄 전폭, 그 아래 줄에 주 상태(왼쪽)와 "회의 정보"(오른쪽). */
 @media (max-width: 540px) {
@@ -64,7 +66,7 @@
 .tabs > div > [role="tablist"]::-webkit-scrollbar { display: none; }
 .tabs > div > [role="tablist"] > [role="tab"] {
   min-height: 32px; padding: 0 14px; gap: 4px; border-radius: 7px; color: var(--ink);
-  font-size: var(--text-sub); line-height: var(--lh-sub); font-weight: 500;
+  font-size: var(--text-sub); line-height: var(--lh-sub); font-weight: 400;
   transition: background-color var(--duration-hover) var(--ease-out);
 }
 .tabs > div > [role="tablist"] > [role="tab"]:hover { color: var(--ink); background: rgb(255 255 255 / 45%); }

@@ -2,6 +2,8 @@
  * 흰 바탕, 구역만 #f5f5f7, 먹 #1d1d1f, 강조색은 코랄 하나(주 버튼·링크·갈림).
  * See docs/research/2026-11-13-web-ux-sources.md and docs/spec/ui-rules.md.
  */
+/* 본문이 가려지는 높이(AppShell: 띠 묶음 + 위 막대). 길이로 등록해 getComputedStyle이 "76px"처럼 계산된 값을 준다(스크롤·포커스 맞춤 JS가 읽는다). */
+@property --sticky-top { syntax: "<length>"; inherits: true; initial-value: 0px; }
 :root {
   --bg: #ffffff;
   --surface: #ffffff;

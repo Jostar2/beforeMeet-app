@@ -59,7 +59,8 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
   const banners = showBanner || !!demoBanner;
   const cls = [styles.shell, banners ? styles.withBanner : "", aside ? styles.hasAside : ""].filter(Boolean).join(" ");
 
-  // 체험 띠는 좁은 화면에서 줄을 바꿔 높이가 바뀐다. 그때만 띠 묶음의 실제 높이를 재서 고정 위치(--sticky-top)를 맞춘다.
+  // 체험 띠는 좁은 화면에서 줄을 바꿔 높이가 바뀐다. 그때만 띠 묶음의 실제 높이(--banners-h)를 재서 고정 위치를 맞춘다.
+  // --sticky-top(띠 묶음 + 위 막대, 본문이 가려지는 높이)은 CSS가 이 값에서 계산한다.
   // 테스트 모드 띠만 있으면 지금까지처럼 CSS 값(.withBanner)을 쓴다.
   const shellRef = useRef<HTMLDivElement>(null);
   const bannersRef = useRef<HTMLDivElement>(null);
@@ -68,11 +69,11 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
     const shell = shellRef.current;
     const el = bannersRef.current;
     if (!shell || !el || !hasDemo) return;
-    const set = () => shell.style.setProperty("--sticky-top", `${el.offsetHeight}px`);
+    const set = () => shell.style.setProperty("--banners-h", `${el.offsetHeight}px`);
     set();
     const observer = new ResizeObserver(set);
     observer.observe(el);
-    return () => { observer.disconnect(); shell.style.removeProperty("--sticky-top"); };
+    return () => { observer.disconnect(); shell.style.removeProperty("--banners-h"); };
   }, [banners, hasDemo]);
 
   return (
@@ -119,7 +120,7 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
         {aside ? <aside className={styles.aside} aria-label={asideLabel}>{aside}</aside> : null}
       </div>
       {/* AI 기본법 제31조 안내: 모든 화면 맨 아래 한 줄(E4 6차. 머리에서 옮김, 서버 렌더에도 있다) */}
-      <footer className={styles.footer}><p>{FRAME_TEXT.aiLaw}.</p></footer>
+      <footer className={styles.footer}><p>{`${FRAME_TEXT.aiLaw}.`}</p></footer>
     </div>
   );
 }

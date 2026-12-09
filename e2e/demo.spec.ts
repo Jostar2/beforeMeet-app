@@ -323,8 +323,8 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   for (let left = 3; left > 0; left -= 1) {
     await expect(guide(page)).toContainText(`갈린 지점 후보 ${left}개`);
     const acceptBottom = await expectAcceptInFirstScreen(page, `체험 수락 ${4 - left}`);
-    // 1440×900 영상 장면: 수락 버튼 아래끝 760 이하(테스트 띠를 뺀 값, 카드 바닥 문장 두 절 포함)
-    expect(acceptBottom, `체험 수락 ${4 - left}: 수락 버튼 아래끝 ${Math.round(acceptBottom)}`).toBeLessThanOrEqual(760);
+    // 1440×900 영상 장면: 수락 버튼 아래끝 860 이하(첫 화면 아래 여백 40. E4 6차 본문 17/27·위 막대로 760에서 바꿈)
+    expect(acceptBottom, `체험 수락 ${4 - left}: 수락 버튼 아래끝 ${Math.round(acceptBottom)}`).toBeLessThanOrEqual(860);
     // 수락 전 화면에서 "수락해야 브리프에 들어간다"는 카드 바닥 문장 한 곳에만(체험 안내는 결정 근거 조건을 말한다)
     if (left === 3) await expect(page.getByText(/브리프에 들어/), "수락 전: 브리프에 들어가는 조건은 한 번").toHaveCount(1);
     // 안내 버튼은 수락 버튼이 이미 화면 안이면 스크롤하지 않는다: 진행 문장이 연속 수락 내내 화면 안에 남는다
@@ -340,7 +340,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   }
   // 마지막 후보를 처리한 직후: 빈 패널이 아니라 다 분류한 화면(28/700 큰 문장 + 서버 값 요약 + 처리됨 목록을 바로)
   await expectTriageLeadOnScreen(page, "모두 분류했습니다", "체험 수락 뒤 완료");
-  await expect(triageLead.getByRole("heading", { level: 2 })).toHaveCSS("font-size", "28px");
+  await expect(triageLead.getByRole("heading", { level: 2 })).toHaveCSS("font-size", "32px");
   await expect(page.locator("#triage-queue-done").getByRole("heading", { name: "처리됨 3개" })).toBeVisible();
   await expect(page.locator("#triage-queue-done").getByRole("list", { name: "처리한 갈린 지점" }).getByRole("listitem")).toHaveCount(3);
   await expect(page.getByRole("tablist", { name: "분류함 목록" }), "후보가 0개면 후보/처리됨 전환이 없다").toHaveCount(0);
@@ -660,7 +660,8 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
       };
     });
     expect(fold.top, `${label}: 탭 머리 문장이 체험 띠 아래(${fold.top}px)`).toBeGreaterThanOrEqual(0);
-    expect(fold.top, `${label}: 체험 띠 아래끝 → 탭 머리 문장 위끝 ${fold.top}px`).toBeLessThanOrEqual(330);
+    // E4 6차(본문 17/27·조각 선택 탭·위 막대 48): 330 → 360. 첫 화면에 문장과 주 버튼이 함께 보이는지는 아래 두 검사가 본다.
+    expect(fold.top, `${label}: 체험 띠 아래끝 → 탭 머리 문장 위끝 ${fold.top}px`).toBeLessThanOrEqual(360);
     expect(fold.bottom, `${label}: 탭 머리 문장 아래끝 ${fold.bottom} ≤ 첫 화면 ${fold.vh}`).toBeLessThanOrEqual(fold.vh);
     if (next === "primary") expect(fold.primaryInView, `${label}: 첫 화면에 코랄 주 버튼이 다 보인다`).toBe(true);
   };

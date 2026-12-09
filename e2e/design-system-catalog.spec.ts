@@ -139,7 +139,7 @@ test("역할 카드: 공개 전 남의 내용은 DOM에 없고 장식 줄은 고
   const quoteId = await expand.getAttribute("aria-controls");
   const quote = page.locator(`[id="${quoteId}"]`);
   const clampedHeight = await quote.evaluate((el) => el.getBoundingClientRect().height);
-  expect(clampedHeight, "4줄(24px × 4, E4 5차 본문 16/24) 이하").toBeLessThanOrEqual(24 * 4 + 1);
+  expect(clampedHeight, "4줄(27px × 4, E4 6차 본문 17/27) 이하").toBeLessThanOrEqual(27 * 4 + 1);
   await expand.click();
   const collapse = page.getByRole("button", { name: "디자인 · 나래 인용 접기", exact: true });
   await expect(collapse).toHaveText("접기");

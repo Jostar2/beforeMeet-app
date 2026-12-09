@@ -18,11 +18,11 @@
 /* 주 버튼 하나와 글자 링크(새 회의 만들기 ›·초대 링크로 참여 ›)를 한 줄 가운데에. 좁으면 줄을 바꾼다. */
 .welcomeActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 20px; margin-top: 32px; }
 .welcomeActions > .textAction, .welcomeActions > a[class*="__secondary"] {
-  min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--accent-text); font-weight: 400;
+  min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--ink); font-weight: 400;
 }
 .welcomeActions > .textAction:hover, .welcomeActions > a[class*="__secondary"]:hover { background: transparent; text-decoration: underline; }
 .welcomeActions > .textAction svg { display: none; }
-.welcomeActions > .textAction::after, .welcomeActions > a[class*="__secondary"]::after { content: "›"; margin-left: 4px; }
+.welcomeActions > .textAction::after, .welcomeActions > a[class*="__secondary"]::after { content: "›"; content: "›" / ""; margin-left: 4px; }
 .welcomeActions > .primaryAction { gap: 12px; }
 .welcomeHint { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 16px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); text-wrap: balance; }
 .textAction { flex: 0 0 auto; }

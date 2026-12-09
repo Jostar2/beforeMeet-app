@@ -10,18 +10,18 @@
 .body[role="tabpanel"]:focus { outline: none; }
 .body[role="tabpanel"]:focus-visible { outline: var(--focus); outline-offset: 4px; border-radius: var(--radius-control); }
 
-/* 탭 머리 오른쪽의 조용한 전환(처리됨이 생긴 뒤만): 12/600 글자, 밑선·면 없음. 고른 쪽만 코랄 글자(선택된 탭).
-   누름 높이 44(작업공간 탭과 같은 닿는 크기). 좁은 화면에서 탭 머리의 동작 칸이 자식을 늘려도(StageLead .action > *) 전환은 늘어나지 않고
+/* 탭 머리 오른쪽 후보·처리됨 전환(처리됨이 생긴 뒤만): 작업공간 탭과 같은 iOS 조각 선택(E4 6차). 높이 32(굵은 포인터 40),
+   반경 9/7, 고른 쪽은 흰 면 + 옅은 그림자. 좁은 화면에서 탭 머리의 동작 칸이 자식을 늘려도 전환은 늘어나지 않고
    왼쪽에 붙는다(.switch.switch로 특정도를 이겨 CSS 순서에 기대지 않는다). */
-.switch.switch { display: inline-flex; flex: 0 0 auto; align-items: center; min-width: 0; }
+.switch.switch { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; min-width: 0; padding: 2px; border-radius: 9px; background: rgb(118 118 128 / 12%); }
 .switchTab.switchTab {
-  display: inline-flex; align-items: center; min-height: var(--control-h, 44px); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm);
-  background: transparent; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong);
-  white-space: nowrap; transition: color var(--duration-hover) var(--ease-out);
+  display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--ink); font-size: var(--text-sub); line-height: var(--lh-sub); font-weight: 400;
+  white-space: nowrap; transition: background-color var(--duration-hover) var(--ease-out);
 }
-.switchTab:hover { color: var(--ink); }
-.switchTab[aria-selected="true"] { color: var(--ink); }
-.switchSep { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.switchTab[aria-selected="true"] { background: var(--surface); font-weight: 600; box-shadow: 0 3px 8px rgb(0 0 0 / 12%), 0 3px 1px rgb(0 0 0 / 4%); }
+.switchSep { display: none; }
+@media (pointer: coarse) { .switchTab.switchTab { min-height: 40px; } }
 /* 회색 안내 문장(빈 목록·힌트·신호 설명). 문장이라 본문 크기(ui-rules 글자: 메타 13은 메타와 칸 이름만) */
 .muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 

@@ -261,11 +261,11 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
       const nextId = await page.locator("section:focus").getAttribute("id");
       expect(await cardTop(), `수락 ${n} 뒤 다음 카드가 같은 자리(처리 결과·전환·처리됨 전환이 카드를 밀지 않는다)`).toBe(top0);
       expect(await entered(), n === 1 ? "수락 뒤 들어온 다음 카드가 한 번 떠오른다" : "움직임 줄이기면 떠오르지 않는다").toEqual(n === 1 ? [nextId] : []);
-      // 처리됨이 생기면 탭 머리 오른쪽에 조용한 전환(12/600 글자, 면 없음). 탭 역할·이름은 그대로
+      // 처리됨이 생기면 탭 머리 오른쪽에 조각 선택(E4 6차: 14px, 고르지 않은 조각은 면 없음). 탭 역할·이름은 그대로
       const doneTab = switcher.getByRole("tab", { name: `처리됨 ${n}개` });
       await expect(doneTab).toHaveAttribute("aria-selected", "false");
       await expect(switcher.getByRole("tab", { name: `후보 ${3 - n}개` })).toHaveAttribute("aria-selected", "true");
-      await expect(doneTab).toHaveCSS("font-size", "13px");
+      await expect(doneTab).toHaveCSS("font-size", "14px");
       await expect(doneTab).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       if (n === 1) {
         // J/K 이동에는 등장 전환이 없다
@@ -305,7 +305,7 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     await page.emulateMedia({ reducedMotion: "no-preference" });
     // 마지막 후보를 처리한 직후: 빈 패널이 아니라 다 분류한 화면. 28/700 큰 문장 + 서버 값 요약(결과 문장 대신) + 처리됨 목록을 바로,
     // 후보가 0개라 전환은 없다. 머리의 다음 행동은 브리프(게시 전). 포커스는 처리됨 목록 묶음으로.
-    await expect(lead.getByRole("heading", { level: 2 })).toHaveCSS("font-size", "28px");
+    await expect(lead.getByRole("heading", { level: 2 })).toHaveCSS("font-size", "32px");
     await expect(lead.getByRole("status")).not.toContainText("수락했습니다");
     await expect(lead.getByRole("status")).toContainText("정보 공유 1");
     await expect(switcher).toHaveCount(0);
@@ -435,7 +435,7 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     });
     const leadTitle = lead.getByRole("heading", { level: 2 });
     await expect(leadTitle).toHaveText("모두 분류했습니다");
-    await expect(leadTitle).toHaveCSS("font-size", "28px");
+    await expect(leadTitle).toHaveCSS("font-size", "32px");
     await expect(lead.getByRole("status")).not.toContainText("보류");
     await expect(lead.getByRole("status")).toContainText("회의에서 정함");
     await expect(page.getByRole("region", { name: "분류할 항목" })).toContainText("바꿔 말하기 거절");

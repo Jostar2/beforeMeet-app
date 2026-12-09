@@ -34,14 +34,14 @@ for (const width of [1440, 390]) {
     await expect(heading.locator("span"), "제목 강조는 한 낱말").toHaveCount(1);
     await expect(heading.locator("span")).toHaveText("맞춥니다");
     await expectPreviewParts(page, `홈 미리보기 ${width}px`);
-    // 미리보기의 답 문장과 갈린 지점 요약은 본문 크기(16px, E4 5차). 캡션처럼 작게 두지 않는다(기준 이미지 검사는 CI가 건너뛰므로 여기서 본다).
+    // 미리보기의 답 문장과 갈린 지점 요약은 본문 크기(17px, E4 6차). 캡션처럼 작게 두지 않는다(기준 이미지 검사는 CI가 건너뛰므로 여기서 본다).
     const figure = preview(page);
     const sizes = await figure.evaluate((fig) => ({
       answers: Array.from(fig.querySelectorAll<HTMLElement>('[data-state="revealed"] [class*="__answer"]')).map((el) => getComputedStyle(el).fontSize),
       split: getComputedStyle(Array.from(fig.querySelectorAll<HTMLElement>("p")).find((el) => Array.from(el.classList).some((c) => /__split$/.test(c)))!).fontSize,
     }));
-    expect(sizes.answers, "미리보기 답 문장 3개가 16px").toEqual(["16px", "16px", "16px"]);
-    expect(sizes.split, "갈린 지점 요약이 16px").toBe("16px");
+    expect(sizes.answers, "미리보기 답 문장 3개가 17px").toEqual(["17px", "17px", "17px"]);
+    expect(sizes.split, "갈린 지점 요약이 17px").toBe("17px");
   });
 }
 

@@ -37,15 +37,14 @@ async function expectNeutralPerimeter(element: Locator, label: string) {
       channelSpread: channels.length === 3 ? Math.max(...channels) - Math.min(...channels) : Infinity,
     };
   });
-  expect(border.widths, `${label}: 위·오른쪽·아래·왼쪽 테두리`).toEqual(["1px", "1px", "1px", "1px"]);
-  expect(border.styles, `${label}: 네 면의 선 형태`).toEqual(["solid", "solid", "solid", "solid"]);
+  // E4 6차(ui-rules 15절): 대화상자는 iOS 시트처럼 테두리 0(그림자와 뒤 막으로 떠 보인다). 한쪽만 다른 선·강조색은 여전히 금지.
+  expect(border.widths, `${label}: 위·오른쪽·아래·왼쪽 테두리 없음`).toEqual(["0px", "0px", "0px", "0px"]);
   expect(new Set(border.colors).size, `${label}: 한쪽만 다른 강조색 금지`).toBe(1);
-  expect(border.channelSpread, `${label}: 중립색 외곽선`).toBeLessThanOrEqual(24);
 }
 
 /**
- * 테두리 없는 카드(E4 5차, ui-rules 14절): 네 면 모두 선이 없고(한쪽 강조선도 없음) 그림자도 없으며,
- * 경계는 흰 면과 페이지 바탕의 명도 차로 유지한다(카드 면 ≠ 바탕).
+ * 테두리 없는 카드(E4 6차, ui-rules 15절): 네 면 모두 선이 없고(한쪽 강조선도 없음) 그림자도 없으며,
+ * 경계는 회색 카드 면과 흰 바탕의 명도 차로 유지한다(카드 면 ≠ 바탕).
  */
 async function expectFlatSurface(element: Locator, label: string) {
   const surface = await element.evaluate((node) => {
@@ -56,13 +55,12 @@ async function expectFlatSurface(element: Locator, label: string) {
       shadow: css.boxShadow,
       background: css.backgroundColor,
       page,
-      white: css.backgroundColor === "rgb(255, 255, 255)",
     };
   });
   expect(surface.widths, `${label}: 위·오른쪽·아래·왼쪽 테두리 없음(한쪽 강조선도 없음)`).toEqual(["0px", "0px", "0px", "0px"]);
   expect(surface.shadow, `${label}: 그림자 없음`).toBe("none");
-  expect(surface.white, `${label}: 흰 면`).toBe(true);
-  // 값이 다르기만 하면 통과한다. 실제로는 흰 면(#ffffff)과 종이 바탕(#f7f6f1)의 명도 대비 1.08(토스·애플의 카드/바탕과 같은 범위, 검토 A-4).
+  // E4 6차: 흰 바탕 위 회색 카드 면(#f5f5f7, apple.com 타일과 같은 값). 값이 바탕과 다르기만 하면 통과한다.
+  expect(surface.background, `${label}: 회색 카드 면`).toBe("rgb(245, 245, 247)");
   expect(surface.background, `${label}: 바탕과 다른 면으로 경계를 유지`).not.toBe(surface.page);
 }
 

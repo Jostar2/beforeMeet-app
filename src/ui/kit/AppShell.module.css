@@ -1,17 +1,18 @@
 /* 틀(E4 6차, 애플 홈페이지 기준): 사이드바 없음. 모든 폭에서 맨 위 줄 하나(높이 48, 흰색 80% + 흐림, 아래 머리카락 선)
    + 가운데 모은 본문(최대 980) + 맨 아래 AI 안내 한 줄. */
-.shell { --sticky-top: 0px; min-height: 100vh; background: var(--bg); display: flex; flex-direction: column; }
-.withBanner { --sticky-top: var(--banner-h, 32px); }
+/* --banners-h: 맨 위 띠 묶음 높이. --sticky-top: 띠 묶음 + 위 막대(본문이 가려지는 높이, 스크롤·포커스 맞춤이 쓴다). @property로 길이로 계산돼 JS가 숫자로 읽는다(globals.css). */
+.shell { --banners-h: 0px; --sticky-top: calc(var(--banners-h) + var(--topbar-h)); min-height: 100vh; background: var(--bg); display: flex; flex-direction: column; }
+.withBanner { --banners-h: var(--banner-h, 32px); }
 /* 체험 띠 묶음(테스트 모드 띠 + 체험 띠). 맨 위에 고정한다(체험 띠는 좁으면 줄을 바꿔 높이가 바뀌므로 AppShell이 높이를 잰다).
    안의 테스트 모드 띠는 자기 sticky가 묶음 안에서만 작동해 묶음과 함께 움직인다. */
 .banners { position: sticky; top: 0; z-index: 40; }
 .skip { position: absolute; left: 16px; top: -100px; z-index: 50; padding: 10px 18px; background: var(--ink); color: white; border-radius: var(--radius-pill); }
-.skip:focus { top: calc(var(--sticky-top) + 8px); }
+.skip:focus { top: calc(var(--banners-h) + 8px); }
 .frame { display: grid; flex: 1 0 auto; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; grid-template-areas: "nav" "main" "aside"; }
 
 /* 맨 위 줄 */
 .sidebar {
-  grid-area: nav; position: sticky; top: var(--sticky-top); z-index: 30;
+  grid-area: nav; position: sticky; top: var(--banners-h); z-index: 30;
   display: flex; align-items: center; gap: 16px; min-height: var(--topbar-h); padding: 2px max(22px, calc((100% - var(--page-w)) / 2));
   background: rgb(255 255 255 / 80%); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
   border-bottom: 0;
@@ -26,7 +27,7 @@
 /* 메뉴는 글자만(애플 맨 위 줄): 15, 회색 → 호버·현재 먹색. 누름 높이 44 */
 .navLink {
   display: flex; align-items: center; min-height: var(--topbar-h); padding: 0 12px; border-radius: var(--radius-pill);
-  color: var(--muted); font-size: 14px; line-height: 20px; text-decoration: none; white-space: nowrap;
+  color: var(--muted); font-size: var(--text-sub); line-height: var(--lh-sub); text-decoration: none; white-space: nowrap;
   transition: color var(--duration-hover) var(--ease-out);
 }
 .navLink svg { display: none; }
@@ -58,7 +59,7 @@
 @media (min-width: 1200px) {
   .hasAside .frame { grid-template-columns: minmax(0, 1fr) minmax(0, calc(var(--page-w) - 300px - 32px)) 300px minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "nav nav nav nav" ". main aside ."; column-gap: 32px; }
   .hasAside .main { padding-inline: 0; }
-  .hasAside .aside { position: sticky; top: calc(var(--sticky-top) + var(--topbar-h)); align-self: start; max-height: calc(100vh - var(--sticky-top) - var(--topbar-h)); overflow-y: auto; padding: 40px 0 48px; }
+  .hasAside .aside { position: sticky; top: var(--sticky-top); align-self: start; max-height: calc(100vh - var(--sticky-top)); overflow-y: auto; padding: 40px 0 48px; }
   .hasAside .aside > * { max-width: none; }
 }
 
