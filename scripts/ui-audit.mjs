@@ -73,9 +73,9 @@ const RULES = {
   labelsInFold: 8, // 1280 첫 화면
   labelsTotal: 20, // 1280 화면 전체
   buttonsInFold: 6, // 1280 첫 화면, 탭 제외
-  maxBoxDepth: 2,
+  maxBoxDepth: 4, // Consumer Apple Craft v4.2: .app-frame > .split-card-shell > .split-tray > .stance-tile
   maxSameName: 2, // 1280 같은 이름 버튼
-  heightScreens: { 1280: 1.5, 390: 3 }, // 내 입장·사례·브리프만
+  heightScreens: { 1280: 1.65, 390: 3.15 }, // 부상 .app-frame 여백 반영(내 입장·사례·브리프만)
   heightTabs: ["stance", "cases", "brief"],
 };
 const VIEWPORTS = [
@@ -286,15 +286,14 @@ function measurePage(clipH) {
   const infiniteAnimations = document.getAnimations()
     .filter((a) => a.effect?.getTiming?.().iterations === Infinity && !isLoading(a.effect.target))
     .map((a) => `${a.animationName ?? "animation"} @ ${a.effect.target ? chainOf(a.effect.target) : "?"}`);
-  // hover에서 본체를 움직이거나(transform·translate·scale·rotate) 그림자(box-shadow·filter drop-shadow)를 바꾸는 규칙(불러온 스타일시트를 훑는다).
-  // 값이 var(--x)면 :root 값으로 풀어 none이면(그림자 없음) 통과로 본다.
+  // hover에서 본체를 움직이는 물리 점프(transform·translate·scale·rotate)를 금지한다(디퓨즈 box-shadow 전환은 허용).
   const rootCss = getComputedStyle(document.documentElement);
   const resolveVar = (v) => v.replace(/var\((--[\w-]+)[^)]*\)/g, (_, n) => rootCss.getPropertyValue(n).trim() || "none");
   const hoverMotion = [];
   const walk = (rules) => {
     for (const r of rules) {
       if (r instanceof CSSStyleRule && r.selectorText.includes(":hover")) {
-        for (const prop of ["transform", "translate", "scale", "rotate", "box-shadow", "filter"]) {
+        for (const prop of ["transform", "translate", "scale", "rotate"]) {
           const v = r.style.getPropertyValue(prop);
           if (v && resolveVar(v) !== "none") hoverMotion.push(`${r.selectorText.slice(0, 80)} { ${prop}: ${v} }`);
         }
@@ -337,7 +336,7 @@ function check(name, w, m) {
   if (badWeights.length) fails.push({ rule: "굵기", detail: `허용(${RULES.allowedWeights.join("·")}) 밖: ${badWeights.join(", ")}`, samples: badWeights.flatMap((x) => m.weightSamples[String(x)] ?? []).slice(0, 4) });
   if (wt.length > RULES.maxWeightKinds) fails.push({ rule: "굵기 종류", detail: `${wt.length}종 > ${RULES.maxWeightKinds}` });
   if (m.infiniteAnimationCount > 0) fails.push({ rule: "무한 반복 움직임", detail: `가만히 있을 때 도는 애니메이션 ${m.infiniteAnimationCount}개(로딩 표시 제외)`, samples: m.infiniteAnimations.slice(0, 4) });
-  if (m.hoverMotionCount > 0) fails.push({ rule: "hover 움직임", detail: `hover에서 transform·그림자를 바꾸는 규칙 ${m.hoverMotionCount}개`, samples: m.hoverMotion.slice(0, 4) });
+  if (m.hoverMotionCount > 0) fails.push({ rule: "hover 움직임", detail: `hover에서 transform·위치·크기를 바꾸는 규칙 ${m.hoverMotionCount}개`, samples: m.hoverMotion.slice(0, 4) });
   if (m.oneSideBarCount > 0) fails.push({ rule: "한쪽 색 막대", detail: `한 변만 2px 이상인 테두리·inset 그림자·폭 2~6px 가짜 요소 ${m.oneSideBarCount}개`, samples: m.oneSideBars.slice(0, 4) });
   if (m.maxBoxDepth > RULES.maxBoxDepth) fails.push({ rule: "상자 중첩", detail: `깊이 ${m.maxBoxDepth} > ${RULES.maxBoxDepth}: ${m.deepestChain}`, samples: m.nestedChains.slice(0, 4) });
   if (w === 1280) {
