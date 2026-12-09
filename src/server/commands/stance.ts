@@ -3,7 +3,7 @@ import { DomainError, conflict, forbidden, invalid, notFound } from "@/domain/er
 import type { Artifact, CardKind, Id, StanceCard } from "@/domain/types";
 import { get, insert, list, query, remove, update } from "../repo";
 import { emit, type Actor, type Ctx, type HandlerMap } from "../context";
-import { checkArtifact, type ExistingArtifacts } from "../limits";
+import { AI_LIMITS, checkArtifact, type ExistingArtifacts } from "../limits";
 import { purgeVacuum } from "../db";
 import { createRun } from "@/ai/jobs";
 
@@ -20,6 +20,23 @@ function checkKindAgenda(kind: CardKind, agendaId: Id | null): void {
 
 function isSubmitted(ctx: Ctx, participantId: Id): boolean {
   return Boolean(get(ctx.db, "submissions", { participantId })?.submittedAt);
+}
+
+/**
+ * 진행 중(최근 20분 이내 시작)인 extract 실행이 있으면 제출·원문 파기를 막는다.
+ * submit-stance와 submit-response(모든 안건 제출) 양쪽에서 공용으로 부른다.
+ */
+export function assertNoExtractionInFlight(ctx: Ctx, participantId: Id, now: string): void {
+  const since = new Date(Date.parse(now) - AI_LIMITS.activeRunMaxAgeMs).toISOString();
+  const extracting = query(
+    ctx.db,
+    "aiRuns",
+    "actorId = ? AND stage = 'extract' AND status IN ('queued', 'running') AND startedAt > ?",
+    [participantId, since],
+  );
+  if (extracting.length > 0) {
+    throw invalid("입장 후보를 뽑는 중입니다. 끝난 뒤에 제출하세요. 제출하면 작업물 원문을 서버에서 지웁니다.");
+  }
 }
 
 /** 본인 카드. 남의 카드면 forbidden, 고칠 수 없는 상태면 invalid. */
@@ -302,11 +319,9 @@ export const stanceHandlers: HandlerMap = {
     if (pending.length > 0) throw invalid(`확인하지 않은 입장 후보가 ${pending.length}개 남아 있습니다. 포함·제외·보류 중 하나를 고르세요.`);
     const cards = query(ctx.db, "cards", "participantId = ? AND status IN ('draft', 'shared')", [actor.participantId]);
     if (!cards.some((c) => c.kind === "goal")) throw invalid("이 회의의 목적을 내 말로 적은 목적 이해 카드가 1개 이상 있어야 제출할 수 있습니다.");
-    // 원문을 지운 뒤에는 후보를 다시 뽑을 수 없다. 돌고 있는 추출이 있으면 파기 전에 끝내도록 거부한다.
-    const extracting = query(ctx.db, "aiRuns", "actorId = ? AND stage = 'extract' AND status IN ('queued', 'running')", [actor.participantId]);
-    if (extracting.length > 0) throw invalid("입장 후보를 뽑는 중입니다. 끝난 뒤에 제출하세요. 제출하면 작업물 원문을 서버에서 지웁니다.");
-
     const now = ctx.now();
+    // 원문을 지운 뒤에는 후보를 다시 뽑을 수 없다. 돌고 있는 추출이 있으면 파기 전에 끝내도록 거부한다.
+    assertNoExtractionInFlight(ctx, actor.participantId, now);
     const drafts = cards.filter((c) => c.status === "draft");
     for (const c of drafts) update(ctx.db, "cards", { id: c.id }, { status: "shared", updatedAt: now });
     // 원칙: 제출하면 작업물·붙여넣기 원문은 서버에 두지 않는다(docs/spec/domain.md Artifact). 후보의 evidence.quote는 남는다.

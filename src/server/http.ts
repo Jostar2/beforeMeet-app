@@ -128,6 +128,36 @@ export function optionalActor(ctx: Ctx, request: Request): Actor | null {
   }
 }
 
+const LOCAL_HOSTNAMES = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+function hostHeaderHostname(host: string): string {
+  const trimmed = host.trim().toLowerCase();
+  if (trimmed.startsWith("[")) {
+    const end = trimmed.indexOf("]");
+    return end >= 0 ? trimmed.slice(0, end + 1) : trimmed;
+  }
+  const colon = trimmed.indexOf(":");
+  return colon >= 0 ? trimmed.slice(0, colon) : trimmed;
+}
+
+function isAllowedLocalHost(request: Request): boolean {
+  const host = request.headers.get("host");
+  if (host !== null) return LOCAL_HOSTNAMES.has(hostHeaderHostname(host));
+  try {
+    return LOCAL_HOSTNAMES.has(new URL(request.url).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/** BM_ADMIN=1 로컬 실행에서 DNS rebinding을 막기 위해 로컬 호스트만 허용한다. */
+export function assertAllowedHost(request: Request): void {
+  if (!isLocalAdminRun()) return;
+  if (!isAllowedLocalHost(request)) {
+    throw forbidden("허용되지 않은 호스트 요청입니다.");
+  }
+}
+
 /** 브라우저가 Origin을 보냈다면 이 서버의 Host와 같아야 한다(다른 사이트에서 보낸 요청 차단). */
 export function assertSameOrigin(request: Request): void {
   const origin = request.headers.get("origin");
@@ -139,6 +169,35 @@ export function assertSameOrigin(request: Request): void {
     throw forbidden("다른 사이트에서 보낸 요청은 받지 않습니다.");
   }
   if (originHost !== request.headers.get("host")) throw forbidden("다른 사이트에서 보낸 요청은 받지 않습니다.");
+}
+
+/** 변이(POST/PUT/DELETE) 요청의 호스트·출처·쿠키 CSRF를 검사한다. */
+export function assertMutationCsrf(request: Request, opts?: { allowMultipart?: boolean }): void {
+  assertAllowedHost(request);
+  assertSameOrigin(request);
+
+  const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (secFetchSite === "cross-site" || secFetchSite === "same-site") {
+    throw forbidden("다른 사이트에서 보낸 요청은 받지 않습니다.");
+  }
+
+  const authHeader = request.headers.get("authorization") ?? "";
+  const hasBearer = /^Bearer\s+\S+/i.test(authHeader);
+  const cookieHeader = request.headers.get("cookie") ?? "";
+  const hasSessionCookie = /(?:^|;\s*)bm_session=/.test(cookieHeader);
+
+  if (!hasBearer && hasSessionCookie) {
+    const origin = request.headers.get("origin");
+    if (!origin && secFetchSite !== "same-origin") {
+      throw forbidden("출처를 확인할 수 없는 쿠키 요청은 받지 않습니다.");
+    }
+    const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+    const mediaType = contentType.split(";")[0].trim();
+    const allowed = mediaType === "application/json" || (Boolean(opts?.allowMultipart) && mediaType === "multipart/form-data");
+    if (!allowed) {
+      throw forbidden("허용되지 않은 요청 형식입니다.");
+    }
+  }
 }
 
 export type AdminVia = "local" | "token";
@@ -155,12 +214,14 @@ export function adminTokenMatches(given: string | null, expected: string): boole
 }
 
 /**
- * 이 요청이 관리자인지. Host 헤더는 보지 않는다(요청자가 마음대로 바꿀 수 있다).
+ * 이 요청이 관리자인지. Host 헤더로 관리자를 판정하지 않는다(단, 로컬 실행은 로컬 호스트만 허용).
  * - local: 서버를 BM_ADMIN=1로 띄움(npm run dev·start, 127.0.0.1에만 열림).
  * - token: x-admin-token 헤더가 데이터 폴더 admin-token 파일 값과 같음.
  */
 export function adminAccess(request: Request): AdminVia | null {
-  if (isLocalAdminRun()) return "local";
+  if (isLocalAdminRun()) {
+    return isAllowedLocalHost(request) ? "local" : null;
+  }
   const given = request.headers.get(ADMIN_TOKEN_HEADER);
   if (!given) return null;
   return adminTokenMatches(given.trim(), getAdminToken()) ? "token" : null;
@@ -168,6 +229,7 @@ export function adminAccess(request: Request): AdminVia | null {
 
 /** 설정 쓰기·연결 시험·회의 만들기: 관리자이고 같은 출처 요청만. */
 export function requireAdmin(request: Request): AdminVia {
+  assertAllowedHost(request);
   assertSameOrigin(request);
   const via = adminAccess(request);
   if (!via) {

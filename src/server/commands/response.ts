@@ -5,6 +5,7 @@ import type { AlignmentStatus, Paste, Response, StanceCard, Summary } from "@/do
 import { get, insert, list, remove, update } from "../repo";
 import { emit, type Ctx, type HandlerMap } from "../context";
 import { purgeVacuum } from "../db";
+import { assertNoExtractionInFlight } from "./stance";
 
 function requireAgenda(ctx: Ctx, meetingId: string, agendaId: string) {
   const agenda = get(ctx.db, "agenda", { id: agendaId });
@@ -112,6 +113,7 @@ export const responseHandlers: HandlerMap = {
     const allSubmitted = list(ctx.db, "agenda", { meetingId: actor.meetingId }).every((a) => submittedAgendas.has(a.id));
     let purgedArtifacts = false;
     if (allSubmitted) {
+      assertNoExtractionInFlight(ctx, actor.participantId, now);
       const submission = get(ctx.db, "submissions", { participantId: actor.participantId });
       if (submission) update(ctx.db, "submissions", { participantId: actor.participantId }, { submittedAt: submission.submittedAt ?? now });
       else insert(ctx.db, "submissions", { participantId: actor.participantId, submittedAt: now });

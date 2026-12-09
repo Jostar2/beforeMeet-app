@@ -7,6 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeTestCtx } from "./helpers";
 import { insert, update, nextSeq } from "@/server/repo";
+import { dispatch } from "@/server/commands/dispatch";
+import { createMeeting } from "@/server/commands/meeting";
+import { DomainError } from "@/domain/errors";
 import type { Actor, Ctx } from "@/server/context";
 import { getMeetingView } from "@/server/view";
 import { computeDraftBrief } from "@/server/brief-input";
@@ -372,4 +375,80 @@ test("API 응답(GET /api/view, POST /api/command)도 행위자 기준으로 걸
     if (prev === undefined) delete process.env.BM_DATA_DIR; else process.env.BM_DATA_DIR = prev;
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("참석자 제외(remove-participant) 시 비공개 원문·후보·초안·진행 중 비공개 실행을 즉시 파기한다", () => {
+  const ctx = makeTestCtx();
+  const created = createMeeting(ctx, {
+    title: "제외 파기 테스트",
+    scheduledAt: null,
+    goal: "목적",
+    nonGoals: null,
+    successCriteria: null,
+    organizer: { name: "가람", roleLabel: "PM" },
+    participants: [{ name: "보라", roleLabel: "백엔드" }],
+    agenda: [{ question: "안건1", context: null, ownerIndex: 0, reversibility: "two-way" }],
+  });
+  const org: Actor = { participantId: created.participants[0].participantId, meetingId: created.meetingId, isOrganizer: true };
+  const member: Actor = { participantId: created.participants[1].participantId, meetingId: created.meetingId, isOrganizer: false };
+  const agendaId = (ctx.db.prepare("SELECT id FROM agenda WHERE meetingId = ?").get(created.meetingId) as { id: string }).id;
+
+  dispatch(ctx, member, { type: "add-artifact", name: "secret.md", kind: "doc", content: "SECRET_RAW_ARTIFACT_TEXT" });
+  dispatch(ctx, member, { type: "add-paste", agendaId, label: "메모", content: "SECRET_PASTE_TEXT" });
+  const saved = dispatch(ctx, member, { type: "save-response", agendaId, thought: "SECRET_THOUGHT", blocker: null, expectedRevision: null }).result as { responseId: string };
+  dispatch(ctx, member, { type: "update-summary", responseId: saved.responseId, text: "SECRET_SUMMARY", expectedRevision: 0 });
+  insert(ctx.db, "candidates", {
+    id: "cand_rem", participantId: member.participantId, agendaId, kind: "constraint", text: "SECRET_CAND",
+    evidence: [{ artifactId: "art_1", startLine: 1, endLine: 1, quote: "SECRET_QUOTE" }],
+    needsConfirmation: false, status: "pending", aiRunId: "run_1", createdAt: ctx.now(),
+  });
+  insert(ctx.db, "aiRuns", {
+    id: "run_rem_ext", meetingId: created.meetingId, stage: "extract", targetId: null, model: "m", effort: "low",
+    status: "running", error: null, actorId: member.participantId, privateTo: member.participantId, inputHash: "h",
+    request: { stage: "extract", artifactIds: [] }, staleInput: false, created: 0, dropped: 0, skipped: 0,
+    usage: null, inputChars: 10, startedAt: ctx.now(), finishedAt: null,
+  });
+
+  dispatch(ctx, org, { type: "remove-participant", participantId: member.participantId });
+
+  const art = ctx.db.prepare("SELECT content, purgedAt FROM artifacts WHERE participantId = ?").get(member.participantId) as { content: string; purgedAt: string | null };
+  assert.equal(art.content, "");
+  assert.notEqual(art.purgedAt, null);
+  const paste = ctx.db.prepare("SELECT content, purgedAt FROM pastes WHERE participantId = ?").get(member.participantId) as { content: string | null; purgedAt: string | null };
+  assert.equal(paste.content, null);
+  assert.notEqual(paste.purgedAt, null);
+  assert.equal((ctx.db.prepare("SELECT COUNT(*) AS n FROM candidates WHERE participantId = ?").get(member.participantId) as { n: number }).n, 0);
+  assert.equal((ctx.db.prepare("SELECT COUNT(*) AS n FROM responses WHERE participantId = ?").get(member.participantId) as { n: number }).n, 0);
+  assert.equal((ctx.db.prepare("SELECT COUNT(*) AS n FROM summaries WHERE responseId = ?").get(saved.responseId) as { n: number }).n, 0);
+  const run = ctx.db.prepare("SELECT status FROM aiRuns WHERE id = 'run_rem_ext'").get() as { status: string };
+  assert.equal(run.status, "failed");
+});
+
+test("submit-response 모든 안건 제출 시 진행 중(20분 이내) extract가 있으면 거부한다", () => {
+  const ctx = makeTestCtx();
+  const created = createMeeting(ctx, {
+    title: "추출 경합 테스트",
+    scheduledAt: null,
+    goal: "목적",
+    nonGoals: null,
+    successCriteria: null,
+    organizer: { name: "가람", roleLabel: "PM" },
+    participants: [],
+    agenda: [{ question: "안건1", context: null, ownerIndex: 0, reversibility: "two-way" }],
+  });
+  const org: Actor = { participantId: created.participants[0].participantId, meetingId: created.meetingId, isOrganizer: true };
+  const agendaId = (ctx.db.prepare("SELECT id FROM agenda WHERE meetingId = ?").get(created.meetingId) as { id: string }).id;
+  const saved = dispatch(ctx, org, { type: "save-response", agendaId, thought: "내 생각", blocker: null, expectedRevision: null }).result as { revision: number };
+
+  insert(ctx.db, "aiRuns", {
+    id: "run_inflight", meetingId: created.meetingId, stage: "extract", targetId: null, model: "m", effort: "low",
+    status: "running", error: null, actorId: org.participantId, privateTo: org.participantId, inputHash: "h",
+    request: { stage: "extract", artifactIds: [] }, staleInput: false, created: 0, dropped: 0, skipped: 0,
+    usage: null, inputChars: 10, startedAt: ctx.now(), finishedAt: null,
+  });
+
+  assert.throws(
+    () => dispatch(ctx, org, { type: "submit-response", agendaId, expectedRevision: saved.revision, expectedSummaryRevision: null }),
+    (e: unknown) => e instanceof DomainError && e.code === "invalid" && /뽑는 중/.test(e.message),
+  );
 });

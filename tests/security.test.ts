@@ -5,6 +5,8 @@ import { NextRequest } from "next/server";
 import { PLANS } from "@/domain/plan";
 import { scanSensitiveContent } from "@/domain/sensitive";
 import { bearerToken, sessionCookieHeader } from "@/server/auth";
+import { adminAccess, assertAllowedHost, assertMutationCsrf } from "@/server/http";
+import { DomainError } from "@/domain/errors";
 import { extractZipBytes } from "@/ui/workspace/stance/zip";
 import { proxy } from "@/proxy";
 
@@ -70,4 +72,72 @@ test("세션 쿠키(/p/[token]): HttpOnly·SameSite=Lax 쿠키를 설정하고 A
     },
   });
   assert.equal(bearerToken(multiTabReq), tokenB);
+});
+
+test("DNS rebinding 방어: BM_ADMIN=1 로컬 실행에서 비로컬 Host 헤더를 차단한다", () => {
+  const prevAdmin = process.env.BM_ADMIN;
+  const prevLan = process.env.BM_LAN;
+  process.env.BM_ADMIN = "1";
+  delete process.env.BM_LAN;
+  try {
+    for (const host of ["127.0.0.1:3010", "localhost:3010", "[::1]:3010"]) {
+      const okReq = new Request("http://127.0.0.1:3010/api/settings", { headers: { host } });
+      assertAllowedHost(okReq);
+      assert.equal(adminAccess(okReq), "local");
+    }
+    const noHostReq = new Request("http://127.0.0.1:3010/api/settings");
+    assertAllowedHost(noHostReq);
+
+    const evilReq = new Request("http://127.0.0.1:3010/api/settings", { headers: { host: "evil.com:3010" } });
+    assert.throws(() => assertAllowedHost(evilReq), (e: unknown) => e instanceof DomainError && e.code === "forbidden");
+    assert.equal(adminAccess(evilReq), null);
+  } finally {
+    if (prevAdmin === undefined) delete process.env.BM_ADMIN; else process.env.BM_ADMIN = prevAdmin;
+    if (prevLan === undefined) delete process.env.BM_LAN; else process.env.BM_LAN = prevLan;
+  }
+});
+
+test("Same-site CSRF 방어: 쿠키 변이 요청은 Origin/Content-Type을 강제하고 sec-fetch-site same-site/cross-site를 차단한다", () => {
+  const cookie = "bm_session=par_aaaa1111.sig_aaaa1111";
+
+  // sec-fetch-site: same-site / cross-site 차단
+  for (const sfs of ["same-site", "cross-site"]) {
+    assert.throws(
+      () => assertMutationCsrf(new Request("http://127.0.0.1:3010/api/command", {
+        method: "POST",
+        headers: { host: "127.0.0.1:3010", origin: "http://127.0.0.1:3010", "sec-fetch-site": sfs, "content-type": "application/json", cookie },
+      })),
+      (e: unknown) => e instanceof DomainError && e.code === "forbidden",
+    );
+  }
+
+  // 쿠키만 있고 Origin/sec-fetch-site(same-origin)가 없으면 차단
+  assert.throws(
+    () => assertMutationCsrf(new Request("http://127.0.0.1:3010/api/command", {
+      method: "POST",
+      headers: { host: "127.0.0.1:3010", "content-type": "application/json", cookie },
+    })),
+    (e: unknown) => e instanceof DomainError && e.code === "forbidden",
+  );
+
+  // 쿠키 요청에 text/plain은 차단
+  assert.throws(
+    () => assertMutationCsrf(new Request("http://127.0.0.1:3010/api/command", {
+      method: "POST",
+      headers: { host: "127.0.0.1:3010", origin: "http://127.0.0.1:3010", "content-type": "text/plain", cookie },
+    })),
+    (e: unknown) => e instanceof DomainError && e.code === "forbidden",
+  );
+
+  // 정상 동일 출처 JSON 쿠키 요청은 통과
+  assertMutationCsrf(new Request("http://127.0.0.1:3010/api/command", {
+    method: "POST",
+    headers: { host: "127.0.0.1:3010", origin: "http://127.0.0.1:3010", "content-type": "application/json", cookie },
+  }));
+
+  // 명시적 Bearer 헤더는 Origin/Content-Type 없이도 통과
+  assertMutationCsrf(new Request("http://127.0.0.1:3010/api/command", {
+    method: "POST",
+    headers: { authorization: "Bearer par_aaaa1111.sig_aaaa1111" },
+  }));
 });

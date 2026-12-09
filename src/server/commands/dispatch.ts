@@ -57,11 +57,10 @@ function handlerOf(command: Command): Handler<typeof command.type> {
 }
 
 /**
- * 트랜잭션 안에서 부른다: 참석자가 여전히 유효한지, 권한, 제출 여부, 체험 회의 규칙을 확인하고 처리기를 돌린다.
- * dispatch와 체험 회의 만들기(합성 참석자의 카드·제출)가 같은 검사를 거치게 하려고 따로 둔다.
+ * 행위자의 유효성(미삭제·소속 회의)과 명령 권한(여는 사람 전용·제출 후 전용)을 검사하고 최신 Actor를 돌려준다.
+ * /api/estimate 등 실행 전 권한 확인이 필요한 경로에서도 공유한다.
  */
-export function applyCommand(ctx: Ctx, actor: Actor, command: Command): { result: unknown; afterCommit: (() => void)[] } {
-  const handler = handlerOf(command);
+export function authorizeCommand(ctx: Ctx, actor: Actor, command: Command): Actor {
   const me = get(ctx.db, "participants", { id: actor.participantId });
   if (!me || me.removedAt || me.meetingId !== actor.meetingId) throw forbidden("이 링크는 더 이상 유효하지 않습니다.");
   const fresh: Actor = { participantId: me.id, meetingId: me.meetingId, isOrganizer: me.isOrganizer };
@@ -69,6 +68,16 @@ export function applyCommand(ctx: Ctx, actor: Actor, command: Command): { result
   if (SUBMITTED_ONLY.has(command.type) && !get(ctx.db, "submissions", { participantId: fresh.participantId })?.submittedAt) {
     throw forbidden("먼저 내 입장을 제출해야 합니다.");
   }
+  return fresh;
+}
+
+/**
+ * 트랜잭션 안에서 부른다: 참석자가 여전히 유효한지, 권한, 제출 여부, 체험 회의 규칙을 확인하고 처리기를 돌린다.
+ * dispatch와 체험 회의 만들기(합성 참석자의 카드·제출)가 같은 검사를 거치게 하려고 따로 둔다.
+ */
+export function applyCommand(ctx: Ctx, actor: Actor, command: Command): { result: unknown; afterCommit: (() => void)[] } {
+  const handler = handlerOf(command);
+  const fresh = authorizeCommand(ctx, actor, command);
   guardDemoCommand(ctx.db, fresh, command);
   const out = handler(ctx, fresh, command as never) ?? {};
   return { result: out.result ?? null, afterCommit: out.afterCommit ?? [] };

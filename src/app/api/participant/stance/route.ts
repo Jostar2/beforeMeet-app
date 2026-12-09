@@ -1,9 +1,10 @@
 // 입장 제출 API (웹·MCP 공용)
 // - artifacts만 넘기면 작업물을 올리고 submit-stance를 실행한다(목적 이해 카드가 이미 있거나 goal을 함께 넘긴 경우 완료).
 // - responses(안건별 직접 답변)를 함께 넘기면 save-response + submit-response 경로로 제출·원문 파기까지 완료한다.
-import { handle, ok, readJson, parseWith, requireActor } from "@/server/http";
+import { assertMutationCsrf, handle, ok, readJson, parseWith, requireActor } from "@/server/http";
 import { getRuntime } from "@/server/runtime";
-import { dispatch, parseCommand } from "@/server/commands/dispatch";
+import { applyCommand, parseCommand } from "@/server/commands/dispatch";
+import { transaction } from "@/server/db";
 import { get, query } from "@/server/repo";
 import { isTextFileName } from "@/domain/file";
 import { z } from "zod";
@@ -47,82 +48,98 @@ const stanceSchema = z.object({
 
 export async function POST(request: Request): Promise<Response> {
   return handle(async () => {
+    assertMutationCsrf(request);
     const ctx = getRuntime();
     const actor = requireActor(ctx, request);
 
     const body = await readJson(request);
     const { artifacts, goal, cards, responses } = parseWith(stanceSchema, body);
 
-    // 1. 각 artifact를 add-artifact 명령으로 추가(민감 파일명·본문 민감정보·확장자·크기 모두 검사)
-    for (const art of artifacts) {
-      const addCmd = parseCommand({
-        type: "add-artifact",
-        name: art.name,
-        kind: art.kind,
-        content: art.content,
+    const afterCommits: (() => void)[] = [];
+
+    // 1. 작업물은 한 묶음 트랜잭션으로 올린다(하나라도 거부되면 전체 롤백, 이후 제출 실패 시에도 올린 작업물은 유지).
+    if (artifacts.length > 0) {
+      transaction(ctx.db, () => {
+        for (const art of artifacts) {
+          const addCmd = parseCommand({
+            type: "add-artifact",
+            name: art.name,
+            kind: art.kind,
+            content: art.content,
+          });
+          afterCommits.push(...applyCommand(ctx, actor, addCmd).afterCommit);
+        }
       });
-      dispatch(ctx, actor, addCmd);
     }
 
-    // 2. goal 문자열이 주어졌고 아직 목적 이해 카드가 없으면 생성
-    if (goal) {
-      const existingGoals = query(
-        ctx.db,
-        "cards",
-        "participantId = ? AND status IN ('draft', 'shared') AND kind = 'goal'",
-        [actor.participantId],
-      );
-      if (existingGoals.length === 0) {
-        dispatch(ctx, actor, parseCommand({
-          type: "create-card",
-          agendaId: null,
-          kind: "goal",
-          text: goal,
-        }));
+    // 2~5. 입장 카드·직접 답변·제출은 단일 트랜잭션으로 원자적으로 처리한다.
+    const result = transaction(ctx.db, () => {
+      // 2. goal 문자열이 주어졌고 아직 목적 이해 카드가 없으면 생성
+      if (goal) {
+        const existingGoals = query(
+          ctx.db,
+          "cards",
+          "participantId = ? AND status IN ('draft', 'shared') AND kind = 'goal'",
+          [actor.participantId],
+        );
+        if (existingGoals.length === 0) {
+          afterCommits.push(...applyCommand(ctx, actor, parseCommand({
+            type: "create-card",
+            agendaId: null,
+            kind: "goal",
+            text: goal,
+          })).afterCommit);
+        }
       }
-    }
 
-    // 3. 명시적 입장 카드 추가
-    if (cards && cards.length > 0) {
-      for (const c of cards) {
-        dispatch(ctx, actor, parseCommand({
-          type: "create-card",
-          agendaId: c.agendaId,
-          kind: c.kind,
-          text: c.text,
-        }));
+      // 3. 명시적 입장 카드 추가
+      if (cards && cards.length > 0) {
+        for (const c of cards) {
+          afterCommits.push(...applyCommand(ctx, actor, parseCommand({
+            type: "create-card",
+            agendaId: c.agendaId,
+            kind: c.kind,
+            text: c.text,
+          })).afterCommit);
+        }
       }
-    }
 
-    // 4. 안건별 직접 답변(responses) 경로가 주어지면 save-response → submit-response 수행
-    if (responses && responses.length > 0) {
-      let submittedCount = 0;
-      for (const r of responses) {
-        const existing = get(ctx.db, "responses", { agendaId: r.agendaId, participantId: actor.participantId });
-        if (existing?.state === "submitted") continue;
-        const saved = dispatch(ctx, actor, parseCommand({
-          type: "save-response",
-          agendaId: r.agendaId,
-          thought: r.thought,
-          blocker: r.blocker ?? null,
-          expectedRevision: existing?.revision ?? null,
-        })).result as { revision: number };
-        dispatch(ctx, actor, parseCommand({
-          type: "submit-response",
-          agendaId: r.agendaId,
-          expectedRevision: saved.revision,
-          expectedSummaryRevision: null,
-        }));
-        submittedCount++;
+      // 4. 안건별 직접 답변(responses) 경로가 주어지면 save-response → submit-response 수행
+      if (responses && responses.length > 0) {
+        let submittedCount = 0;
+        for (const r of responses) {
+          const existing = get(ctx.db, "responses", { agendaId: r.agendaId, participantId: actor.participantId });
+          if (existing?.state === "submitted") continue;
+          const savedOut = applyCommand(ctx, actor, parseCommand({
+            type: "save-response",
+            agendaId: r.agendaId,
+            thought: r.thought,
+            blocker: r.blocker ?? null,
+            expectedRevision: existing?.revision ?? null,
+          }));
+          afterCommits.push(...savedOut.afterCommit);
+          const saved = savedOut.result as { revision: number };
+          const submitOut = applyCommand(ctx, actor, parseCommand({
+            type: "submit-response",
+            agendaId: r.agendaId,
+            expectedRevision: saved.revision,
+            expectedSummaryRevision: null,
+          }));
+          afterCommits.push(...submitOut.afterCommit);
+          submittedCount++;
+        }
+        const submittedAt = get(ctx.db, "submissions", { participantId: actor.participantId })?.submittedAt ?? null;
+        return { submittedResponses: submittedCount, submittedAt };
       }
-      const submittedAt = get(ctx.db, "submissions", { participantId: actor.participantId })?.submittedAt ?? null;
-      return ok({ result: { submittedResponses: submittedCount, submittedAt } });
-    }
 
-    // 5. 기존 카드 기반 입장 제출(submit-stance)
-    const submitCmd = parseCommand({ type: "submit-stance" });
-    const { result } = dispatch(ctx, actor, submitCmd);
+      // 5. 기존 카드 기반 입장 제출(submit-stance)
+      const submitCmd = parseCommand({ type: "submit-stance" });
+      const submitOut = applyCommand(ctx, actor, submitCmd);
+      afterCommits.push(...submitOut.afterCommit);
+      return submitOut.result;
+    });
 
+    for (const fn of afterCommits) fn();
     return ok({ result });
   });
 }

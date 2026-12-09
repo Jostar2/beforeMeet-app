@@ -2,7 +2,7 @@
 import { CreateMeetingSchema, LIMITS, type CreateMeetingInput } from "@/domain/commands";
 import { invalid, notFound } from "@/domain/errors";
 import type { AgendaItem, Id } from "@/domain/types";
-import { transaction } from "../db";
+import { transaction, purgeVacuum } from "../db";
 import { get, insert, list, query, remove, update, type ParticipantRow } from "../repo";
 import { emit, type Ctx, type HandlerMap } from "../context";
 import { issueToken } from "../auth";
@@ -160,10 +160,46 @@ export const meetingHandlers: HandlerMap = {
     if (owned.length > 0) {
       throw invalid(`이 참석자가 결정권자인 안건이 ${owned.length}개 있습니다. 먼저 그 안건의 결정권자를 바꾸세요.`);
     }
-    update(ctx.db, "participants", { id: participant.id }, { removedAt: ctx.now() });
+    const now = ctx.now();
+    update(ctx.db, "participants", { id: participant.id }, { removedAt: now });
+
+    // 제외된 참석자는 더 이상 본인 원문을 지울 수 없으므로 같은 트랜잭션에서 비공개 원문·초안을 파기한다.
+    let purgedRaw = false;
+    for (const a of list(ctx.db, "artifacts", { participantId: participant.id })) {
+      if (a.purgedAt === null || a.content !== "") {
+        update(ctx.db, "artifacts", { id: a.id }, { content: "", purgedAt: now });
+        purgedRaw = true;
+      }
+    }
+    for (const p of list(ctx.db, "pastes", { participantId: participant.id })) {
+      if (p.content !== null || p.purgedAt === null) {
+        update(ctx.db, "pastes", { id: p.id }, { content: null, purgedAt: now });
+        purgedRaw = true;
+      }
+    }
+    for (const c of list(ctx.db, "candidates", { participantId: participant.id })) {
+      remove(ctx.db, "candidates", { id: c.id });
+      purgedRaw = true;
+    }
+    for (const r of list(ctx.db, "responses", { participantId: participant.id })) {
+      if (r.state !== "submitted") {
+        for (const s of list(ctx.db, "summaries", { responseId: r.id })) {
+          remove(ctx.db, "summaries", { id: s.id });
+        }
+        remove(ctx.db, "responses", { id: r.id });
+        purgedRaw = true;
+      }
+    }
+    for (const run of query(ctx.db, "aiRuns", "actorId = ? AND stage IN ('extract', 'compress') AND status IN ('queued', 'running')", [participant.id])) {
+      update(ctx.db, "aiRuns", { id: run.id }, { status: "failed", error: "참석자가 회의에서 제외되어 중단되었습니다.", finishedAt: now });
+    }
+
     emit(ctx, { meetingId: actor.meetingId, actorId: actor.participantId, type: "participant.removed", targetType: "participant", targetId: participant.id });
     const revealedCaseIds = revealCasesWaitingOnly(ctx, actor.meetingId, participant.id);
-    return { result: { participantId: participant.id, revealedCaseIds } };
+    return {
+      result: { participantId: participant.id, revealedCaseIds },
+      ...(purgedRaw ? { afterCommit: [() => purgeVacuum(ctx.db)] } : {}),
+    };
   },
 
   "rotate-link": (ctx, actor, cmd) => {
