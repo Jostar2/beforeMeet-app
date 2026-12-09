@@ -117,7 +117,7 @@ export function NewMeetingPage({ testMode }: { testMode?: boolean } = {}) {
             <span className={styles.heroBadge} aria-hidden="true">
               <Image src="/images/3d/document.webp" alt="" width={46} height={46} unoptimized />
             </span>
-            <PageHeader title="새 회의 만들기" divider={false} className={styles.heroHeader}
+            <PageHeader title="새 회의" divider={false} className={styles.heroHeader}
               meta={<p className={styles.intro}>가진 자료나 메모를 넣어 30초 만에 안건 초안을 잡으세요. 생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>} />
           </div>
           {access.state === "checking" ? <p className={styles.note} role="status">권한 확인 중…</p> : null}

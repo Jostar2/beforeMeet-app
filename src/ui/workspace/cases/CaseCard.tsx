@@ -222,14 +222,14 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
         const lead = document.getElementById("cases-lead");
         const leadGap = lead ? top - lead.getBoundingClientRect().top : Infinity;
         const goal = before >= inset ? before : leadGap >= 0 && leadGap <= (window.innerHeight - inset) / 2 ? inset + leadGap : inset;
-        const delta = top - goal;
         // 답 양식이 빠져 문서가 짧아지면 그 자리까지 스크롤할 수 없다(맨 아래에서 멈춰 줄이 내려간다). 모자란 만큼 탭 끝에 빈 자리를 둔다(addRoom).
-        // 문서가 창보다 짧으면 더한 여백 일부가 창 높이 최소값(AppShell min-height 100vh)에 먹히므로 더한 뒤 한 번 더 재서 보탠다.
-        const short = () => window.scrollY + delta - (document.documentElement.scrollHeight - window.innerHeight);
+        // addRoom으로 문서 높이가 늘 때 브라우저 스크롤 고정이 scrollY를 일부 옮길 수 있으므로 매번 현재 row.top - goal을 다시 잰다.
+        const need = () => row.getBoundingClientRect().top - goal;
+        const short = () => window.scrollY + need() - (document.documentElement.scrollHeight - window.innerHeight);
         const tab = row.closest<HTMLElement>("[data-cases-tab]");
-        // 더한 만큼이 다 먹히지 않을 수 있어 모자람이 없어질 때까지 몇 번 더 잰다(문서 끝 접힘 줄 등 높이에 따라 두 번으로 모자란 경우가 있다).
         for (let i = 0; i < 4 && tab && short() > 0; i++) addRoom(tab, Math.ceil(short()));
-        if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
+        const finalDelta = need();
+        if (Math.abs(finalDelta) >= 1) window.scrollBy({ top: finalDelta, behavior: "instant" });
       }
     }
     // 내 답이든 타인 제출·강제 공개든, 작성 중이던 답 양식이 사라져 포커스가 body로 떨어졌으면 공개된 답 묶음으로 부드럽게 복구한다.

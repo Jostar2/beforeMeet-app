@@ -100,11 +100,11 @@ export function BentoGallery() {
               </div>
               <div className={styles.memoStrip} aria-hidden="true">
                 <div className={styles.memoRow}>
-                  <p className={styles.memoLabel}>결제 지연 10초 안내 기준</p>
+                  <p className={styles.memoLabel}>신규 환불 규정 2주 유예 기준</p>
                   <p className={styles.memoStateOk}>판례 보관</p>
                 </div>
                 <div className={styles.memoRow}>
-                  <p className={styles.memoLabel}>구버전 앱 결제 유예 정책</p>
+                  <p className={styles.memoLabel}>합동 행사 안전 인력 우선 배정</p>
                   <p className={styles.memoStateOk}>판례 보관</p>
                 </div>
               </div>

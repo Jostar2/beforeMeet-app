@@ -26,7 +26,7 @@
 .secondary:active:not(:disabled):not([aria-disabled="true"]) { background: var(--card-selected); }
 /* 꺼짐(검토 B4): 보조 버튼(--line 면 + 먹색)보다 옅은 면(--sunken)과 옅은 글자(--line-strong)라 누를 수 있는 보조 버튼으로 읽히지 않는다.
    꺼진 조작은 WCAG 1.4.3 대비 요건 밖. 꺼진 이유는 버튼 옆 문장·aria-describedby가 말한다. */
-.button:disabled:not([aria-busy="true"]), .button[aria-disabled="true"] { opacity: 1; background: var(--sunken); border-color: transparent; color: var(--line-strong); cursor: not-allowed; }
+.button:disabled:not([aria-busy="true"]), .button[aria-disabled="true"] { opacity: 1; background: var(--sunken); border-color: transparent; color: var(--muted); cursor: not-allowed; }
 .ghost:disabled:not([aria-busy="true"]) { background: transparent; border-color: transparent; }
 .button[aria-busy="true"] { cursor: progress; }
 .spinner { animation: spin .85s linear infinite; }

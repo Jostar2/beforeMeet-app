@@ -1,5 +1,5 @@
 // 상태·분류·종류의 한국어 이름. 용어는 docs/spec/product.md, screens.md 표 그대로 쓴다.
-import { DEFAULT_ROLE_SUGGESTIONS } from "./roles-catalog";
+import { DEFAULT_ROLE_SUGGESTIONS } from "./roles-data";
 import type {
   ActionStatus, AiStage, AnswerStance, ArtifactKind, CandidateStatus, CardKind, CardOrigin,
   CaseOutcome, CaseStatus, ConcernStatus, ConcernTarget, DecisionOrigin, DecisionStatus, DivergenceCategory,
