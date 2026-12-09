@@ -597,10 +597,13 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     // 결정권자 없는 안건은 결정을 쓸 수 없다.
     const unowned = pm.page.locator("article").filter({ has: pm.page.getByRole("heading", { level: 3, name: AGENDA_UNOWNED, exact: true }) });
     await expect(unowned.getByText("결정을 쓸 수 없습니다")).toBeVisible();
-    // 머리 맥락 줄: 결정권자는 "이름(역할)" 한 꼴, 되돌림이 미정("모름")이면 쓰지 않는다(ui-rules 5절)
-    await expect(card.getByText("결정권자 하늘(PM) · 나", { exact: true })).toBeVisible();
+    // 카드 머리는 안건 질문 한 줄(E4 6차). 결정권자는 결정 경로에 "이름(역할)" 한 꼴, 안건 번호·되돌림은 결정 기록 칸에
+    // (승인 전이라 펼친 채). 되돌림이 미정("모름")이면 쓰지 않는다(ui-rules 5절)
+    await expect(card.getByRole("list", { name: "결정 경로" })).toContainText("하늘(PM)");
+    await expect(card.getByText("결정권자 하늘(PM) · 나", { exact: true })).toHaveCount(0);
     await expect(card.getByText("되돌리기 쉬움", { exact: true })).toBeVisible();
-    await expect(unowned.getByText("결정 · 안건 2", { exact: true })).toBeVisible();
+    await expect(card.getByText("안건 1", { exact: true })).toBeVisible();
+    await expect(unowned.getByText("결정 · 안건 2", { exact: true })).toHaveCount(0);
     await expect(unowned.getByText("모름")).toHaveCount(0);
   });
 
@@ -653,6 +656,10 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     // 다시 열면 같은 자리는 상태 표시 "승인됨 · BM-xxxx"
     await pm.page.reload();
     await expect(card.getByText(`승인됨 · ${code}`)).toBeVisible();
+    // 승인 뒤 첫 화면은 승인 표시 + 결정 문장 + 판례 코드. 결정 경로는 접힌 "결정 기록"을 펼치면 보인다(요약에도 판 번호).
+    const record = card.getByRole("button", { name: /^결정 기록/ });
+    await expect(record, "접힌 결정 기록 요약에 확인 창이 말한 판").toContainText(`판 ${revision}`);
+    await record.click();
     await expect(card.getByRole("list", { name: "결정 경로" }), "승인 기록에 확인 창이 말한 판").toContainText(`판 ${revision}`);
     // 남은 안건은 결정권자가 없다: 탭 머리는 "승인을 기다린다"가 아니라 "결정권자를 정하지 않은 안건이 있습니다"(여는 사람·참석자 모두)
     const noOwner = "결정권자를 정하지 않은 안건이 있습니다";

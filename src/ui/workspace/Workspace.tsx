@@ -30,6 +30,8 @@ import { searchWithTab, shouldFollowUrlTab, tabOfSearch, useFallbackFocus } from
 import { OwnLinkRotated } from "./OwnLink";
 import { DemoBanner } from "../demo/DemoBanner";
 import { DemoGuide } from "../demo/DemoGuide";
+import { demoProgress } from "../demo/model";
+import { LeadSlotProvider } from "../kit/LeadSlot";
 import type { TabProps } from "./types";
 import styles from "./Workspace.module.css";
 
@@ -76,14 +78,14 @@ export function Workspace({ token, frame }: { token: string; frame?: FrameHint }
     const demo = frame ? frame.demo : savedDemo ? { expiresAt: savedDemo.demoExpiresAt ?? null, syntheticCount: null } : null;
     return (
       <AppShell testMode={frame?.testMode}
-        demoBanner={demo ? <DemoBanner expiresAt={demo.expiresAt} detail={demo.syntheticCount === null ? DEMO_TEXT.bannerDetailPending : DEMO_TEXT.bannerDetail(demo.syntheticCount)} compact /> : null}>
+        demoBanner={demo ? <DemoBanner expiresAt={demo.expiresAt} detail={demo.syntheticCount === null ? DEMO_TEXT.bannerDetailPending : DEMO_TEXT.bannerDetail(demo.syntheticCount)} /> : null}>
         <Skeleton shape="workspace" guide={!!demo} label={FRAME_TEXT.loadingMeeting} className={styles.loading} />
       </AppShell>
     );
   }
 
   return (
-    <AppShell testMode={view.testMode} demoBanner={view.demo ? <DemoBanner expiresAt={view.demo.expiresAt} detail={DEMO_TEXT.bannerDetail(view.demo.syntheticParticipantIds.length)} compact /> : null}>
+    <AppShell testMode={view.testMode} demoBanner={view.demo ? <DemoBanner expiresAt={view.demo.expiresAt} detail={DEMO_TEXT.bannerDetail(view.demo.syntheticParticipantIds.length)} /> : null}>
       <LoadedWorkspace view={view} token={token} send={send} reload={reload} error={error} loadedAt={loadedAt} />
     </AppShell>
   );
@@ -160,6 +162,11 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
     return () => { observer.disconnect(); list.removeEventListener("scroll", update); };
   }, [countsKey]);
 
+  const demoStep = view.demo ? demoProgress(view) : null;
+  // 진행 중 체험 안내를 탭 머리 받침 줄로 넣는 탭. 분류함·브리프는 받침 줄이 방금 한 일의 결과라(StageLead slot={false}) 따로,
+  // 입장 비교·결정은 제출 전 잠금 화면(탭 머리 없음)이면 따로 둔다. 탭의 StageLead가 그려지는 조건과 맞춘다.
+  const guideInLead = !!demoStep && !demoStep.done && leadTakesGuide(tab, view);
+
   return (
     <>
       <WorkspaceHeader view={view} token={token} send={send} navigate={navigate} loadedAt={loadedAt} onReload={() => void reload()} />
@@ -172,13 +179,27 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
       <div ref={tabsRef} className={styles.tabs}>
         {/* 탐색은 탭 한 줄. 회의 단계는 머리의 상태 하나가 말한다(단계 줄을 두지 않는다). */}
         <Tabs items={items} value={tab} onChange={(v) => changeTab(v)} label="회의 작업공간" idPrefix="ws">
-          {view.demo ? <DemoGuide view={view} token={token} tab={tab} navigate={navigate} /> : null}
-          <Content key={`${tab}:${focus.seq}`} view={view} token={token} send={send} navigate={navigate} focusId={focus.id} />
+          {/* 체험 안내(진행 중)는 그 탭 머리(StageLead)의 받침 줄 자리로 들어간다. 받는 머리가 없는 화면이면 탭 내용 맨 위에 따로 둔다. 마친 띠는 늘 따로. */}
+          <LeadSlotProvider node={guideInLead ? <DemoGuide view={view} token={token} tab={tab} navigate={navigate} /> : null}>
+            {view.demo && !guideInLead ? <DemoGuide view={view} token={token} tab={tab} navigate={navigate} /> : null}
+            <Content key={`${tab}:${focus.seq}`} view={view} token={token} send={send} navigate={navigate} focusId={focus.id} />
+          </LeadSlotProvider>
         </Tabs>
       </div>
       {estimateDialog}
     </>
   );
+}
+
+/** 이 탭의 첫 그림에 체험 안내를 받는 탭 머리(StageLead)가 있는지. 탭 컴포넌트의 이른 반환(제출 전 잠금·안건 없음)과 맞춘다. */
+function leadTakesGuide(tab: WorkspaceTab, view: MeetingView): boolean {
+  switch (tab) {
+    case "overview": case "stance": return true;
+    case "cases": return view.me.submitted && view.agenda.length > 0;
+    case "align": return view.me.submitted;
+    case "decisions": return view.me.submitted && view.agenda.length > 0;
+    default: return false; // 분류함·브리프: 받침 줄이 결과 문장(slot={false})
+  }
 }
 
 /** 다시 시도할 수 있는 실패의 제목: 연결 실패(응답 없음·형식 오류) / 요청 과다(429) / 그 밖의 서버 오류(5xx 등). */

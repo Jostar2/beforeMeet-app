@@ -31,7 +31,7 @@ import type { People } from "../brief/shared";
 import { focusIfLost } from "../navFocus";
 import { noticeStage, useStageNotice } from "../stageNotice";
 import type { TabProps } from "../types";
-import { DecisionRead } from "./DecisionRead";
+import { DecisionRead, type AgendaFact } from "./DecisionRead";
 import { blockingConcerns, isLive } from "./model";
 import styles from "./decisions.module.css";
 
@@ -124,12 +124,14 @@ export interface DecisionEditorProps {
   focusStatement?: DraftArrival | null;
   /** AI 초안 요청이 받아들여졌다(초안이 오면 새 결정 카드가 이 자리를 대신한다). */
   onDraftRequested?: () => void;
+  /** 결정 기록 맨 앞의 안건 사실(안건 n · 되돌림) */
+  facts?: readonly AgendaFact[];
 }
 
 /** AI 초안 도착을 기다리는 표시: 요청 뒤 사람이 스크롤했는지, 도착을 처리했음을 알리는 함수. */
 export interface DraftArrival { userScrolled: () => boolean; done: () => void }
 
-export function DecisionEditor({ agenda, decision, divergences, defaultIds, draftTargetIds, view, send, precedents, precedentsError, run, onApproved, people, supersedesCode = null, label, focusStatement = null, onDraftRequested }: DecisionEditorProps) {
+export function DecisionEditor({ agenda, decision, divergences, defaultIds, draftTargetIds, view, send, precedents, precedentsError, run, onApproved, people, supersedesCode = null, label, focusStatement = null, onDraftRequested, facts = [] }: DecisionEditorProps) {
   // 새 결정은 연결할 수 있는 항목이 바뀌면(다른 결정을 저장한 뒤 등) 선택을 새 값으로 맞춘다.
   const baseKey = decision ? `${decision.id}:${decision.revision}:${decision.status}` : `new:${divergences.map((d) => d.id).join(",")}`;
   const base = formOf(decision, divergences, defaultIds);
@@ -366,7 +368,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
     return (
       <div className={styles.editor}>
         {runDone ? null : runLine}
-        <DecisionRead decision={decision} divergences={divergences} people={people} view={view} supersedesCode={supersedesCode} headingRef={previewHeading} approvedOnScreen={0} label={label}
+        <DecisionRead decision={decision} divergences={divergences} people={people} view={view} supersedesCode={supersedesCode} headingRef={previewHeading} approvedOnScreen={0} label={label} facts={facts}
           afterStatement={runDone ? runLine : undefined} />
         {liveMessage}
         {approvePanel}
@@ -486,7 +488,6 @@ function ApprovePanel({ decision, reasons, busy, confirming, setConfirming, onAp
         {edit}
         {statusMenu}
       </div>
-      {!locked ? <p className={styles.muted}>{DECISION_TEXT.approveHint}</p> : null}
       {locked ? (
         <ul id={reasonId} className={styles.reasons} aria-label="승인할 수 없는 이유">
           {reasons.map((r) => <li key={r}>{r}</li>)}

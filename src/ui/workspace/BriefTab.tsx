@@ -136,6 +136,8 @@ function BriefLead({ content, showing, notice, hasPublished, publishTarget }: {
   return (
     <StageLead
       id="brief-lead"
+      // 설명 줄이 게시 결과(role="status")라 체험 안내를 받침 줄로 받지 않는다(안내는 틀이 위에 따로)
+      slot={false}
       title={BRIEF_TEXT.lead(decide, settled)}
       // E4 6차: 맥락 줄("사전 브리프")과 나머지 섹션 수 줄은 뺐다(탭 이름·각 섹션 제목의 수가 말한다). 받침 한 줄은 게시 결과 문장,
       // 없으면 초안을 보는 여는 사람에게 "게시 전 초안", 게시본이 있으면 "게시 뒤 바뀐 초안"(참석자는 게시본만 본다). 낭독 자리(role="status")는 늘 둔다.

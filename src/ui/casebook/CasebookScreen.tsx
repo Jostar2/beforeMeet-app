@@ -1,6 +1,7 @@
 "use client";
 // /casebook 판례집 목록. 명세: docs/spec/screens.md "/casebook", 규칙: docs/spec/ui-rules.md 4·5절.
-// 구조: 거르기 한 줄(상태·분류·역할·검색) → "판례 n건" → List(행 = 코드 · 결정 한 줄, 메타 = 사례 · 분류 · 결정권자 · 작업반영 · 날짜, 오른쪽 상태 1개).
+// 구조: 거르기 한 줄(상태·분류·역할·검색) → "판례 n건" → List(행 = 코드 · 결정 문장, 메타 = 날짜(근거가 바뀌었으면 "근거 변경됨"), 오른쪽 상태 1개).
+// E4 6차: 결정권자·분류·작업반영·사례 문장은 판례 상세에 있다(검색·거르기는 그대로 그 값을 본다). 합성 표시는 맨 위 띠 한 번.
 import Link from "next/link";
 import { BookOpen, Search, Upload, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -18,12 +19,11 @@ import { List, ListRow } from "../kit/List";
 import { PageHeader } from "../kit/PageHeader";
 import { SelectControl } from "../kit/SelectControl";
 import { TooltipText, useTooltip } from "../kit/Tooltip";
-import { BACKUP_TEXT, CATEGORY_LABEL, DEMO_TEXT } from "../labels";
+import { BACKUP_TEXT, CASEBOOK_TEXT, CATEGORY_LABEL, DEMO_TEXT } from "../labels";
 import { useSavedLinks, type SavedLink } from "../store";
 import buttonStyles from "../kit/Button.module.css";
 import { AppShell } from "../kit/AppShell";
 import { DemoBanner } from "../demo/DemoBanner";
-import { SyntheticMark } from "../demo/SyntheticMark";
 import { accessErrorMessage, firstAcceptedToken, NoValidLinkError, useHydrated, withSavedToken } from "./access";
 import styles from "./Casebook.module.css";
 
@@ -214,7 +214,7 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
               {/* 수만 말한다. 비었을 때의 설명은 아래 빈 상태 하나가 맡는다(같은 말을 세 번 하지 않는다). */}
               {`판례 ${items.length}건`}
             </p>
-            {items.length > 0 ? <PrecedentList items={items} demo={load.demo} /> : (
+            {items.length > 0 ? <PrecedentList items={items} /> : (
               <EmptyState
                 titleLevel={2}
                 icon={filtered ? <Search size={20} /> : <BookOpen size={20} />}
@@ -231,7 +231,7 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
 }
 
 function Header({ actions }: { actions?: React.ReactNode }) {
-  return <PageHeader title="판례집" eyebrow="팀의 결정 기록" actions={actions} meta={<p className={styles.lead}>무엇을, 왜 결정했는지 함께 찾아보세요. 승인한 결정은 기록으로 남고, 새 결정으로 대체할 수 있습니다.</p>} />;
+  return <PageHeader title="판례집" actions={actions} meta={<p className={styles.lead}>{CASEBOOK_TEXT.lead}</p>} />;
 }
 
 /** 오른쪽 상태 1개: 대체됨(→ 새 코드)만 Label. 유효는 기본값이라 그리지 않는다. */
@@ -240,7 +240,7 @@ function statusOf(p: PrecedentListItem) {
   return null;
 }
 
-function PrecedentList({ items, demo }: { items: PrecedentListItem[]; demo: boolean }) {
+function PrecedentList({ items }: { items: PrecedentListItem[] }) {
   // 같은 해면 연도를 뺀다. 기준 시각은 처음 그릴 때 한 번 정한다.
   const [now] = useState(() => Date.now());
   return (
@@ -253,18 +253,11 @@ function PrecedentList({ items, demo }: { items: PrecedentListItem[]; demo: bool
           href={casebookPath(p.code)}
           title={<><span className={styles.code}>{p.code}</span> <span className={styles.statement}>{p.statement}</span></>}
           meta={[
-            // 훑어보기 순서: 날짜 · (합성) · 결정권자 · 분류 · 작업반영
             <span key="date" className={styles.date}>{formatDate(p.createdAt, now)}</span>,
-            demo ? <SyntheticMark key="demo" bare /> : null,
-            `결정권자 ${p.owner.name} · ${p.owner.roleLabel}`,
-            p.categories.length > 0 ? p.categories.map((c) => CATEGORY_LABEL[c]).join("·") : null,
-            p.actionsTotal > 0 ? `작업반영 ${p.actionsReflected}/${p.actionsTotal}` : null,
             p.evidenceChanged ? <TooltipText key="ev" className={styles.changed} title="승인 뒤 인용한 입장 카드가 바뀌었습니다. 판례 내용은 그대로입니다.">근거 변경됨</TooltipText> : null,
           ]}
           status={statusOf(p)}
-        >
-          <p className={styles.rowContext}>{p.caseSummary || p.agendaQuestion}</p>
-        </ListRow>
+        />
       ))}
     </List>
   );

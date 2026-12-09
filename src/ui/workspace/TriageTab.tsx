@@ -336,7 +336,8 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
       {srProgress}
       {/* E4 6차: 개요·사례와 같은 탭 머리(StageLead 기본 크기 큰 문장 + 받침 한 줄). 받침은 처리 결과·다 분류한 요약, 보통 때는 TRIAGE_TEXT.leadDefault. */}
       {/* 머리 설명은 갈린 지점이 모두 분류됐는지로 가른다(바꿔 말하기 거절 신호가 큐에 남아 있어도 다 분류한 화면). 아래 목록은 큐로 가른다. */}
-      <StageLead id="triage-lead" title={progressText(progress)}
+      {/* 받침 줄이 방금 한 일의 결과(role="status")라 체험 안내를 받침 줄로 받지 않는다(slot={false}, 안내는 틀이 위에 따로. C #51) */}
+      <StageLead id="triage-lead" title={progressText(progress)} slot={false}
         // 처리 결과 문장은 이 한 줄 설명 자리에 바뀌어 든다(한 줄이라 높이가 늘지 않아 카드·수락 버튼이 밀리지 않는다).
         // 결과 문장은 성공색·600, 낭독은 role="status"(ui-rules 11절 성공 알림). 둔 때의 단계가 지나면 그리지 않는다.
         description={(<>
