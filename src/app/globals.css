@@ -1,5 +1,6 @@
-/* beforeMeet web system · 2026-12 (E4 6차, 애플 홈페이지·iOS 기준). Brand assets stay unchanged.
- * 흰 바탕, 카드·구역 #f5f5f7, 먹 #1d1d1f, 강조색은 코랄 하나(주 버튼·갈림·로고).
+/* beforeMeet web system · 2026-12 (Consumer Apple Craft v4.1). Brand assets stay unchanged.
+ * 흰 바탕(#ffffff), 카드·구역 #f5f5f7, 먹 #1d1d1f, 상호작용 주 행동은 애플 블루(#0071e3 / 글자 #0066cc),
+ * 브랜드 로고·3D 오브제·갈림 표식은 코랄(#e75746 / 글자 #b43b2c).
  * See docs/research/2026-11-13-web-ux-sources.md and docs/spec/ui-rules.md.
  */
 /* 본문이 가려지는 높이(AppShell: 띠 묶음 + 위 막대). 길이로 등록해 getComputedStyle이 "76px"처럼 계산된 값을 준다(스크롤·포커스 맞춤 JS가 읽는다). */
@@ -15,7 +16,9 @@
   --card-selected: #e4e4e9;
   --surface-hover: #f0f0f2;
   --sunken: #f5f5f7;
-  --selected: #fde8e2;
+  --tray: #f3f4f8;
+  --stage-bg: linear-gradient(180deg, #f5f6fa 0%, #eceef4 100%);
+  --selected: #e8f2ff;
   --line: #e8e8ed;
   --line-subtle: #d2d2d7;
   --line-hover: #d2d2d7;
@@ -23,10 +26,16 @@
   --line-strong: #86868b;
   --ink: #1d1d1f;
   --muted: #6e6e73;
-  --accent: #c44535;
-  --accent-text: #b43b2c;
-  --accent-wash: #fff0eb;
-  --accent-line: #ecc1b8;
+  /* 상호작용 주 행동(Apple Blue): 채움 버튼 #0071e3(흰 글자 4.70:1), 밝은 면 위 글자 #0066cc(#ffffff 위 5.57:1, #f5f5f7 위 5.11:1, #eef5ff 위 5.07:1) */
+  --cta: #0071e3;
+  --cta-hover: #0066cc;
+  --cta-text: #0066cc;
+  --cta-wash: #eef5ff;
+  --cta-line: #b8d6ff;
+  --accent: var(--cta);
+  --accent-text: var(--cta-text);
+  --accent-wash: var(--cta-wash);
+  --accent-line: var(--cta-line);
   --success: #327552;
   --success-text: #24613f;
   --success-wash: #edf5ef;
@@ -39,9 +48,11 @@
   --danger-text: #a32330;
   --danger-wash: #fcecef;
   --danger-line: #e9b9c0;
+  /* 브랜드 로고·3D 오브제·갈림 표식 전용 코랄(흰 바탕·옅은 코랄 면 위 글자는 #b43b2c 5.32:1+) */
   --brand-coral: #e75746;
-  --coral-text: #c44535;
+  --coral-text: #b43b2c;
   --coral-wash: #fff0eb;
+  --coral-line: #ecc1b8;
 
   /* 글자 단계(E4 6차, apple.com 실측): 꼬리표 12/17 · 메타 13/18 · 보조 14/22 · 본문 17/27 · 구역 제목 21/26 · 구역 머리 28/35 · 화면 제목 32/38(390 28/34) · 큰 제목 56/66 · 홈 맨 위 64/75.
      12(--text-xs)는 칩·키 표시·표의 숫자 꼬리표 같은 낱말에만 쓴다. 문장은 13 이상. */
