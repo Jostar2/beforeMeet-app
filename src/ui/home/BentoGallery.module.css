@@ -1,0 +1,219 @@
+/* 첫 방문 홈 Band 2: 전체 폭 #F5F5F7 벤토 밴드 + 1120px 12열 비대칭 4카드 3D 갤러리(Consumer Apple Craft v4.2).
+   hover 시 transform·그림자 변화를 두지 않고, 상자 중첩 깊이는 2 이하로 유지한다. */
+.bentoBand {
+  --bleed-pad: 22px;
+  width: var(--bleed-w, calc(100% + var(--bleed-pad) * 2));
+  margin-left: calc(50% - var(--bleed-w, calc(100% + var(--bleed-pad) * 2)) / 2);
+  background: var(--band);
+  padding: 72px 22px;
+  min-width: 0;
+}
+.bentoInner {
+  width: 100%;
+  max-width: var(--bento-w, 1120px);
+  margin: 0 auto;
+  display: grid;
+  gap: 40px;
+  min-width: 0;
+}
+.bentoHead {
+  max-width: 680px;
+  margin: 0 auto;
+  text-align: center;
+  display: grid;
+  gap: 10px;
+}
+.bentoEyebrow {
+  margin: 0;
+  color: var(--cta-text);
+  font-size: var(--text-sub);
+  line-height: var(--lh-sub);
+  font-weight: var(--weight-strong);
+}
+.bentoHeading {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-headline);
+  line-height: var(--lh-headline);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-title);
+  text-wrap: balance;
+  word-break: keep-all;
+}
+
+.bentoGrid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 20px;
+  min-width: 0;
+}
+.span7 { grid-column: span 7; }
+.span5 { grid-column: span 5; }
+
+.bentoCard {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  padding: 28px;
+  border: 0;
+  border-radius: var(--r-window, 28px);
+  background: var(--card-elevated);
+  box-shadow: var(--shadow-card);
+}
+
+/* 스튜디오 조명 비네트(radial-gradient 배경, box-shadow 없음 → 내부 타일이 깊이 2 안에 머문다) */
+.vignette {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  width: 100%;
+  min-height: 168px;
+  padding: 22px 24px;
+  border: 0;
+  border-radius: var(--r-stage, 20px);
+  background: var(--light-stage);
+  min-width: 0;
+}
+.vignetteCenter { justify-content: center; }
+
+.vignetteArt {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 96px;
+  height: 96px;
+}
+.vignetteArt::after {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -6px;
+  height: 14px;
+  background: var(--light-floor);
+  pointer-events: none;
+}
+.vignetteArt > img {
+  position: relative;
+  z-index: 1;
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  filter: var(--shadow-obj);
+}
+
+.memoStrip {
+  flex: 1 1 auto;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.memoRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-control, 12px);
+  background: var(--surface);
+  box-shadow: var(--shadow-tile);
+  min-width: 0;
+}
+.memoLabel {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+.memoStateMuted {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+}
+.memoStateOk {
+  margin: 0;
+  color: var(--success-text);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+}
+
+.cardCopy {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+.cardEyebrow {
+  margin: 0;
+  color: var(--cta-text);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+}
+.cardTitle {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-section);
+  line-height: var(--lh-section);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-title);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.cardBody {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sub);
+  line-height: var(--lh-sub);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* 도메인 알약 줄: div 요소를 사용해 ui:audit Label 집계에 포함되지 않는다 */
+.domainPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.domainItem {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: var(--band);
+  color: var(--seg-ink);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+}
+
+@media (max-width: 820px) {
+  .bentoGrid { grid-template-columns: minmax(0, 1fr); }
+  .span7, .span5 { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .vignette { flex-direction: column; justify-content: center; padding: 20px 16px; }
+  .memoStrip { width: 100%; }
+}
+@media (max-width: 540px) {
+  .bentoBand { --bleed-pad: 20px; padding: 56px 20px; }
+  .bentoInner { gap: 28px; }
+  .bentoCard { padding: 22px 20px; gap: 18px; }
+}
+@media (max-width: 359px) {
+  .bentoBand { --bleed-pad: 16px; padding: 48px 16px; }
+  .bentoCard { padding: 20px 16px; }
+}
