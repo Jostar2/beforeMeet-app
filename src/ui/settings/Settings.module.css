@@ -60,8 +60,10 @@
 .advanced { background: var(--sunken); border: 0; border-radius: var(--radius-layer); padding: 8px 20px; }
 .slackFields { display: grid; gap: 20px; padding-top: 16px; }
 @media (min-width: 740px) {
-  .stageHeader { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 7rem; gap: 20px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface-soft); color: var(--muted); font-size: var(--text-meta); font-weight: 600; }
+  .stageHeader { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 7rem; gap: 20px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: transparent; color: var(--muted); font-size: var(--text-meta); font-weight: 600; }
   .stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 7rem; grid-template-areas: "head model effort" "head info info"; align-items: start; }
+  /* 호출 안내가 공통이라 행마다 그리지 않을 때(E4 6차): 빈 둘째 줄과 그 간격을 두지 않고, 단계 이름을 선택 칸 가운데에 맞춘다 */
+  .stage:not(:has(.stageInfo)) { grid-template-areas: "head model effort"; align-items: center; padding-block: 12px; }
   .controlName { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (max-width: 640px) {
