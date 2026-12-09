@@ -2,7 +2,7 @@
 // 공통 틀(E4 6차): 맨 위 줄(로고 + 내 회의·판례집·설정) + 가운데 본문 + 맨 아래 AI 안내 한 줄. 사이드바 없음.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Inbox, Settings, ArrowUpRight, LockKeyhole } from "lucide-react";
+import { BookOpen, Inbox, Plus, Settings } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { BrandSymbol } from "../brand/BrandSymbol";
 import { BrandWordmark } from "../brand/BrandWordmark";
@@ -25,13 +25,16 @@ export interface AppShellProps {
   testMode?: boolean;
   /** 혼자 체험 회의 띠(작업공간이 뷰 demo로 그려 넘긴다). 있으면 테스트 모드 띠 아래에 함께 그린다. */
   demoBanner?: ReactNode;
+  /** 셸 배경 톤. 기본 "white", 교차 구역 캔버스는 "band". */
+  canvas?: "white" | "band";
 }
 
-type NavKey = "meetings" | "casebook" | "settings";
+type NavKey = "meetings" | "new" | "casebook" | "settings";
 
-/** 경로 → 현재 메뉴. 새 회의(/new)와 회의 작업공간(/p/...)은 "내 회의" 아래. */
-function activeNav(pathname: string): NavKey | null {
-  if (pathname === "/" || pathname === "/new" || pathname.startsWith("/new/") || pathname.startsWith("/p/")) return "meetings";
+/** 경로 → 현재 메뉴. */
+function activeNav(pathname: string, showNewLink: boolean): NavKey | null {
+  if (pathname === "/new" || pathname.startsWith("/new/")) return showNewLink ? "new" : "meetings";
+  if (pathname === "/" || pathname.startsWith("/p/")) return "meetings";
   if (pathname === "/casebook" || pathname.startsWith("/casebook/")) return "casebook";
   if (pathname === "/settings" || pathname.startsWith("/settings/")) return "settings";
   return null;
@@ -48,16 +51,16 @@ function NavLink({ href, active, icon, children, onNavigate }: { href: string; a
   );
 }
 
-export function AppShell({ children, aside, asideLabel = "보조 패널", testMode, demoBanner, onNavigate }: AppShellProps) {
+export function AppShell({ children, aside, asideLabel = "보조 패널", testMode, demoBanner, canvas = "white", onNavigate }: AppShellProps) {
   const pathname = usePathname() ?? "/";
   const known = useTestMode();
   const showBanner = testMode ?? known;
   // 새 회의 바로가기: 관리자일 때만(관리자 토큰 화면으로 보내지 않게). 체험 중에는 두지 않는다.
   const settings = useServerSettings();
   const showNewLink = settings?.admin === true && !demoBanner;
-  const active = activeNav(pathname);
+  const active = activeNav(pathname, showNewLink);
   const banners = showBanner || !!demoBanner;
-  const cls = [styles.shell, banners ? styles.withBanner : "", aside ? styles.hasAside : ""].filter(Boolean).join(" ");
+  const cls = [styles.shell, canvas === "band" ? styles.canvasBand : "", banners ? styles.withBanner : "", aside ? styles.hasAside : ""].filter(Boolean).join(" ");
 
   // 체험 띠는 좁은 화면에서 줄을 바꿔 높이가 바뀐다. 그때만 띠 묶음의 실제 높이(--banners-h)를 재서 고정 위치를 맞춘다.
   // --sticky-top(띠 묶음 + 위 막대, 본문이 가려지는 높이)은 CSS가 이 값에서 계산한다.
@@ -89,30 +92,20 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
       <div className={styles.frame}>
         <nav className={styles.sidebar} aria-label="주 메뉴">
           <Link href="/" className={styles.brand} onNavigate={(event) => onNavigate?.("/", event)}>
-            {/* 좁은 화면(540px 이하)은 로고 기호만 두어 메뉴 세 개와 한 줄에 든다(링크 이름은 그대로) */}
+            {/* 좁은 화면(540px 이하)은 로고 기호만 두어 메뉴와 한 줄에 든다(링크 이름은 그대로) */}
             <BrandWordmark className={styles.wordmark} />
             <BrandSymbol className={styles.symbol} />
             <span className="sr-only">beforeMeet 내 회의</span>
           </Link>
-          <p className={styles.brandNote}>대화 전에, 생각을 나란히.</p>
-          <div className={styles.navGroups}>
-            <p className={styles.navLabel}>워크스페이스</p>
+          <div className={styles.navPills}>
             <ul className={styles.navList}>
               <NavLink href="/" active={active === "meetings"} icon={<Inbox size={18} aria-hidden="true" />} onNavigate={onNavigate}>내 회의</NavLink>
+              {showNewLink ? <NavLink href="/new" active={active === "new"} icon={<Plus size={18} aria-hidden="true" />} onNavigate={onNavigate}>새 회의</NavLink> : null}
               <NavLink href="/casebook" active={active === "casebook"} icon={<BookOpen size={18} aria-hidden="true" />} onNavigate={onNavigate}>판례집</NavLink>
-            </ul>
-            <div className={styles.navBottom}>
-              <div className={styles.sidebarNote}>
-                <span className={styles.noteMark} aria-hidden="true"><LockKeyhole size={14} /></span>
-                <p>공유는 내 손으로.</p>
-                <span className={styles.noteDetail}>내 자료는 비공개로 보관해요.</span>
-                {showNewLink ? <Link href="/new" onNavigate={(event) => onNavigate?.("/new", event)}>회의 준비 시작하기 <ArrowUpRight size={14} aria-hidden="true" /></Link> : null}
-              </div>
-              <ul className={styles.navList}>
               <NavLink href="/settings" active={active === "settings"} icon={<Settings size={18} aria-hidden="true" />} onNavigate={onNavigate}>설정</NavLink>
-              </ul>
-            </div>
+            </ul>
           </div>
+          <div className={styles.navSpacer} aria-hidden="true" />
         </nav>
         <main id="main" className={styles.main} tabIndex={-1}>
           <div className={styles.mainInner}>{children}</div>

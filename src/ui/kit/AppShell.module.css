@@ -2,6 +2,7 @@
    + 가운데 모은 본문(최대 980) + 맨 아래 AI 안내 한 줄. */
 /* --banners-h: 맨 위 띠 묶음 높이. --sticky-top: 띠 묶음 + 위 막대(본문이 가려지는 높이, 스크롤·포커스 맞춤이 쓴다). @property로 길이로 계산돼 JS가 숫자로 읽는다(globals.css). */
 .shell { --banners-h: 0px; --sticky-top: calc(var(--banners-h) + var(--topbar-h)); min-height: 100vh; background: var(--bg); display: flex; flex-direction: column; }
+.canvasBand { background: var(--band); }
 .withBanner { --banners-h: var(--banner-h, 32px); }
 /* 체험 띠 묶음(테스트 모드 띠 + 체험 띠). 맨 위에 고정한다(체험 띠는 좁으면 줄을 바꿔 높이가 바뀌므로 AppShell이 높이를 잰다).
    안의 테스트 모드 띠는 자기 sticky가 묶음 안에서만 작동해 묶음과 함께 움직인다. */
@@ -10,29 +11,43 @@
 .skip:focus { top: calc(var(--banners-h) + 8px); }
 .frame { display: grid; flex: 1 0 auto; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; grid-template-areas: "nav" "main" "aside"; }
 
-/* 맨 위 줄 */
+/* 맨 위 줄: 반투명 프로스트 글래스 + 캡슐 세그먼트 바 */
 .sidebar {
   grid-area: nav; position: sticky; top: var(--banners-h); z-index: 30;
-  display: flex; align-items: center; gap: 16px; min-height: var(--topbar-h); padding: 2px max(22px, calc((100% - var(--page-w)) / 2));
-  background: rgb(255 255 255 / 80%); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
-  border-bottom: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: var(--topbar-h); padding: 4px max(22px, calc((100% - var(--page-w)) / 2));
+  background: rgb(255 255 255 / 84%); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--hairline);
 }
-.brand { display: inline-flex; align-items: center; flex: none; width: fit-content; min-height: var(--topbar-h); padding: 0 2px; color: var(--ink); border-radius: var(--radius-sm); }
+.brand { display: inline-flex; align-items: center; flex: none; width: fit-content; min-height: 40px; padding: 0 2px; color: var(--ink); border-radius: var(--radius-sm); }
 .brand .wordmark { width: 118px; height: auto; }
 .brand .symbol { display: none; width: 28px; height: auto; }
-.brandNote, .navLabel, .sidebarNote { display: none; }
-.navGroups { display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
-.navBottom { display: flex; align-items: center; min-width: 0; }
-.navList { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
-/* 메뉴는 글자만(애플 맨 위 줄): 15, 회색 → 호버·현재 먹색. 누름 높이 44 */
+.navPills {
+  display: inline-flex; align-items: center; min-width: 0; max-width: 100%;
+  padding: 3px; border-radius: var(--radius-pill); background: var(--seg-track);
+  overflow-x: auto; scrollbar-width: none;
+}
+.navPills::-webkit-scrollbar { display: none; }
+.navList { display: flex; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.navSpacer { display: none; }
+/* 메뉴 알약: 비활성 --seg-ink(5.82:1 대비), 활성 순백 캡슐 + 그림자 */
 .navLink {
-  display: flex; align-items: center; min-height: var(--topbar-h); padding: 0 12px; border-radius: var(--radius-pill);
-  color: var(--muted); font-size: var(--text-sub); line-height: var(--lh-sub); text-decoration: none; white-space: nowrap;
-  transition: color var(--duration-hover) var(--ease-out);
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 36px; padding: 0 14px; border-radius: var(--radius-pill);
+  background: transparent; color: var(--seg-ink); font-size: var(--text-sub); line-height: var(--lh-sub);
+  text-decoration: none; white-space: nowrap;
+  transition: color var(--duration-hover) var(--ease-out), background-color var(--duration-hover) var(--ease-out);
 }
 .navLink svg { display: none; }
 .navLink:hover { color: var(--ink); text-decoration: none; }
-.navLink[aria-current="page"] { color: var(--ink); font-weight: var(--weight-strong); }
+.navLink[aria-current="page"] { background: #ffffff; color: var(--ink); font-weight: var(--weight-strong); box-shadow: var(--shadow-thumb); }
+
+@media (min-width: 760px) {
+  .sidebar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+  .brand { justify-self: start; }
+  .navPills { justify-self: center; }
+  .navSpacer { display: block; justify-self: end; }
+}
 
 /* 본문: 가운데 모은 한 열(최대 980). 읽는 글(브리프·결정·판례)은 각 화면이 692로 좁힌다. */
 .main { grid-area: main; min-width: 0; padding: 40px 22px 48px; outline: none; }
@@ -49,7 +64,7 @@
   .sidebar { gap: 8px; padding-inline: 16px; }
   .brand .wordmark { display: none; }
   .brand .symbol { display: block; }
-  .navLink { padding: 0 10px; }
+  .navLink { min-height: 34px; padding: 0 10px; }
   .main { padding: 28px 20px 56px; }
   .mainInner { gap: 24px; }
   .aside { padding-inline: 20px; }

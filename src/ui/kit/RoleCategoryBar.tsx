@@ -1,6 +1,6 @@
 "use client";
 import { Plus, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   addCustomRole,
   MAX_CUSTOM_ROLE_LENGTH,
@@ -35,11 +35,30 @@ export function RoleCategoryBar({
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const inputId = useId();
+  const tabRefs = useRef<Partial<Record<ActiveDomain, HTMLButtonElement | null>>>({});
 
   const activeDomain: ActiveDomain = domain === "custom" && customRoles.length === 0 ? "general" : domain;
+  const tabIds: ActiveDomain[] = customRoles.length > 0
+    ? ["custom", ...ROLE_CATEGORIES.map((cat) => cat.id)]
+    : ROLE_CATEGORIES.map((cat) => cat.id);
   const activeRoles = activeDomain === "custom"
     ? customRoles
     : (ROLE_CATEGORIES.find((cat) => cat.id === activeDomain)?.roles ?? ROLE_CATEGORIES[0].roles);
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") return;
+    const currentIndex = tabIds.indexOf(activeDomain);
+    if (currentIndex < 0) return;
+    event.preventDefault();
+    let nextIndex = currentIndex;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabIds.length;
+    else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabIds.length) % tabIds.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabIds.length - 1;
+    const nextDomain = tabIds[nextIndex];
+    setDomain(nextDomain);
+    tabRefs.current[nextDomain]?.focus();
+  }
 
   function commitCustomRole() {
     const saved = addCustomRole(draft);
@@ -52,11 +71,13 @@ export function RoleCategoryBar({
 
   return (
     <div className={[styles.bar, compact ? styles.compact : ""].filter(Boolean).join(" ")} role="region" aria-label={label}>
-      <div className={styles.domains} role="tablist" aria-label="역할 분야">
+      <div className={styles.domains} role="tablist" aria-label="역할 분야" onKeyDown={handleTabKeyDown}>
         {customRoles.length > 0 ? (
           <button
+            ref={(el) => { tabRefs.current.custom = el; }}
             type="button"
             role="tab"
+            tabIndex={activeDomain === "custom" ? 0 : -1}
             aria-selected={activeDomain === "custom"}
             className={styles.domainTab}
             onClick={() => setDomain("custom")}
@@ -67,8 +88,10 @@ export function RoleCategoryBar({
         {ROLE_CATEGORIES.map((category) => (
           <button
             key={category.id}
+            ref={(el) => { tabRefs.current[category.id] = el; }}
             type="button"
             role="tab"
+            tabIndex={activeDomain === category.id ? 0 : -1}
             aria-selected={activeDomain === category.id}
             className={styles.domainTab}
             onClick={() => setDomain(category.id)}

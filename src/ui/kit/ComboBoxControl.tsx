@@ -1,6 +1,8 @@
 "use client";
 import { Check, ChevronDown } from "lucide-react";
 import { useEffect, useId, useImperativeHandle, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type Ref } from "react";
+import { ROLE_SUGGESTIONS } from "../labels";
+import { addCustomRole, useAllRoleSuggestions } from "../roles-catalog";
 import { AnchoredLayer } from "./Layer";
 import styles from "./ComboBoxControl.module.css";
 
@@ -18,7 +20,14 @@ export function ComboBoxControl({ value, onValueChange, suggestions, ref, classN
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const options = suggestions.filter((option) => option.toLocaleLowerCase().includes(value.trim().toLocaleLowerCase()));
+  const mergedRoles = useAllRoleSuggestions(suggestions);
+  const effectiveSuggestions = suggestions === ROLE_SUGGESTIONS ? mergedRoles : suggestions;
+  const trimmed = value.trim();
+  const options = effectiveSuggestions.filter((option) => option.toLocaleLowerCase().includes(trimmed.toLocaleLowerCase()));
+  const canAddCustom =
+    suggestions === ROLE_SUGGESTIONS &&
+    trimmed.length > 0 &&
+    !effectiveSuggestions.some((opt) => opt.toLocaleLowerCase() === trimmed.toLocaleLowerCase());
   const activeIndex = active < options.length ? active : -1;
   function close(restoreFocus = true) {
     setOpen(false); setActive(-1);
@@ -80,7 +89,21 @@ export function ComboBoxControl({ value, onValueChange, suggestions, ref, classN
         onPointerMove={() => setActive(index)} onPointerDown={(event) => event.preventDefault()} onClick={() => choose(index)}>
         <span>{option}</span>{option === value ? <Check size={16} aria-hidden="true" /> : null}
       </div>)}
-      {options.length === 0 ? <p className={styles.empty}>일치하는 제안이 없습니다. 입력한 역할을 그대로 사용할 수 있어요.</p> : null}
+      {options.length === 0 && !canAddCustom ? <p className={styles.empty}>일치하는 제안이 없습니다. 입력한 역할을 그대로 사용할 수 있어요.</p> : null}
+      {canAddCustom ? (
+        <button
+          type="button"
+          className={styles.addCustom}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => {
+            const saved = addCustomRole(value);
+            if (saved) onValueChange(saved);
+            close();
+          }}
+        >
+          {`+ "${trimmed}" 내 역할 목록에 추가`}
+        </button>
+      ) : null}
     </AnchoredLayer>
   </>;
 }

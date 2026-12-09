@@ -13,3 +13,10 @@
 .active { background: var(--sunken); }
 .option[aria-selected="true"] { color: var(--ink); font-weight: 600; }
 .empty { padding: 12px; color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
+.addCustom {
+  display: flex; align-items: center; width: 100%; min-height: 44px; margin-top: 4px; padding: 10px 12px;
+  border: 0; border-top: 1px solid var(--hairline); border-radius: 0 0 10px 10px;
+  background: var(--cta-wash); color: var(--cta-text); font-size: var(--text-sub); line-height: var(--lh-sub);
+  font-weight: var(--weight-strong); text-align: left; cursor: pointer; word-break: keep-all; overflow-wrap: anywhere;
+}
+.addCustom:hover { background: var(--selected); }
