@@ -4,7 +4,7 @@
 // e2e 서버는 BM_ADMIN=1로 뜬다: 체험 버튼은 관리자 여부와 무관하게 보인다(서버의 POST /api/demo는 관리자 검사를 하지 않는다).
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { PAYMENT_DELAY_SCENARIO as SCENARIO } from "../src/server/demo/scenario";
-import { advanceDemo, bringIntoViewInstant, cmd, expectAcceptInFirstScreen, expectDoneLine, expectFocusNotLost, expectRevealAnchored, expectTriageLeadOnScreen, getView, recordRevealAnchor, seedDemo, tabTo, waitRun, type DemoStage } from "./helpers";
+import { advanceDemo, bringIntoViewInstant, cmd, expectAcceptInFirstScreen, expectDoneLine, expectFocusNotLost, expectRevealAnchored, expectTriageLeadOnScreen, getView, openFold, recordRevealAnchor, seedDemo, tabTo, waitRun, type DemoStage } from "./helpers";
 
 const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" });
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
@@ -88,6 +88,8 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await page.keyboard.press("Escape");
   await expect(page.getByRole("note", { name: "테스트 모드" })).toBeVisible();
   await expectStep(page, 1);
+  // 참석자는 안건 아래 접기 줄(E4 6차): 펼쳐서 합성 표시를 본다
+  await openFold(page, "참석자");
   const people = page.getByRole("list", { name: "참석자" });
   await expect(people.getByText("합성 예시")).toHaveCount(3);
   for (const name of SYNTHETIC_NAMES) await expect(people.getByRole("listitem").filter({ hasText: name })).toContainText("합성 예시");
@@ -328,7 +330,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
     const acceptBottom = await expectAcceptInFirstScreen(page, `체험 수락 ${4 - left}`);
     // 1440×900 영상 장면: 수락 버튼 아래끝 760 이하(테스트 띠를 뺀 값, 카드 바닥 문장 두 절 포함)
     expect(acceptBottom, `체험 수락 ${4 - left}: 수락 버튼 아래끝 ${Math.round(acceptBottom)}`).toBeLessThanOrEqual(760);
-    // 수락 전 화면에서 "수락해야 브리프에 들어간다"는 카드 바닥 문장 한 곳에만(체험 안내는 결정 근거 조건을 말한다)
+    // 수락 전 화면에서 "수락해야 브리프에 들어간다"는 탭 머리 받침 한 곳에만(E4 6차. 체험 안내는 결정 근거 조건을 말한다)
     if (left === 3) await expect(page.getByText(/브리프에 들어/), "수락 전: 브리프에 들어가는 조건은 한 번").toHaveCount(1);
     // 안내 버튼은 수락 버튼이 이미 화면 안이면 스크롤하지 않는다: 진행 문장이 연속 수락 내내 화면 안에 남는다
     await expectTriageLeadOnScreen(page, `후보 3개 중 ${3 - left}개 분류함`, `체험 수락 ${4 - left}`);
@@ -723,7 +725,8 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   await expectLeadHigh("brief", "2/5 브리프(안내에 탭 이동 주 버튼)");
   // 사례를 아직 비교하지 않아 정할 것이 0개여도 "따로 정할 것이 없습니다"라고 단정하지 않는다(아직 안 된 것이 남음)
   await expect(page.locator("#brief-lead").getByRole("heading", { level: 2 })).toHaveText("회의에서 정할 것은 아직 정리되지 않았습니다");
-  // 준비도: 입장 제출만. 0인 "갈린 지점"·"결정권자 없음"·"열린 이의" 줄은 그리지 않는다(체험 게시 전이면 브리프 정보는 펼쳐 둔다)
+  // 준비도: 입장 제출만. 0인 "갈린 지점"·"결정권자 없음"·"열린 이의" 줄은 그리지 않는다. 브리프 정보는 문서 끝 접기 줄이다(E4 6차)
+  await openFold(page, "브리프 정보");
   const readiness = page.getByRole("list", { name: "준비도 지표" });
   await expect(readiness.getByRole("listitem")).toHaveCount(1);
   await expect(readiness).toContainText("입장 제출");

@@ -22,7 +22,6 @@ import { useAction } from "./cases/hooks";
 import { CreateDivergence } from "./triage/CreateDivergence";
 import { Detail, DoneDetail, type Mode } from "./triage/Detail";
 import { DoneList } from "./triage/DoneList";
-import { acceptFieldId } from "./triage/forms";
 import { allClassified, briefNextOf, compareRunState, doneSummary, progressText, triageProgress, type TriageProgress } from "./triage/model";
 import { buildQueue, Queue, SignalDetail } from "./triage/Queue";
 import type { DivergencePrefill } from "./triage/prefill";
@@ -98,7 +97,8 @@ function useFocusAfterCommit(): (id: string, opts?: { onlyIfLost?: boolean; reve
 /** 탭 머리 한 줄 설명(처리 결과 문장이 없을 때, 아직 분류할 것이 남은 화면). */
 function leadDescription(progress: TriageProgress, hasSignals: boolean): string {
   if (progress.total === 0) return hasSignals ? TRIAGE_TEXT.leadSignals : TRIAGE_TEXT.leadCreating;
-  return progress.left === progress.snoozed ? TRIAGE_TEXT.leadOnlySnoozed : TRIAGE_TEXT.leadNext;
+  // 받침(E4 6차): 후보가 남은 보통 때는 "AI가 찾은 후보입니다. 수락한 것만 브리프에 들어갑니다."(처리 결과 문장이 오면 그 자리에 바뀌어 든다)
+  return progress.left === progress.snoozed ? TRIAGE_TEXT.leadOnlySnoozed : TRIAGE_TEXT.leadDefault;
 }
 
 /**
@@ -218,7 +218,8 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
     if (key === "KeyA") {
       e.preventDefault();
       setMode(null);
-      focusAfter(acceptFieldId(selectedDivergence.id), { reveal: false });
+      // 분류·경로 선택칸은 "자세히" 안에 접혀 있다(E4 6차): A는 수락 버튼으로(Enter로 AI 제안값 그대로 수락)
+      focusAfter("triage-accept-submit", { reveal: false });
     } else if (key === "KeyD" || key === "KeyM") {
       e.preventDefault();
       setMode(key === "KeyD" ? "decline" : "merge");
@@ -333,17 +334,20 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
   return (
     <div className={styles.tab} onKeyDown={onKeyDown}>
       {srProgress}
-      {/* 다 분류한 화면은 기본 크기(28/700) 큰 문장 + 서버 값 요약. 분류하는 동안은 16/24(갈림 문장 20/700이 화면에서 가장 크다). */}
-      {/* 머리 크기·설명은 갈린 지점이 모두 분류됐는지로 가른다(바꿔 말하기 거절 신호가 큐에 남아 있어도 다 분류한 화면). 아래 목록은 큐로 가른다. */}
-      <StageLead id="triage-lead" size={finished ? "lead" : "section"} title={progressText(progress)} slot={false}
+      {/* E4 6차: 개요·사례와 같은 탭 머리(StageLead 기본 크기 큰 문장 + 받침 한 줄). 받침은 처리 결과·다 분류한 요약, 보통 때는 TRIAGE_TEXT.leadDefault. */}
+      {/* 머리 설명은 갈린 지점이 모두 분류됐는지로 가른다(바꿔 말하기 거절 신호가 큐에 남아 있어도 다 분류한 화면). 아래 목록은 큐로 가른다. */}
+      {/* 받침 줄이 방금 한 일의 결과(role="status")라 체험 안내를 받침 줄로 받지 않는다(slot={false}, 안내는 틀이 위에 따로. C #51) */}
+      <StageLead id="triage-lead" title={progressText(progress)} slot={false}
         // 처리 결과 문장은 이 한 줄 설명 자리에 바뀌어 든다(한 줄이라 높이가 늘지 않아 카드·수락 버튼이 밀리지 않는다).
         // 결과 문장은 성공색·600, 낭독은 role="status"(ui-rules 11절 성공 알림). 둔 때의 단계가 지나면 그리지 않는다.
-        description={(
+        description={(<>
           <span role="status" className={styles.leadStatus}>
             {shownNotice ? <><CircleCheck size={14} className={styles.noticeIcon} aria-hidden="true" /><span className={styles.noticeText}>{shownNotice}</span></>
               : finished ? completedSummary(view, done) : leadDescription(progress, queue.length > 0)}
           </span>
-        )}
+          {/* 결과 문장이 받침을 대신하는 동안에도 다음 카드가 열려 있다: 같은 사실을 이어 붙인다(E4 6차 검토 L1. 낭독 자리 밖, 회색) */}
+          {shownNotice && !finished && progress.total > 0 ? <span> {TRIAGE_TEXT.leadAfterNotice}</span> : null}
+        </>)}
         action={switcher || goBrief || addButton ? <>{switcher}{goBrief}{addButton}</> : undefined}>
         {snooze.error ? <Alert tone="error" onDismiss={snooze.clearError}>{snooze.error}</Alert> : null}
         {runLines}

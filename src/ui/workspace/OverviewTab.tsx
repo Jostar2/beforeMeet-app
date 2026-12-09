@@ -10,7 +10,6 @@ import { ApiError, sendNowNotify } from "../api";
 import { COLLECTION_TEXT, LOCK_TEXT, TAB_LABEL } from "../labels";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
-import { Section } from "../kit/Card";
 import { Collapsible } from "../kit/Collapsible";
 import { List, ListRow } from "../kit/List";
 import { StageLead } from "../kit/StageLead";
@@ -29,6 +28,7 @@ import { SyntheticMark } from "../demo/SyntheticMark";
 import { INTENT_ADD_AGENDA, INTENT_ADD_PERSON, INTENT_EDIT_MEETING, isOverviewIntent } from "./overview/intents";
 import { timelineLines } from "./overview/timeline";
 import { overviewLead } from "./overview/lead";
+import { PUBLISH_OPEN_ID, PUBLISH_SUBMIT_ID } from "./brief/shared";
 import type { TabProps } from "./types";
 import styles from "./overview/Overview.module.css";
 
@@ -41,41 +41,42 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
   const [addingPerson, setAddingPerson] = useState(intent === INTENT_ADD_PERSON);
 
   return (
-    <div className={styles.overview}>
-      {/* 체험 회의: 합성 참석자에게는 링크가 없고(발급·재발급은 서버가 거부한다) 방문자 혼자 진행하므로 링크 보내기를 두지 않는다. */}
-      {view.demo || !view.me.isOrganizer ? null : <SendLinks view={view} send={send} />}
-      <div className={styles.cols}>
-        <div className={styles.main}>
-          <TodoSection view={view} navigate={navigate} />
-          {/* 참석자의 내 링크 안내는 큰 문장 아래(첫 화면 안). 처음 읽는 것은 지금 상태와 다음 행동이다. */}
-          {view.demo || view.me.isOrganizer ? null : <OwnLinkNotice view={view} token={token} send={send} />}
-          <LockSection view={view} />
-          <AgendaSection view={view} send={send} adding={addingAgenda} onAddingChange={setAddingAgenda} />
-          <ParticipantsSection view={view} send={send} adding={addingPerson} onAddingChange={setAddingPerson} />
-          {/* 직접 답변 수집·정렬·Slack 알림은 체험 회의에서 쓰지 않는다(체험은 입장 카드와 사례로 진행).
-              자리는 어느 상태에서나 회의의 본문인 안건·참석자 아래(상태마다 순서가 바뀌지 않게, E4 4차 후속).
-              다음 행동(정렬 실행·내 입장 쓰기)은 탭 머리의 주 버튼이 이끈다. */}
-          {view.demo ? null : <CollectionSection view={view} />}
-        </div>
-        <div className={styles.side}>
-          <MeetingInfo view={view} send={send} editing={editingMeeting} onEditingChange={setEditingMeeting} />
-          <TimelineSection view={view} />
-        </div>
-      </div>
+    // E4 6차(한 화면에 말 하나): 한 열. 첫 화면은 탭 머리 + 안건 목록. 그 아래 보조 구역은 모두 접힘 한 줄(기본 접힘)로 차례로.
+    <div className={[styles.overview, styles.main].join(" ")}>
+      <TodoLead view={view} navigate={navigate} />
+      {/* 참석자의 내 링크 안내는 큰 문장 아래(첫 화면 안, 보안 안내, C #46). */}
+      {view.demo || view.me.isOrganizer ? null : <OwnLinkNotice view={view} token={token} send={send} />}
+      <AgendaSection view={view} send={send} adding={addingAgenda} onAddingChange={setAddingAgenda} />
+      <LockSection view={view} />
+      <OtherTodos view={view} navigate={navigate} />
+      {/* 체험 회의: 합성 참석자에게는 링크가 없고(발급·재발급은 서버가 거부한다) 방문자 혼자 진행하므로 링크 보내기를 두지 않는다.
+          링크 보내기는 참석자 접힘 안 맨 위(만든 직후처럼 이 탭에 발급 링크가 있으면 접힘을 펼쳐 둔다). */}
+      <ParticipantsSection view={view} send={send} adding={addingPerson} onAddingChange={setAddingPerson}
+        links={view.demo || !view.me.isOrganizer ? null : <SendLinks view={view} send={send} />} />
+      {/* 직접 답변 수집·정렬·Slack 알림은 체험 회의에서 쓰지 않는다(체험은 입장 카드와 사례로 진행). */}
+      {view.demo ? null : <CollectionSection view={view} />}
+      <MeetingInfo view={view} send={send} editing={editingMeeting} onEditingChange={setEditingMeeting} />
+      <TimelineSection view={view} />
     </div>
   );
 }
 
 /**
- * 탭 머리(StageLead): 내 할 일이 있으면 큰 문장("~할 차례입니다")·설명(그 대상)·주 버튼을 모두 첫 할 일 하나에서, 없으면 지금 상태 한 문장.
- * 나머지 할 일은 "다른 할 일 n개"로 접는다. 체험 안내(n/5)는 작업공간 틀이 이 바로 위에 붙인다.
+ * 할 일이 가리키는 탭 안의 자리. 서버 할 일은 대상 id를 주지 않는 것이 있다(브리프 게시). 게시 자리는 문서 끝이라(E4 6차)
+ * 그 탭을 맨 위로 열면 첫 화면 밖이다: 게시 버튼(게시본이 있으면 "새 판 게시")으로 스크롤·포커스를 옮긴다(체험 안내 jumpTo와 같은 자리).
  */
-function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
-  // 큰 문장·설명·주 버튼은 첫 할 일 하나에서(overview/lead.ts). 거름(nextTodo.ts)은 첫 할 일을 고를 때만 쓰고,
-  // "다른 할 일" 목록은 서버 할 일 그대로(탭 배지의 수와 같게, #44 2차 검토 L1)
+function todoFocusId(view: TabProps["view"], todo: Pick<Todo, "kind" | "targetId">): string | null {
+  if (todo.kind === "publish-brief") return view.brief.published ? PUBLISH_OPEN_ID : PUBLISH_SUBMIT_ID;
+  return todo.targetId;
+}
+
+/**
+ * 탭 머리(StageLead): 내 할 일이 있으면 큰 문장("~할 차례입니다")·설명(그 대상)·주 버튼을 모두 첫 할 일 하나에서, 없으면 지금 상태 한 문장.
+ * 체험 안내(n/5)는 작업공간 틀이 이 바로 위에 붙인다. 나머지 할 일은 안건 아래 접힘 한 줄(OtherTodos).
+ */
+function TodoLead({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
+  // 큰 문장·설명·주 버튼은 첫 할 일 하나에서(overview/lead.ts).
   const lead = overviewLead(view);
-  const rest = view.todos.filter((t) => t !== lead.todo);
-  const go = (t: Todo) => navigate(t.tab, t.targetId);
   const action = lead.action;
   return (
     <section id="overview-todos" aria-label="내 할 일" className={styles.todos}>
@@ -83,19 +84,26 @@ function TodoSection({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
         title={lead.title}
         description={lead.description ?? undefined}
         action={action ? (
-          <Button variant="primary" onClick={() => navigate(action.tab, action.targetId)} aria-label={action.ariaLabel} icon={<ArrowRight size={16} aria-hidden="true" />}>{action.text}</Button>
+          <Button variant="primary" onClick={() => navigate(action.tab, lead.todo ? todoFocusId(view, lead.todo) : action.targetId)} aria-label={action.ariaLabel} icon={<ArrowRight size={16} aria-hidden="true" />}>{action.text}</Button>
         ) : undefined}
       />
-      {rest.length > 0 ? (
-        <Collapsible title="다른 할 일" summary={`${rest.length}개`}>
-          <List label="다른 할 일">
-            {rest.map((t, i) => (
-              <ListRow key={`${t.kind}:${t.targetId ?? i}`} title={t.label} meta={[TAB_LABEL[t.tab]]} onSelect={() => go(t)} />
-            ))}
-          </List>
-        </Collapsible>
-      ) : null}
     </section>
+  );
+}
+
+/** 다른 할 일: 첫 할 일(탭 머리)을 뺀 서버 할 일 그대로(탭 배지의 수와 같게, #44 2차 검토 L1). 안건 아래 접힘 한 줄. */
+function OtherTodos({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
+  const lead = overviewLead(view);
+  const rest = view.todos.filter((t) => t !== lead.todo);
+  if (rest.length === 0) return null;
+  return (
+    <Collapsible id="overview-other-todos" level={2} title="다른 할 일" summary={`${rest.length}개`} className={styles.peopleFold}>
+      <List label="다른 할 일">
+        {rest.map((t, i) => (
+          <ListRow key={`${t.kind}:${t.targetId ?? i}`} title={t.label} meta={[TAB_LABEL[t.tab]]} onSelect={() => navigate(t.tab, todoFocusId(view, t))} />
+        ))}
+      </List>
+    </Collapsible>
   );
 }
 
@@ -117,14 +125,15 @@ function LockSection({ view }: Pick<TabProps, "view">) {
   const first = rows.slice(0, LOCK_ROWS_FIRST);
   const rest = rows.slice(LOCK_ROWS_FIRST);
   return (
-    <Section id="overview-lock" title={LOCK_TEXT.overviewTitle} description={<span className={styles.sentence}>{LOCK_TEXT.caseCondition}</span>}>
+    <Collapsible id="overview-lock" level={2} title={LOCK_TEXT.overviewTitle} summary={LOCK_TEXT.overviewSummary(rows.length)} className={styles.peopleFold}>
+      <p className={styles.muted}>{LOCK_TEXT.caseCondition}</p>
       <ul className={styles.lockList} aria-label="잠긴 사례">{first.map(row)}</ul>
       {rest.length > 0 ? (
         <Collapsible title={LOCK_TEXT.more(rest.length)}>
           <ul className={styles.lockList} aria-label="나머지 잠긴 사례">{rest.map(row)}</ul>
         </Collapsible>
       ) : null}
-    </Section>
+    </Collapsible>
   );
 }
 
@@ -163,7 +172,7 @@ function TimelineSection({ view }: Pick<TabProps, "view">) {
     </TimelineItem>
   );
   return (
-    <Section id="overview-timeline" title="타임라인">
+    <Collapsible id="overview-timeline" level={2} title="타임라인" summary={groups.length > 0 ? `${formatRelative(groups[0].at, now)} 기록까지` : undefined} className={styles.peopleFold}>
       {groups.length === 0 ? (
         <p className={styles.muted}>아직 기록이 없습니다.</p>
       ) : (
@@ -176,7 +185,7 @@ function TimelineSection({ view }: Pick<TabProps, "view">) {
           ) : null}
         </>
       )}
-    </Section>
+    </Collapsible>
   );
 }
 
@@ -242,13 +251,10 @@ function CollectionSection({ view }: Pick<TabProps, "view">) {
   }
 
   return (
-    <Section
-      id="overview-collection"
-      title="직접 답변 수집"
-      // 집계 범위는 읽어야 하는 문장이라 14/22, 마감이 있어도 늘 그린다. 마감 시각은 메타라 그 아래 한 줄 12.
-      description={scope}
-      actions={
-        organizer && collecting ? (
+    <Collapsible id="overview-collection" level={2} title="직접 답변 수집" summary={COLLECTION_TEXT.total(formatRatio(totalSubmit, totalPeople))} className={styles.peopleFold}>
+      {/* 집계 범위는 읽어야 하는 문장, 마감이 있어도 늘 그린다. 마감 시각은 메타라 그 아래 한 줄. */}
+      <p className={styles.muted}>{scope}</p>
+      {organizer && collecting ? (
           <Button
             size="sm"
             loading={notifying}
@@ -264,15 +270,11 @@ function CollectionSection({ view }: Pick<TabProps, "view">) {
           >
             Slack 수집 알림 보내기
           </Button>
-        ) : undefined
-      }
-    >
-      {cardComparison ? (
-        <Collapsible title="안건별 직접 답변" summary={`${formatRatio(totalSubmit, totalPeople)}개 제출`}>{rows}</Collapsible>
-      ) : rows}
+      ) : null}
+      {rows}
       {sharedNote ? <p className={styles.muted}>{sharedNote}</p> : null}
       {notifyError ? <Alert tone="error" onDismiss={clearNotifyError}>{notifyError}</Alert> : null}
       <LiveRegion>{notifyResult ? <p className={styles.muted}>{notifyResult}</p> : null}</LiveRegion>
-    </Section>
+    </Collapsible>
   );
 }

@@ -6,7 +6,7 @@
 // 링크는 뷰에 없다. 발급 응답(회의 생성·추가·재발급)을 이 탭에 저장한 것만 복사할 수 있다(SendLinks와 같은 저장소).
 // 참석자 추가는 머리 ⋯ 메뉴("회의 동작")에서 연다.
 import { Check, Copy } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { MeetingView, ParticipantView } from "@/domain/view-types";
 import type { TabProps } from "../types";
 import { formatDateTime, meetingPath } from "../../format";
@@ -51,16 +51,20 @@ function participantPlanLine(plan: TabProps["view"]["plan"]): string {
   return `${base}을 ${plan.extraParticipants}명 넘었습니다. 추가 요금 ${formatKRW(plan.extraParticipantFeeKRW)}(지금은 청구하지 않습니다).`;
 }
 
-export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick<TabProps, "view" | "send"> & {
+export function ParticipantsSection({ view, send, adding, onAddingChange, links = null }: Pick<TabProps, "view" | "send"> & {
   /** 추가 양식 열림(머리 ⋯ 메뉴 "참석자 추가"로 연다) */
   adding: boolean;
   onAddingChange: (open: boolean) => void;
+  /** 접힘 안 맨 위에 둘 링크 보내기(여는 사람). E4 6차: 개요 첫 화면에서 내려 참석자 접힘 안으로 */
+  links?: ReactNode;
 }) {
   const isOrganizer = view.me.isOrganizer;
   const { copied, failed, copy } = useCopy();
   const [editing, setEditing] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
-  const [peopleOpen, setPeopleOpen] = useState(() => isOrganizer && view.participants.some((p) => !p.submittedAt));
+  const urlOf = useIssuedUrl(view);
+  // 기본은 접힘(E4 6차). 만든 직후처럼 이 탭에 아직 안 낸 참석자의 발급 링크가 있으면 링크 보내기가 다음 일이라 펼쳐 둔다.
+  const [peopleOpen, setPeopleOpen] = useState(() => isOrganizer && !view.demo && view.participants.some((p) => !p.isOrganizer && !p.submittedAt && urlOf(p)));
   const [rotating, setRotating] = useState<ParticipantView | null>(null);
   const [removing, setRemoving] = useState<ParticipantView | null>(null);
   // 추가·재발급 성공은 상자 없이 한 줄(DoneNote + 새 링크 복사), 단계가 바뀌면 그리지 않는다(성공 알림 공통 규칙)
@@ -70,7 +74,6 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
   const focusAfter = useFocusAfterAction();
   const [copiedName, setCopiedName] = useState<string | null>(null);
   const remove = useAction();
-  const urlOf = useIssuedUrl(view);
   const editingPerson = view.participants.find((p) => p.id === editing) ?? null;
   const submittedCount = view.participants.filter((p) => p.submittedAt).length;
 
@@ -102,6 +105,7 @@ export function ParticipantsSection({ view, send, adding, onAddingChange }: Pick
       onOpenChange={setPeopleOpen}
       className={styles.peopleFold}
     >
+      {links}
       <LiveRegion>
         {fresh ? (
           <DoneNote action={
