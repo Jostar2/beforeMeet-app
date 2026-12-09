@@ -1,4 +1,5 @@
 // 상태·분류·종류의 한국어 이름. 용어는 docs/spec/product.md, screens.md 표 그대로 쓴다.
+import { DEFAULT_ROLE_SUGGESTIONS } from "./roles-catalog";
 import type {
   ActionStatus, AiStage, AnswerStance, ArtifactKind, CandidateStatus, CardKind, CardOrigin,
   CaseOutcome, CaseStatus, ConcernStatus, ConcernTarget, DecisionOrigin, DecisionStatus, DivergenceCategory,
@@ -350,8 +351,8 @@ export const TAB_LABEL: Record<Todo["tab"], string> = {
 /** 작업공간 탭 순서(screens.md). 분류함·정렬은 여는 사람에게만 보인다. */
 export const TAB_ORDER: readonly Todo["tab"][] = ["overview", "stance", "cases", "triage", "align", "brief", "decisions"];
 
-/** /new 역할 제안 칩. 역할 목록은 고정이 아니며 자유 입력이다. */
-export const ROLE_SUGGESTIONS: readonly string[] = ["디자인", "퍼블리셔", "기획", "백엔드", "프론트", "PM", "PO", "PL", "인프라", "QA"];
+/** /new 및 참석자 추가 역할 제안 칩. 범용 6대 분야 기본 역할 목록(자유 입력 및 사용자 직접 추가 가능). */
+export const ROLE_SUGGESTIONS: readonly string[] = DEFAULT_ROLE_SUGGESTIONS;
 
 /** 백업·판례 파일 이름(E4 4차): 파일 형식(JSON) 대신 무엇을 받고 가져오는지로 부른다. */
 /** 판례집·판례 상세(E4 6차: 읽는 문서. 받침 문장 한 줄) */

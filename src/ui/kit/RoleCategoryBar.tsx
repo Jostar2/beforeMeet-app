@@ -1,0 +1,149 @@
+"use client";
+import { Plus, X } from "lucide-react";
+import { useId, useState } from "react";
+import {
+  addCustomRole,
+  MAX_CUSTOM_ROLE_LENGTH,
+  removeCustomRole,
+  ROLE_CATEGORIES,
+  useCustomRoles,
+  type RoleCategory,
+} from "../roles-catalog";
+import styles from "./RoleCategoryBar.module.css";
+
+export interface RoleCategoryBarProps {
+  /** 역할 칩을 누르거나 새 역할을 추가했을 때 호출 */
+  onSelectRole: (role: string) => void;
+  /** 현재 활성화된 역할 값(있으면 강조 표시) */
+  selectedRole?: string;
+  /** 좁은 폼 안에 넣을 때 여백 축소 */
+  compact?: boolean;
+  /** 보조기기용 영역 이름 */
+  label?: string;
+}
+
+type ActiveDomain = RoleCategory["id"] | "custom";
+
+export function RoleCategoryBar({
+  onSelectRole,
+  selectedRole,
+  compact = false,
+  label = "분야별 역할 추천 및 직접 추가",
+}: RoleCategoryBarProps) {
+  const customRoles = useCustomRoles();
+  const [domain, setDomain] = useState<ActiveDomain>("general");
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState("");
+  const inputId = useId();
+
+  const activeDomain: ActiveDomain = domain === "custom" && customRoles.length === 0 ? "general" : domain;
+  const activeRoles = activeDomain === "custom"
+    ? customRoles
+    : (ROLE_CATEGORIES.find((cat) => cat.id === activeDomain)?.roles ?? ROLE_CATEGORIES[0].roles);
+
+  function commitCustomRole() {
+    const saved = addCustomRole(draft);
+    if (!saved) return;
+    setDraft("");
+    setAdding(false);
+    setDomain("custom");
+    onSelectRole(saved);
+  }
+
+  return (
+    <div className={[styles.bar, compact ? styles.compact : ""].filter(Boolean).join(" ")} role="region" aria-label={label}>
+      <div className={styles.domains} role="tablist" aria-label="역할 분야">
+        {customRoles.length > 0 ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeDomain === "custom"}
+            className={styles.domainTab}
+            onClick={() => setDomain("custom")}
+          >
+            내 역할 ({customRoles.length})
+          </button>
+        ) : null}
+        {ROLE_CATEGORIES.map((category) => (
+          <button
+            key={category.id}
+            type="button"
+            role="tab"
+            aria-selected={activeDomain === category.id}
+            className={styles.domainTab}
+            onClick={() => setDomain(category.id)}
+          >
+            {category.shortLabel}
+          </button>
+        ))}
+      </div>
+
+      <div className={styles.chips}>
+        {activeRoles.map((role) => {
+          const isSelected = selectedRole?.trim() === role;
+          const isCustom = activeDomain === "custom";
+          return (
+            <span key={role} className={styles.chipGroup}>
+              <button
+                type="button"
+                className={[styles.chip, isSelected ? styles.chipSelected : ""].filter(Boolean).join(" ")}
+                aria-pressed={selectedRole !== undefined ? isSelected : undefined}
+                onClick={() => onSelectRole(role)}
+              >
+                {role}
+              </button>
+              {isCustom ? (
+                <button
+                  type="button"
+                  className={styles.removeChip}
+                  aria-label={`${role} 역할 목록에서 지우기`}
+                  onClick={() => removeCustomRole(role)}
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              ) : null}
+            </span>
+          );
+        })}
+
+        {adding ? (
+          <span className={styles.customForm}>
+            <label htmlFor={inputId} className="sr-only">새 역할 이름</label>
+            <input
+              id={inputId}
+              type="text"
+              maxLength={MAX_CUSTOM_ROLE_LENGTH}
+              value={draft}
+              autoFocus
+              placeholder="예: 원무과, 학부모 대표, 편집장"
+              className={styles.customInput}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commitCustomRole();
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  setAdding(false);
+                  setDraft("");
+                }
+              }}
+            />
+            <button type="button" className={styles.saveBtn} onClick={commitCustomRole} disabled={!draft.trim()}>
+              추가
+            </button>
+            <button type="button" className={styles.cancelBtn} onClick={() => { setAdding(false); setDraft(""); }}>
+              취소
+            </button>
+          </span>
+        ) : (
+          <button type="button" className={styles.addTrigger} onClick={() => setAdding(true)}>
+            <Plus size={14} aria-hidden="true" />
+            새 역할 추가
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
