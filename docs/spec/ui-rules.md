@@ -236,3 +236,12 @@ apple.com과 iOS의 간결함으로 글자·면·틀을 다시 잡았다. 위 �
 - **팝업**: 대화상자는 iOS 시트처럼 반경 18·테두리 0·뒤 막 rgb(0 0 0 / 32%) blur 없음. 메뉴·선택 목록·달력·툴팁은 반경 12·테두리 0·옅은 그림자(`--shadow-layer`).
 - **움직임**: 곡선 cubic-bezier(.25, .1, .25, 1), 등장 300ms·12px 이하(6절 움직임 규칙 그대로).
 - **홈 첫 화면**: 가운데 큰 제목(64/75) + 부제 한 줄 + 주 버튼 하나(옆에 먹색 글자 링크 둘) + 작은 안내 한 줄. 그 아래 큰 미리보기 면 하나, 세 단계 타일(3D 그림 `public/images/3d/*.webp` 240px, `alt=""` 장식, 그림이 없어도 글은 그대로), 초대 링크 한 줄. 빈 상태(`EmptyState`) 기본 그림도 3D 문서 그림이다. 3절의 "단계는 카드로 감싸지 않는다"를 대체한다.
+
+## 16. Consumer Apple Craft v4.2 정본 (`beforemeet-apple-craft.html`)
+위 절과 다르면 이 절이 우선한다.
+- **교차 캔버스와 순백 부상 면**: `#FFFFFF` / `#F5F5F7` (`--band`) 교차 캔버스 위에 순백 `#FFFFFF` 윈도우(`28px`, `--shadow-window`)와 부상 카드(`22~26px`, `--shadow-card`)를 올린다. 네 변 장식 테두리와 한쪽 색 막대(`border-left: 3px` 등)는 여전히 0개이며, 면 경계는 바탕 명도 차 또는 다층 디퓨즈 그림자로 만든다.
+- **스튜디오 3D 오브제 비네트**: `--light-stage` 원형 스포트라이트 배경과 `--light-floor` 바닥 그림자, `--shadow-obj` 드롭 섀도로 3D 오브제(`public/images/3d/*.webp`)를 안착시키며, 가만히 있을 때 도는 무한 반복 애니메이션은 0개다.
+- **대칭 비교 트레이(`maxBoxDepth: 4`)**: `.app-frame` / `.showcase-win` 안의 `.split-card-shell`(`#FFFFFF`) → `.split-tray`(`#F3F4F8` 오목 트레이) → 좌우 동등한 순백 `.stance-tile`(`#FFFFFF`, `--shadow-tile`) + `⇄` 브리지 구조를 위해 최대 상자 깊이를 `4`로 둔다.
+- **반투명 캡슐 상단 바(`52px`)**: `rgba(255,255,255,0.84)` + `backdrop-filter: saturate(180%) blur(20px)` + `#EEEEF2` 세그먼트 캡슐 트랙(비활성 글자 `#48484C` 5.82:1 WCAG AA) + 순백 활성 알약(`--shadow-thumb`).
+- **범용 6대 직군·도메인 역할 및 직접 추가**: IT 직군 편향을 없애고 `공통·운영`, `사업·마케팅`, `재무·인사·행정`, `교육·연구·현장`, `콘텐츠·디자인`, `데이터·IT` 6개 분야 추천과 사용자 직접 역할 추가(`localStorage` `beforemeet.customRoles`)를 제공한다.
+- **높이 및 hover 기준**: 부상 `.app-frame` 여백을 반영해 `stance`·`cases`·`brief` 탭 페이지 높이 기준을 `1280: 1.65`, `390: 3.15`로 둔다. `:hover`에서 본체를 움직이는 물리 점프(`transform`·`translate`·`scale`·`rotate`)는 계속 금지하되, 부상 카드의 미세한 디퓨즈 `box-shadow` 전환은 허용한다.

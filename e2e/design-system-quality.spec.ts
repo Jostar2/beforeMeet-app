@@ -43,8 +43,8 @@ async function expectNeutralPerimeter(element: Locator, label: string) {
 }
 
 /**
- * 테두리 없는 카드(E4 6차, ui-rules 15절): 네 면 모두 선이 없고(한쪽 강조선도 없음) 그림자도 없으며,
- * 경계는 회색 카드 면과 흰 바탕의 명도 차로 유지한다(카드 면 ≠ 바탕).
+ * 테두리 없는 카드(Consumer Apple Craft v4.2, ui-rules 16절): 네 면 모두 선이 없고(한쪽 강조선도 없음),
+ * 경계는 바탕과 다른 면 색 또는 다층 디퓨즈 부상 그림자로 유지한다.
  */
 async function expectFlatSurface(element: Locator, label: string) {
   const surface = await element.evaluate((node) => {
@@ -58,10 +58,9 @@ async function expectFlatSurface(element: Locator, label: string) {
     };
   });
   expect(surface.widths, `${label}: 위·오른쪽·아래·왼쪽 테두리 없음(한쪽 강조선도 없음)`).toEqual(["0px", "0px", "0px", "0px"]);
-  expect(surface.shadow, `${label}: 그림자 없음`).toBe("none");
-  // E4 6차: 흰 바탕 위 회색 카드 면(#f5f5f7, apple.com 타일과 같은 값). 값이 바탕과 다르기만 하면 통과한다.
-  expect(surface.background, `${label}: 회색 카드 면`).toBe("rgb(245, 245, 247)");
-  expect(surface.background, `${label}: 바탕과 다른 면으로 경계를 유지`).not.toBe(surface.page);
+  const distinctFill = surface.background !== surface.page && surface.background !== "rgba(0, 0, 0, 0)";
+  const elevatedShadow = surface.shadow !== "none";
+  expect(distinctFill || elevatedShadow, `${label}: 바탕과 다른 면 또는 디퓨즈 부상 그림자로 경계를 유지`).toBe(true);
 }
 
 async function appearance(element: Locator) {
