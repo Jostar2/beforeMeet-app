@@ -206,6 +206,8 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
       // 탐색은 탭 한 층: 단계 줄이 없고, 회의 단계는 머리의 상태 하나다.
       await expect(page.getByRole("navigation", { name: "회의 진행 단계" })).toHaveCount(0);
       await expect(head.getByText(PHASE)).toHaveCount(1);
+      // 씨앗 회의는 안건 1 승인, 안건 2는 결정권자가 있고 결정 전이라 서버 단계 "결정 중"이다(칩의 다른 두 경우는 아래 "머리 칩은 뷰 값으로 사실대로")
+      await expect(head.getByText(PHASE), `${tab}: 상태 칩`).toHaveText("결정 중");
       // 현재 위치는 선택된 탭 하나: 선택 표시(먹색 600 글자 + 먹색 밑줄, E4 5차)는 그 탭에만, 옅은 바탕은 없다.
       const marks = await rail.evaluate((el) => [...el.querySelectorAll<HTMLElement>('[role="tab"]')].map((t) => ({
         selected: t.getAttribute("aria-selected") === "true",
@@ -219,12 +221,14 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
       expect(marks.filter((m) => !m.selected).some((m) => m.color === marks.find((x) => x.selected)!.color), `${tab}: 선택 글자색은 선택된 탭에만`).toBe(false);
       expect(marks.every((m) => m.before === "rgba(0, 0, 0, 0)"), `${tab}: 탭에 바탕 면이 없다`).toBe(true);
     }
-    // 탭 간격은 고르다. 선택된 탭도 글자 폭 그대로라 간격이 같다.
-    const gaps = await rail.evaluate((el) => {
-      const tabs = [...el.querySelectorAll<HTMLElement>('[role="tab"]')].map((t) => t.getBoundingClientRect());
-      return tabs.slice(1).map((r, i) => Math.round(r.left - tabs[i].right));
-    });
-    expect(Math.max(...gaps) - Math.min(...gaps), `탭 사이 간격이 고르다: ${gaps.join(", ")}`).toBeLessThanOrEqual(1);
+    // 탭 줄은 한 줄이고 탭 상자 높이가 고르다(선택된 탭도 같은 상자, 글자 색·굵기와 밑줄만 다르다).
+    // 탭끼리는 여백으로 붙어 있어 상자 사이 간격은 늘 0이다. 글자 사이 간격은 탭 숫자 자리 때문에 고르지 않다(E5에서 다룬다).
+    const boxes = await rail.evaluate((el) => [...el.querySelectorAll<HTMLElement>('[role="tab"]')].map((t) => {
+      const r = t.getBoundingClientRect();
+      return { top: Math.round(r.top), height: Math.round(r.height) };
+    }));
+    expect(new Set(boxes.map((b) => b.top)).size, `탭 줄이 한 줄: 위끝 ${boxes.map((b) => b.top).join(", ")}`).toBe(1);
+    expect(new Set(boxes.map((b) => b.height)).size, `탭 높이가 고르다: ${boxes.map((b) => b.height).join(", ")}`).toBe(1);
     // "회의 정보"는 경로 줄이 아니라 ⋯ 왼쪽의 펼침(아래 화살표)이다.
     const toggle = head.getByRole("button", { name: "회의 정보", exact: true });
     const more = head.getByRole("button", { name: "회의 동작" });
@@ -259,6 +263,42 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     await expect(rail.locator("#ws-tab-decisions")).toBeVisible();
     await expect(page.getByRole("navigation", { name: "회의 진행 단계" })).toHaveCount(0);
     await expect(head.getByText(PHASE)).toBeVisible();
+  });
+
+  test("머리 칩은 뷰 값으로 사실대로: 서버 '완료'여도 결정 안 된 안건이 남으면 '결정 중', 분류 끝·게시 전이면 '브리프 준비 중'이고 홈 회의 목록도 같은 말", async ({ page }) => {
+    // 씨앗 회의의 뷰 응답만 바꾼다(서버 쓰기 없음, 새 회의 없음). 칩은 format.headPhase, 홈 목록은 format.readinessLabel.
+    const head = page.locator("main header").first();
+    type Shape = { readiness: { phase: string; agendas: { accepted: number; candidates: number; decision: string }[] }; brief: { published: unknown }; todos: unknown[]; alignments: unknown[] };
+    let shape: ((v: Shape) => void) | null = null;
+    await page.route("**/api/view", async (route) => {
+      const res = await route.fetch();
+      const json = (await res.json()) as { view?: Shape };
+      if (json.view && shape) shape(json.view);
+      await route.fulfill({ response: res, json });
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // 서버 '완료'(결정권자가 있는 안건은 모두 승인)인데 승인된 결정이 없는 안건이 남음
+    shape = (v) => { v.readiness.phase = "done"; v.readiness.agendas.forEach((a, i) => { a.decision = i === 0 ? "approved" : "none"; }); };
+    await page.goto(meeting.organizer.link);
+    await expect(head.getByText("결정 중", { exact: true })).toBeVisible();
+    await expect(head.getByText("완료", { exact: true })).toHaveCount(0);
+    // 분류를 끝내고 게시 전(수락한 항목 있음, 남은 후보 없음): 서버 '비교 중' → '브리프 준비 중'
+    shape = (v) => {
+      v.readiness.phase = "comparing";
+      v.brief.published = null;
+      v.readiness.agendas.forEach((a, i) => { a.accepted = i === 0 ? 1 : 0; a.candidates = 0; });
+      v.alignments = [];
+      v.todos = [];
+    };
+    await page.goto(meeting.organizer.link);
+    await expect(head.getByText("브리프 준비 중", { exact: true })).toBeVisible();
+    await expect(head.getByText("비교 중", { exact: true })).toHaveCount(0);
+    // 홈 회의 목록(할 일이 없을 때 오른쪽 칸은 회의 단계)도 같은 말
+    await page.goto("/");
+    const row = page.getByRole("list", { name: "이 브라우저에 저장된 회의" }).getByRole("listitem").first();
+    await expect(row).toContainText("브리프 준비 중");
+    await expect(row).not.toContainText("비교 중");
+    await page.unroute("**/api/view");
   });
 
   test("탭 숫자(1440): 없음과 한 자리는 탭 오른쪽 여백이 같아 탭이 움직이지 않고, 두 자리와 \"99+\"도 탭 이름과 겹치지 않는다", async ({ page }) => {
@@ -356,7 +396,7 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     }
   });
 
-  test("두 줄 제목(긴 제목)에서도 제목·메타·동작·단계·탭이 겹치거나 넘치지 않는다", async ({ page }) => {
+  test("두 줄 제목(긴 제목)에서도 제목·상태 칩·회의 정보·AI 안내·동작·탭이 겹치거나 넘치지 않는다", async ({ page }) => {
     const long = "[합성] 결제 응답이 늦거나 실패했을 때 사용자에게 보이는 화면과 다시 결제 동작, 고객 안내 문구, 운영 알림 기준을 출시 전에 하나로 맞추는 회의";
     await page.route("**/api/view", async (route) => {
       const res = await route.fetch();

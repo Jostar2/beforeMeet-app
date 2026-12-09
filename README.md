@@ -77,7 +77,7 @@ npm run backup:db
 docker compose exec beforemeet node scripts/backup-sqlite.mjs /app/.data/backups/manual.sqlite
 ```
 
-판례집과 회의 공유 산출물은 웹 화면(`회의 동작 ⋯ → 회의 JSON 내보내기`, `내 회의 → 백업 파일에서 회의 복원`, `판례집 → JSON 가져오기`)에서도 검증된 JSON 파일로 내보내고 복원할 수 있습니다.
+판례집과 회의 공유 산출물은 웹 화면(`회의 동작 ⋯ → 회의 백업 받기`, `내 회의 → 백업 파일에서 회의 복원 → 회의 백업 가져오기`(관리자 실행), 판례 상세 `판례 파일 받기`, `판례집 → 판례 가져오기`)에서도 검증된 백업 파일(JSON)로 내보내고 복원할 수 있습니다.
 
 ---
 
