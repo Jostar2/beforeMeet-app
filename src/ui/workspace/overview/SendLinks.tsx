@@ -12,6 +12,8 @@ import { meetingPath } from "../../format";
 import { LiveRegion } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
+import { RoleToken } from "../../kit/RoleToken";
+import { rolePerson } from "../../role";
 import { issuedLinkStale, needsLanNotice, useHostname, useIssuedLinks, useServerSettings } from "../../store";
 import { absoluteUrl, useCopy } from "./hooks";
 import { RotateLinkDialog } from "./RotateLink";
@@ -122,9 +124,13 @@ export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["s
             const inviteKey = `invite:${p.id}`;
             const inviteCopied = copied === inviteKey;
             const linkCopied = copied === p.id;
+            const who = rolePerson(view, p.id);
             return (
               <li key={p.id} className={styles.linkRow}>
-                <label htmlFor={inputId} className={styles.linkWho}>{p.name} · {p.roleLabel}</label>
+                <div className={styles.linkPassHead}>
+                  <RoleToken tone={who.tone} initial={who.initial} size="sm" hollow />
+                  <label htmlFor={inputId} className={styles.linkWho}>{p.name} · {p.roleLabel}</label>
+                </div>
                 <input id={inputId} className={styles.linkInput} readOnly value={url!} onFocus={(e) => e.currentTarget.select()} />
                 <div className={styles.linkActions}>
                   <Button size="sm" variant="ghost" onClick={() => void copy(inviteKey, buildInviteMessage(view.meeting.title, p, url!))}
@@ -147,13 +153,21 @@ export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["s
               </li>
             );
           })}
-          {missing.map(({ p, stale }) => (
-            <li key={p.id} className={styles.linkRow}>
-              <span className={styles.linkWho}>{p.name} · {p.roleLabel}</span>
-              <span className={styles.linkState}>{stale ? "본인이 링크를 새로 받아 내가 가진 링크는 열리지 않습니다." : "이 탭에 저장된 링크가 없습니다."}</span>
-              <Button size="sm" variant="ghost" onClick={() => setRotating(p)} aria-label={`${p.name} 링크 재발급`}>재발급</Button>
-            </li>
-          ))}
+          {missing.map(({ p, stale }) => {
+            const who = rolePerson(view, p.id);
+            return (
+              <li key={p.id} className={styles.linkRow}>
+                <div className={styles.linkPassHead}>
+                  <RoleToken tone={who.tone} initial={who.initial} size="sm" hollow />
+                  <span className={styles.linkWho}>{p.name} · {p.roleLabel}</span>
+                </div>
+                <span className={styles.linkState}>{stale ? "본인이 링크를 새로 받아 내가 가진 링크는 열리지 않습니다." : "이 탭에 저장된 링크가 없습니다."}</span>
+                <div className={styles.linkActions}>
+                  <Button size="sm" variant="ghost" onClick={() => setRotating(p)} aria-label={`${p.name} 링크 재발급`}>재발급</Button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       </Collapsible>
       <LiveRegion>

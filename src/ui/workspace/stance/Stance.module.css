@@ -1,8 +1,9 @@
-/* 내 입장 탭. 글자 12·14·16·20, 굵기 400·600만(ui-rules 2절). 상자는 List·NextAction 1단까지(4절). */
+/* 내 입장 탭(Consumer Apple Craft v4.2): 개인 메모·초안·추출 영역은 오목한 #f5f5f7 Private Vault(반경 22px, 테두리 0),
+   개별 입장 카드·후보 카드·제출된 답변 카드는 순백 #ffffff 부상 카드(반경 20px, --shadow-tile, 테두리 0, 한쪽 강조 막대 없음). */
 
 /* 본문 한 열(최대 720) + 오른쪽 속성 열. 좁으면 속성 열은 본문 아래 */
 .layout { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 1fr); align-items: start; min-width: 0; }
-.main { display: grid; gap: 16px; min-width: 0; max-width: var(--doc-w); }
+.main { display: grid; gap: 14px; min-width: 0; max-width: var(--doc-w); }
 .mainCol { display: grid; gap: var(--space-5); min-width: 0; }
 .aside { min-width: 0; padding-top: var(--space-4); border-top: 1px solid var(--line); }
 @media (min-width: 1200px) {
@@ -12,8 +13,6 @@
 .asideNote { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 
 /* 글자 */
-/* 안내 문장은 14px(12px은 메타·칸 이름만, E4 3차 진단 8번) */
-/* 안내 문장 14px(E4 3차 진단 8번의 1). 목적 이해 카드 제목(14) 옆 "(필수)"도 이 클래스라 제목과 같은 크기, 색만 muted(의도). */
 .help { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 .stepLead { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .stepLeadStatus { display: block; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
@@ -34,6 +33,45 @@
 .subTitle { margin-top: var(--space-2); font-size: var(--text-body); line-height: var(--lh-body); }
 .subTitle:first-child { margin-top: 0; }
 
+/* Private Memo Vault(#stance-prep, 내 작업물·후보): 오목한 #f5f5f7 개인 금고(반경 22px, 테두리 0) */
+.section[id="stance-prep"],
+.section:has([id="stance-private"]) {
+  padding: 16px 20px;
+  background: var(--band);
+  border: 0;
+  border-radius: 22px;
+  --nested-bg: var(--surface);
+  --field-bg: var(--surface);
+}
+.section[id="stance-prep"] button:hover,
+.section:has([id="stance-private"]) button:hover {
+  --muted: #515154;
+}
+.section[id="stance-prep"] .steps > div:last-child {
+  border-bottom: 0;
+}
+.section[id="stance-prep"] .steps > div > div:last-child,
+.section:has([id="stance-private"]) > div:last-child > div:last-child {
+  padding-left: 0;
+  padding-bottom: 12px;
+}
+/* Vault 안의 올린 작업물·올릴 파일 목록은 순백 타일(상자 깊이 2) */
+.section[id="stance-prep"] ul[aria-label="올린 작업물"],
+.section[id="stance-prep"] ul[aria-label="올릴 파일"],
+.section:has([id="stance-private"]) ul[aria-label="올린 작업물"],
+.section:has([id="stance-private"]) ul[aria-label="올릴 파일"] {
+  background: var(--surface);
+  border: 0;
+  border-radius: 18px;
+  box-shadow: var(--shadow-tile);
+}
+@media (max-width: 540px) {
+  .section[id="stance-prep"],
+  .section:has([id="stance-private"]) {
+    padding: 14px 16px;
+  }
+}
+
 /* 단계 */
 .steps { display: grid; min-width: 0; }
 .stepNum { display: inline-block; min-width: 1.4em; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -47,38 +85,96 @@
 @media (min-width: 560px) { .form2 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
 .inlineForm { display: grid; gap: var(--space-3); min-width: 0; padding-top: var(--space-2); }
 /* 작업물 행의 종류 고르기(SelectControl .trigger 위에 덮는다). 두 클래스를 겹쳐 특정도로 이긴다(CSS가 실리는 순서에 기대지 않는다).
-   767px 이하 .trigger의 16px도 덮어 행 안에서 12px 그대로. */
+   767px 이하 .trigger의 16px도 덮어 행 안에서 13px 그대로. */
 .inlineSelect.inlineSelect { min-height: var(--control-h-sm); padding: 2px 6px; font-size: var(--text-meta); line-height: var(--lh-meta); }
 .rowLabel { cursor: pointer; }
+
+/* Things 3 스타일 개별 입장 카드(순백 #ffffff + --shadow-tile, 반경 20px, 테두리 0, 상자 깊이 최대 2) */
+.main ul:has(> .cardRow) {
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+.cardRow.cardRow {
+  min-height: 54px;
+  padding: 12px 18px;
+  background: var(--surface);
+  border: 0;
+  border-radius: 20px;
+  box-shadow: var(--shadow-tile);
+}
+.cardRow.cardRow::before {
+  display: none;
+}
+.cardRow.cardRow:hover,
+.cardRow.cardRow:focus-within {
+  background: var(--surface-soft);
+}
+.cardRow.cardRow[class*="__selected"] {
+  background: var(--cta-wash);
+  --muted: #515154;
+}
 
 /* 목록 행 공용 */
 .kind { display: inline-block; width: 4.5em; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-body); white-space: nowrap; }
 .sentence { font-weight: var(--weight-regular); white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .withdrawnRow .sentence { color: var(--muted); text-decoration: line-through; }
-/* 카드 행 아래 들여쓴 한 줄(받은 바꿔 말하기, 수정 폼) */
-.subRow { display: grid; gap: var(--space-1); min-width: 0; padding: var(--space-2) var(--space-4) var(--space-2) calc(var(--space-4) + 4.5em + var(--space-3)); border-top: 1px solid var(--line-subtle); }
+/* 카드 행 아래 펼친 한 줄(받은 바꿔 말하기, 수정 폼): 같은 순백 부상 카드(상자 깊이 최대 2) */
+.subRow {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 12px 18px;
+  background: var(--surface);
+  border: 0;
+  border-radius: 18px;
+  box-shadow: var(--shadow-tile);
+  --field-bg: var(--band);
+}
 .subRow:focus { outline: none; }
 .subRow:focus-visible { outline: var(--focus); outline-offset: -2px; }
 .paraLine { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); min-width: 0; }
 .paraText { flex: 1 1 240px; min-width: 0; font-size: var(--text-body); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
 .paraWho { color: var(--muted); font-size: var(--text-meta); }
-@media (max-width: 420px) { .subRow { padding-left: var(--space-3); padding-right: var(--space-3); } }
+@media (max-width: 420px) {
+  .cardRow.cardRow { padding: 12px 14px; }
+  .subRow { padding: 12px 14px; }
+}
 
-/* 후보 큐(Linear Inbox 행): 바깥 테두리 1 + 행 구분선 */
+/* 후보 큐(Things 3 체크 카드): 각 후보가 순백 #ffffff 부상 카드(반경 20px, --shadow-tile, 테두리 0, 상자 깊이 최대 2) */
 .keys { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); }
-/* 단축키 줄은 키보드가 있는 기기에서만(손가락 기기에서는 누를 키가 없다, 검토 상위 4) */
 @media (pointer: coarse) { .keys { display: none; } }
-.inbox { display: grid; margin: 0; padding: 0; list-style: none; min-width: 0; background: var(--card); border: 0; --nested-bg: var(--surface); --field-bg: var(--surface); border-radius: var(--radius-panel); overflow: hidden; }
-.inboxItem { min-width: 0; }
-.inboxItem + .inboxItem { border-top: 1px solid var(--line-subtle); }
+.inbox {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+.inboxItem {
+  min-width: 0;
+  background: var(--surface);
+  border: 0;
+  border-radius: 20px;
+  box-shadow: var(--shadow-tile);
+  overflow: hidden;
+  --field-bg: var(--band);
+}
+.inboxItem + .inboxItem { border-top: 0; }
 .cand {
   display: grid; grid-template-columns: 4.5em minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: var(--space-2);
-  align-items: start; min-width: 0; padding: var(--space-2) var(--space-4); cursor: default;
+  align-items: start; min-width: 0; padding: 12px 18px; cursor: default;
 }
-.cand:hover { background: var(--surface-hover); }
+.cand:hover { background: var(--surface-soft); }
 .cand:focus { outline: none; }
-.cand:focus-visible { outline: var(--focus); outline-offset: -2px; }
-.candSelected, .candSelected:hover { background: var(--sunken); }
+.cand:focus-visible { outline: var(--focus); outline-offset: -2px; border-radius: 20px; }
+.candSelected, .candSelected:hover { background: var(--cta-wash); --muted: #515154; }
 .candMain { display: grid; min-width: 0; }
 .candText { font-size: var(--text-body); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
 .candMeta { overflow-wrap: anywhere; }
@@ -86,16 +182,16 @@
 .candDetail { grid-column: 2 / -1; display: grid; gap: var(--space-2); min-width: 0; padding-bottom: var(--space-1); }
 .cand .kind { line-height: var(--lh-body); }
 @media (max-width: 420px) {
-  .cand { grid-template-columns: minmax(0, 1fr) auto; padding: var(--space-2) var(--space-3); }
+  .cand { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 14px; }
   .cand .kind { grid-column: 1 / -1; }
   .candDetail { grid-column: 1 / -1; }
 }
 .evidence { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; min-width: 0; }
-/* 근거 위치("메모.md:1")는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5) */
 .evWhere { display: block; font-variant-numeric: tabular-nums; font-size: var(--text-meta); line-height: var(--lh-meta); color: var(--muted); }
 .evCut { display: block; font-size: var(--text-meta); line-height: var(--lh-meta); color: var(--attention-text); }
+/* 후보 카드(상자 깊이 2) 안의 인용문은 상자 깊이를 늘리지 않도록 테두리 1변 구분선만 쓴다 */
 .evQuote {
-  margin: 2px 0 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface);
+  margin: 4px 0 0; padding: var(--space-2) 0 2px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent;
   white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow-y: auto;
 }
 
@@ -112,11 +208,11 @@
 .preview li { display: grid; gap: 1px; }
 .previewMeta { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .previewText { white-space: pre-wrap; overflow-wrap: anywhere; }
-.quoteBox { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--nested-bg, var(--sunken)); white-space: pre-wrap; overflow-wrap: anywhere; }.privateHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); min-width: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+.quoteBox { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--nested-bg, var(--sunken)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.privateHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); min-width: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
 .privateHead .lockMark { margin-left: 0; }
 .sentenceOpen { font-weight: var(--weight-regular); white-space: pre-wrap; }
 .oneLine { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-/* 좁은 화면: 카드 행의 종류 글자를 문장 위 한 줄로 올려 문장 폭을 넓힌다 */
 @media (max-width: 420px) {
   .cardRow.cardRow { flex-wrap: wrap; row-gap: 0; }
   .cardRow.cardRow > :first-child { flex: 1 0 100%; }
@@ -124,11 +220,10 @@
   .cardRow .sentence { -webkit-line-clamp: 1; line-clamp: 1; }
 }
 
-/* 준비 화면: 직접 작성과 자료 추출 중 한 경로에 집중한다. */
-.preparationHead { display: grid; gap: 8px; padding: 0; }
+/* 준비 화면: 직접 작성(오목한 #f5f5f7 Private Vault)과 제출된 답변(순백 #ffffff 부상 카드) */
+.preparationHead { display: grid; gap: 6px; padding: 0; }
 .preparationHead h2 { font-size: var(--text-section); line-height: var(--lh-section); letter-spacing: var(--tracking-title); font-weight: var(--weight-bold); }
 .preparationHead p { max-width: 580px; color: var(--muted); line-height: var(--lh-body); }
-/* 머리글은 muted(코랄은 행동·갈림에만, E4 3차 진단 4번) */
 .eyebrow { color: var(--muted); font-size: var(--text-meta); font-weight: 600; letter-spacing: .05em; }
 .methodChoices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--radius-layer); background: var(--sunken); }
 .methodChoices > button { display: flex; align-items: center; min-width: 0; text-align: left; gap: 12px; min-height: 56px; padding: 8px 12px; border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--muted); cursor: pointer; }
@@ -139,51 +234,66 @@
 .methodChoices > button span { display: grid; gap: 2px; min-width: 0; }
 .methodChoices strong { font-size: var(--text-body); font-weight: 600; }
 .methodChoices small { color: var(--muted); font-size: var(--text-meta); line-height: 1.45; }
-.preparationAside { display: grid; gap: 14px; padding: 4px 0; }
+.preparationAside { display: grid; gap: 12px; padding: 4px 0; }
 .preparationAside h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: var(--text-section); }
 .preparationAside h3 span { color: var(--muted); font-size: var(--text-meta); font-weight: 400; }
 .preparationAside > p { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 .completionCount { display: flex; align-items: baseline; gap: 8px; }
-/* 탭 머리 큰 문장(28/700)이 화면에서 가장 크다(ui-rules 11절): 속성 열의 수는 20/700 섹션 크기. */
 .completionCount strong { font-size: var(--text-section); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; line-height: var(--lh-section); letter-spacing: var(--tracking-title); }
 .completionCount span { color: var(--muted); font-size: var(--text-meta); }
 .completionTrack { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .completionTrack span { display: block; height: 100%; border-radius: inherit; background: var(--ink); transition: width var(--duration-hover) var(--ease-out); }
-/* 다 찬 막대(제출 완료)는 굵은 구분선처럼 읽히지 않게 낮춘다(검토 상위 10) */
 .completionTrack[data-full] span { background: var(--line-hover); }
-.privacyNote { display: flex; align-items: flex-start; gap: 10px; border-top: 1px solid var(--line-subtle); padding-top: 16px; }
+.privacyNote { display: flex; align-items: flex-start; gap: 10px; border-top: 1px solid var(--line-subtle); padding-top: 14px; }
 .privacyNote svg { flex: none; margin-top: 3px; color: var(--muted); }
 .privacyNote p { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
-.responseList { display: grid; gap: 12px; }
-.responseCard { display: grid; gap: 16px; min-width: 0; padding: 20px; background: var(--card); border: 0; --nested-bg: var(--surface); --field-bg: var(--surface); border-radius: var(--radius-panel); }
-.responseCard:has(.responseToggle[aria-expanded="true"]) { border-color: var(--line-hover); }
+
+.responseList { display: grid; gap: 10px; }
+/* 작성 중 초안은 #f5f5f7 Private Vault(반경 22px, 테두리 0), 제출 완료된 카드는 순백 #ffffff 부상 카드(반경 20px, --shadow-tile) */
+.responseCard {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px 20px;
+  background: var(--band);
+  border: 0;
+  --nested-bg: var(--surface);
+  --field-bg: var(--surface);
+  border-radius: 22px;
+}
+.responseCard button:hover { --muted: #515154; }
+.responseCard:has(.submittedAnswer) {
+  padding: 14px 20px;
+  background: var(--surface);
+  border-radius: 20px;
+  box-shadow: var(--shadow-tile);
+  --nested-bg: var(--band);
+  --field-bg: var(--band);
+}
 .responseCard:focus-visible { outline: var(--focus); outline-offset: 4px; }
 .responseHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; min-width: 0; }
 .responseHead > div { min-width: 0; }
-.responseHead .subTitle { font-size: var(--text-section); line-height: 1.5; margin-bottom: 8px; }
+.responseHead .subTitle { font-size: var(--text-section); line-height: 1.42; margin-bottom: 4px; }
 .responseHead .stepNum { color: var(--ink); }
-.responseActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--line-subtle); padding-top: 16px; }
-.agendaContext { font-size: var(--text-body); line-height: 1.7; color: var(--muted); white-space: pre-wrap; }
-.submittedAnswer { display: grid; gap: 14px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.responseActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--line-subtle); padding-top: 14px; }
+.agendaContext { font-size: var(--text-body); line-height: 1.65; color: var(--muted); white-space: pre-wrap; }
+.submittedAnswer { display: grid; gap: 12px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .submittedAnswer strong { display: block; font-size: var(--text-meta); color: var(--muted); margin-bottom: 4px; }
-@media (max-width: 600px) { .responseCard { padding: 16px; } .methodChoices > button { min-height: 44px; padding: 8px; gap: 8px; } .methodChoices small { display: none; } }
+@media (max-width: 600px) { .responseCard { padding: 14px 16px; } .methodChoices > button { min-height: 44px; padding: 8px; gap: 8px; } .methodChoices small { display: none; } }
 @media (prefers-reduced-motion: reduce) { .completionTrack span { transition: none; } }
-.responseBody { display: grid; gap: 16px; min-width: 0; }
+.responseBody { display: grid; gap: 14px; min-width: 0; }
 .responseBody[hidden] { display: none; }
 .responseToggle { display: inline; border: 0; padding: 0; background: transparent; font: inherit; font-weight: inherit; text-align: left; color: inherit; cursor: pointer; min-height: 32px; }
 .responseToggle:hover { color: var(--ink); }
 
-/* 입장 제출 현황(화면 1, ui-rules 10·11절): 탭 머리(StageLead, 큰 문장 28/36·700 하나) → 역할 카드 줄(덩어리 안 간격) → 쓰는 곳(덩어리 사이 간격). 본문 폭 전체.
-   제출 수는 역할 카드 줄(사람마다 냄·아직)과 개요의 참석자 접기 줄 요약("n명 · 입장 제출 n")이 말한다(틀의 단계 줄은 없다). */
-.page { display: grid; gap: var(--ws-section-gap); min-width: 0; }
+/* 입장 제출 현황(화면 1, ui-rules 10·11절): 탭 머리(StageLead) → 역할 카드 줄 → 쓰는 곳 */
+.page { display: grid; gap: 28px; min-width: 0; }
 .roles { display: grid; gap: var(--ws-block-gap); min-width: 0; }
 .roleBody { display: grid; gap: var(--space-2); min-width: 0; }
 .rolePreview { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .rolePreview li { display: grid; gap: 2px; min-width: 0; }
 .roleKind { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .roleText { font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-/* 한 열(좁은 화면): 카드마다 앞의 1장만 2줄로(전부는 아래 목록). 가장 가까운 컨테이너 = 역할 카드 줄(RoleCardRow). */
-/* 바닥 "외 n장은 아래"는 보이는 장수에 맞는 하나만(StanceRoles moreFooter). */
 .moreNarrow { display: none; }
 @container (width < 420px) {
   .rolePreview li:nth-child(n + 2) { display: none; }
@@ -194,16 +304,14 @@
 /* 쓰는 곳 머리(직접 작성일 때): h2 + 나만 보임 */
 .writeHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
 .writeHead h2 { font-size: var(--text-section); line-height: var(--lh-section); }
-/* 제출 직후 코드로 포커스를 받는 탭 머리 묶음(tabIndex -1, 비대화형): 테두리를 그리지 않는다(.section·사례 .answers와 같다. E4 3차) */
 .roles.roles:focus { outline: none; }
 
-/* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 제출이 주 버튼일 때만 이 단계 안에서 화면 아래에 붙는다(CSS sticky. DOM·버튼 요소·포커스 순서 그대로).
-   흰 면 + 위쪽 머리카락 선을 본문 옆 여백까지(border-image 바깥 그리기, 가로 넘침 없음), 안전 영역 여백. blur·그림자 없음. 내용이 짧으면 제자리. */
+/* 540px 이하 아래 고정 주 버튼(E4 5차 3-3) */
 @media (max-width: 540px) {
   .submitBar:has(> div > button[class*="__primary"]) {
     position: sticky; bottom: 0; z-index: 6; justify-items: stretch;
     padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); border-top: 0;
-    background: var(--surface); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--surface) 1px) fill 0 / 0 / 0 20px;
+    background: var(--band); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--band) 1px) fill 0 / 0 / 0 16px;
   }
   .submitBar:has(> div > button[class*="__primary"]) > div > button { width: 100%; min-height: var(--control-h-sticky); }
 }
