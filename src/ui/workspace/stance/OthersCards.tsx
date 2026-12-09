@@ -58,7 +58,7 @@ export function OthersCards({ view, send, expandSignal, expand }: Pick<TabProps,
     <section id="stance-others" tabIndex={-1} className={styles.section} aria-labelledby="stance-others-title">
       <div className={styles.sectionHead}>
         <h2 id="stance-others-title" className={styles.sectionTitle}>다른 사람의 입장</h2>
-        {/* 제출 수는 틀의 단계 줄이 한 번 말한다. */}
+        {/* 제출 수는 개요의 참석자 요약이 한 번 말한다. */}
         {/* 안내 문장은 14px(12px은 메타만, E4 3차 진단 8번의 1) */}
         <p className={styles.help}>카드를 골라 내 말로 바꿔 말하면 카드 주인이 확인합니다</p>
       </div>

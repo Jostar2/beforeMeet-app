@@ -38,7 +38,7 @@ export function shouldFollowUrlTab(fromUrl: WorkspaceTab, liveUrlTab: WorkspaceT
 
 /**
  * 대상으로 옮길 때 어떻게 스크롤할지. 대상 전부가 이미 화면 안(맨 위에 붙은 띠 --sticky-top 아래부터 화면 아래끝까지)이면 "none"
- * (탭 머리·단계 줄이 화면 밖으로 밀리지 않게). 대상이 화면(띠 아래)보다 길면 "top"(위끝을 띠 바로 아래에), 아니면 "into"(이전처럼
+ * (탭 머리·탭 줄이 화면 밖으로 밀리지 않게). 대상이 화면(띠 아래)보다 길면 "top"(위끝을 띠 바로 아래에), 아니면 "into"(이전처럼
  * scrollIntoView). 분류함은 #28의 자체 규칙(카드 머리가 보이면 스크롤하지 않음)을 따로 쓴다.
  */
 export function targetScroll(top: number, bottom: number, inset: number, viewportHeight: number): "none" | "top" | "into" {
