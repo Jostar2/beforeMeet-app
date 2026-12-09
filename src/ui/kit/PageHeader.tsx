@@ -44,12 +44,3 @@ export function PageHeader({ title, className, eyebrow, status, meta, actions, c
 export function PropertyList({ children, label = "회의 속성" }: { children: ReactNode; label?: string }) {
   return <dl className={styles.props} aria-label={label}>{children}</dl>;
 }
-
-export function Property({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className={styles.prop}>
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-    </div>
-  );
-}

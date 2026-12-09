@@ -82,6 +82,20 @@ if (schemaVer < 10) {
   violations.push(`src/server/db.ts — SCHEMA_VERSION이 10 미만입니다(현재 ${schemaVer}).`);
 }
 
+// 아키텍처 경계 검증: src/ui/ 에서 src/server/, src/ai/, node:* import 금지
+const uiFiles = collectFiles(join(ROOT, "src/ui")).filter((f) => /\.(?:ts|tsx|js|mjs)$/i.test(f));
+const UI_BOUNDARY_RE = /(?:from|require\(|import\()\s*["'](?:@\/(?:server|ai)\/|(?:\.\.\/)+(?:server|ai)\/|node:)[^"']*["']/;
+for (const uiFile of uiFiles) {
+  const lines = readFileSync(uiFile, "utf8").split(/\r?\n/);
+  lines.forEach((line, idx) => {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("//") || trimmed.startsWith("*")) return;
+    if (UI_BOUNDARY_RE.test(line)) {
+      violations.push(`${relative(ROOT, uiFile)}:${idx + 1} — src/ui/ 경계 위반(server/ai/node:* import 금지): ${trimmed.slice(0, 120)}`);
+    }
+  });
+}
+
 if (violations.length > 0) {
   console.error("[check:ssot] 정본 일관성 위반이 발견되었습니다:");
   for (const v of violations) console.error(`  - ${v}`);

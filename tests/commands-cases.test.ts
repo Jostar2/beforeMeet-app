@@ -92,18 +92,6 @@ function candidate(ctx: Ctx, over: Partial<Divergence> = {}): string {
 const triage = (divergenceId: string, over: Partial<CommandOf<"triage-divergence">>): CommandOf<"triage-divergence"> =>
   ({ type: "triage-divergence", divergenceId, action: "accept", category: null, route: null, summary: null, inform: null, reason: null, mergeInto: null, ...over });
 
-/** createRun이 스텁이면(아직 구현되지 않음) 성공 경로 테스트를 todo로 남긴다. */
-function createRunReady(): boolean {
-  const ctx = setup();
-  try {
-    run(ctx, ORG, { type: "generate-cases", agendaId: "agd_1" });
-    return true;
-  } catch (e) {
-    return !(e instanceof Error && /아직 구현되지 않음/.test(e.message));
-  }
-}
-const AI_TODO = createRunReady() ? false : "src/ai/jobs.ts createRun이 스텁";
-
 // ── generate-cases ────────────────────────────────────────
 
 test("generate-cases 거부: 다른 회의 안건, shared 카드 없는 안건, 여는 사람 아님", () => {
@@ -120,7 +108,7 @@ test("generate-cases 거부: 이 안건에 입장 카드를 공유한 참석자�
   assert.equal(list(ctx.db, "aiRuns").length, 0);
 });
 
-test("generate-cases 성공: runId를 돌려주고 커밋 뒤 AI 실행을 시작한다", { todo: AI_TODO }, () => {
+test("generate-cases 성공: runId를 돌려주고 커밋 뒤 AI 실행을 시작한다", () => {
   const started: string[] = [];
   const ctx = setup();
   ctx.ai = { start: (id) => { started.push(id); }, drain: async () => {} };
@@ -323,7 +311,7 @@ test("run-comparison 거부: 공개된 사례 없는 안건, 목적 카드 낸 �
   rejects(() => run(ctx, ORG, { type: "run-comparison", agendaId: null }), "invalid", /2명 이상/);
 });
 
-test("run-comparison 성공: 안건 비교·목적 비교 모두 compare 실행을 만든다", { todo: AI_TODO }, () => {
+test("run-comparison 성공: 안건 비교·목적 비교 모두 compare 실행을 만든다", () => {
   const started: string[] = [];
   const ctx = setup();
   ctx.ai = { start: (id) => { started.push(id); }, drain: async () => {} };

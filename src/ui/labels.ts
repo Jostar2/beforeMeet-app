@@ -1,6 +1,6 @@
 // 상태·분류·종류의 한국어 이름. 용어는 docs/spec/product.md, screens.md 표 그대로 쓴다.
 import type {
-  ActionStatus, AiRunStatus, AiStage, AnswerStance, ArtifactKind, CandidateStatus, CardKind, CardOrigin, CardStatus,
+  ActionStatus, AiStage, AnswerStance, ArtifactKind, CandidateStatus, CardKind, CardOrigin,
   CaseOutcome, CaseStatus, ConcernStatus, ConcernTarget, DecisionOrigin, DecisionStatus, DivergenceCategory,
   DivergenceRoute, DivergenceStatus, Effort, Origin, ParaphraseStatus, PrecedentStatus, Reversibility,
 } from "@/domain/types";
@@ -48,12 +48,6 @@ export const CANDIDATE_STATUS_LABEL: Record<CandidateStatus, string> = {
   included: "포함",
   excluded: "제외",
   deferred: "보류",
-};
-
-export const CARD_STATUS_LABEL: Record<CardStatus, string> = {
-  draft: "제출 전",
-  shared: "공유됨",
-  withdrawn: "철회됨",
 };
 
 export const CARD_ORIGIN_LABEL: Record<CardOrigin, string> = {
@@ -308,13 +302,6 @@ export const STAGE_LABEL: Record<AiStage, string> = {
   "decision-draft": "결정 초안",
   compress: "자료 압축",
   align: "정렬",
-};
-
-export const RUN_STATUS_LABEL: Record<AiRunStatus, string> = {
-  queued: "대기 중",
-  running: "실행 중",
-  succeeded: "완료",
-  failed: "실패",
 };
 
 /** AI 실행 한 줄(RunStatus)의 AI 표시. 모델 이름·추론 세기는 이 표시의 툴팁으로만(E4 4차, 일반 회의 비평 5번: 내부 설정값이 문서 안에 보였다). */

@@ -87,17 +87,6 @@ const raise = (ctx: Ctx, who: Actor, targetType: CommandOf<"raise-concern">["tar
   (run(ctx, who, { type: "raise-concern", targetType, targetId, text: "동의하지 않음" }) as { concernId: string }).concernId;
 
 /** createRun이 스텁이면 성공 경로 테스트를 todo로 남긴다. */
-function createRunReady(): boolean {
-  const ctx = setup();
-  try {
-    run(ctx, OWN, { type: "draft-decision", agendaId: "agd_1" });
-    return true;
-  } catch (e) {
-    return !(e instanceof Error && /아직 구현되지 않음/.test(e.message));
-  }
-}
-const AI_TODO = createRunReady() ? false : "src/ai/jobs.ts createRun이 스텁";
-
 // ── publish-brief ─────────────────────────────────────────
 
 test("publish-brief: inputHash가 맞으면 version 1, 2로 고정하고 이벤트를 남긴다", () => {
@@ -190,7 +179,7 @@ test("draft-decision 거부: 결정권자 아님, 결정권자 없는 안건, ac
   rejects(() => run(ctx, OWN, { type: "draft-decision", agendaId: "agd_1" }), "invalid", /이미 결정에 연결/);
 });
 
-test("draft-decision 성공: decision-draft 실행을 만들고 커밋 뒤 시작한다", { todo: AI_TODO }, () => {
+test("draft-decision 성공: decision-draft 실행을 만들고 커밋 뒤 시작한다", () => {
   const started: string[] = [];
   const ctx = setup();
   ctx.ai = { start: (id) => { started.push(id); }, drain: async () => {} };

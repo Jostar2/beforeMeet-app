@@ -9,9 +9,9 @@
 | 정본 브랜치 | `main` (`redesign/pre-meeting`과 동기화) | `git log -1 --oneline main` |
 | 안전 백업 태그 | `backup/pre-unify-20261118` (`c3fcec9`) | `git tag -l 'backup/*'` |
 | DB 스키마 | `SCHEMA_VERSION = 10` (`node:sqlite`, WAL + `secure_delete = ON`, 권한 `0600`) | `src/server/db.ts` |
-| AI 전송 계층 | 공식 Claude Code 구독 CLI (`ClaudeCliTransport`, `claude -p --safe-mode`) / 테스트 모드 `FixtureTransport` | `src/ai/transport.ts` |
+| AI 전송 계층 | 기본: 공식 Claude Code 구독 CLI (`ClaudeCliTransport`, `claude -p --safe-mode`)<br>배포 선택: `AnthropicApiTransport` (`BM_AI_PROVIDER=anthropic`), `OpenAiApiTransport` (`BM_AI_PROVIDER=openai`)<br>체험 전용: `DemoReplayTransport` / 테스트 전용: `FixtureTransport` | `src/ai/transport.ts`, `src/ai/demo-replay.ts` |
 | 선택 가능 모델 | `claude-sonnet-5-5` (가중치 1.0x), `claude-opus-5-5` (가중치 2.0x) | `src/ai/models.ts`, `src/domain/plan.ts` |
-| 단위·통합·MCP 테스트 | 508건 통과 (앱 499건 + `mcp-server` 9건) | `npm test` |
+| 단위·통합·MCP 테스트 | 725+건 통과 (앱 716+건 + `mcp-server` 9건) | `npm test` |
 | 브라우저 E2E·UI 감사 | Playwright E2E 45/45 통과 · UI 규칙 감사 70/70 통과 | `npm run test:e2e`, `npm run ui:audit` |
 | 정본 프리플라이트 | 폐기 브랜드·게이트웨이 문자열 0건 + 스키마 v10 + MCP 빌드/테스트 | `npm run check:ssot` |
 | 배포 패키징 | `Dockerfile`, `docker-compose.yml`, `scripts/backup-sqlite.mjs` (`/app/.data` 단일 볼륨) | `npm run backup:db` |
@@ -22,9 +22,9 @@
    - `meetingDraftRuns`(v8)와 `briefViews`·`artifacts.purgedAt`(v9)을 단일 마이그레이션 체인으로 통합했다.
    - 입장 제출(`submit-stance` 및 전 안건 `submit-response`) 시 `artifacts`와 `pastes` 원문을 비우고 커밋 직후 `VACUUM` + `PRAGMA wal_checkpoint(TRUNCATE)`를 실행해 디스크에 원문 바이트가 남지 않는다.
 
-2. **Claude 구독 CLI 헤드리스 전송 계층 (`src/ai/transport.ts`, `SettingsScreen.tsx`)**
-   - 폐기된 실험실 게이트웨이 및 상용 API 키 참조를 전량 제거하고, 로컬에 로그인된 공식 `claude` CLI(`claude -p --output-format json --json-schema ... --no-session-persistence --safe-mode`)로 구조화 출력을 호출한다.
-   - 자식 프로세스 환경에서 외부 API 키 환경변수를 제거해 구독 인증(`claude.ai`)으로만 동작하며, CLI 출력 끝의 ANSI 이스케이프 시퀀스를 제거한 뒤 JSON을 파싱한다.
+2. **AI 전송 계층 및 혼자 체험 재생 (`src/ai/transport.ts`, `src/ai/demo-replay.ts`, `SettingsScreen.tsx`)**
+   - 기본 모드는 로컬에 로그인된 공식 `claude` CLI(`claude -p --output-format json --json-schema ... --no-session-persistence --safe-mode`)로 구조화 출력을 호출하며 외부 API 키 환경변수를 제거한다.
+   - 배포 서버용으로 `BM_AI_PROVIDER=anthropic`(`AnthropicApiTransport`, `ANTHROPIC_API_KEY` 격리)과 `BM_AI_PROVIDER=openai`(`OpenAiApiTransport`, `OPENAI_API_KEY` 격리)를 지원하며, 혼자 체험 회의에 한해 `DemoReplayTransport`가 미리 준비한 시나리오를 재생한다. 테스트 모드(`BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture`)는 `FixtureTransport`를 사용한다.
    - 설정 화면(`/settings`)과 `POST /api/settings/test`는 `claude auth status`를 통해 실시간 구독 연결 상태(플랜 티어·이메일·지연 시간)를 점검한다.
 
 3. **정렬-브리프-결정 불변 조건 단일화 및 결정론적 충돌 가드**

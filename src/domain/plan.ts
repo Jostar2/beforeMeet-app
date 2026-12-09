@@ -36,7 +36,6 @@ export const PLANS: Record<PlanId, Plan> = {
 };
 
 export const DEFAULT_PLAN: PlanId = "team";
-export const PLAN_IDS = ["free", "team"] as const satisfies readonly PlanId[];
 
 /** 폴더·ZIP 올리기 한 번의 한도(요금제 공통). */
 export const UPLOAD_LIMITS = { zipMaxBytes: 200 * MiB, filesPerUpload: 2_000 } as const;
