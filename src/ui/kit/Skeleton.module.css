@@ -29,8 +29,8 @@
 .workspace .group { margin-top: var(--space-6); }
 /* 제목 막대 25를 제목 줄 36 가운데에 */
 @media (min-width: 541px) { .workspace .wsHead .title { margin-block: 5.5px; } }
-/* 체험 안내 자리(DemoGuide .guide): 탭 본문 24 → 한 줄 36(작은 버튼 36) + 아래 8. 좁은 화면은 안내가 두 줄(17/27 × 2 = 54)이다. 탭 머리는 그 아래 8. */
-.wsGuide { display: flex; align-items: center; min-height: 36px; margin-top: var(--space-6); }
+/* 체험 안내는 탭 머리 안 받침 줄이라(E4 6차) 탭 머리 모양(.group) 안의 막대 하나로 잡는다. */
+.workspace .lead { height: 38px; }
 /* 좁은 화면: 머리 당김 -8 → 제목 27 → 상태·"회의 정보" 줄 32 → 본문 간격 24 − 탭 당김 12 = 12 → 조각 선택 44(40 + 2·2) → 탭 본문 24. */
 @media (max-width: 540px) {
   .workspace { margin-top: -8px; }
@@ -38,7 +38,7 @@
   .workspace .title { height: 27px; }
   .workspace .label { height: 32px; line-height: 32px; }
   .wsRail { margin-top: 12px; }
-  .wsGuide { min-height: 54px; }
+  .workspace .lead { height: 34px; }
   .workspace .tabs { min-height: 44px; }
 }
 @media (pointer: coarse) { .workspace .tabs { min-height: 44px; } }

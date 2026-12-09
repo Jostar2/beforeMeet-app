@@ -23,7 +23,7 @@ import { startScrollWatch, type ScrollWatchHandle } from "../navFocus";
 import { ActionList } from "./ActionList";
 import { basisSummary, DivergenceList } from "./DecisionBasis";
 import { DecisionEditor, type DraftArrival } from "./DecisionEditor";
-import { DecisionRead, RecordRows, recordSummary } from "./DecisionRead";
+import { DecisionFacts, DecisionRead, RecordRows, recordSummary, type AgendaFact } from "./DecisionRead";
 import { blockingConcerns, decisionsOfAgenda, precedentCodeOf } from "./model";
 import styles from "./decisions.module.css";
 
@@ -101,19 +101,19 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
   const onDraftRequested = () => setDraftWait({ from: decisions.map((d) => d.id), watch: startScrollWatch() });
   const titleId = `${agenda.id}-title`;
   const label = agendaLabel(view, agenda.id);
+  // 결정 기록 맨 앞의 안건 사실(카드 머리에서 내린 것). 결정권자는 결정 경로가 말한다.
+  const facts: AgendaFact[] = [["안건", label], ...(agenda.reversibility === "unknown" ? [] : [["되돌림", REVERSIBILITY_LABEL[agenda.reversibility]] as AgendaFact])];
   // 이 화면(결정 탭)에 보이는 승인된 결정 수: 하나일 때만 결정 문장 28/700(한 화면에 28/700 하나)
   const approvedOnScreen = view.decisions.filter((d) => d.status === "approved").length;
 
   return (
     <article id={agenda.id} tabIndex={-1} className={styles.agenda} aria-labelledby={titleId}>
-      {/* 머리: 맥락 한 줄(결정 · 안건 n · 결정권자 · 되돌림) + 질문. 결정 문장이 위쪽에 오도록 줄을 줄인다. */}
+      {/* 머리: 안건 질문 한 줄(E4 6차). 안건 n·되돌림은 결정 기록 안(facts), 결정권자는 결정 경로("확정 이름(역할)")와 결정 없을 때의 안내가 말한다.
+          결정이 여러 건이거나 연결되지 않은 항목이 남았을 때만 메타 한 줄. */}
       <div className={styles.agendaHead}>
         <div className={styles.agendaTitles}>
           <Meta
             items={[
-              DECISION_TEXT.cardEyebrow(label),
-              ownerPresent ? `결정권자 ${people.short(agenda.ownerId)}${isOwner ? " · 나" : ""}` : null,
-              agenda.reversibility === "unknown" ? null : REVERSIBILITY_LABEL[agenda.reversibility],
               decisions.length > 1 ? `결정 ${decisions.length}건 · 승인 ${approvedCount}건${draftCount > 0 ? ` · 작성 중 ${draftCount}건` : ""}` : null,
               decisions.length > 0 && left.length > 0 ? `아직 결정에 연결되지 않은 내용 결정 항목 ${left.length}개` : null,
             ]}
@@ -153,6 +153,7 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
               approvedOnScreen={approvedOnScreen}
               label={label}
               concernNotice={concernNotice}
+              facts={facts}
               focusStatement={arrival(decision.id)}
               onDraftRequested={onDraftRequested}
             />
@@ -232,12 +233,14 @@ interface DecisionBlockProps {
   concernNotice: ConcernNoticeFor;
   /** AI 초안을 받아 새로 생긴 결정이면 처음 그릴 때 결정 문장으로 포커스(DecisionEditor focusStatement) */
   focusStatement: DraftArrival | null;
+  /** 결정 기록 맨 앞의 안건 사실 */
+  facts: readonly AgendaFact[];
   /** AI 초안을 요청했다(이 결정이 미룸·반려라 다시 받을 때) */
   onDraftRequested: () => void;
 }
 
 /** 결정 한 건: 작성(결정권자)·읽기, 이의, 후속 작업. 결정마다 따로 승인한다. */
-function DecisionBlock({ decision, index, agenda, view, send, navigate, people, precedents, precedentsError, isOwner, divergences, decisions, multiple, run, approvedOnScreen, label: agendaName, concernNotice, focusStatement, onDraftRequested }: DecisionBlockProps) {
+function DecisionBlock({ decision, index, agenda, view, send, navigate, people, precedents, precedentsError, isOwner, divergences, decisions, multiple, run, approvedOnScreen, label: agendaName, concernNotice, focusStatement, onDraftRequested, facts }: DecisionBlockProps) {
   const [approved, setApproved] = useState<string | null>(null);
   const readHeading = useRef<HTMLHeadingElement>(null);
   const approvedDecision = decision.status === "approved" ? decision : null;
@@ -262,7 +265,7 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
   const available = divergences.filter((d) => decision.divergenceIds.includes(d.id) || (!others.all && !others.ids.has(d.id)));
   const label = multiple ? decisionLabel(decision, isOwner) : null;
   const name = multiple ? `${agendaName} 결정 ${index + 1}` : agendaName;
-  const record = recordSummary(decision, supersedesCode);
+  const record = recordSummary(decision, supersedesCode, facts);
 
   return (
     <section className={index > 0 ? styles.newBlock : styles.block} aria-label={multiple ? `결정 ${index + 1}: ${decision.statement || "작성 중"}` : undefined}>
@@ -293,9 +296,11 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
           label={name}
           focusStatement={focusStatement}
           onDraftRequested={onDraftRequested}
+          facts={facts}
         />
       ) : (
         <DecisionRead
+          facts={facts}
           decision={decision}
           divergences={divergences}
           people={people}
@@ -312,11 +317,11 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
       {approvedDecision ? (
         // 승인 뒤: 세 덩어리 아래 조용한 접힘(결정 기록 · 후속 작업 · 이의)
         <div className={styles.quiet}>
-          {record ? (
-            <Collapsible title={DECISION_TEXT.record} summary={record} level={4}>
-              <RecordRows decision={decision} supersedesCode={supersedesCode} />
-            </Collapsible>
-          ) : null}
+          {/* 결정 기록: 결정 경로(작성 → 확정 이름(역할) 승인 · 시각 · 판 n)·근거, 안건 사실, 기록 칸 */}
+          <Collapsible title={DECISION_TEXT.record} summary={record} level={4}>
+            <DecisionFacts decision={decision} linked={divergences.filter((x) => decision.divergenceIds.includes(x.id))} people={people} view={view} />
+            <RecordRows decision={decision} supersedesCode={supersedesCode} facts={facts} />
+          </Collapsible>
           <ActionList decision={decision} view={view} send={send} people={people} isOwner={isOwner} folded />
           <DecisionConcerns decision={decision} view={view} send={send} navigate={navigate} people={people} isOwner={isOwner} concernNotice={concernNotice} />
         </div>

@@ -9,13 +9,16 @@
   min-width: 0; color: var(--ink); font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-title); overflow-wrap: anywhere; text-wrap: balance;
 }
-/* section: 본문 문장(결정문)이 더 커야 하는 화면. 모든 폭에서 16/24라 AI 초안 문장(22)·승인 문장(28)보다 작다. */
+/* section: 탭 머리가 아닌 자리. 본문 17/27. */
 .section .title { font-size: var(--text-body); line-height: var(--lh-body); }
 .description { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+/* 체험 중(틀이 받침 줄로 체험 안내를 넘길 때): 안내가 받침 줄(17)이고, 원래 설명은 그 아래 보조 14/22로 한 단계 낮춘다.
+   안내(DemoGuide .guide)는 텍스트 열 안이라 탭 맨 위에 따로 놓일 때의 아래 여백 8을 지우고 제목과 2px 간격만 둔다. */
+.text > .title + :not(.description) { margin: 0; min-height: 0; }
+.text > .title + * + .description { font-size: var(--text-sub); line-height: var(--lh-sub); }
 .action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
-/* 좁은 화면에서도 큰 문장은 28(섹션 제목 20보다 크게). */
+/* 좁은 화면에서도 큰 문장은 28(구역 제목 21보다 크게). */
 @media (max-width: 540px) {
-  .description { font-size: var(--text-body); line-height: var(--lh-body); }
   .action { flex: 1 1 100%; }
   .action > * { flex: 1 1 auto; }
 }
