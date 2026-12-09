@@ -167,8 +167,8 @@ export const DEMO_TEXT = {
   keepUntil: (date: string) => `${date}까지 다시 열 수 있습니다.`,
   precedentBannerTitle: "체험 모드 · 합성 예시 판례입니다.",
   precedentBannerDetail: "혼자 체험에서 만든 판례입니다. 다른 참석자의 답과 AI 결과는 미리 준비한 예시입니다.",
-  casebookBannerTitle: "체험 모드 · 체험 회의의 판례만 보입니다.",
-  casebookBannerDetail: "혼자 체험에서 만든 합성 예시 판례입니다.",
+  casebookBannerTitle: "체험 모드 · 합성 예시 판례만 보입니다.",
+  casebookBannerDetail: "혼자 체험에서 만든 판례입니다. 체험 회의의 판례만 보입니다.",
   /** 보관이 끝났거나 정리된 체험 링크를 직접 열었을 때 */
   fatalTitle: "체험 보관이 끝났습니다",
   fatalBody: "체험 회의는 보관 기한이 지나면 정리됩니다. 홈에서 새로 체험을 시작하세요.",
@@ -194,9 +194,9 @@ export const DEMO_TEXT = {
     "결정 승인과 판례",
   ] as const,
   detail: {
-    submit: (cards: number) => `초안으로 채워 둔 내 입장 카드 ${cards}장을 읽고 고칠 곳을 고친 뒤 '제출'을 누르세요.`,
-    generate: "'AI로 사례 만들기'를 누르면 미리 준비한 사례 초안이 들어옵니다.",
-    open: "사례 초안을 '열기'로 열면 합성 참석자가 미리 준비한 답을 비공개로 냅니다.",
+    submit: (cards: number) => `내 입장 카드 ${cards}장을 읽고 고친 뒤 '제출'을 누르세요.`,
+    generate: "'AI로 사례 만들기'를 누르면 사례 초안이 들어옵니다.",
+    open: "사례를 '열기'로 열면 합성 참석자가 답을 비공개로 냅니다.",
     // 몇 명이 냈는지(n/m)는 바로 아래 상태판이 보인다. 안내는 할 일만 말한다.
     answer: (done: number, total: number) => done + 1 >= total
       ? "내 답만 남았습니다: 비공개로 내면 모두의 답이 한꺼번에 열립니다."
@@ -205,15 +205,15 @@ export const DEMO_TEXT = {
     // 열렸다는 상태는 바로 아래 사례 탭 머리(CASES_LEAD_TEXT.revealed)가 말한다. 안내는 무엇을 볼지만.
     compare: "역할별 답이 어떻게 다른지 보고 'AI로 갈린 지점 찾기'를 누르세요.",
     // AI 결정 초안의 입력은 경로가 '회의에서 정함'인 항목이다(decision-basis). 결정 저장은 경로를 가리지 않고 수락된 항목을 근거로 받는다.
-    triage: (n: number) => `갈린 지점 후보 ${n}개를 하나씩 수락하거나 기각하세요(AI 결정 초안은 '회의에서 정함' 항목으로 만듭니다).`,
+    triage: (n: number) => `갈린 지점 후보 ${n}개를 하나씩 수락하거나 기각하세요.`,
     reopen: "결정할 항목을 기각해 결정 초안을 받을 수 없으니, 분류함 '처리됨'에서 ⋯ '되돌리기'로 되살려 수락하세요.",
     reroute: "경로가 '회의에서 정함'인 항목이 없으니, 분류함 '처리됨'에서 '고치기'로 경로를 바꾸세요.",
-    publish: "수락한 갈린 지점이 브리프에 모였으니 '게시'를 누르세요.",
+    publish: "브리프를 확인하고 '게시'를 누르세요.",
     republish: "게시한 뒤 분류가 바뀌었으니 바뀐 브리프를 다시 게시하세요.",
-    draft: "'AI 초안 받기'로 결정 초안을 받고 고칠 곳은 고쳐 저장하세요.",
+    draft: "'AI 초안 받기'로 결정 초안을 받으세요.",
     write: "미리 준비한 AI 결정 초안을 받을 수 없으니 아래에 결정과 이유를 직접 써서 저장하세요.",
     resave: "근거나 내용이 바뀐 결정을 확인해 다시 저장한 뒤 승인하세요.",
-    concern: "열린 이의가 있어 승인할 수 없으니, 내가 건 이의는 '해결'로 닫거나 결정권자가 사유를 남겨 기각하세요.",
+    concern: "열린 이의를 '해결'로 닫거나 사유를 남겨 기각한 뒤 승인하세요.",
     approve: "결정 초안을 확인하고 승인하면 판례로 남습니다.",
   },
   goTab: (tab: string) => `${tab} 탭으로 가기`,
@@ -364,6 +364,11 @@ export const TAB_ORDER: readonly Todo["tab"][] = ["overview", "stance", "cases",
 export const ROLE_SUGGESTIONS: readonly string[] = ["디자인", "퍼블리셔", "기획", "백엔드", "프론트", "PM", "PO", "PL", "인프라", "QA"];
 
 /** 백업·판례 파일 이름(E4 4차): 파일 형식(JSON) 대신 무엇을 받고 가져오는지로 부른다. */
+/** 판례집·판례 상세(E4 6차: 읽는 문서. 받침 문장 한 줄) */
+export const CASEBOOK_TEXT = {
+  lead: "무엇을, 왜 결정했는지 찾아봅니다.",
+} as const;
+
 export const BACKUP_TEXT = {
   /** 머리 ⋯ "회의 동작": 공유 산출물만 담은 복원용 파일 */
   meetingExport: "회의 백업 받기",
@@ -406,7 +411,7 @@ export const FRAME_TEXT = {
   fatalDetail: (message: string) => `서버 응답: ${message}`,
   goHome: "내 회의로 가기",
   /** 없는 주소(앱 전체의 not-found) */
-  notFound: { title: "찾는 화면이 없습니다", cause: "주소가 바뀌었거나 없는 화면입니다. 내 회의에서 다시 찾아 주세요." },
+  notFound: { title: "찾는 화면이 없습니다", cause: "주소가 바뀌었거나 없는 화면입니다." },
   removeLink: "이 링크를 내 회의에서 지우기",
   removedLink: "목록에서 지웠습니다",
   staleTitle: "최신 상태를 불러오지 못했습니다",
@@ -581,7 +586,7 @@ export const DECISION_TEXT = {
   /** 결정이 아직 없는 안건의 갈린 지점(근거라고 부르지 않는다) */
   divergencesTitle: "갈린 지점",
   followUps: "후속 작업",
-  followUpsSummary: (reflected: number, total: number) => (total > 0 ? `반영 ${reflected}/${total}` : "결정대로 누가 무엇을 바꿀지 담당자와 함께 적습니다"),
+  followUpsSummary: (reflected: number, total: number) => (total > 0 ? `반영 ${reflected}/${total}` : ""),
   /** 판례 상세: 대체된 판례는 승인 표시 옆에 */
   superseded: "대체됨 →",
   reason: "이유",

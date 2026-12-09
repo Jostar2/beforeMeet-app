@@ -137,8 +137,9 @@ export function DemoGuide({ view, token, tab, navigate }: { view: MeetingView; t
   } else if (p.tab === tab && move) {
     // 대상이 아직 없으면(양식이 이미 열려 있는 등) 같은 단계의 다른 자리로: 다시 게시는 열린 양식으로.
     const onJump = move.kind === "focus" ? go : () => { if (!jump(move.id) && !(move.id === "brief-publish-open" && jump("brief-publish"))) go(); };
-    // 같은 탭 아래의 다음 행동으로 내려가는 보조 버튼(32px). 주 행동은 그 자리의 버튼이다.
-    action = <Button size="sm" icon={<ArrowDown size={14} aria-hidden="true" />} onClick={onJump}>{DEMO_TEXT.jump}</Button>;
+    // 같은 탭 아래의 다음 행동으로 내려가는 상자 없는 글자 버튼(E4 6차, ghost). 주 행동은 그 자리의 버튼이다.
+    // 탭 이동 버튼과 같은 Button이라 "~탭으로 가기"를 누른 자리가 그대로 이 버튼이 된다(포커스가 이어진다).
+    action = <Button variant="ghost" size="sm" icon={<ArrowDown size={14} aria-hidden="true" />} onClick={onJump}>{DEMO_TEXT.jump}</Button>;
   }
   return (
     <section tabIndex={-1} className={styles.guide} aria-label={DEMO_TEXT.guideLabel} data-demo-step={p.step} data-demo-key={p.key ?? undefined}>
