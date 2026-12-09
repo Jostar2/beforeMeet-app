@@ -444,8 +444,16 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
   const agendaCard = (page: Page, question: string) => page.locator("article").filter({ has: page.getByRole("heading", { level: 3, name: question, exact: true }) });
   // 결정 문장(h4, 포커스 자리). 카드 안의 다른 h4(결정 기록·후속 작업 접기 줄)와 구분한다.
   const statementOf = (card: ReturnType<typeof agendaCard>) => card.locator("h4[tabindex='-1']");
+  // 탭 머리는 다른 탭과 같은 StageLead(E4 6차). 결정 문장은 카드 안에서 가장 큰 글자로 구분한다(카드 안의 다른 글자는 결정 문장보다 크지 않다).
+  const statementIsLargest = (card: ReturnType<typeof agendaCard>) => card.evaluate((el) => {
+    const st = el.querySelector("h4[tabindex='-1']");
+    if (!st) return false;
+    const px = (e: Element) => Number.parseFloat(getComputedStyle(e).fontSize);
+    const others = [...el.querySelectorAll("h3, h4, h5, p, li, button, span, dd, dt")].filter((e) => e !== st && !st.contains(e) && (e as HTMLElement).offsetParent !== null);
+    return others.every((e) => px(e) <= px(st));
+  });
 
-  test("결정: 승인 전 AI 초안은 이유·결정 기록을 모두 펼친 채 보이고 그 아래에 승인 버튼이 있다(머리 16 < 초안 22), 고쳐 쓰기·고치기 취소", async ({ page }) => {
+  test("결정: 승인 전 AI 초안은 이유·결정 기록을 모두 펼친 채 보이고 그 아래에 승인 버튼이 있다(초안 22, 카드 안에서 가장 큰 글자), 고쳐 쓰기·고치기 취소", async ({ page }) => {
     const reason = "디자인은 10초가 지나면 결제 확인 중 화면으로 바꾸자고 했고, 백엔드는 실패로 끊으면 실제로 승인된 결제를 실패로 보여 주게 된다고 했다. ".repeat(3).trim();
     const record: [string, string][] = [["반대 의견", "디자인: 확인 중 화면이 길면 사용자가 떠난다."], ["손해 보는 역할", "디자인 · 대기 애니메이션을 줄인다"], ["확인 방법", "출시 뒤 2주간 중복 결제 0건"], ["재검토일", "2027-01-15"]];
     await routeView(page, (v) => {
@@ -456,10 +464,10 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     await page.goto(`${meeting.organizer.link}?tab=decisions`);
     const card = agendaCard(page, Q1);
     await expect(card.getByText("AI 초안 · 아직 확정 아님", { exact: true })).toBeVisible();
-    await expect(page.locator("#decisions-lead").getByRole("heading", { level: 2 })).toHaveCSS("font-size", "16px");
     const statement = statementOf(card);
     await expect(statement).toHaveCSS("font-size", "22px");
     await expect(statement).toHaveCSS("font-weight", "600");
+    expect(await statementIsLargest(card), "결정 문장이 카드 안에서 가장 큰 글자").toBe(true);
     // 이유는 접지 않고(펼치기 버튼 없음), 결정 기록의 각 칸이 보이는 상태에서 그 아래에 승인 버튼이 있다.
     await expect(card.getByText(reason)).toBeVisible();
     await expect(card.getByRole("button", { name: /이유 펼치기$/ })).toHaveCount(0);
@@ -495,7 +503,7 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     await expectNoHorizontalOverflow(page, "390px 결정 초안");
   });
 
-  test("결정: 승인된 결정이 하나이고 80자 이하면 28/700, 둘 이상이거나 길면 22/700, 500자·4,000자는 8줄에서 접고 결정 경로가 첫 화면에 남는다", async ({ page }) => {
+  test("결정: 승인된 결정이 하나이고 80자 이하면 28/700, 둘 이상이거나 길면 22/700, 500자·4,000자는 8줄에서 접고 결정 기록 접힘 줄이 첫 화면에 남는다", async ({ page }) => {
     const card = agendaCard(page, Q1);
     const statement = statementOf(card);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -505,7 +513,7 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     await expect(statement).toHaveCSS("font-weight", "700");
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(statement).toHaveCSS("font-size", "22px");
-    await expect(page.locator("#decisions-lead").getByRole("heading", { level: 2 })).toHaveCSS("font-size", "16px");
+    expect(await statementIsLargest(card), "390: 결정 문장이 카드 안에서 가장 큰 글자").toBe(true);
 
     // 승인된 결정이 둘이면 둘 다 20/700(한 화면에 28/700은 하나)
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -531,7 +539,8 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
       await expect(more, `${length}자: 8줄을 넘어 더 보기`).toBeVisible();
       expect((await statement.boundingBox())!.height, `${length}자: 8줄(30px × 8)에서 접힌다`).toBeLessThanOrEqual(8 * 30 + 2);
       await statement.scrollIntoViewIfNeeded();
-      await expect(card.getByRole("list", { name: "결정 경로" }), `${length}자: 결정 경로가 같은 화면에 남는다`).toBeInViewport();
+      // 승인 뒤 결정 경로는 접힌 "결정 기록" 안(E4 6차). 그 접힘 줄이 같은 화면에 남는다
+      await expect(card.getByRole("button", { name: /^결정 기록/ }), `${length}자: 결정 기록 접힘 줄이 같은 화면에 남는다`).toBeInViewport();
       await more.click();
       await expect(card.getByRole("button", { name: "안건 1 결정 문장 접기", exact: true })).toHaveAttribute("aria-expanded", "true");
       expect((await statement.boundingBox())!.height, `${length}자: 펼치면 전문`).toBeGreaterThan(8 * 30 + 2);
