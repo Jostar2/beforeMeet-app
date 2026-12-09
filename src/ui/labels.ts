@@ -314,6 +314,10 @@ export const RUN_STATUS_LABEL: Record<AiRunStatus, string> = {
   failed: "실패",
 };
 
+/** AI 실행 한 줄(RunStatus)의 AI 표시. 모델 이름·추론 세기는 이 표시의 툴팁으로만(E4 4차, 일반 회의 비평 5번: 내부 설정값이 문서 안에 보였다). */
+export const RUN_AI_MARK = "AI";
+export const runModelTitle = (model: string, effort: string) => `${model} · 추론 ${effort}`;
+
 export const EFFORT_LABEL: Record<Effort, string> = {
   low: "낮음",
   medium: "보통",
@@ -612,6 +616,36 @@ export const CASES_LEAD_TEXT = {
   doneFound: (n: number) => `갈린 지점 ${n}개를 찾았습니다`,
   doneNone: "갈린 지점 없이 비교를 마쳤습니다",
   doneIdle: "지금 할 일이 없습니다",
+  /** 할 일은 없고 갈린 지점을 찾기 전인 공개 사례가 있음(참석자가 공개 순간에 보는 문장. E4 4차). 그 행들은 펼쳐져 있다. */
+  doneRevealed: (n: number) => `사례 ${n}개의 답이 열렸습니다`,
+  doneRevealedDetail: "아래에서 역할별 답을 나란히 봅니다.",
+  /** 머리가 기다림일 때 다른 안건의 사례 만들기를 머리 옆 보조 버튼으로(#47 검토 M2). 안건 구역에는 같은 버튼을 다시 두지 않는다. */
+  generateFor: (no: number) => `안건 ${no} · AI로 사례 만들기`,
+  /** 접힌 사례 행에도 보이는 "내 답이 필요함" 표시(중립 Label, 행 버튼 이름에도 든다. #47 검토 낮음 1) */
+  needsAnswer: "답할 사례",
+  /** 회의 목적 이해 비교: 목적 이해 카드가 아직 없을 때 접힌 줄 요약(0을 쓰지 않는다. #47 검토 낮음 8) */
+  goalNone: "아직 없음",
+} as const;
+
+/**
+ * 정렬 탭 머리(StageLead). 큰 문장은 상태, 설명은 그 상태에서 할 일 한 문장(E4 4차, #47 검토 낮음 4).
+ * 여는 사람은 제안까지 다 보고(기각 제외), 참석자는 수락된 것만 본다(뷰가 거른다).
+ */
+export const ALIGN_LEAD_TEXT = {
+  /** 여는 사람, 정렬 전: "정렬 실행"을 둘 안건 수 */
+  toRun: (n: number) => `정렬할 안건 ${n}개`,
+  /** 여는 사람, 정렬 전인데 실행할 수 있는 안건이 없음(직접 답변이 모자람. 안건 구역의 안내가 까닭을 말한다) */
+  waitAnswers: "직접 답변을 기다리는 중",
+  /** 참석자, 볼 결과가 없음(정렬 전이거나 여는 사람이 아직 수락하지 않음) */
+  waitOrganizer: "여는 사람의 정렬을 기다리는 중",
+  /** 정렬 뒤: 보이는 항목 수 */
+  found: (n: number) => `같은 점과 다른 점 ${n}개를 찾았습니다`,
+  /** 입장 카드로만 진행해 직접 답변이 없음: 이 한 문장과 "사례 진행 보기"만 둔다 */
+  cardsOnly: "입장 카드로 준비한 내용은 사례에서 비교합니다",
+  beforeOrganizer: "안건마다 직접 답변을 나란히 놓고 같은 점과 다른 점을 찾습니다.",
+  beforeParticipant: "여는 사람이 확인하면 안건마다 같은 점과 다른 점이 여기 보입니다.",
+  afterOrganizer: "근거를 보고 수락하거나 기각하세요. 수락한 항목만 브리프에 담깁니다.",
+  afterParticipant: "여는 사람이 수락한 것만 보입니다. 회의에서 정할 것을 먼저 살펴보세요.",
 } as const;
 
 /** 숫자 뒤 목적격 조사: 읽을 때 끝소리에 받침이 있으면 "을"(0 영·1 일·3 삼·6 육·7 칠·8 팔), 없으면 "를"(2 이·4 사·5 오·9 구). */

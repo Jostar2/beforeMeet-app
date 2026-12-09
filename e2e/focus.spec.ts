@@ -62,7 +62,7 @@ test("키보드 포커스 자리(CPU 4배 감속): 탭을 옮긴 그 자리에�
     expect((await getView(request, demo.token)).cases.filter((c) => c.status === "draft")).toHaveLength(2);
 
     // ① 맨 위 다음 행동 "열기" → 확인 창 "열기": 연 사례의 답 양식이 펼쳐져 탭 머리 "답하기"가 숨으므로(연 버튼 자리가 없어짐) 답 칸으로 간다.
-    await press(page, page.getByRole("button", { name: "열기", exact: true }).first(), "맨 위 열기");
+    await press(page, page.getByRole("button", { name: "사례 열기", exact: true }), "맨 위 사례 열기");
     await press(page, openDialog(page).getByRole("button", { name: "열기", exact: true }), "열기 확인(맨 위)");
     await expect(openDialog(page)).toHaveCount(0);
     await expectFocusSettled(page, page.locator("form[aria-label='내 답 내기'] textarea[id$='-answer']"), "확인 창으로 연 뒤 답 칸");

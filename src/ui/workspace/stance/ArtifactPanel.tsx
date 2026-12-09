@@ -155,7 +155,7 @@ function PasteForm({ send, compact, primary, extra }: Pick<TabProps, "send"> & {
         <Button type="submit" variant={primary ? "primary" : "secondary"} loading={action.pending}>올리기</Button>
         {extra}
       </div>
-      <p className={styles.help}>텍스트 파일당 2MB. 폴더·ZIP은 빌드 폴더·잠금·바이너리·중복·.env 같은 비밀 파일을 자동으로 뺍니다. 내용 속 키는 못 찾으니 지우고 올리세요.</p>
+      <p className={styles.help}>텍스트 파일당 2MB. 폴더·ZIP은 빌드 폴더·잠금·바이너리·중복 파일과 비밀 값이 든 설정 파일을 자동으로 뺍니다. 본문 속 키는 찾지 못하니 지우고 올리세요.</p>
     </form>
   );
 }

@@ -166,6 +166,15 @@ for (const stage of STAGES) {
         const revealed = STAGES.indexOf(stage) >= STAGES.indexOf("revealed");
         // 공개 뒤: 목록 머리 "사례 n개 · 모두 공개됨". 열린 단계: "사례 n개 · 모두 잠김". 그 전: 사례가 없는 안건의 "사례 없음".
         await expect(page.getByText(revealed ? /^사례 \d+개 · 모두 공개됨$/ : stage === "cases-open" ? /^사례 \d+개 · 모두 잠김$/ : /사례 없음/).first()).toBeVisible();
+        if (stage === "revealed") {
+          // 공개됐고 갈린 지점을 찾기 전: 여는 사람·참석자 모두 공개된 사례 행이 펼쳐져 역할별 답이 보인다(E4 4차, 일반 회의 비평 3번 공개 순간).
+          // 참석자의 탭 머리는 "지금 할 일이 없습니다" 대신 공개 사실.
+          const toggles = page.getByRole("button", { name: /^사례 \d+\. / });
+          await expect(toggles.first()).toBeVisible();
+          for (const t of await toggles.all()) await expect(t, "공개된 사례 행은 펼쳐져 있다").toHaveAttribute("aria-expanded", "true");
+          await expect(page.getByRole("list", { name: "역할별 답" }).first()).toBeVisible();
+          if (who !== organizer) await expect(page.locator("#cases-lead").getByRole("heading", { level: 2 })).toHaveText(/^사례 \d+개의 답이 열렸습니다$/);
+        }
       }
 
       for (const width of WIDTHS) {

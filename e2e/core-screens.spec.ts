@@ -60,6 +60,13 @@ test("공개 전 현황과 잠긴 사례: 수·이름만 있고 답 내용은 DO
   await expect(caseList(page).getByRole("listitem").filter({ hasText: question })).toContainText("제출 2/4");
   const infraHtml = await page.content();
   for (const m of marks) expect(infraHtml, "공개 전 참석자 화면에 남의 답 내용이 없다").not.toContain(m);
+  // 답할 사례가 둘이면 첫 사례만 펼친다. 접힌 둘째 행에도 "답할 사례"가 보이고 행 버튼 이름에 든다(#47 검토 낮음 1).
+  const toAnswer = page.getByRole("button", { name: /^사례 \d+\. 답할 사례\. / });
+  await expect(toAnswer).toHaveCount(2);
+  await expect(toAnswer.first()).toHaveAttribute("aria-expanded", "true");
+  await expect(toAnswer.last()).toHaveAttribute("aria-expanded", "false");
+  const secondRow = toAnswer.last().locator("xpath=ancestor::li[@id][1]");
+  await expect(secondRow.getByText("답할 사례", { exact: true }), "접힌 행의 '답할 사례' 표시(보이는 글자)").toBeVisible();
 
   // 답을 다 낸 참석자(디자인)는 기다린다: 사례 탭 머리 설명에 공개 조건 한 문장(보이는 글자), 같은 "잠긴 사례 n개" 줄은 머리 한 번.
   // 참석자의 개요 공개 전 현황에도 공개 조건이 보인다(E4 4차 검토 M2·L6).
@@ -74,6 +81,35 @@ test("공개 전 현황과 잠긴 사례: 수·이름만 있고 답 내용은 DO
   await expect(page.getByText(/^잠긴 사례 \d+개 · 답을 기다리는 중$/), "같은 문장을 안건 줄에서 다시 쓰지 않는다").toHaveCount(1);
   await page.goto(design.link);
   await expect(page.getByRole("region", { name: "공개 전 현황" }).getByText(CONDITION, { exact: false }), "참석자 개요의 공개 조건").toBeVisible();
+
+  // 여는 사람도 답을 다 내면 머리는 기다림이다. 사례가 없는 안건 2의 사례 만들기는 머리 옆 보조 버튼으로 첫 화면(1440·390)에 남고,
+  // 안건 2 구역에는 상태 줄("사례 없음")만 두고 같은 버튼을 다시 두지 않는다(#47 검토 M2).
+  const pmView = await getView(request, pm.token);
+  for (const c of pmView.cases.filter((x) => x.status === "open" && x.answerTargets.includes(pm.id) && !x.myAnswer)) {
+    await cmd(request, pm.token, { type: "answer-case", caseId: c.id, stance: "answer", answer: `WAIT-ANSWER-${pm.roleLabel}`, reason: "기다림 확인", cardIds: [] });
+  }
+  const agenda2 = pmView.agenda[1].id;
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${pm.link}?tab=cases`);
+    const pmLead = page.locator("#cases-lead");
+    await expect(pmLead.getByRole("heading", { level: 2 })).toHaveText(/^잠긴 사례 \d+개 · 답을 기다리는 중$/);
+    await expect(pmLead.getByRole("button", { name: "안건 2 · AI로 사례 만들기", exact: true }), `${width}: 안건 2 사례 만들기가 첫 화면에`).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: /AI로 사례 만들기$/ }), `${width}: 같은 버튼을 안건 구역에 다시 두지 않는다`).toHaveCount(1);
+    await expect(page.locator(`[id="${agenda2}"]`).getByText("사례 없음", { exact: true }), `${width}: 안건 2 구역의 상태 줄`).toBeVisible();
+  }
+
+  // 내가 답할 사례가 남은 동안은 공개된 사례를 펼치지 않는다: 위의 공개 행이 답 칸을 밀어내지 않는다(#47 검토 M1).
+  await cmd(request, pm.token, { type: "reveal-case", caseId: target.id, force: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${infra.link}?tab=cases`);
+  await expect(page.locator("#cases-lead").getByRole("heading", { level: 2 })).toHaveText("답할 사례 1개");
+  const revealedToggle = page.locator(`[id="${target.id}"]`).locator("button[aria-expanded]").first();
+  await expect(revealedToggle, "답할 사례가 남았으면 공개된 사례는 접혀 있다").toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("list", { name: "역할별 답" })).toBeHidden();
+  const form = page.getByRole("form", { name: "내 답 내기" });
+  await expect(form).toHaveCount(1);
+  await expect(form, "남은 사례의 답 양식이 펼쳐져 있다").toBeVisible();
 });
 
 test("공개 뒤 갈린 지점: 근거로 인용된 답 칸에만 '갈림'이 붙는다", async ({ page, request }) => {

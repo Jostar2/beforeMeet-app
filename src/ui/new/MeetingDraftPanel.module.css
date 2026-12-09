@@ -4,7 +4,7 @@
 .manualStart { font-size: var(--text-meta); padding-inline: 0; color: var(--muted); text-decoration: underline; text-underline-offset: 4px; }
 .eyebrow { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--text-meta); font-weight: 600; }
 .stepMark { display: inline-grid; place-items: center; width: 26px; height: 26px; font-variant-numeric: tabular-nums; }
-/* 화면 제목(28)은 머리에 하나. 자료 패널 제목은 구역 제목 22(검토 상위 8) */
+/* 화면의 28/700은 머리 "새 회의" 하나(ui-rules 2절). 이 구역 제목은 섹션 크기 토큰(E4 4차, 일반 회의 비평 N1). */
 .header h2 { font-size: var(--text-section); line-height: var(--lh-section); letter-spacing: var(--tracking-title); }
 .note { color: var(--muted); font-size: var(--text-body); line-height: 1.65; overflow-wrap: anywhere; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 248px; gap: 32px; align-items: start; min-width: 0; }
