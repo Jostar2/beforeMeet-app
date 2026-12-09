@@ -252,7 +252,7 @@ export function DesignSystemScreen() {
         {ROLE_PEOPLE.map((p) => {
           const state: RoleCardState = p.before === "mine" ? "mine" : revealed ? (p.before === "pending" ? "pending" : "revealed") : p.before;
           return <RoleCard key={p.id} state={state} tone={roleTone(ROLE_PEOPLE, p.id)} initial={roleInitial(p.roleLabel, p.name)} roleLabel={p.roleLabel} name={p.name}
-            synthetic={"synthetic" in p ? p.synthetic : false} mark={revealed && p.id === "ds-pm" ? <Label tone="accent">갈림</Label> : undefined}
+            synthetic={"synthetic" in p ? p.synthetic : false} mark={revealed && p.id === "ds-pm" ? <Label tone="coral">갈림</Label> : undefined}
             footer={p.before === "mine" ? <>{ROLE_TEXT.locked}</> : undefined}>
             {/* 본보기: 내용은 보이는 상태(공개됨·내 것)에만 넘긴다. 잠김·아직 카드에는 넘기지 않는다(ui-rules 10절). */}
             {state === "revealed" || state === "mine" ? <p className={styles.roleAnswer}>{p.answer}</p> : null}

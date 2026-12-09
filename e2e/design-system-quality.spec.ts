@@ -248,7 +248,7 @@ test("복구 카드는 장식선 없이 경계를 유지하고 긴 알림의 복
     await openCatalog(page, width);
     await page.setViewportSize({ width, height: 600 });
     const card = page.locator("#ds-alert-card");
-    await card.scrollIntoViewIfNeeded();
+    await card.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
     await expectFitsViewport(card, `복구 안내 카드 ${width}px`);
     await expectFlatSurface(card, `복구 안내 카드 ${width}px`);
     await screenshot(page, `recovery-card-${width}-600`, info);
@@ -256,7 +256,7 @@ test("복구 카드는 장식선 없이 경계를 유지하고 긴 알림의 복
     const close = page.getByRole("button", { name: "알림 닫기", exact: true });
     const notice = close.locator("..");
     const action = notice.getByRole("button", { name: "복구 행동 예시", exact: true });
-    await notice.scrollIntoViewIfNeeded();
+    await notice.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
     await expectFitsViewport(notice, `복구·닫기 알림 ${width}px`);
     await expect(action).toBeInViewport({ ratio: 1 });
     await expect(close).toBeInViewport({ ratio: 1 });

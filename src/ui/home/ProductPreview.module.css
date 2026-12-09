@@ -10,7 +10,7 @@
 .segTrack::-webkit-scrollbar { display: none; }
 .segTab {
   flex: 0 0 auto; min-height: 36px; padding: 0 16px; border: 0; border-radius: var(--radius-pill);
-  background: transparent; color: var(--muted); font-size: var(--text-sub); line-height: var(--lh-sub);
+  background: transparent; color: var(--ink); font-size: var(--text-sub); line-height: var(--lh-sub);
   font-weight: var(--weight-regular); white-space: nowrap;
   transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
 }
