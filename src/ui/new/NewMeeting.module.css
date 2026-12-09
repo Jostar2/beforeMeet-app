@@ -5,7 +5,7 @@
 .mainFields { display: grid; gap: 20px; min-width: 0; }
 .note { color: var(--muted); font-size: var(--text-sm); line-height: 1.65; }
 .req { color: var(--danger-text); }
-.section { padding: 28px; gap: 24px; background: var(--surface); border: 0; --nested-bg: var(--sunken); border-radius: var(--radius-panel); }
+.section { padding: 28px; gap: 24px; background: var(--card); border: 0; --nested-bg: var(--surface); --field-bg: var(--surface); border-radius: var(--radius-panel); }
 .section > div:first-child { padding-bottom: 20px; border-bottom: 1px solid var(--line-subtle); }
 .section > div:first-child p { margin-top: 8px; }
 .sectionTitle { display: flex; align-items: center; letter-spacing: var(--tracking-title); flex-wrap: wrap; gap: 8px 12px; font-size: var(--text-lg); line-height: 1.5; }
@@ -29,12 +29,12 @@
 .rowHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
 .rowLabel { color: var(--ink); font-size: var(--text-sm); line-height: 1.5; font-weight: 600; }
 .adder { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.submit { display: grid; gap: 16px; padding: 24px; background: var(--surface); border: 0; --nested-bg: var(--sunken); border-radius: var(--radius-panel); }
+.submit { display: grid; gap: 16px; padding: 24px; background: var(--card); border: 0; --nested-bg: var(--surface); --field-bg: var(--surface); border-radius: var(--radius-panel); }
 .submitRow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .submitRow > button { min-height: 48px; padding-inline: 24px; }
 .submitRow > span { flex: 1 1 220px; }
 
-.summary { overflow: hidden; min-width: 0; background: var(--surface); border: 0; --nested-bg: var(--sunken); border-radius: var(--radius-panel); }
+.summary { overflow: hidden; min-width: 0; background: var(--card); border: 0; --nested-bg: var(--surface); --field-bg: var(--surface); border-radius: var(--radius-panel); }
 /* 요약 머리: 먹색 면 대신 옅은 면 + 먹색 글자(검토 상위 8) */
 .summaryTop { padding: 28px 24px; background: var(--sunken); color: var(--ink); }
 .summaryEyebrow { margin-bottom: 16px; color: var(--muted); font-size: var(--text-sm); }

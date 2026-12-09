@@ -7,8 +7,8 @@
    CSS가 실리는 순서와 상관없이 늘 이긴다(작성자 스타일이라 브라우저 기본 popover 스타일보다는 앞선다). */
 :where(.layer) {
   padding: 6px;
-  color: var(--ink); background: var(--surface); border: 1px solid var(--line);
-  border-radius: var(--radius-layer); box-shadow: var(--shadow-layer);
+  color: var(--ink); background: var(--surface); border: 0;
+  border-radius: 12px; box-shadow: var(--shadow-layer);
 }
 .layer:popover-open, .layer[data-fallback-open="true"] { display: block; }
 .layer::backdrop { background: transparent; }

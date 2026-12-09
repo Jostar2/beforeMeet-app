@@ -107,7 +107,7 @@ export function DesignSystemScreen() {
         <div className={styles.swatchText}><strong>{color.name}</strong><span>{color.role}</span><code>{color.token}</code></div>
       </div>)}</div>
       <Card className={styles.typeSheet}>
-        <div className={styles.specimenHead}><h3>SUIT Variable</h3><span>Regular 400 · Semibold 600 · Bold 700(제목·핵심 수치)</span></div>
+        <div className={styles.specimenHead}><h3>시스템 글꼴 · Pretendard</h3><span>Regular 400 · Semibold 600 · Bold 700(제목·핵심 수치)</span></div>
         <div className={styles.typeRows}>{TYPE.map(type => <div className={styles.typeRow} key={type.size}>
           <div className={styles.typeMeta}><strong>{type.size}</strong><span>{type.name}</span></div>
           <p style={{ "--sample-size": `${type.size}px` } as CSSProperties} className={type.size >= 20 ? styles.typeHeading : styles.typeBody}>{type.sample}</p>
@@ -171,7 +171,7 @@ export function DesignSystemScreen() {
         </div>
         <Card className={styles.specimen}>
           <h3>문서 속성 예시</h3>
-          <PropertyPanel label="디자인 시스템 속성 예시"><PropertyField name="화면">컴포넌트 미리보기</PropertyField><PropertyField name="서체">SUIT Variable</PropertyField><PropertyField name="기본 조작 높이">48px</PropertyField></PropertyPanel>
+          <PropertyPanel label="디자인 시스템 속성 예시"><PropertyField name="화면">컴포넌트 미리보기</PropertyField><PropertyField name="서체">시스템 글꼴 · Pretendard</PropertyField><PropertyField name="기본 조작 높이">48px</PropertyField></PropertyPanel>
           <Collapsible title="접기와 펼치기 예시" summary="보조 정보">
             <p className={styles.bodyText}>지금 필요하지 않은 내용은 접고, 필요할 때 같은 자리에서 확인합니다.</p>
             <Meta items={["메타 정보 예시", "출처와 상태"]} />

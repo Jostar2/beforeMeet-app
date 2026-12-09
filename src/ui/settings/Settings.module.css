@@ -9,7 +9,7 @@
 .sectionNav { display: flex; flex-wrap: wrap; gap: 8px; }
 .sectionNav a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 0; border-radius: var(--radius-control); color: var(--ink); text-decoration: none; font-size: var(--text-body); background: var(--sunken); }
 .sectionNav a:hover { background: var(--surface-hover); border-color: var(--line-hover); }
-.settingSection { min-width: 0; padding: 28px; background: var(--surface); border: 0; --nested-bg: var(--sunken); border-radius: var(--radius-panel); scroll-margin-top: 120px; }
+.settingSection { min-width: 0; padding: 28px; background: var(--card); border: 0; --nested-bg: var(--surface); --field-bg: var(--surface); border-radius: var(--radius-panel); scroll-margin-top: 120px; }
 .settingSection > div:first-child h2 { font-size: var(--text-section); line-height: 1.4; letter-spacing: var(--tracking-title); }
 .code { padding: 2px 5px; border-radius: 4px; background: var(--surface-soft); overflow-wrap: anywhere; }
 .panel { border-top: 1px solid var(--line-subtle); padding-top: 8px; }

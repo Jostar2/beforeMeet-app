@@ -68,7 +68,7 @@
 .keys { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); }
 /* 단축키 줄은 키보드가 있는 기기에서만(손가락 기기에서는 누를 키가 없다, 검토 상위 4) */
 @media (pointer: coarse) { .keys { display: none; } }
-.inbox { display: grid; margin: 0; padding: 0; list-style: none; min-width: 0; background: var(--surface); border: 0; --nested-bg: var(--sunken); border-radius: var(--radius-panel); overflow: hidden; }
+.inbox { display: grid; margin: 0; padding: 0; list-style: none; min-width: 0; background: var(--card); border: 0; --nested-bg: var(--surface); --field-bg: var(--surface); border-radius: var(--radius-panel); overflow: hidden; }
 .inboxItem { min-width: 0; }
 .inboxItem + .inboxItem { border-top: 1px solid var(--line-subtle); }
 .cand {
@@ -155,7 +155,7 @@
 .privacyNote svg { flex: none; margin-top: 3px; color: var(--muted); }
 .privacyNote p { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 .responseList { display: grid; gap: 12px; }
-.responseCard { display: grid; gap: 16px; min-width: 0; padding: 20px; background: var(--surface); border: 0; --nested-bg: var(--sunken); border-radius: var(--radius-panel); }
+.responseCard { display: grid; gap: 16px; min-width: 0; padding: 20px; background: var(--card); border: 0; --nested-bg: var(--surface); --field-bg: var(--surface); border-radius: var(--radius-panel); }
 .responseCard:has(.responseToggle[aria-expanded="true"]) { border-color: var(--line-hover); }
 .responseCard:focus-visible { outline: var(--focus); outline-offset: 4px; }
 .responseHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; min-width: 0; }

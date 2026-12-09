@@ -1,11 +1,11 @@
-/* One continuous perimeter for every dialog. Risk is communicated by copy and the confirm action. */
+/* 대화상자(E4 6차, iOS 시트): 흰 면 반경 18, 테두리 없음, 옅은 그림자. 위험은 문구와 확인 버튼이 말한다. 버튼은 알약(Button). */
 .dialog {
   width: min(480px, calc(100% - 24px)); max-width: calc(100% - 24px); max-height: calc(100dvh - 32px);
   margin: auto; padding: 0; overflow: hidden;
-  color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-dialog);
+  color: var(--ink); background: var(--surface); border: 0; border-radius: var(--radius-panel); box-shadow: var(--shadow-dialog);
 }
 .dialog[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
-.dialog::backdrop { background: rgb(31 35 40 / 38%); backdrop-filter: blur(3px); }
+.dialog::backdrop { background: rgb(0 0 0 / 32%); }
 .body { display: grid; align-content: start; gap: var(--space-3); min-width: 0; min-height: 0; padding: var(--space-5); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .body > * { min-width: 0; }
 .body h2 { letter-spacing: var(--tracking-title); }

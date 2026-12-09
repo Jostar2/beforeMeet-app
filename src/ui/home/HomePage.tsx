@@ -2,9 +2,10 @@
 // "/" 내 회의. 명세: docs/spec/screens.md "/ 내 회의". 서버에 회의 목록 API가 없어 이 브라우저에 저장된 링크로 그린다.
 // 처음 방문하면(또는 저장된 것이 체험 회의뿐이면) 소개 면과 시작 행동을, 실제 회의가 저장돼 있으면 현재 상태와 다음 행동을 먼저 보여 준다.
 // 서버가 혼자 체험을 켰으면 소개 면의 주 행동은 "혼자 체험해 보기"(이 브라우저에 하던 체험이 있으면 "이어서 하기")다.
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarDays, CheckCheck, FileText, Link2, MessageSquare, Plus, ShieldCheck, Upload, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Link2, LockKeyhole, Plus, ShieldCheck, Upload, Users } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from "react";
 import type { MeetingView } from "@/domain/view-types";
 import { errorMessage, getView, importMeetingJson, isApiError } from "../api";
@@ -120,7 +121,8 @@ export function HomePage() {
         ) : null}
         {demoOnly ? <Workflow /> : null}
         <OpenByLink folded={links.length > 0} />
-        <p className={styles.aiLawNotice}>생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>
+        {/* 비공개 안내 한 줄(E4 6차: 사이드바에서 옮김). AI 안내는 화면 맨 아래 한 줄(AppShell 바닥)이 늘 말한다. */}
+        <p className={styles.privacyNote}><LockKeyhole size={14} aria-hidden="true" />공유는 내 손으로. 내 자료는 비공개로 보관해요.</p>
         {/* 관리자 여부는 설정 응답 뒤에 알아, 백업 복원은 맨 끝에 붙인다(먼저 그린 안내 줄을 밀지 않게). */}
         {admin ? <RestoreMeetingJson /> : null}
       </div>
@@ -192,9 +194,10 @@ function Workflow() {
         <h2 id="workflow-heading">좋은 결정을 위한 세 단계</h2>
       </div>
       <ol className={styles.steps}>
-        <li><div className={styles.stepTop}><FileText size={20} aria-hidden="true" /><span>01</span></div><h3>자료에서 맥락을 찾고</h3><p>자료를 넣어 안건 초안을 만들고,<br />{" "}공유할 내 입장을 직접 확인합니다.</p><span className={styles.stepLabel}>준비</span></li>
-        <li><div className={styles.stepTop}><MessageSquare size={20} aria-hidden="true" /><span>02</span></div><h3>서로의 생각을 비교하고</h3><p>같은 생각과 갈린 지점을 모아,<br />{" "}회의에서 정할 일을 분명히 합니다.</p><span className={styles.stepLabel}>비교</span></li>
-        <li><div className={styles.stepTop}><CheckCheck size={20} aria-hidden="true" /><span>03</span></div><h3>결정의 이유를 남깁니다</h3><p>함께 내린 결정과 이유가<br />{" "}다음 작업의 기준으로 이어집니다.</p><span className={styles.stepLabel}>결정</span></li>
+        {/* 3D 아이콘은 장식(alt=""). 파일이 없어도 자리(96)만 비고 글은 그대로 읽힌다. */}
+        <li><div className={styles.stepTop}><Image src="/images/3d/lock_closed.webp" alt="" width={96} height={96} unoptimized /><span>01</span></div><h3>자료에서 맥락을 찾고</h3><p>자료를 넣어 안건 초안을 만들고,<br />{" "}공유할 내 입장을 직접 확인합니다.</p><span className={styles.stepLabel}>준비</span></li>
+        <li><div className={styles.stepTop}><Image src="/images/3d/not_equal.webp" alt="" width={96} height={96} unoptimized /><span>02</span></div><h3>서로의 생각을 비교하고</h3><p>같은 생각과 갈린 지점을 모아,<br />{" "}회의에서 정할 일을 분명히 합니다.</p><span className={styles.stepLabel}>비교</span></li>
+        <li><div className={styles.stepTop}><Image src="/images/3d/stamp.webp" alt="" width={96} height={96} unoptimized /><span>03</span></div><h3>결정의 이유를 남깁니다</h3><p>함께 내린 결정과 이유가<br />{" "}다음 작업의 기준으로 이어집니다.</p><span className={styles.stepLabel}>결정</span></li>
       </ol>
     </section>
   );

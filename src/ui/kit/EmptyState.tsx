@@ -1,7 +1,7 @@
 // 쓰임새: 영역이 비었을 때 한 문장 + 행동 하나. 상자·점선 없이(ui-rules 1절, 11절 상태 4종의 "빈 상태").
 // 첫 사용·검색 결과 없음·아직 오지 않은 단계를 구분해 문장을 고르고, 다음 행동이 있으면 action에 하나만 둔다.
 import type { ReactNode } from "react";
-import { Inbox } from "lucide-react";
+import Image from "next/image";
 import styles from "./EmptyState.module.css";
 
 export interface EmptyStateProps {
@@ -18,9 +18,10 @@ export interface EmptyStateProps {
   id?: string;
 }
 
-/** 빈 상태: 다음에 할 일 한 문장 + 선택적 동작. 상자 없이 회색 글자와 선형 아이콘 하나. */
+/** 빈 상태: 다음에 할 일 한 문장 + 선택적 동작. 상자 없이 회색 글자와 아이콘 하나(기본은 3D 문서). */
 export function EmptyState({ message, title, titleLevel, action, icon, id }: EmptyStateProps) {
-  const mark = icon === undefined ? <Inbox size={20} /> : icon;
+  // 기본 표시는 3D 문서 아이콘(장식, E4 6차). 파일이 없어도 자리만 비고 문장은 그대로 읽힌다.
+  const mark = icon === undefined ? <Image src="/images/3d/document.webp" alt="" width={56} height={56} unoptimized className={styles.art} /> : icon;
   const T = titleLevel ? (`h${titleLevel}` as const) : "p";
   return (
     <div className={styles.empty} id={id}>

@@ -1,7 +1,7 @@
 "use client";
-// 작업공간 머리(한 줄): 경로·회의 제목(20/700, 문서 제목 역할)·주 상태 1개 | AI 기본법 안내 | "회의 정보" 펼침 | ⋯.
+// 작업공간 머리(한 줄, E4 6차): 경로·회의 제목(21/600, 문서 제목 역할)·주 상태 1개 | "회의 정보" 펼침 | ⋯.
 // 메타(나 · 여는 사람 · 일시 · 갱신)와 목적은 모든 폭에서 "회의 정보"를 누르면 펼친다. 목적이 없으면 coral "목적 미정"은 늘 보인다.
-// AI 기본법 안내는 접지 않는다(넓으면 제목 줄 오른쪽, 좁으면 제목 줄 아래 한 줄). 그 아래 탭 한 줄을 Workspace가 그린다(단계 줄 없음: 회의 단계는 주 상태 하나).
+// AI 기본법 안내는 머리에서 빼 화면 맨 아래 한 줄(AppShell 바닥)에 둔다. 그 아래 조각 선택 탭을 Workspace가 그린다(회의 단계는 주 상태 하나).
 // 명세: docs/spec/screens.md "/p/[token]", 규칙: docs/spec/ui-rules.md 5·7·8·11절.
 // 지금 새로 고침, 회의 편집(여는 사람), 내 링크 새로 받기(참석자)는 제목 줄 오른쪽 ⋯ 메뉴("회의 동작") 하나에 둔다.
 import Link from "next/link";
@@ -109,8 +109,6 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
             {/* 목적은 "회의 정보" 안(전문). 없으면 접지 않고 여기 늘 보인다. */}
             {goal ? null : <p className={styles.noGoal}>목적 미정</p>}
           </div>
-          {/* AI 기본법 안내는 어느 폭에서도 첫 화면에 보인다(넓으면 이 줄 오른쪽, 좁으면 제목 줄 아래) */}
-          <p className={styles.aiLaw}>{FRAME_TEXT.aiLaw}</p>
           {/* "회의 정보"는 경로의 다음 칸이 아니라 펼침이라 경로 줄에서 떼어 ⋯ 왼쪽에 둔다(아래 화살표, 경로의 › 와 다른 글리프) */}
           <button type="button" className={styles.detailsToggle} aria-expanded={detailsOpen} aria-controls={detailsId} onClick={() => setDetailsOpen((v) => !v)}>
             {FRAME_TEXT.headDetails}<ChevronDown size={14} className={styles.detailsChevron} aria-hidden="true" />

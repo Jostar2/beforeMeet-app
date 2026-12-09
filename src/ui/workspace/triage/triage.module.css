@@ -91,7 +91,7 @@
 .count { color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-regular); }
 
 /* 다른 모양 상세(바꿔 말하기 거절 신호, 직접 추가): 카드와 같은 테두리 면 */
-.plain { display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-5); border: 0; --nested-bg: var(--sunken); border-radius: var(--radius-panel); background: var(--surface); }
+.plain { display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-5); border: 0; --nested-bg: var(--surface); --field-bg: var(--surface); border-radius: var(--radius-panel); background: var(--card); }
 @container (max-width: 480px) {
   .plain { padding: var(--space-4); }
 }

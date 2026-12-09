@@ -1,10 +1,12 @@
 /* 빈 상태: 상자·점선·면 없이 선형 아이콘 + 문장 + 다음 행동 하나(ui-rules 11절). */
 .empty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); min-width: 0; padding: var(--space-5) 0; }
-.icon { display: inline-flex; align-self: flex-start; align-items: center; justify-content: center; flex: 0 0 24px; height: 24px; color: var(--muted); }
+.icon { display: inline-flex; align-self: flex-start; align-items: center; justify-content: center; flex: 0 0 auto; min-width: 24px; min-height: 24px; color: var(--muted); }
+/* 3D 아이콘(기본): 56 */
+.art { width: 56px; height: 56px; object-fit: contain; }
 .text { display: grid; gap: 2px; flex: 1 1 240px; min-width: 0; max-width: 68ch; }
 .title { color: var(--ink); font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 /* 제목 요소로 둘 때도 16/600 본문 자간(전역 h2의 제목 자간을 쓰지 않는다) */
 h2.title, h3.title { letter-spacing: 0; }
 .message { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
-@media (max-width: 420px) { .action { flex: 1 1 100%; padding-left: 40px; } }
+@media (max-width: 420px) { .action { flex: 1 1 100%; padding-left: 0; } }

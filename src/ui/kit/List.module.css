@@ -1,24 +1,25 @@
-/* 테두리 없는 흰 면 + 행 사이 머리카락 선(E4 5차). 행 최소 64: 위아래 16 + 제목 16/24 + 보조 13/20. */
+/* 묶음 목록(E4 6차, iOS): 흰 바탕 위 #f5f5f7 면 반경 12 + 행 사이 왼쪽 들여쓴 머리카락 선. */
 .list {
-  --nested-bg: var(--sunken);
+  --nested-bg: var(--surface); --field-bg: var(--surface);
   position: relative; display: grid; min-width: 0; margin: 0; padding: 0; list-style: none;
-  background: var(--surface); border: 0; border-radius: var(--radius-lg); overflow: clip;
+  background: var(--card); border: 0; border-radius: var(--radius-control); overflow: clip;
 }
 /* overflow: clip(hidden이 아니라): 모서리는 자르되 스크롤 상자가 되지 않아, 행 안의 아래 고정 주 버튼(sticky)이 화면 기준으로 붙는다. */
 .rows { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .head {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 40px;
-  padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line-subtle); background: var(--surface);
+  padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line-subtle); background: var(--card);
   font-size: var(--text-body); font-weight: var(--weight-strong);
 }
 .row {
   position: relative; display: flex; align-items: center; gap: var(--space-3); min-width: 0; min-height: 64px;
   padding: var(--space-4) var(--space-5);
 }
-.row + .row { border-top: 1px solid var(--line-subtle); }
-.interactive:hover, .interactive:focus-within { background: var(--surface-hover); }
-/* 고른 행은 회색 면(E4 5차: 선택 표시는 먹색·회색) */
-.selected, .selected:hover, .selected:focus-within { background: var(--sunken); }
+/* 행 사이 머리카락 선은 왼쪽을 들여 쓴다(iOS 묶음 목록) */
+.row + .row::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--line); }
+.interactive:hover, .interactive:focus-within { background: var(--card-hover); }
+/* 고른 행은 한 단계 진한 회색 면(선택 표시는 먹색·회색) */
+.selected, .selected:hover, .selected:focus-within { background: var(--card-selected); }
 .leading { display: inline-flex; align-items: center; flex: 0 0 auto; color: var(--muted); }
 .main { display: grid; flex: 1 1 auto; min-width: 0; }
 .title {

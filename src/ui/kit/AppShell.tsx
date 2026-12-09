@@ -1,5 +1,5 @@
 "use client";
-// Shared workspace navigation, with a compact mobile header.
+// 공통 틀(E4 6차): 맨 위 줄(로고 + 내 회의·판례집·설정) + 가운데 본문 + 맨 아래 AI 안내 한 줄. 사이드바 없음.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, Inbox, Settings, ArrowUpRight, LockKeyhole } from "lucide-react";
@@ -8,6 +8,7 @@ import { BrandSymbol } from "../brand/BrandSymbol";
 import { BrandWordmark } from "../brand/BrandWordmark";
 import { useServerSettings, useTestMode } from "../store";
 import { TestModeBanner } from "./TestModeBanner";
+import { FRAME_TEXT } from "../labels";
 import styles from "./AppShell.module.css";
 
 export interface AppShellProps {
@@ -117,6 +118,8 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
         </main>
         {aside ? <aside className={styles.aside} aria-label={asideLabel}>{aside}</aside> : null}
       </div>
+      {/* AI 기본법 제31조 안내: 모든 화면 맨 아래 한 줄(E4 6차. 머리에서 옮김, 서버 렌더에도 있다) */}
+      <footer className={styles.footer}><p>{FRAME_TEXT.aiLaw}.</p></footer>
     </div>
   );
 }

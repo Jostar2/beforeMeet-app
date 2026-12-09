@@ -1,10 +1,11 @@
 .button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: var(--control-h); min-width: 0; max-width: 100%; padding: 12px 20px; border: 1px solid transparent; border-radius: var(--radius-control, 14px);
-  font-size: var(--text-body); font-weight: var(--weight-strong); line-height: 22px; text-decoration: none; white-space: normal; text-align: center; word-break: keep-all; overflow-wrap: anywhere;
+  /* 알약꼴(E4 6차, 애플): 반경 980, 높이 44, 17/500 */
+  min-height: var(--control-h); min-width: 0; max-width: 100%; padding: 11px 21px; border: 1px solid transparent; border-radius: var(--radius-pill, 980px);
+  font-size: var(--text-body); font-weight: 500; line-height: 22px; text-decoration: none; white-space: normal; text-align: center; word-break: keep-all; overflow-wrap: anywhere;
   transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out), border-color var(--duration-hover) var(--ease-out);
 }
-.small { min-height: var(--control-h-sm); padding: 6px 12px; border-radius: 10px; font-size: var(--text-meta); line-height: var(--lh-meta); gap: 6px; }
+.small { min-height: var(--control-h-sm); padding: 7px 16px; border-radius: var(--radius-pill, 980px); font-size: var(--text-sub); line-height: var(--lh-sub); gap: 6px; }
 /* 손가락으로 누르는 기기에서는 작은 조작도 누름 높이 44(E4 5차 접근성) */
 @media (pointer: coarse) { .small { min-height: 44px; } }
 .block { width: 100%; }

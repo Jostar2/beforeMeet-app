@@ -1,4 +1,4 @@
-/* 탭 머리: 상자 없이 큰 문장(28/34·700) → 한 줄 설명 → 오른쪽(좁으면 아래) 다음 행동 하나. */
+/* 탭 머리(E4 6차, 애플): 상자 없이 화면 제목(32/38·700, 390 28/34) → 받침 한 줄(17, 보조색) → 오른쪽(좁으면 아래) 주 행동 하나. */
 .lead { display: grid; gap: var(--space-3); min-width: 0; }
 .main { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3) var(--space-5); min-width: 0; }
 .text { display: grid; gap: 2px; flex: 1 1 420px; min-width: 0; max-width: var(--doc-w); }

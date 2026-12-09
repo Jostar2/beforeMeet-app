@@ -1,10 +1,11 @@
-/* 첫 방문 홈의 제품 미리보기. 소개 면(.welcome) 오른쪽의 들어간 바탕(모서리 없음) 위에 공개 전 흰 카드 한 장과 공개 뒤 역할 카드 줄(흰 면, 테두리·그림자 없음). */
-/* 안쪽 여백 24·묶음 사이 8(E4 4차, 32·12에서 줄임): 공개 전 카드에 질문 한 줄이 늘어도 1440×900 첫 방문에서 초대 링크 카드까지,
-   1280×720에서 세 단계 설명까지 첫 화면에 든다. 소개 면과는 면 색으로만 나눈다(세로 선 없음, E4 5차). */
-.preview { display: grid; align-content: center; gap: var(--space-2); min-width: 0; margin: 0; padding: var(--space-5); background: var(--sunken); --nested-bg: var(--surface); }
+/* 첫 방문 홈의 제품 미리보기(E4 6차): 큰 면(#f5f5f7, 반경 28) 하나. 넓으면 [공개 전 카드 | 공개 뒤 역할 카드 줄] 두 칸, 좁으면 한 열.
+   면 안의 카드는 흰 면(테두리·그림자 없음). */
+.preview { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; margin: 0; padding: 40px; background: var(--card); border-radius: var(--radius-hero); --nested-bg: var(--surface); --field-bg: var(--surface); }
+.preview > .caption { grid-column: 1 / -1; }
+@media (min-width: 900px) { .preview { grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); column-gap: 32px; align-items: start; } }
 .caption { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .caption strong { color: var(--ink); font-weight: var(--weight-strong); }
-.card { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-4); background: var(--surface); border: 0; --nested-bg: var(--sunken); border-radius: var(--radius-control); }
+.card { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-5); background: var(--surface); border: 0; --nested-bg: var(--card); border-radius: var(--radius-panel); }
 /* 공개 뒤: 상자 없이(카드 줄이 상자 깊이를 쓴다) */
 .reveal { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-1); }
 .kicker { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
@@ -24,7 +25,7 @@
 /* 카드 안쪽 여백은 역할 카드 기본(16), 칸 사이는 좁은 칸이라 8. 두 클래스를 겹쳐 특정도로 이긴다(CSS가 실리는 순서에 기대지 않는다). */
 .previewCard.previewCard { gap: var(--space-2); padding: var(--space-4); }
 @media (max-width: 700px) {
-  .preview { padding: var(--space-5); }
+  .preview { padding: var(--space-5); border-radius: var(--radius-panel); }
 }
 @media (max-width: 560px) {
   .preview { padding: var(--space-4); }
