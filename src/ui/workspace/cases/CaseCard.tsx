@@ -293,14 +293,18 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
           ) : (
             // 초안(여는 사람이 열기 전에 읽고 고치는 것)은 상황·판별 이유를 한 덩어리로 펼쳐 둔다. 열린·공개된 사례는 상황이 위에 있고
             // 판별 이유만 접힘 한 줄(E4 6차 덜어내기).
-            c.status === "draft" ? <CaseFacts c={c} /> : (<>
-              {c.status === "revealed" || !(isTarget && !c.myAnswer) ? <dl className={[styles.facts, styles.factsAfter].join(" ")}><div className={styles.fact}><dt>상황</dt><dd data-case-scenario="">{c.scenario}</dd></div></dl> : null}
-              {c.rationale ? (
-              <Collapsible className={c.status === "revealed" || !(isTarget && !c.myAnswer) ? undefined : styles.factsAfter} title={CASE_CARD_TEXT.factsFold}>
-                <dl className={styles.facts}><div className={styles.fact}><dt className="sr-only">판별 이유</dt><dd className={styles.rationale}>{c.rationale}</dd></div></dl>
-              </Collapsible>
-              ) : null}
-            </>)
+            // 구분선(factsAfter)은 늘 같은 바깥 묶음에 둔다: 공개 순간(잠김 → 공개) 클래스가 바뀌면 여백 전환(움직임 줄이기에서도 .01ms)이
+            // 공개 순간 자리 보정 다음 프레임에 문서 높이를 바꿔 카드 줄이 12px 밀렸다(1440×1300 체험 e2e 흔들림의 원인).
+            c.status === "draft" ? <CaseFacts c={c} /> : (c.status === "revealed" || !(isTarget && !c.myAnswer) || c.rationale) ? (
+              <div className={[styles.facts, styles.factsAfter].join(" ")}>
+                {c.status === "revealed" || !(isTarget && !c.myAnswer) ? <dl className={styles.facts}><div className={styles.fact}><dt>상황</dt><dd data-case-scenario="">{c.scenario}</dd></div></dl> : null}
+                {c.rationale ? (
+                  <Collapsible title={CASE_CARD_TEXT.factsFold}>
+                    <dl className={styles.facts}><div className={styles.fact}><dt className="sr-only">판별 이유</dt><dd className={styles.rationale}>{c.rationale}</dd></div></dl>
+                  </Collapsible>
+                ) : null}
+              </div>
+            ) : null
           )}
           {!c.discriminating && org && c.status === "draft" ? <p className={styles.muted}>판별력 낮음: 역할마다 답이 비슷하게 나올 수 있습니다. 상황을 더 구체적으로 고치거나 지우세요.</p> : null}
 
