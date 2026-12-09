@@ -8,6 +8,7 @@
 .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .neutral { color: var(--muted); background: var(--sunken); }
 .accent { color: var(--accent-text); background: var(--accent-wash); }
+.coral { color: var(--coral-text); background: var(--coral-wash); }
 .success { color: var(--success-text); background: var(--success-wash); }
 .attention { color: var(--attention-text); background: var(--attention-wash); }
 .danger { color: var(--danger-text); background: var(--danger-wash); }

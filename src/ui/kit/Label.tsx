@@ -5,7 +5,7 @@ import { TooltipText } from "./Tooltip";
 import styles from "./Label.module.css";
 
 /** human = "사람의 행동이 필요함"(coral). 나머지 상태는 neutral로 둔다. 한 화면의 상태색은 2종까지. */
-export type LabelTone = "neutral" | "accent" | "success" | "attention" | "danger" | "human";
+export type LabelTone = "neutral" | "accent" | "coral" | "success" | "attention" | "danger" | "human";
 
 export interface LabelProps {
   tone?: LabelTone;
