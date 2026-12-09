@@ -9,7 +9,8 @@ import { AiStageError, callValidated } from "@/ai/stages/shared";
 import { cutQuote } from "@/ai/stages/extract";
 import { createDefaultTransport, type AiTransport, type AiUsage } from "@/ai/transport";
 import { AiFailedError, describeAiFailure, failureLogTag, isRetryable } from "@/ai/failure";
-import { assertServerCapacity } from "@/ai/jobs";
+import { activeSince, assertServerCapacity } from "@/ai/jobs";
+import { DEMO_MEETING_IDS_SQL } from "@/server/demo/marker";
 import type { Ctx } from "./context";
 import { transaction } from "./db";
 import { checkArtifact, splitLines } from "./limits";
@@ -91,14 +92,14 @@ export async function generateMeetingDraft(ctx: Ctx, input: MeetingDraftInput, a
     if (ctx.db.prepare("SELECT 1 FROM meetingDraftRuns WHERE id = ?").get(approval.requestId)) throw conflict("이미 처리한 초안 요청입니다. 전송 내용을 다시 확인한 뒤 새 요청으로 실행해 주세요.");
     const current = judgeUsage(getPlan(ctx.db), { runChars: p.runChars, meetingChars: 0, monthChars: monthChars(ctx.db, now) });
     if (current.blocked) throw new DomainError(current.blocked.code, current.blocked.message);
-    const active = ctx.db.prepare("SELECT inputHash FROM meetingDraftRuns WHERE status = 'running'").all() as { inputHash: string }[];
+    const active = ctx.db.prepare("SELECT inputHash FROM meetingDraftRuns WHERE status = 'running' AND startedAt > ?").all(activeSince(now)) as { inputHash: string }[];
     if (active.some((r) => r.inputHash === p.inputHash)) throw conflict("같은 자료의 초안을 만들고 있습니다. 잠시 기다려 주세요.");
     if (active.length >= 2) throw new DomainError("rate_limited", "동시에 만들 수 있는 회의 초안은 2개입니다. 실행이 끝난 뒤 다시 시도해 주세요.");
     assertServerCapacity(ctx, now);
     const since = new Date(Date.parse(now) - 60 * 60 * 1000).toISOString();
-    const count = (table: "aiRuns" | "meetingDraftRuns") => (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE startedAt > ?`).get(since) as { n: number }).n;
-    const drafts = count("meetingDraftRuns");
-    if (drafts >= 30 || drafts + count("aiRuns") >= 400) throw new DomainError("rate_limited", "이 서버의 시간당 AI 초안 실행 한도를 넘었습니다. 잠시 뒤 다시 시도해 주세요.");
+    const drafts = (ctx.db.prepare("SELECT COUNT(*) AS n FROM meetingDraftRuns WHERE startedAt > ?").get(since) as { n: number }).n;
+    const realRuns = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM aiRuns WHERE startedAt > ? AND meetingId NOT IN (${DEMO_MEETING_IDS_SQL})`).get(since) as { n: number }).n;
+    if (drafts >= 30 || drafts + realRuns >= 400) throw new DomainError("rate_limited", "이 서버의 시간당 AI 초안 실행 한도를 넘었습니다. 잠시 뒤 다시 시도해 주세요.");
     ctx.db.prepare("INSERT INTO meetingDraftRuns (id,inputHash,model,effort,status,inputChars,usage,startedAt,finishedAt) VALUES (?,?,?,?, 'running', ?,NULL,?,NULL)")
       .run(approval.requestId, p.inputHash, p.setting.model, p.setting.effort, p.rawRunChars, now);
   });
@@ -141,7 +142,11 @@ export async function generateMeetingDraft(ctx: Ctx, input: MeetingDraftInput, a
     const notice = describeAiFailure(error);
     throw new AiFailedError(`회의 초안을 만들지 못했습니다. ${notice.message}`, isRetryable(notice.action));
   } finally {
-    ctx.db.prepare("UPDATE meetingDraftRuns SET status = ?, inputChars = ?, usage = ?, finishedAt = ? WHERE id = ?")
-      .run(succeeded ? "succeeded" : "failed", sentChars, usage ? JSON.stringify(usage) : null, ctx.now(), approval.requestId);
+    try {
+      ctx.db.prepare("UPDATE meetingDraftRuns SET status = ?, inputChars = ?, usage = ?, finishedAt = ? WHERE id = ?")
+        .run(succeeded ? "succeeded" : "failed", sentChars, usage ? JSON.stringify(usage) : null, ctx.now(), approval.requestId);
+    } catch {
+      console.error(`[meeting-draft] ${approval.requestId} 실행 상태 정리에 실패함`);
+    }
   }
 }

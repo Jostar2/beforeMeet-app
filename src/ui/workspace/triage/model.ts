@@ -88,6 +88,13 @@ export function compareRunState(view: Pick<MeetingView, "runs" | "divergences">)
 export const splitMarkOf = (d: Pick<Divergence, "status">): string | null =>
   d.status === "declined" || d.status === "merged" ? null : splitLabel(d);
 
+/** 갈린 지점 카드 상단 메타에 붙는 조용한 원인별 해결 맥락 한 줄. */
+export function categoryContextHint(d: Pick<Divergence, "category" | "route" | "inform">): string | null {
+  if (d.category === "term") return "뜻만 맞추면 풀림";
+  if (d.category === "constraint" || d.route === "inform" || d.inform !== null) return "미리 알면 풀리는 제약";
+  return null;
+}
+
 /** 인용 하나의 출처 종류(인용 카드 윗줄). 카드는 "입장 카드", 사례 답은 "공개된 답". */
 export function quoteSource(kind: RefView["kind"]): string {
   if (kind === "answer") return "공개된 답";
@@ -123,4 +130,25 @@ export function splitQuotes(view: Pick<MeetingView, "refIndex">, citations: read
     visible.push({ key: `${ref.type}:${ref.id}`, ref, view: rv });
   }
   return { shown: visible.slice(0, limit), hidden: visible.slice(limit), unavailable };
+}
+
+export interface SymmetricQuoteSplit {
+  /** 서로 다른 참석자 두 명의 대표 입장 인용 [왼쪽, 오른쪽] */
+  pair: [QuoteItem, QuoteItem];
+  /** 3번째 이후 나머지 인용(누락 없이 아래 행에 이어서 배치) */
+  rest: QuoteItem[];
+}
+
+/**
+ * 보여 줄 인용(shown)에 서로 다른 참석자 2명 이상의 근거가 있으면 상위 두 참석자의 첫 인용을 대칭 쌍으로 묶고,
+ * 나머지 인용은 서버 순서를 유지한 채 rest로 돌려준다. 참석자가 1명뿐이거나 인용이 2개 미만이면 null.
+ */
+export function pairSplitQuotes(shown: readonly QuoteItem[]): SymmetricQuoteSplit | null {
+  if (shown.length < 2) return null;
+  const left = shown[0];
+  const rightIdx = shown.findIndex((q, idx) => idx > 0 && q.view.authorId !== left.view.authorId);
+  if (rightIdx < 0) return null;
+  const right = shown[rightIdx];
+  const rest = shown.filter((_, idx) => idx !== 0 && idx !== rightIdx);
+  return { pair: [left, right], rest };
 }

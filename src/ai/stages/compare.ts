@@ -1,4 +1,5 @@
 // 갈린 지점 비교. 입력은 공개된 사례·답, shared 카드, 거절된 바꿔 말하기뿐(권한 경계). 결과는 Divergence candidate.
+import type { z } from "zod";
 import type { DivergenceCategory, DivergenceRoute, Id, InformSpec, Ref } from "@/domain/types";
 import { notFound } from "@/domain/errors";
 import type { StageSetting } from "@/domain/view-types";
@@ -77,13 +78,10 @@ export function buildCompareInput(snapshot: SharedSnapshot, agendaId: Id | null)
   };
 }
 
-export async function runCompare(
-  transport: AiTransport,
-  setting: Pick<StageSetting, "model" | "effort">,
+function groundCompare(
+  value: z.infer<typeof SCHEMAS.compare.zod>,
   input: CompareInput,
-  options: StageOptions = {},
-): Promise<StageResult<DivergenceCandidate[]>> {
-  const { value, usage, model, calls } = await callValidated(transport, setting, comparePrompt(input), SCHEMAS.compare, input, options);
+): { output: DivergenceCandidate[]; dropped: number } {
   // 인용할 수 있는 것: 입력에 있던 카드와 답. revision은 입력에 있던 현재 값으로 앱이 붙인다.
   const refs = new Map<Id, Ref>();
   const authorOf = new Map<Id, Id>(); // 카드·답 id → 쓴 사람
@@ -135,5 +133,37 @@ export async function runCompare(
       participantIds, citations, route, inform,
     });
   }
-  return { output, dropped, usage, model, calls };
+  return { output, dropped };
+}
+
+export async function runCompare(
+  transport: AiTransport,
+  setting: Pick<StageSetting, "model" | "effort">,
+  input: CompareInput,
+  options: StageOptions = {},
+): Promise<StageResult<DivergenceCandidate[]>> {
+  let grounded: { output: DivergenceCandidate[]; dropped: number } = { output: [], dropped: 0 };
+  const validIds = [
+    ...input.participants.flatMap((p) => p.cards.map((c) => c.id)),
+    ...input.cases.flatMap((c) => c.answers.map((a) => a.id)),
+  ];
+  const validParticipantIds = input.participants.map((p) => p.id);
+  const { usage, model, calls } = await callValidated(
+    transport,
+    setting,
+    comparePrompt(input),
+    SCHEMAS.compare,
+    input,
+    options,
+    (v) => {
+      grounded = groundCompare(v, input);
+      if (v.divergences.length > 0 && grounded.output.length === 0) {
+        return [
+          `생성한 갈린 지점 ${v.divergences.length}건이 근거 검증에서 모두 탈락했습니다. citationIds에는 입력에 실제 존재하는 카드·답 ID(${validIds.slice(0, 12).join(", ") || "없음"})만 넣고, participantIds에는 인용한 카드·답의 작성자 ID(${validParticipantIds.join(", ")})만 넣으세요.`,
+        ];
+      }
+      return [];
+    },
+  );
+  return { output: grounded.output, dropped: grounded.dropped, usage, model, calls };
 }

@@ -1,4 +1,5 @@
 // 사례 생성. 입력은 그 안건의 shared 카드와 shared 목적 카드뿐(권한 경계). 결과는 Case draft.
+import type { z } from "zod";
 import type { Id, PredictedAnswer } from "@/domain/types";
 import { notFound } from "@/domain/errors";
 import type { StageSetting } from "@/domain/view-types";
@@ -43,13 +44,10 @@ export function buildCasesInput(snapshot: SharedSnapshot, agendaId: Id): CasesIn
   return { purpose: snapshot.purpose, agenda: { id: agenda.id, question: agenda.question, context: agenda.context }, participants };
 }
 
-export async function runCases(
-  transport: AiTransport,
-  setting: Pick<StageSetting, "model" | "effort">,
+function groundCases(
+  value: z.infer<typeof SCHEMAS.cases.zod>,
   input: CasesInput,
-  options: StageOptions = {},
-): Promise<StageResult<DraftCase[]>> {
-  const { value, usage, model, calls } = await callValidated(transport, setting, casesPrompt(input), SCHEMAS.cases, input, options);
+): { output: DraftCase[]; dropped: number } {
   // 참석자마다 인용할 수 있는 카드는 그 사람의 카드뿐이다.
   const cardsOf = new Map(input.participants.map((p) => [p.id, new Set([...p.cards, ...p.goalCards].map((c) => c.id))]));
   let dropped = Math.max(0, value.cases.length - OUTPUT_LIMITS.cases);
@@ -89,5 +87,36 @@ export async function runCases(
     const discriminating = distinctAnswers >= 2 && c.distinctGroups >= 2;
     output.push({ agendaId: input.agenda.id, scenario, question, rationale, predicted, discriminating });
   }
-  return { output, dropped, usage, model, calls };
+  return { output, dropped };
+}
+
+export async function runCases(
+  transport: AiTransport,
+  setting: Pick<StageSetting, "model" | "effort">,
+  input: CasesInput,
+  options: StageOptions = {},
+): Promise<StageResult<DraftCase[]>> {
+  let grounded: { output: DraftCase[]; dropped: number } = { output: [], dropped: 0 };
+  const ownCardHints = input.participants
+    .map((p) => `${p.id}:[${[...p.cards, ...p.goalCards].map((c) => c.id).slice(0, 6).join(",")}]`)
+    .slice(0, 8)
+    .join(", ");
+  const { usage, model, calls } = await callValidated(
+    transport,
+    setting,
+    casesPrompt(input),
+    SCHEMAS.cases,
+    input,
+    options,
+    (v) => {
+      grounded = groundCases(v, input);
+      if (v.cases.length > 0 && grounded.output.length === 0) {
+        return [
+          `생성한 사례 ${v.cases.length}건이 근거 검증에서 모두 탈락했습니다. predicted[].participantId와 cardIds에는 반드시 해당 참석자 본인의 카드 ID(${ownCardHints || "없음"})만 인용하세요.`,
+        ];
+      }
+      return [];
+    },
+  );
+  return { output: grounded.output, dropped: grounded.dropped, usage, model, calls };
 }

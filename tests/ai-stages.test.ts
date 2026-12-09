@@ -6,8 +6,14 @@ import { DomainError } from "@/domain/errors";
 import { buildExtractInput, cutQuote, runExtract, type ExtractInput } from "@/ai/stages/extract";
 import { runCases, type CasesInput } from "@/ai/stages/cases";
 import { runCompare, type CompareInput } from "@/ai/stages/compare";
+import { runAlign, type AlignInput } from "@/ai/stages/align";
 import { buildDecisionDraftInput, runDecisionDraft, stripIdRefs, type DecisionDraftInput } from "@/ai/stages/decision-draft";
-import { AiStageError } from "@/ai/stages/shared";
+import { AiStageError, hangulRatio } from "@/ai/stages/shared";
+import { AiCallError, claudeSubprocessEnv, OpenAiApiTransport } from "@/ai/transport";
+import { providerErrorCode } from "@/ai/failure";
+import { createAiRunner, createRun } from "@/ai/jobs";
+import { insert, get, list, update } from "@/server/repo";
+import { makeTestCtx } from "./helpers";
 
 const SETTING = { model: "gpt-6-sol", effort: "low" as const };
 
@@ -448,4 +454,184 @@ test("decision-draft 입력: 알림·목적 명확화·결정권자 유형 항�
   assert.deepEqual(buildDecisionDraftInput(snapshot, "agd_1").divergences.map((d) => d.id), ["div_decide", "div_decide2"]);
   assert.deepEqual(buildDecisionDraftInput(snapshot, "agd_1", ["div_decide2", "div_inform"]).divergences.map((d) => d.id), ["div_decide2"]);
   assert.deepEqual(buildDecisionDraftInput(snapshot, "agd_1", ["div_decide2"]).cards.map((c) => c.id), ["card_2"], "고른 항목이 인용한 카드만 보낸다");
+});
+
+test("근거 검증 100% 탈락 차단: 원출력이 1개 이상인데 유효 항목이 0개면 1회 재시도하고 계속 0개면 format 실패, 빈 배열 []은 정상 성공", async () => {
+  // 1) compare: 원래 빈 배열 []은 재시도 없이 정상 성공(갈린 지점 0건)
+  const tEmpty = new Scripted([{ divergences: [] }]);
+  const rEmpty = await runCompare(tEmpty, SETTING, compareInput());
+  assert.equal(tEmpty.calls.length, 1);
+  assert.equal(rEmpty.output.length, 0);
+  assert.equal(rEmpty.dropped, 0);
+
+  // 2) compare: 1차에 없는 ID만 인용해 0개가 되면 인용 ID 안내와 함께 1회 재시도 → 2차 정상 통과
+  const badCompare = {
+    divergences: [{
+      category: "constraint", summary: "타임아웃 상한 차이", participantIds: ["par_1", "par_2"],
+      citationIds: ["card_999", "ans_999"], caseIds: ["case_1"], route: "decide", inform: null,
+    }],
+  };
+  const goodCompare = {
+    divergences: [{
+      category: "constraint", summary: "타임아웃 상한 차이", participantIds: ["par_1", "par_2"],
+      citationIds: ["card_1", "card_2"], caseIds: ["case_1"], route: "decide", inform: null,
+    }],
+  };
+  const tRetry = new Scripted([badCompare, goodCompare]);
+  const rRetry = await runCompare(tRetry, SETTING, compareInput());
+  assert.equal(tRetry.calls.length, 2);
+  assert.match(tRetry.calls[1].user, /\[이전 응답 오류\][\s\S]*card_1/);
+  assert.equal(rRetry.output.length, 1);
+
+  // 3) compare: 두 번 다 100% 인용 탈락이면 거짓 성공 대신 AiStageError("format")
+  const tFail = new Scripted([badCompare, badCompare]);
+  await assert.rejects(runCompare(tFail, SETTING, compareInput()), (e: unknown) => {
+    assert.ok(e instanceof AiStageError);
+    assert.equal(e.kind, "format");
+    assert.equal(e.calls, 2);
+    return true;
+  });
+
+  // 4) cases: 원출력 사례 1건의 카드 ID가 남의 카드뿐이라 유효 사례 0개면 재시도 후 실패
+  const badCases = {
+    cases: [{
+      scenario: "상황", question: "질문", rationale: "이유", distinctGroups: 2,
+      predicted: [{ participantId: "par_1", answer: "예", cardIds: ["card_999"] }],
+    }],
+  };
+  const tCasesFail = new Scripted([badCases, badCases]);
+  await assert.rejects(runCases(tCasesFail, SETTING, casesInput()), (e: unknown) => e instanceof AiStageError && e.kind === "format" && e.calls === 2);
+
+  // 5) align: 결정권자가 없는 안건에서도 모델 출력 항목이 100% 인용 오기면 합성 owner에 가려지지 않고 재시도·실패
+  const alignIn: AlignInput = {
+    purpose: { goal: "목적", nonGoals: null, successCriteria: null },
+    agenda: { id: "agd_1", question: "질문", context: null },
+    owner: null,
+    participants: [
+      { id: "par_1", name: "가", roleLabel: "디자인", statements: [{ id: "card_1", type: "card", kind: "current-thought", text: "입장 1", revision: 1 }] },
+      { id: "par_2", name: "나", roleLabel: "백엔드", statements: [{ id: "card_2", type: "card", kind: "current-thought", text: "입장 2", revision: 1 }] },
+    ],
+    missing: [],
+  };
+  const badAlign = {
+    alignments: [{
+      bucket: "agreed", category: "term", summary: "잘못된 인용 합의",
+      participantIds: ["par_1", "par_2"], citationIds: ["card_404"], route: null, inform: null,
+    }],
+    coverageNote: null,
+  };
+  const tAlignFail = new Scripted([badAlign, badAlign]);
+  await assert.rejects(runAlign(tAlignFail, SETTING, alignIn), (e: unknown) => e instanceof AiStageError && e.kind === "format" && e.calls === 2);
+});
+
+test("hangulRatio: 백틱 인라인 코드와 URL을 제외한 본문 기준으로 한글 비율을 계산한다", () => {
+  const ratio = hangulRatio([
+    "`PaymentGatewayTimeoutException` 발생 시 `https://api.internal.example.com/v2/payments/confirm` 재호출을 막는다.",
+  ]);
+  assert.ok(ratio !== null && ratio > 0.8, `코드·URL 제거 후 한글 비율(${ratio})이 충분히 높아야 한다`);
+  const englishOnly = hangulRatio(["`PaymentGatewayTimeoutException` should not retry `https://api.example.com/v2` automatically."]);
+  assert.equal(englishOnly, 0);
+});
+
+test("환경변수 격리 및 제공사 오류 분류: 외부 과금 우회 변수 제거, CLAUDE_CONFIG_DIR 유지, 중첩 error_code 및 OpenAI refusal 매핑", async () => {
+  const env = claudeSubprocessEnv({
+    PATH: "/usr/bin",
+    CLAUDE_CONFIG_DIR: "/custom/claude-config",
+    ANTHROPIC_API_KEY: "sk-ant-secret",
+    CLAUDE_CODE_USE_BEDROCK: "1",
+    CLAUDE_CODE_USE_VERTEX: "1",
+    CLAUDE_CODE_USE_FOUNDRY: "1",
+    CLAUDE_CODE_OAUTH_TOKEN: "tok",
+    ANTHROPIC_CUSTOM_HEADERS: "x-foo: bar",
+    ANTHROPIC_PROFILE: "work",
+  });
+  assert.equal(env.CLAUDE_CONFIG_DIR, "/custom/claude-config");
+  assert.equal(env.ANTHROPIC_API_KEY, undefined);
+  assert.equal(env.CLAUDE_CODE_USE_BEDROCK, undefined);
+  assert.equal(env.CLAUDE_CODE_USE_VERTEX, undefined);
+  assert.equal(env.CLAUDE_CODE_USE_FOUNDRY, undefined);
+  assert.equal(env.ANTHROPIC_CUSTOM_HEADERS, undefined);
+  assert.equal(env.ANTHROPIC_PROFILE, undefined);
+
+  assert.equal(
+    providerErrorCode({ error: { type: "invalid_request_error", details: { error_code: "context_length_exceeded" } } }),
+    "context_length_exceeded",
+  );
+
+  const refusalTransport = new OpenAiApiTransport({
+    apiKey: () => "sk-test",
+    fetch: (async () => new Response(JSON.stringify({
+      model: "gpt-5-mini",
+      usage: { input_tokens: 12, output_tokens: 4 },
+      output: [{ type: "message", content: [{ type: "refusal", refusal: "I cannot assist with that." }] }],
+    }), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch,
+  });
+  await assert.rejects(
+    refusalTransport.callStructured({
+      model: "claude-sonnet-5-5", effort: "low", system: "s", user: "u",
+      schemaName: "test", jsonSchema: { type: "object" }, input: {}, timeoutMs: 5000,
+    }),
+    (e: unknown) => e instanceof AiCallError && e.kind === "model",
+  );
+});
+
+test("파기 후 역저장 차단: 제출·원문 파기(purgedAt) 뒤 늦게 끝난 extract는 후보·인용을 DB에 역저장하지 않고 skipped로 기록한다", async () => {
+  let releaseCall!: () => void;
+  const gate = new Promise<void>((resolve) => { releaseCall = resolve; });
+  let startedResolve!: () => void;
+  const started = new Promise<void>((resolve) => { startedResolve = resolve; });
+  const slowTransport: AiTransport = {
+    async callStructured(req) {
+      startedResolve();
+      await gate;
+      return {
+        output: {
+          candidates: [{
+            agendaId: "agd_1", kind: "constraint", text: "비공개 원문에서 뽑은 후보",
+            needsConfirmation: false, evidence: [{ artifactId: "art_1", startLine: 1, endLine: 1 }],
+          }],
+        },
+        usage: { inputTokens: 10, outputTokens: 5, costUsd: 0.001 },
+        model: req.model,
+      };
+    },
+  };
+  const ctx = makeTestCtx();
+  const runner = createAiRunner({ getCtx: () => ctx, transport: slowTransport });
+  ctx.ai = runner;
+  try {
+    const now = ctx.now();
+    insert(ctx.db, "meetings", {
+      id: "mtg_1", title: "회의", scheduledAt: null, goal: "목적", nonGoals: null, successCriteria: null,
+      collectionOpensAt: null, collectionClosesAt: null, alignState: "manual", collectNotifiedAt: null, reminderNotifiedAt: null, createdAt: now,
+    });
+    insert(ctx.db, "participants", {
+      id: "par_1", meetingId: "mtg_1", name: "민준", roleLabel: "백엔드", isOrganizer: false, tokenVersion: 1, slackUserId: null, createdAt: now, removedAt: null,
+    });
+    insert(ctx.db, "agenda", {
+      id: "agd_1", meetingId: "mtg_1", position: 0, question: "타임아웃 기준?", context: null, ownerId: null, reversibility: "two-way",
+    });
+    insert(ctx.db, "artifacts", {
+      id: "art_1", participantId: "par_1", kind: "doc", name: "secret.md", content: "TOP_SECRET_LINE_1", sha256: "abc", lineCount: 1, createdAt: now, purgedAt: null,
+    });
+    const runId = createRun(ctx, { meetingId: "mtg_1", participantId: "par_1", isOrganizer: false }, { stage: "extract", artifactIds: ["art_1"] });
+    runner.start(runId);
+    await started;
+
+    // extract가 진행 중일 때 참석자가 제출해 원문이 파기된 상황을 재현
+    const purgedTime = ctx.now();
+    insert(ctx.db, "submissions", { participantId: "par_1", submittedAt: purgedTime });
+    update(ctx.db, "artifacts", { id: "art_1" }, { content: "", purgedAt: purgedTime });
+
+    releaseCall();
+    await runner.drain();
+
+    assert.equal(list(ctx.db, "candidates", { participantId: "par_1" }).length, 0, "파기 뒤에는 후보나 인용 원문이 DB에 들어가면 안 된다");
+    const runRow = get(ctx.db, "aiRuns", { id: runId });
+    assert.equal(runRow?.status, "succeeded");
+    assert.equal(runRow?.created, 0);
+    assert.equal(runRow?.skipped, 1);
+  } finally {
+    ctx.db.close();
+  }
 });

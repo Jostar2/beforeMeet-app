@@ -13,7 +13,7 @@ import { CARD_ORIGIN_LABEL, CATEGORY_LABEL, ORIGIN_LABEL, TRIAGE_TEXT } from "..
 import { rolePerson } from "../../role";
 import { cardConfirmedBy, citedCard } from "../confirm";
 import { agendaLabel } from "../cases/model";
-import { quoteSource, splitMarkOf, splitQuotes, type QuoteItem } from "./model";
+import { categoryContextHint, pairSplitQuotes, quoteSource, splitMarkOf, splitQuotes, type QuoteItem } from "./model";
 import styles from "./DivergenceCard.module.css";
 
 export interface DivergenceCardProps {
@@ -47,12 +47,13 @@ export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLi
   // 펼칠 것이 있을 때만 버튼: 접힌 나머지 인용, 또는 카드 인용의 출처 상세.
   const hasDetail = quotes.hidden.length > 0 || [...quotes.shown, ...quotes.hidden].some((q) => !!quoteOrigin(view, q));
   const H = level ? (`h${level}` as const) : "p";
+  const contextHint = size === "lg" ? categoryContextHint(d) : null;
   return (
     <div className={[styles.card, size === "lg" ? styles.lg : styles.md].join(" ")} data-divergence={d.id}>
       <div className={styles.top}>
-        {mark ? <Label tone="accent">{mark}</Label> : null}
+        {mark ? <Label tone="coral">{mark}</Label> : null}
         <span className={styles.category}>{CATEGORY_LABEL[d.category]}</span>
-        <Meta as="span" className={styles.meta} items={[ORIGIN_LABEL[d.origin], agendaLabel(view, d.agendaId), d.evidenceChanged ? "근거 변경됨" : null, ...meta]} />
+        <Meta as="span" className={styles.meta} items={[contextHint, ORIGIN_LABEL[d.origin], agendaLabel(view, d.agendaId), d.evidenceChanged ? "근거 변경됨" : null, ...meta]} />
         {status ? <span className={styles.status}>{status}</span> : null}
       </div>
       <div className={styles.titleRow}>
@@ -62,7 +63,7 @@ export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLi
       {d.evidenceChanged && size === "lg" ? (
         <p className={styles.warn}>근거 변경됨: 인용한 카드가 그 뒤 바뀌었습니다. 인용의 &quot;내용 바뀜&quot;을 보고 지금 문장을 확인하세요.</p>
       ) : null}
-      <Quotes view={view} shown={quotes.shown} hidden={quotes.hidden} open={open} id={quotesId} />
+      <Quotes view={view} shown={quotes.shown} hidden={quotes.hidden} open={open} id={quotesId} size={size} />
       {children || hasDetail || quotes.unavailable > 0 ? (
         // 인용 아래 한 줄: 사실 줄(왼쪽)과 근거 펼치기·볼 수 없는 근거(오른쪽). 수락 버튼이 첫 화면에 들어오게 줄을 하나로 둔다.
         <div className={styles.under}>
@@ -96,7 +97,7 @@ export function DivergenceLine({ view, d, status, meta = [] }: { view: MeetingVi
   return (
     <div className={styles.line} data-divergence={d.id}>
       <div className={styles.lineHead}>
-        {mark ? <Label tone="accent">{mark}</Label> : null}
+        {mark ? <Label tone="coral">{mark}</Label> : null}
         <p className={styles.lineSentence} data-divergence-summary="">{d.summary}</p>
         {status ? <span className={styles.lineStatus}>{status}</span> : null}
         <button type="button" className={[styles.moreToggle, styles.lineToggle].join(" ")} aria-expanded={open} aria-controls={detailId} onClick={() => setOpen((v) => !v)}>
@@ -124,13 +125,25 @@ export function DivergenceLine({ view, d, status, meta = [] }: { view: MeetingVi
  * 근거 인용 묶음. 접힌 상태: 앞 quoteLimit개, 윗줄은 "역할 · 이름 · 입장 카드/공개된 답"까지만(수락 버튼이 첫 화면에 들어오게).
  * 펼치면(open) 나머지 인용과 카드 인용의 출처·본인 확정·시각이 함께 보인다. 경고(내용 바뀜·바꿔 말하기)는 접혀 있어도 늘 보인다.
  */
-function Quotes({ view, shown, hidden, open, id }: { view: MeetingView; shown: QuoteItem[]; hidden: QuoteItem[]; open: boolean; id: string }) {
+function Quotes({ view, shown, hidden, open, id, size }: { view: MeetingView; shown: QuoteItem[]; hidden: QuoteItem[]; open: boolean; id: string; size: "lg" | "md" }) {
   if (shown.length === 0) return null;
+  const split = size === "lg" ? pairSplitQuotes(shown) : null;
   return (
     <div className={styles.quotesWrap} id={id}>
-      <ul className={styles.quotes} aria-label="갈렸다고 본 근거">
-        {shown.map((q) => <Quote key={q.key} view={view} q={q} detail={open} />)}
-      </ul>
+      {split ? (
+        <ul className={[styles.quotes, styles.splitTray].join(" ")} aria-label="갈렸다고 본 근거">
+          <Quote key={split.pair[0].key} view={view} q={split.pair[0]} detail={open} className={styles.splitLeft} />
+          <li aria-hidden="true" className={styles.bridgeCol}>
+            <span className={styles.bridgeBadge} aria-hidden="true">⇄</span>
+          </li>
+          <Quote key={split.pair[1].key} view={view} q={split.pair[1]} detail={open} className={styles.splitRight} />
+          {split.rest.map((q) => <Quote key={q.key} view={view} q={q} detail={open} className={styles.splitRest} />)}
+        </ul>
+      ) : (
+        <ul className={styles.quotes} aria-label="갈렸다고 본 근거">
+          {shown.map((q) => <Quote key={q.key} view={view} q={q} detail={open} />)}
+        </ul>
+      )}
       {hidden.length > 0 && open ? (
         <ul className={styles.quotes} aria-label="갈렸다고 본 근거(이어서)">
           {hidden.map((q) => <Quote key={q.key} view={view} q={q} detail={open} />)}
@@ -152,7 +165,7 @@ function quoteOrigin(view: MeetingView, q: QuoteItem): string | null {
  * 역할·이름·문장은 서버의 refIndex 값 그대로. 인용 뒤 카드가 바뀌었으면 "내용 바뀜"을 윗줄에 붙인다.
  * detail이면 카드 인용의 출처·본인 확정·시각(cardConfirmedBy)을 윗줄 끝에 붙인다.
  */
-function Quote({ view, q, detail }: { view: MeetingView; q: QuoteItem; detail: boolean }) {
+function Quote({ view, q, detail, className }: { view: MeetingView; q: QuoteItem; detail: boolean; className?: string }) {
   const rv = q.view;
   const who = rolePerson(view, rv.authorId);
   const origin = detail ? quoteOrigin(view, q) : null;
@@ -165,7 +178,7 @@ function Quote({ view, q, detail }: { view: MeetingView; q: QuoteItem; detail: b
   ) : undefined;
   return (
     <QuoteCard as="li" tone={who.tone} roleLabel={rv.roleLabel} name={rv.authorName} synthetic={who.synthetic}
-      source={rv.kind === "answer" ? "answer" : "card"} extra={extra}>
+      source={rv.kind === "answer" ? "answer" : "card"} extra={extra} className={className}>
       {rv.text}
     </QuoteCard>
   );

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ArrowRight, Check, GitCompareArrows } from "lucide-react";
 import type { Alignment } from "@/domain/types";
 import type { CollectionAgendaProgress } from "@/domain/view-types";
+import { latestRun } from "../format";
 import { Alert } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { EmptyState } from "../kit/EmptyState";
@@ -13,6 +14,7 @@ import { TextArea } from "../kit/Field";
 import { List } from "../kit/List";
 import { Meta } from "../kit/Meta";
 import { NextAction } from "../kit/NextAction";
+import { RunStatus } from "../kit/RunStatus";
 import { StageLead } from "../kit/StageLead";
 import { ALIGN_LEAD_TEXT } from "../labels";
 import { CardCitation } from "./CardCitation";
@@ -47,6 +49,8 @@ function Align({ view, send, navigate }: TabProps) {
   const [dismissing, setDismissing] = useState<string | null>(null);
   // "정렬 실행"을 누른 안건(돌아가는 표시는 그 안건의 버튼에만. E4 4차, 일반 회의 비평 6번)
   const [runningAgenda, setRunningAgenda] = useState<string | null>(null);
+  // 수락·기각을 누른 항목(돌아가는 표시는 클릭한 항목의 버튼에만 격리)
+  const [actingId, setActingId] = useState<string | null>(null);
 
   const isOrganizer = view.me.isOrganizer;
   const byAgenda = new Map<string, (Alignment & { agendaQuestion: string })[]>();
@@ -86,6 +90,14 @@ function Align({ view, send, navigate }: TabProps) {
     await run(() => send({ type: "run-align", agendaId, ...(force ? { force: true } : {}) })); // 실패는 run이 받아 error로 둔다
     setRunningAgenda(null);
   };
+  const runForItem = async (itemId: string, fn: () => Promise<unknown>) => {
+    setActingId(itemId);
+    try {
+      return await run(fn);
+    } finally {
+      setActingId(null);
+    }
+  };
 
   return (
     <div className={styles.tab}>
@@ -106,6 +118,9 @@ function Align({ view, send, navigate }: TabProps) {
         const question = view.agenda.find((a) => a.id === progress.agendaId)?.question ?? "";
         const notice = collectionNotice(progress);
         const legacyInput = view.readiness.submitted > progress.submitterCount;
+        const alignRun = latestRun(view.runs, "align", progress.agendaId);
+        const alignActive = !!alignRun && (alignRun.status === "queued" || alignRun.status === "running");
+        const alignLoading = (pending && runningAgenda === progress.agendaId) || alignActive;
 
         return (
           <section className={styles.agenda} key={progress.agendaId} id={progress.agendaId} tabIndex={-1}>
@@ -114,6 +129,14 @@ function Align({ view, send, navigate }: TabProps) {
               `직접 답변 제출 ${progress.submitterCount} / ${progress.participantCount}명`,
               progress.missingNames.length > 0 ? `직접 답변 미제출: ${progress.missingNames.join(", ")}` : null,
             ]} />
+
+            {alignRun ? (
+              <RunStatus
+                run={alignRun}
+                onRetry={isOrganizer && (progress.canRunAlign || canForce) ? () => void startAlign(progress.agendaId, canForce) : undefined}
+                retrying={alignLoading}
+              />
+            ) : null}
 
             {notice ? legacyInput
               ? <p className={styles.directNotice}>직접 답변 기준: {notice}</p>
@@ -144,7 +167,8 @@ function Align({ view, send, navigate }: TabProps) {
                 ) : null}
                 <Button
                   variant={progress.agendaId === firstRunAgenda ? "primary" : "secondary"}
-                  loading={pending && runningAgenda === progress.agendaId}
+                  loading={alignLoading}
+                  disabled={alignActive}
                   onClick={() => void startAlign(progress.agendaId, canForce)}
                 >
                   {changed ? "다시 정렬" : lowRate ? "그래도 정렬 실행" : "정렬 실행"}
@@ -152,7 +176,7 @@ function Align({ view, send, navigate }: TabProps) {
               </div>
             )}
 
-            {items.length === 0 && !showRun && <EmptyState message="직접 답변 정렬 결과가 아직 없습니다." />}
+            {items.length === 0 && !showRun && !alignActive && alignRun?.status !== "failed" && <EmptyState message="직접 답변 정렬 결과가 아직 없습니다." />}
 
             {BUCKET_ORDER.map((bucket) => {
               const group = items.filter((a) => a.bucket === bucket);
@@ -161,48 +185,54 @@ function Align({ view, send, navigate }: TabProps) {
                 <section className={styles.bucket} key={bucket}>
                   <h4><span className={styles.bucketDot} data-bucket={bucket} />{BUCKET_TITLE[bucket]}<span className={styles.count}>{group.length}</span></h4>
                   <List label={`${BUCKET_TITLE[bucket]} 항목`}>
-                    {group.map((a) => (
-                      <li className={styles.item} key={a.id} id={a.id} tabIndex={-1}>
-                        <button className={styles.itemTitle} type="button" aria-expanded={openId === a.id} onClick={() => setOpenId(openId === a.id ? null : a.id)}>
-                          {a.summary}
-                          {a.status === "accepted" ? <Check size={16} aria-label="수락됨" /> : <span className={styles.detailsHint}>근거 보기</span>}
-                        </button>
-                        <Meta items={[
-                          a.evidenceChanged ? "근거 변경됨" : a.status === "accepted" ? "수락됨" : "제안",
-                          a.confidence === "low" ? "참여율 낮음" : "AI 제안",
-                          a.note,
-                        ]} />
-                        {openId === a.id && <AlignmentDetail alignment={a} view={view} />}
-                        {isOrganizer && a.status === "proposed" && !a.evidenceChanged && (
-                          <div className={styles.itemActions}>
-                            {/* 수락·기각은 분류함과 같은 기본 크기(누름 높이 44. E4 4차) */}
-                            <Button
-                              variant="primary"
-                              loading={pending}
-                              onClick={() => run(() => send({ type: "accept-alignment", alignmentId: a.id }))}
-                            >
-                              수락
-                            </Button>{" "}
-                            <Button
-                              variant="ghost"
-                              onClick={() => setDismissing(dismissing === a.id ? null : a.id)}
-                            >
-                              기각
-                            </Button>
-                            {dismissing === a.id && (
-                              <DismissForm
-                                pending={pending}
-                                onCancel={() => setDismissing(null)}
-                                onSubmit={async (reason) => {
-                                  const ok = await run(() => send({ type: "dismiss-alignment", alignmentId: a.id, reason }));
-                                  if (ok) setDismissing(null);
-                                }}
-                              />
-                            )}
-                          </div>
-                        )}
-                      </li>
-                    ))}
+                    {group.map((a) => {
+                      const itemActing = pending && actingId === a.id;
+                      const otherActing = pending && actingId !== null && actingId !== a.id;
+                      return (
+                        <li className={styles.item} key={a.id} id={a.id} tabIndex={-1}>
+                          <button className={styles.itemTitle} type="button" aria-expanded={openId === a.id} onClick={() => setOpenId(openId === a.id ? null : a.id)}>
+                            {a.summary}
+                            {a.status === "accepted" ? <Check size={16} aria-label="수락됨" /> : <span className={styles.detailsHint}>근거 보기</span>}
+                          </button>
+                          <Meta items={[
+                            a.evidenceChanged ? "근거 변경됨" : a.status === "accepted" ? "수락됨" : "제안",
+                            a.confidence === "low" ? "참여율 낮음" : "AI 제안",
+                            a.note,
+                          ]} />
+                          {openId === a.id && <AlignmentDetail alignment={a} view={view} />}
+                          {isOrganizer && a.status === "proposed" && !a.evidenceChanged && (
+                            <div className={styles.itemActions}>
+                              {/* 수락·기각은 분류함과 같은 기본 크기(누름 높이 44. E4 4차) */}
+                              <Button
+                                variant="primary"
+                                loading={itemActing}
+                                disabled={otherActing}
+                                onClick={() => void runForItem(a.id, () => send({ type: "accept-alignment", alignmentId: a.id }))}
+                              >
+                                수락
+                              </Button>{" "}
+                              <Button
+                                variant="ghost"
+                                disabled={itemActing || otherActing}
+                                onClick={() => setDismissing(dismissing === a.id ? null : a.id)}
+                              >
+                                기각
+                              </Button>
+                              {dismissing === a.id && (
+                                <DismissForm
+                                  pending={itemActing}
+                                  onCancel={() => setDismissing(null)}
+                                  onSubmit={async (reason) => {
+                                    const ok = await runForItem(a.id, () => send({ type: "dismiss-alignment", alignmentId: a.id, reason }));
+                                    if (ok) setDismissing(null);
+                                  }}
+                                />
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
                   </List>
                 </section>
               );
@@ -238,7 +268,7 @@ function DismissForm({ pending, onCancel, onSubmit }: {
 }) {
   const [reason, setReason] = useState("");
   return (
-    <div>
+    <div className={styles.dismissForm}>
       <TextArea
         label="기각 사유"
         hint="나중에 왜 뺐는지 남습니다. 회의에서 다시 꺼낼 근거가 됩니다."
@@ -247,16 +277,18 @@ function DismissForm({ pending, onCancel, onSubmit }: {
         rows={2}
         onChange={(e) => setReason(e.target.value)}
       />
-      <Button
-        size="sm"
-        variant="danger"
-        loading={pending}
-        disabled={reason.trim() === ""}
-        onClick={() => void onSubmit(reason.trim())}
-      >
-        기각
-      </Button>{" "}
-      <Button size="sm" onClick={onCancel}>취소</Button>
+      <div className={styles.dismissActions}>
+        <Button
+          size="sm"
+          variant="danger"
+          loading={pending}
+          disabled={reason.trim() === ""}
+          onClick={() => void onSubmit(reason.trim())}
+        >
+          기각
+        </Button>
+        <Button size="sm" disabled={pending} onClick={onCancel}>취소</Button>
+      </div>
     </div>
   );
 }

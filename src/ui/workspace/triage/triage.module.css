@@ -104,7 +104,7 @@
   .form[id="triage-accept"] .actions {
     position: sticky; bottom: 0; z-index: 6; flex-wrap: nowrap;
     padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
-    background: var(--surface); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--surface) 1px) fill 0 / 0 / 0 var(--space-4);
+    background: var(--card); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--card) 1px) fill 0 / 0 / 0 var(--space-4);
   }
   .form[id="triage-accept"] .actions > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); }
 }
