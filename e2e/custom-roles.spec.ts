@@ -15,6 +15,9 @@ test("새 회의에서 6대 분야별 역할 선택과 직접 추가·유지·�
   await page.goto("/new");
   await page.getByRole("button", { name: "자료 없이 직접 작성", exact: true }).click();
 
+  const titlePlaceholder = await page.locator("#title").getAttribute("placeholder");
+  expect(titlePlaceholder ?? "").not.toContain("출시");
+
   const tablist = page.getByRole("tablist", { name: "역할 분야" });
   await expect(tablist).toBeVisible();
   for (const label of DOMAIN_TABS) {

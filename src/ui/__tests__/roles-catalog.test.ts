@@ -121,3 +121,21 @@ runCase("mergeRoleSuggestions는 사용자 역할을 앞에 두고 기본 목록
   const merged = mergeRoleSuggestions(["원무과", "기획", "  운영  "], ["기획", "운영", "개발"]);
   assertDeepEqual(merged, ["원무과", "기획", "운영", "개발"]);
 });
+
+runCase("다양한 비IT 도메인 고유 역할이 addCustomRole · getCustomRoles · mergeRoleSuggestions · removeCustomRole을 왕복한다", () => {
+  const universalRoles = ["원무과", "학부모 위원", "노무사", "안전관리자", "편집장", "지점장"];
+  for (const role of universalRoles) {
+    assertDeepEqual(addCustomRole(`  ${role}  `), role);
+  }
+  const expectedOrder = [...universalRoles].reverse();
+  assertDeepEqual(getCustomRoles(), expectedOrder);
+
+  const merged = mergeRoleSuggestions(getCustomRoles());
+  for (let i = 0; i < expectedOrder.length; i++) {
+    assertDeepEqual(merged[i], expectedOrder[i], "사용자 추가 비IT 역할이 추천 목록 최상단에 유지되어야 합니다");
+  }
+
+  removeCustomRole("노무사");
+  removeCustomRole("편집장");
+  assertDeepEqual(getCustomRoles(), ["지점장", "안전관리자", "학부모 위원", "원무과"]);
+});
