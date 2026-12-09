@@ -9,7 +9,7 @@ import { Button } from "../kit/Button";
 import { TextField } from "../kit/Field";
 import styles from "./AdminToken.module.css";
 
-export const ADMIN_TOKEN_HINT = "서버를 띄운 컴퓨터의 데이터 폴더에 있는 admin-token 파일 값";
+export const ADMIN_TOKEN_HINT = "서버 데이터 폴더(Docker: docker exec beforemeet cat /app/.data/admin-token)의 admin-token 파일 값";
 
 /**
  * 토큰을 저장하고 GET /api/settings로 관리자인지 다시 확인한다. 맞으면 onAdmin(settings).

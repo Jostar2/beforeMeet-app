@@ -114,13 +114,16 @@ export function closeInterruptedRuns(db: Db, now: string): void {
 }
 
 function createRuntime(): Ctx {
+  const g = globalThis as RuntimeGlobal;
+  g[drainKey] = false;
+  g[drainPromiseKey] = undefined;
   const dir = dataDir();
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const db = openDb(join(dir, "beforemeet.sqlite"));
   closeInterruptedRuns(db, new Date().toISOString());
   const secret = loadOrCreateSecret(join(dir, "secret"));
   const tokenPath = adminTokenPath(dir);
-  (globalThis as RuntimeGlobal)[adminKey] = loadOrCreateAdminToken(tokenPath);
+  g[adminKey] = loadOrCreateAdminToken(tokenPath);
   // LAN 실행에서는 관리자가 토큰 파일 위치를 알아야 한다. 토큰 값은 출력하지 않는다.
   if (process.env.BM_LAN === "1") console.log(`관리자 토큰 파일: ${resolve(tokenPath)}`);
   const getCtx = () => ctx;
@@ -138,12 +141,85 @@ function createRuntime(): Ctx {
   } catch (error) {
     console.error(`[demo] 시작 때 체험 회의 정리 실패: ${error instanceof Error ? error.message : "알 수 없는 오류"}`);
   }
+  registerShutdownHandlers();
   return ctx;
 }
 
 const globalKey = Symbol.for("beforemeet.runtime");
 const adminKey = Symbol.for("beforemeet.adminToken");
-type RuntimeGlobal = typeof globalThis & { [globalKey]?: Ctx; [adminKey]?: string };
+const drainKey = Symbol.for("beforemeet.draining");
+const drainPromiseKey = Symbol.for("beforemeet.drainPromise");
+const shutdownKey = Symbol.for("beforemeet.shutdownHook");
+type RuntimeGlobal = typeof globalThis & {
+  [globalKey]?: Ctx;
+  [adminKey]?: string;
+  [drainKey]?: boolean;
+  [drainPromiseKey]?: Promise<void>;
+  [shutdownKey]?: boolean;
+};
+
+/** 프로세스 종료 드레이닝 진행 중 여부(/api/health 503 판정용). */
+export function isRuntimeDraining(): boolean {
+  return Boolean((globalThis as RuntimeGlobal)[drainKey]);
+}
+
+/**
+ * 진행 중인 AI 호출을 최대 10초 기다린 뒤 WAL 체크포인트와 DB 닫기를 수행한다.
+ * 중복 호출되면 같은 종료 Promise를 재사용한다.
+ */
+export function drainRuntime(options: { timeoutMs?: number } = {}): Promise<void> {
+  const g = globalThis as RuntimeGlobal;
+  g[drainKey] = true;
+  if (g[drainPromiseKey]) return g[drainPromiseKey];
+
+  const timeoutMs = options.timeoutMs ?? 10_000;
+  g[drainPromiseKey] = (async () => {
+    const ctx = g[globalKey];
+    if (!ctx) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        ctx.ai.drain(),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, timeoutMs);
+          timer.unref?.();
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    try {
+      ctx.db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+    } catch {
+      // 이미 닫혔거나 읽기 전용인 경우 종료를 막지 않는다.
+    }
+    try {
+      ctx.db.close();
+    } catch {
+      // 이미 닫힌 DB는 무시한다.
+    }
+    g[globalKey] = undefined;
+    g[adminKey] = undefined;
+  })();
+
+  return g[drainPromiseKey];
+}
+
+function registerShutdownHandlers(): void {
+  if (process.env.NODE_TEST_CONTEXT) return;
+  const g = globalThis as RuntimeGlobal;
+  if (g[shutdownKey]) return;
+  g[shutdownKey] = true;
+
+  const onSignal = () => {
+    void drainRuntime().then(
+      () => process.exit(0),
+      () => process.exit(1),
+    );
+  };
+  process.once("SIGTERM", onSignal);
+  process.once("SIGINT", onSignal);
+}
 
 /** 프로세스 싱글턴 Ctx. 요청 처리 중에만 부른다(빌드 때 DB를 열지 않도록). */
 export function getRuntime(): Ctx {

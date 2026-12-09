@@ -43,6 +43,6 @@ VOLUME ["/app/.data"]
 EXPOSE 3010
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3010/api/settings').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:3010/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-CMD ["npx", "next", "start", "-H", "0.0.0.0", "--port", "3010"]
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0", "--port", "3010"]

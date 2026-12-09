@@ -19,6 +19,7 @@ import { Section } from "../kit/Card";
 import { Collapsible } from "../kit/Collapsible";
 import { Dialog } from "../kit/Dialog";
 import { DateTimeField } from "../kit/DateTimeField";
+import { FailureNote } from "../kit/FailureNote";
 import { Select, TextArea, TextField } from "../kit/Field";
 import { Overflow, type OverflowItem } from "../kit/Overflow";
 import { PageHeader } from "../kit/PageHeader";
@@ -60,7 +61,7 @@ type Access = { state: "checking" } | { state: "admin" } | { state: "need-token"
 
 const NOT_ADMIN = "새 회의를 만들려면 관리자 권한이 필요합니다. 전달받은 관리자 토큰을 입력해 주세요.";
 
-export function NewMeetingPage() {
+export function NewMeetingPage({ testMode }: { testMode?: boolean } = {}) {
   const router = useRouter();
   const [access, setAccess] = useState<Access>({ state: "checking" });
   const [retry, setRetry] = useState(0);
@@ -90,12 +91,20 @@ export function NewMeetingPage() {
   }
 
   return (
-    <AppShell onNavigate={onNavigate}>
+    <AppShell testMode={testMode} onNavigate={onNavigate}>
       <Link href="/" className={styles.back} onNavigate={(event) => onNavigate("/", event)}><ArrowLeft size={15} aria-hidden="true" />내 회의</Link>
       <PageHeader title="새 회의" divider={false}
         meta={<p className={styles.intro}>생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>} />
       {access.state === "checking" ? <p className={styles.note} role="status">권한 확인 중…</p> : null}
-      {access.state === "error" ? <Alert tone="error" title="권한을 확인하지 못했습니다" action={<Button size="sm" onClick={() => { setAccess({ state: "checking" }); setRetry(n => n + 1); }}>다시 확인</Button>}>{access.message}</Alert> : null}
+      {access.state === "error" ? (
+        <FailureNote
+          title="권한을 확인하지 못했습니다"
+          cause={access.message}
+          retryable
+          retryLabel="다시 확인"
+          onRetry={() => { setAccess({ state: "checking" }); setRetry(n => n + 1); }}
+        />
+      ) : null}
       {access.state === "need-token" ? (
         <AdminTokenForm title="관리자 토큰이 필요합니다" reason={access.reason} autoFocus={access.formKept} onAdmin={() => setAccess({ state: "admin" })} />
       ) : null}
@@ -402,7 +411,7 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
 
       <div className={styles.submit}>
         {errorCount > 0 ? <Alert tone="error">고칠 곳이 {errorCount}군데 있습니다. 빨간 글자가 붙은 칸을 확인하세요.</Alert> : null}
-        {serverError ? <Alert tone="error" title="회의를 만들지 못했습니다">{serverError}</Alert> : null}
+        {serverError ? <FailureNote title="회의를 만들지 못했습니다" cause={serverError} retryable={false} /> : null}
         <div className={styles.submitRow}>
           <Button type="submit" variant="primary" loading={pending} loadingLabel="만드는 중…">{draftApplied ? "확인하고 회의 만들기" : "회의 만들기"}<ArrowRight size={17} aria-hidden="true" /></Button>
           <span className={styles.note}>만든 뒤 개인 링크로 참석자를 초대할 수 있습니다.</span>

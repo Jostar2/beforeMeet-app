@@ -182,6 +182,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
       if (done) setNotice(done);
       return true;
     } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return false;
       const conflict = isApiError(e) && e.code === "conflict";
       setMessage({ tone: conflict ? "warn" : "error", text: conflict ? `${errorMessage(e)} 최신 결정을 불러왔습니다. 확인한 뒤 다시 하세요.` : errorMessage(e) });
       return false;
@@ -345,6 +346,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
           onApproved(result ?? {});
         } catch (e) {
           setConfirming(false);
+          if (e instanceof DOMException && e.name === "AbortError") return;
           setMessage({ tone: "error", text: errorMessage(e) });
         } finally {
           setBusy(null);
@@ -376,6 +378,19 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
     );
   }
 
+  const selectedDivs = divergences.filter((d) => form.divergenceIds.includes(d.id) && d.summary.trim());
+
+  function fillFromSelectedDivergences() {
+    if (selectedDivs.length === 0) return;
+    const summaryBlock = selectedDivs.map((d) => d.summary.trim()).join("\n");
+    setForm((f) => ({
+      ...f,
+      statement: f.statement.trim() ? f.statement : selectedDivs[0].summary.trim(),
+      rationale: f.rationale.trim() ? f.rationale : summaryBlock,
+    }));
+    requestAnimationFrame(() => document.getElementById(statementId)?.focus());
+  }
+
   return (
     <div className={styles.editor}>
       <NextAction id={nextId} tone="human" status={next.status} detail={next.detail} action={next.action} />
@@ -391,6 +406,13 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
       ) : null}
 
       {foldForm ? null : <form className={styles.form} onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
+        {selectedDivs.length > 0 && (!form.statement.trim() || !form.rationale.trim()) ? (
+          <div className={styles.basisSeedRow}>
+            <button type="button" className={styles.basisSeedChip} onClick={fillFromSelectedDivergences}>
+              연결된 갈린 지점 요지로 시작 ({selectedDivs.length}건)
+            </button>
+          </div>
+        ) : null}
         <TextArea id={statementId} label="결정" hint="무엇을 고르는지 한 문장으로. 승인하려면 필요합니다." rows={2} maxLength={4000} value={form.statement} onChange={(e) => set("statement", e.target.value)} />
         <TextArea label="이유" hint="회의 목적에 비춰 왜 이것인지. 승인하려면 필요합니다." rows={3} maxLength={4000} value={form.rationale} onChange={(e) => set("rationale", e.target.value)} />
 
@@ -465,7 +487,7 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
       </form>}
 
       {liveMessage}
-      {approvePanel}
+      {!editing ? approvePanel : null}
     </div>
   );
 }

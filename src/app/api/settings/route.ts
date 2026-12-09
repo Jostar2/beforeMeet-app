@@ -21,10 +21,17 @@ const PutSchema = z.strictObject({
   plan: z.enum(["free", "team"]).optional(),
 }).refine((b) => b.stages !== undefined || b.plan !== undefined, { message: "바꿀 설정이 없습니다." });
 
-function settingsView(db: Db, adminVia: AdminVia | null): SettingsView {
+function activeAiProvider(): "claude-cli" | "anthropic" | "openai" {
+  const provider = process.env.BM_AI_PROVIDER?.trim().toLowerCase();
+  if (provider === "anthropic" || provider === "openai") return provider;
+  return "claude-cli";
+}
+
+function settingsView(db: Db, adminVia: AdminVia | null): SettingsView & { aiProvider: "claude-cli" | "anthropic" | "openai" } {
   return {
     stages: getStageSettings(db),
     cliPresent: claudeCliPresent(),
+    aiProvider: activeAiProvider(),
     admin: adminVia !== null,
     adminVia,
     lan: isLan(),

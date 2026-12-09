@@ -78,6 +78,7 @@ export function ConcernThread({ concerns, target, meId, canDismiss, people, send
       setNotice(done);
       return { result };
     } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return null;
       setError(errorMessage(e));
       return null;
     } finally {

@@ -45,11 +45,11 @@ type Load =
  * 판례 상세. 셸(AppShell)까지 여기서 그린다: 체험 링크로 연 판례면 맨 위에 체험 띠를 둔다.
  * 판례는 토큰마다 보이는 범위가 달라서(체험 판례는 그 체험 토큰으로만) 404면 저장된 다음 링크로 다시 묻는다.
  */
-export function PrecedentScreen({ code }: { code: string }) {
+export function PrecedentScreen({ code, testMode }: { code: string; testMode?: boolean }) {
   const links = useSavedLinks();
   const [demoLink, setDemoLink] = useState<SavedLink | null>(null);
   return (
-    <AppShell demoBanner={demoLink ? <DemoBanner expiresAt={demoLink.demoExpiresAt ?? null} title={DEMO_TEXT.precedentBannerTitle} detail={DEMO_TEXT.precedentBannerDetail} /> : null}>
+    <AppShell testMode={testMode} demoBanner={demoLink ? <DemoBanner expiresAt={demoLink.demoExpiresAt ?? null} title={DEMO_TEXT.precedentBannerTitle} detail={DEMO_TEXT.precedentBannerDetail} /> : null}>
       <PrecedentBody code={code} links={links} onToken={(token) => setDemoLink(links.find((l) => l.token === token && !!l.demoExpiresAt) ?? null)} />
     </AppShell>
   );

@@ -10,6 +10,8 @@ export function proxy(request: NextRequest) {
   const response = NextResponse.next();
   if (!match) return response;
 
+  response.headers.set("Cache-Control", "no-store");
+
   let token = match[1];
   try {
     token = decodeURIComponent(token);

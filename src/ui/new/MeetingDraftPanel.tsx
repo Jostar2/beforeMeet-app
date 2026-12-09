@@ -5,11 +5,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MEETING_DRAFT_LIMITS } from "@/domain/meeting-draft";
 import type { MeetingDraft, MeetingDraftInput, MeetingDraftEstimate } from "@/domain/meeting-draft";
 import type { SettingsView } from "@/domain/view-types";
-import { ADMIN_TOKEN_HEADER, errorMessage, estimateMeetingDraft, generateMeetingDraft, getAdminToken, getSettings, isApiError } from "../api";
+import { ADMIN_TOKEN_HEADER, ApiError, errorMessage, estimateMeetingDraft, getAdminToken, getSettings, isApiError } from "../api";
 import { Alert } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Collapsible } from "../kit/Collapsible";
 import { Dialog } from "../kit/Dialog";
+import { FailureNote } from "../kit/FailureNote";
 import { TextArea } from "../kit/Field";
 import { intake, type IntakeItem } from "../workspace/stance/intake";
 import styles from "./MeetingDraftPanel.module.css";
@@ -33,6 +34,32 @@ async function parseFile(name: string, bytes: Uint8Array): Promise<string> {
   return data.text;
 }
 
+async function postGenerateDraft(input: MeetingDraftInput, estimate: MeetingDraftEstimate, signal: AbortSignal): Promise<MeetingDraft> {
+  const token = getAdminToken();
+  const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
+  if (token) headers[ADMIN_TOKEN_HEADER] = token;
+  let response: Response;
+  try {
+    response = await fetch("/api/meeting-draft", {
+      method: "POST",
+      headers,
+      cache: "no-store",
+      credentials: "same-origin",
+      signal,
+      body: JSON.stringify({ ...input, action: "generate", expectedInputHash: estimate.inputHash, requestId: estimate.requestId }),
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new ApiError("network", "서버에 연결하지 못했습니다. 네트워크 연결을 확인하고 다시 시도하세요.", 0);
+  }
+  const body = await response.json().catch(() => null) as { ok?: boolean; draft?: MeetingDraft; error?: { code?: string; message?: string } } | null;
+  if (!response.ok || body?.ok === false || !body?.draft) {
+    const code = (body?.error?.code as ApiError["code"] | undefined) ?? (response.status === 403 ? "forbidden" : "internal");
+    throw new ApiError(code, body?.error?.message || `요청을 처리하지 못했습니다(HTTP ${response.status}).`, response.status);
+  }
+  return body.draft;
+}
+
 export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onDirtyChange }: {
   editing: boolean; onApply: (draft: MeetingDraft) => boolean; onManual: () => void; onForbidden: (message: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -46,7 +73,9 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
   const [paste, setPaste] = useState("");
   const [instruction, setInstruction] = useState("");
   const [busy, setBusy] = useState<"read" | "estimate" | "generate" | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const lock = useRef(false);
+  const draftAbort = useRef<AbortController | null>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<{ input: MeetingDraftInput; estimate: MeetingDraftEstimate } | null>(null);
@@ -77,6 +106,14 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
     });
     return () => ac.abort();
   }, [settingsAttempt]);
+
+  useEffect(() => {
+    if (busy !== "generate") return;
+    const id = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [busy]);
+
+  useEffect(() => () => draftAbort.current?.abort(), []);
 
   const hasWork = files.length > 0 || !!paste.trim() || !!instruction.trim() || !!result || !!busy;
   useEffect(() => { onDirtyChange?.(hasWork); }, [hasWork, onDirtyChange]);
@@ -119,14 +156,35 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
   async function generate() {
     if (!confirmation || lock.current) return;
     const snapshot = confirmation;
-    lock.current = true; setBusy("generate"); setError(null);
+    const ac = new AbortController();
+    draftAbort.current = ac;
+    lock.current = true;
+    setConfirmation(null);
+    setElapsedSec(0);
+    setBusy("generate");
+    setError(null);
     try {
-      const draft = await generateMeetingDraft(snapshot.input, snapshot.estimate);
+      const draft = await postGenerateDraft(snapshot.input, snapshot.estimate, ac.signal);
+      if (ac.signal.aborted) return;
       focusResultPending.current = true;
       setResult({ draft, input: snapshot.input, applied: false });
-      setConfirmation(null);
-    } catch (e) { setConfirmation(null); fail(e); }
-    finally { lock.current = false; setBusy(null); }
+    } catch (e) {
+      if (ac.signal.aborted || (e instanceof DOMException && e.name === "AbortError")) return;
+      fail(e);
+    } finally {
+      if (draftAbort.current === ac) draftAbort.current = null;
+      lock.current = false;
+      setElapsedSec(0);
+      setBusy(null);
+    }
+  }
+
+  function cancelGenerate() {
+    draftAbort.current?.abort();
+    draftAbort.current = null;
+    lock.current = false;
+    setElapsedSec(0);
+    setBusy(null);
   }
 
   const canGenerate = sourceCount > 0 && !overLimit;
@@ -145,7 +203,16 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
     <div>{/* 오른쪽 안내 열을 뺐으므로 두 열 틀(columns)을 쓰지 않는다 */}
       <div className={styles.input}>
         {settingsLoading ? <p className={styles.note} role="status">자료 설정 확인 중…</p> : null}
-        {settingsError ? <Alert tone="error" title="자료 설정을 확인하지 못했습니다">{settingsError} 입력한 내용은 유지됩니다.<div className={styles.actions}><Button size="sm" onClick={() => { setSettingsError(null); setSettingsLoading(true); setSettingsAttempt(n => n + 1); }}>다시 확인</Button></div></Alert> : null}
+        {settingsError ? (
+          <FailureNote
+            title="자료 설정을 확인하지 못했습니다"
+            cause={settingsError}
+            detail="입력한 내용은 유지됩니다."
+            retryable
+            retryLabel="다시 확인"
+            onRetry={() => { setSettingsError(null); setSettingsLoading(true); setSettingsAttempt(n => n + 1); }}
+          />
+        ) : null}
         <div className={styles.drop} data-dragging={dragging} onDragOver={e => { e.preventDefault(); if (!busy) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); void readFiles(Array.from(e.dataTransfer.files)); }}>
           <span className={styles.uploadIcon}><Upload size={24} aria-hidden="true" /></span><p className={styles.dropTitle}>파일을 놓거나 선택하세요.</p>
           <Button onClick={() => fileInput.current?.click()} disabled={!!busy || !settings}>파일 선택</Button>
@@ -167,7 +234,25 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
         <Collapsible title="추가로 알려줄 내용" summary={instruction.trim() ? "입력함" : "선택"}>
           <TextArea id="draft-instruction" label="이번에 논의할 범위" optional rows={2} maxLength={2000} value={instruction} disabled={!!busy} onChange={e => setInstruction(e.target.value)} placeholder="예: 일정과 출시 범위에 집중해 주세요." />
         </Collapsible>
-        {error ? <Alert tone="error" title="초안을 준비하지 못했습니다">{error} 자료와 작성 중인 내용은 그대로 있습니다.</Alert> : null}
+        {error ? (
+          <FailureNote
+            title="초안을 준비하지 못했습니다"
+            cause={error}
+            detail="자료와 작성 중인 내용은 그대로 있습니다."
+            retryable={canGenerate && !!settings && !busy}
+            retryLabel="다시 시도"
+            onRetry={() => void estimate()}
+          />
+        ) : null}
+        {busy === "generate" ? (
+          <div className={styles.generating} role="status" aria-live="polite">
+            <div className={styles.generatingText}>
+              <strong>자료에서 안건 초안을 정리하고 있어요</strong>
+              <span>{elapsedSec > 0 ? `경과 ${elapsedSec}초 · 화면을 벗어나지 않아도 바로 취소할 수 있습니다.` : "잠시만 기다려 주세요. 진행 중에도 바로 취소할 수 있습니다."}</span>
+            </div>
+            <Button size="sm" variant="ghost" onClick={cancelGenerate}>초안 생성 취소</Button>
+          </div>
+        ) : null}
         <div className={styles.actions}>
           <Button variant={editing || (result && !result.applied) ? "secondary" : "primary"} disabled={!canGenerate || !settings} aria-describedby="draft-source-count" loading={!!busy} loadingLabel={busy === "read" ? "자료 읽는 중…" : busy === "generate" ? "초안 작성 중…" : "처리량 확인 중…"} onClick={() => void estimate()}>{result ? "자료로 다시 초안 만들기" : "자료로 초안 만들기"}<ArrowRight size={16} aria-hidden="true" /></Button>
         </div>
@@ -188,14 +273,13 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
       <div className={styles.actions}><Button variant="primary" disabled={result.applied || stale || !!busy} onClick={() => { if (!stale && onApply(result.draft)) { setResult({ ...result, applied: true }); setCollapsed(true); } }}>{result.applied ? "양식에 반영함" : editing ? "기존 작성 유지하고 초안 추가" : "이 초안으로 작성"}</Button></div>
     </div> : null}
 
-    <Dialog open={!!confirmation} title="이 자료로 초안을 만들까요?" confirmLabel="확인하고 초안 만들기" loading={busy === "generate"} confirmDisabled={!!confirmation?.estimate.blocked} onCancel={() => setConfirmation(null)} onConfirm={() => void generate()}>
+    <Dialog open={!!confirmation} title="이 자료로 초안을 만들까요?" confirmLabel="확인하고 초안 만들기" loading={false} confirmDisabled={!!confirmation?.estimate.blocked} onCancel={() => setConfirmation(null)} onConfirm={() => void generate()}>
       {confirmation ? <div className={styles.estimate}>
         <p className={styles.note}>{settings?.testMode ? "테스트 모드에서는 외부 AI를 호출하지 않고 고정된 초안을 보여줍니다. " : "아래 자료의 텍스트를 서버에 설정된 AI 서비스(Claude 구독 CLI, Anthropic API 또는 OpenAI API)로 보내 분석합니다. "}원문과 초안은 서버에 저장하지 않으며, 이 화면을 나가면 사라집니다.</p>
         <ul>{confirmation.input.files.map((f, i) => <li key={i}>{f.name} · {f.content.length.toLocaleString("ko-KR")}자</li>)}</ul>
         {confirmation.input.instruction ? <div><p className={styles.note}>이번에 논의할 범위</p><p className={styles.instructionPreview}>{confirmation.input.instruction}</p></div> : null}
         <dl><div><dt>이번 처리량</dt><dd>{confirmation.estimate.runChars.toLocaleString("ko-KR")}자</dd></div><div><dt>실행 후 이번 달 남는 양</dt><dd>{confirmation.estimate.monthRemainingAfter.toLocaleString("ko-KR")}자</dd></div><div><dt>예상 추가 요금</dt><dd>{confirmation.estimate.overageKRW.toLocaleString("ko-KR")}원 · 실제 청구 없음</dd></div></dl>
         {confirmation.estimate.blocked ? <Alert tone="warn">{confirmation.estimate.blocked.message}</Alert> : null}
-        {busy === "generate" ? <p role="status" className={styles.note}>자료의 맥락과 함께 답할 질문을 정리하고 있습니다…</p> : null}
       </div> : null}
     </Dialog>
   </section>;
