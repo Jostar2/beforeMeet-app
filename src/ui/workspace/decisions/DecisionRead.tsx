@@ -139,11 +139,19 @@ export function RecordRows({ decision, supersedesCode, facts = [] }: { decision:
   );
 }
 
-/** 접힌 "결정 기록" 줄의 요약(적은 칸 이름). 적은 칸이 없으면 빈 문자열. */
-export function recordSummary(decision: Decision, supersedesCode: string | null): string {
-  const names = recordRows(decision).map(([k]) => k);
-  if (supersedesCode || decision.supersedes) names.push("대체할 판례");
-  return names.join(" · ");
+/**
+ * 승인 뒤 접힌 "결정 기록" 줄의 요약: "판 n · 첫 항목 외 k". 항목은 접힘 안에 실제로 그리는 것(결정 경로 · 근거(연결한 갈린 지점이 있을 때) ·
+ * 안건 사실 · 적은 기록 칸 · 대체할 판례)이고 k는 그 수 - 1이다.
+ */
+export function recordSummary(decision: Decision, supersedesCode: string | null, facts: readonly AgendaFact[] = []): string {
+  const names = [
+    DECISION_TEXT.trailName,
+    ...(decision.divergenceIds.length > 0 ? [DECISION_TEXT.basisTitle] : []),
+    ...facts.map(([k]) => k),
+    ...recordRows(decision).map(([k]) => k),
+    ...(supersedesCode || decision.supersedes ? ["대체할 판례"] : []),
+  ];
+  return `판 ${decision.approvedRevision ?? decision.revision} · ${names[0]}${names.length > 1 ? ` 외 ${names.length - 1}` : ""}`;
 }
 
 export function DecisionRead({ decision, divergences, people, view, code, supersedesCode, headingRef, approvedOnScreen, label, justApproved = false, afterStatement, facts = [] }: {
@@ -178,6 +186,8 @@ export function DecisionRead({ decision, divergences, people, view, code, supers
         {approved ? (
           <p className={styles.kicker}>
             <ApprovedMark code={code} href={code ? casebookPath(code) : undefined} extra={d.evidenceChanged ? "근거 변경됨" : null} just={justApproved} />
+            {/* 짧은 출처: 결정 경로는 접힌 "결정 기록" 안이라 AI가 확정하지 않았다는 것을 여기서 한 번 말한다 */}
+            <span className={styles.muted}> {DECISION_TEXT.approvedOrigin[d.origin]}</span>
           </p>
         ) : (
           <p className={styles.kicker}><Label tone={d.status === "draft" ? "attention" : "neutral"}>{draftLabelText(d)}</Label></p>

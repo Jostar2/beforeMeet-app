@@ -563,6 +563,10 @@ export const DECISION_TEXT = {
   emptyStatement: "결정문이 비어 있습니다.",
   /** 결정 경로 "작성" 칸(칸 이름과 같은 낱말을 되풀이하지 않는다) */
   trailOrigin: { "ai-draft": "AI 초안", "ai-edited": "AI 초안 → 본인 수정", manual: "결정권자가 직접" } as const,
+  /** 결정 경로 목록의 이름(접힌 결정 기록 요약의 첫 항목) */
+  trailName: "결정 경로",
+  /** 승인 표시 옆의 짧은 출처(E4 6차): 결정 경로가 접혀도 AI가 초안까지, 확정은 승인이라는 것이 첫 화면에 남는다 */
+  approvedOrigin: { "ai-draft": "AI 초안 → 승인", "ai-edited": "AI 초안 → 본인 수정 → 승인", manual: "직접 작성 → 승인" } as const,
   /** 결정 문장이 8줄을 넘을 때(버튼 이름은 "안건 1 결정 문장 더 보기"처럼 안건 구분을 앞에) */
   statementMore: "더 보기",
   statementLess: "접기",

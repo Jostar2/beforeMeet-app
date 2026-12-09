@@ -78,14 +78,14 @@ export function Workspace({ token, frame }: { token: string; frame?: FrameHint }
     const demo = frame ? frame.demo : savedDemo ? { expiresAt: savedDemo.demoExpiresAt ?? null, syntheticCount: null } : null;
     return (
       <AppShell testMode={frame?.testMode}
-        demoBanner={demo ? <DemoBanner expiresAt={demo.expiresAt} detail={demo.syntheticCount === null ? DEMO_TEXT.bannerDetailPending : DEMO_TEXT.bannerDetail(demo.syntheticCount)} compact /> : null}>
+        demoBanner={demo ? <DemoBanner expiresAt={demo.expiresAt} detail={demo.syntheticCount === null ? DEMO_TEXT.bannerDetailPending : DEMO_TEXT.bannerDetail(demo.syntheticCount)} /> : null}>
         <Skeleton shape="workspace" guide={!!demo} label={FRAME_TEXT.loadingMeeting} className={styles.loading} />
       </AppShell>
     );
   }
 
   return (
-    <AppShell testMode={view.testMode} demoBanner={view.demo ? <DemoBanner expiresAt={view.demo.expiresAt} detail={DEMO_TEXT.bannerDetail(view.demo.syntheticParticipantIds.length)} compact /> : null}>
+    <AppShell testMode={view.testMode} demoBanner={view.demo ? <DemoBanner expiresAt={view.demo.expiresAt} detail={DEMO_TEXT.bannerDetail(view.demo.syntheticParticipantIds.length)} /> : null}>
       <LoadedWorkspace view={view} token={token} send={send} reload={reload} error={error} loadedAt={loadedAt} />
     </AppShell>
   );

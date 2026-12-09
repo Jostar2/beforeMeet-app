@@ -7,8 +7,7 @@ import { TooltipText } from "../kit/Tooltip";
 import { DEMO_TEXT } from "../labels";
 import styles from "./DemoBanner.module.css";
 
-/** compact는 예전 호출과 맞추려고 남긴다(이제 설명은 늘 툴팁이라 쓰지 않는다). */
-export function DemoBanner({ expiresAt, title = DEMO_TEXT.bannerTitle, detail }: { expiresAt: string | null; title?: string; detail: string; compact?: boolean }) {
+export function DemoBanner({ expiresAt, title = DEMO_TEXT.bannerTitle, detail }: { expiresAt: string | null; title?: string; detail: string }) {
   const until = expiresAt ? formatMonthDay(expiresAt) : "";
   const more = [detail, until ? DEMO_TEXT.keepUntil(until) : ""].filter(Boolean).join(" ");
   return (

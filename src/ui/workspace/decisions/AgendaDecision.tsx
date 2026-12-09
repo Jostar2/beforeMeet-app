@@ -23,7 +23,7 @@ import { startScrollWatch, type ScrollWatchHandle } from "../navFocus";
 import { ActionList } from "./ActionList";
 import { basisSummary, DivergenceList } from "./DecisionBasis";
 import { DecisionEditor, type DraftArrival } from "./DecisionEditor";
-import { DecisionFacts, DecisionRead, RecordRows, recordRows, type AgendaFact } from "./DecisionRead";
+import { DecisionFacts, DecisionRead, RecordRows, recordSummary, type AgendaFact } from "./DecisionRead";
 import { blockingConcerns, decisionsOfAgenda, precedentCodeOf } from "./model";
 import styles from "./decisions.module.css";
 
@@ -265,9 +265,7 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
   const available = divergences.filter((d) => decision.divergenceIds.includes(d.id) || (!others.all && !others.ids.has(d.id)));
   const label = multiple ? decisionLabel(decision, isOwner) : null;
   const name = multiple ? `${agendaName} 결정 ${index + 1}` : agendaName;
-  // 승인 뒤 접힌 결정 기록의 요약: 판 번호와 기록 칸 이름(둘까지, 나머지는 "외 n")
-  const recordNames = recordRows(decision).map(([k]) => k).concat(supersedesCode || decision.supersedes ? ["대체할 판례"] : []);
-  const record = [`판 ${decision.approvedRevision ?? decision.revision}`, recordNames.length > 0 ? `${recordNames[0]}${recordNames.length > 1 ? ` 외 ${recordNames.length - 1}` : ""}` : null].filter(Boolean).join(" · ");
+  const record = recordSummary(decision, supersedesCode, facts);
 
   return (
     <section className={index > 0 ? styles.newBlock : styles.block} aria-label={multiple ? `결정 ${index + 1}: ${decision.statement || "작성 중"}` : undefined}>

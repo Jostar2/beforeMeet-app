@@ -449,6 +449,7 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     const st = el.querySelector("h4[tabindex='-1']");
     if (!st) return false;
     const px = (e: Element) => Number.parseFloat(getComputedStyle(e).fontSize);
+    // offsetParent가 null인 것(접힌 칸·hidden·display:none)은 보이지 않는 글자라 비교에서 뺀다. 접힘을 펼치면 그 안의 글자도 비교 대상이 된다.
     const others = [...el.querySelectorAll("h3, h4, h5, p, li, button, span, dd, dt")].filter((e) => e !== st && !st.contains(e) && (e as HTMLElement).offsetParent !== null);
     return others.every((e) => px(e) <= px(st));
   });
