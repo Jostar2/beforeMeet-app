@@ -12,9 +12,12 @@ import { AppShell } from "../kit/AppShell";
 import { Alert } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { FailureNote } from "../kit/FailureNote";
+import { RoleToken } from "../kit/RoleToken";
 import { Skeleton } from "../kit/Skeleton";
+import { StageArtProvider, type StageArtSpec } from "../kit/StageArt";
 import { Tabs, type TabItem } from "../kit/Tabs";
 import buttonStyles from "../kit/Button.module.css";
+import { rolePerson } from "../role";
 import { isFatalViewError, removeLink, saveLink, useMeetingView, useSavedLinks } from "../store";
 import { BriefTab } from "./BriefTab";
 import { CasesTab } from "./CasesTab";
@@ -80,7 +83,14 @@ export function Workspace({ token, frame }: { token: string; frame?: FrameHint }
     return (
       <AppShell testMode={frame?.testMode}
         demoBanner={demo ? <DemoBanner expiresAt={demo.expiresAt} detail={demo.syntheticCount === null ? DEMO_TEXT.bannerDetailPending : DEMO_TEXT.bannerDetail(demo.syntheticCount)} /> : null}>
-        <Skeleton shape="workspace" guide={!!demo} label={FRAME_TEXT.loadingMeeting} className={styles.loading} />
+        <div className={styles.workspaceBand}>
+          <div className={styles.appFrame}>
+            <div className={styles.wsSidebarStub} aria-hidden="true" />
+            <div className={styles.wsMain}>
+              <Skeleton shape="workspace" guide={!!demo} label={FRAME_TEXT.loadingMeeting} className={styles.loading} />
+            </div>
+          </div>
+        </div>
       </AppShell>
     );
   }
@@ -186,28 +196,105 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
   const guideInLead = !!demoStep && !demoStep.done && leadTakesGuide(tab, view);
 
   return (
-    <>
-      <WorkspaceHeader view={view} token={token} send={send} navigate={navigate} loadedAt={loadedAt} onReload={() => void reload()} />
-      <OwnLinkRotated view={view} token={token} />
-      {error ? (
-        <Alert tone="warn" title={FRAME_TEXT.staleTitle} action={<Button size="sm" icon={<RotateCw size={14} aria-hidden="true" />} onClick={() => void reload()}>{FRAME_TEXT.reload}</Button>}>
-          {FRAME_TEXT.staleBody(error.message)}
-        </Alert>
-      ) : null}
-      <div ref={tabsRef} className={styles.tabs}>
-        {/* 탐색은 탭 한 줄. 회의 단계는 머리의 상태 하나가 말한다(단계 줄을 두지 않는다). */}
-        <Tabs items={items} value={tab} onChange={(v) => changeTab(v)} label="회의 작업공간" idPrefix="ws">
-          {/* 체험 안내(진행 중)는 그 탭 머리(StageLead)의 받침 줄 자리로 들어간다. 받는 머리가 없는 화면이면 탭 내용 맨 위에 따로 둔다. 마친 띠는 늘 따로. */}
-          <LeadSlotProvider node={guideInLead ? <DemoGuide view={view} token={token} tab={tab} navigate={navigate} /> : null}>
-            {view.demo && !guideInLead ? <DemoGuide view={view} token={token} tab={tab} navigate={navigate} /> : null}
-            <FocusSeqContext.Provider value={focus.seq}>
-              <Content key={tab} view={view} token={token} send={send} navigate={navigate} focusId={focus.id} />
-            </FocusSeqContext.Provider>
-          </LeadSlotProvider>
-        </Tabs>
+    <div className={styles.workspaceBand}>
+      <div className={styles.appFrame}>
+        <WorkspaceSidebar view={view} />
+        <div className={styles.wsMain}>
+          <WorkspaceHeader view={view} token={token} send={send} navigate={navigate} loadedAt={loadedAt} onReload={() => void reload()} />
+          <OwnLinkRotated view={view} token={token} />
+          {error ? (
+            <Alert tone="warn" title={FRAME_TEXT.staleTitle} action={<Button size="sm" icon={<RotateCw size={14} aria-hidden="true" />} onClick={() => void reload()}>{FRAME_TEXT.reload}</Button>}>
+              {FRAME_TEXT.staleBody(error.message)}
+            </Alert>
+          ) : null}
+          <div ref={tabsRef} className={styles.tabs}>
+            {/* 탐색은 탭 한 줄. 회의 단계는 머리의 상태 하나가 말한다(단계 줄을 두지 않는다). */}
+            <Tabs items={items} value={tab} onChange={(v) => changeTab(v)} label="회의 작업공간" idPrefix="ws">
+              <StageArtProvider art={stageArtFor(tab, view)}>
+                {/* 체험 안내(진행 중)는 그 탭 머리(StageLead)의 받침 줄 자리로 들어간다. 받는 머리가 없는 화면이면 탭 내용 맨 위에 따로 둔다. 마친 띠는 늘 따로. */}
+                <LeadSlotProvider node={guideInLead ? <DemoGuide view={view} token={token} tab={tab} navigate={navigate} /> : null}>
+                  {view.demo && !guideInLead ? <DemoGuide view={view} token={token} tab={tab} navigate={navigate} /> : null}
+                  <FocusSeqContext.Provider value={focus.seq}>
+                    <Content key={tab} view={view} token={token} send={send} navigate={navigate} focusId={focus.id} />
+                  </FocusSeqContext.Provider>
+                </LeadSlotProvider>
+              </StageArtProvider>
+            </Tabs>
+          </div>
+        </div>
       </div>
       {estimateDialog}
-    </>
+    </div>
+  );
+}
+
+function stageArtFor(tab: WorkspaceTab, view: MeetingView): StageArtSpec {
+  switch (tab) {
+    case "overview":
+      return { src: "/images/3d/privacy_shield.webp" };
+    case "stance":
+      return { src: "/images/3d/document.webp" };
+    case "cases":
+      return { src: view.cases.some((c) => c.status === "open") ? "/images/3d/lock_closed.webp" : "/images/3d/lock_open.webp" };
+    case "triage":
+    case "align":
+      return { src: "/images/3d/split_bridge.webp" };
+    case "brief":
+      return { src: "/images/3d/brief_sheet.webp" };
+    case "decisions":
+      return { src: "/images/3d/stamp.webp" };
+  }
+}
+
+/** 1100px 이상 와이드 데스크톱 전용 좌측 요약·참석자 레일. 버튼·상태 칩(Label) 없이 정적 지표와 제출 점만 그린다. */
+function WorkspaceSidebar({ view }: { view: MeetingView }) {
+  const preResolved =
+    view.divergences.filter((d) => d.status === "accepted" && d.route !== "decide").length
+    + view.alignments.filter((a) => a.status === "accepted" && a.bucket === "agreed").length;
+  const decideCount = view.divergences.filter((d) => d.status === "accepted" && d.route === "decide").length;
+  const agendaCount = view.agenda.length;
+  const submitted = view.readiness.submitted;
+  const total = view.readiness.participants;
+  const submitPct = total > 0 ? Math.min(100, Math.round((submitted / total) * 100)) : 0;
+
+  return (
+    <aside className={styles.wsSidebar} aria-label="회의 요약 현황">
+      <div className={styles.dietBox}>
+        <p className={styles.sidebarHeading}>회의 요약</p>
+        <div className={styles.dietRows}>
+          <div className={styles.dietRow}>
+            <p className={styles.dietKey}>사전 정리</p>
+            <strong className={styles.dietVal}>{preResolved}건</strong>
+          </div>
+          <div className={styles.dietRow}>
+            <p className={styles.dietKey}>회의 집중</p>
+            <strong className={styles.dietVal}>{decideCount > 0 ? `${decideCount}건` : `안건 ${agendaCount}개`}</strong>
+          </div>
+        </div>
+        <div className={styles.dietProgress}>
+          <p className={styles.dietMeta}>{submitted}/{total}명 제출</p>
+          <div className={styles.progressTrack} aria-hidden="true">
+            <div className={styles.progressFill} style={{ width: `${submitPct}%` }} />
+          </div>
+        </div>
+      </div>
+
+      <div className={styles.rosterBox}>
+        <p className={styles.sidebarHeading}>참석자 ({view.participants.length})</p>
+        <div className={styles.rosterList}>
+          {view.participants.map((p) => {
+            const who = rolePerson(view, p.id);
+            return (
+              <div key={p.id} className={styles.rosterRow}>
+                <RoleToken tone={who.tone} initial={who.initial} size="sm" hollow={!p.submittedAt} />
+                <p className={styles.rosterPerson}>{p.name}{p.roleLabel ? ` · ${p.roleLabel}` : ""}</p>
+                <i aria-hidden="true" className={p.submittedAt ? styles.dotDone : styles.dotWait} />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </aside>
   );
 }
 

@@ -1,23 +1,70 @@
-/* 탭 줄: 아래 구분선 하나. 선택 표시는 하나(글자 색·굵기 + 2px 밑줄), 호버는 글자 색만. */
+/* Consumer Apple Craft v4.2 캡슐 세그먼트 트랙: #eeeef2 트랙 위 순백(#ffffff) 선택 썸 + 다층 그림자(밑줄 가짜 요소 없음) */
 .list {
-  position: relative; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: thin;
-  scrollbar-color: var(--line-hover) transparent; border-bottom: 1px solid var(--line-subtle); scroll-padding-inline: 8px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--seg-track);
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: 6px;
 }
+.list::-webkit-scrollbar { display: none; }
+
 .tab {
-  position: relative; z-index: 0; display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; min-height: 48px; padding: 0 16px;
-  border: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: transparent; color: var(--muted);
-  font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-regular); white-space: nowrap; transition: color var(--duration-hover) var(--ease-out);
+  position: relative;
+  z-index: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background-color: transparent;
+  color: var(--seg-ink);
+  --counter-bg: transparent;
+  --counter-ink: var(--seg-ink);
+  font-size: var(--text-sub);
+  line-height: var(--lh-sub);
+  font-weight: 400;
+  white-space: nowrap;
+  transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
 }
-.tab:hover { color: var(--ink); }
-/* 선택(E4 5차): 먹색 600 + 2px 먹색 밑줄. 코랄을 쓰지 않는다. 숫자 배지는 옅은 회색 면 그대로. */
-.tab[aria-selected="true"] { color: var(--ink); font-weight: var(--weight-strong); --counter-ink: var(--ink); }
-.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; background: var(--ink); }
-.tab:focus-visible { outline-offset: -3px; }
+.tab:not([aria-selected="true"]):hover {
+  color: var(--ink);
+  background-color: rgb(255 255 255 / 50%);
+}
+.tab[aria-selected="true"] {
+  background-color: #ffffff;
+  color: var(--ink);
+  font-weight: 600;
+  --counter-ink: var(--cta-text);
+  box-shadow: var(--shadow-thumb);
+}
+.tab > [data-digits] {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  line-height: 1;
+}
+.tab:focus-visible { outline-offset: -2px; }
 .panel { min-width: 0; padding-top: var(--space-5); }
 .panel:focus-visible { outline-offset: 4px; border-radius: var(--radius-control, 12px); }
-/* 좁은 화면: 탭 글자는 16 그대로, 넘치면 가로 스크롤(스크롤 막대는 숨긴다. 넘칠 때 오른쪽 흐림은 쓰는 쪽이 data-more로) */
-@media (max-width: 540px) {
-  .tab { padding-inline: 12px; gap: 6px; }
-  .list { scrollbar-width: none; }
-  .list::-webkit-scrollbar { display: none; }
+
+@media (max-width: 600px) {
+  .tab { padding-inline: 10px; gap: 4px; }
+}
+@media (max-width: 540px), (pointer: coarse) {
+  .tab { min-height: 38px; }
 }

@@ -4,8 +4,10 @@
 // 체험 안내(n/5)는 작업공간 틀이 LeadSlot으로 넘기면 받침 줄 첫 줄에 그리고, 원래 설명 줄은 그 바로 아래에 그대로 둔다(설명이 담은 사실을 지우지 않는다.
 // 체험 중에만 한 줄 늘어난다). 이 부품은 체험 안내를 모른다.
 // 큰 문장이 화면에서 가장 먼저 읽히도록 맥락(eyebrow)은 큰 문장 위가 아니라 설명 줄 앞에 붙인다("맥락 · 설명").
+import Image from "next/image";
 import type { ReactNode } from "react";
 import { useLeadSlot } from "./LeadSlot";
+import { useStageArt } from "./StageArt";
 import styles from "./StageLead.module.css";
 
 export interface StageLeadProps {
@@ -32,19 +34,27 @@ export interface StageLeadProps {
 export function StageLead({ title, description, action, eyebrow, size = "lead", level = 2, id, headingId, slot: takesSlot = true, children }: StageLeadProps) {
   const H = `h${level}` as const;
   const slot = useLeadSlot(takesSlot);
+  const art = useStageArt();
   return (
     <div className={[styles.lead, size === "section" ? styles.section : ""].filter(Boolean).join(" ")} id={id}>
       <div className={styles.main}>
-        <div className={styles.text}>
-          <H id={headingId} className={styles.title}>{title}</H>
-          {slot}
-          {eyebrow || description ? (
-            <p className={styles.description}>
-              {eyebrow ? <span className={styles.eyebrow}>{eyebrow}</span> : null}
-              {eyebrow && description ? <span aria-hidden="true" className={styles.sep}> · </span> : null}
-              {description}
-            </p>
+        <div className={styles.identity}>
+          {art && size === "lead" ? (
+            <span className={styles.artBadge} aria-hidden="true">
+              <Image src={art.src} alt="" width={40} height={40} unoptimized className={styles.artImg} />
+            </span>
           ) : null}
+          <div className={styles.text}>
+            <H id={headingId} className={styles.title}>{title}</H>
+            {slot}
+            {eyebrow || description ? (
+              <p className={styles.description}>
+                {eyebrow ? <span className={styles.eyebrow}>{eyebrow}</span> : null}
+                {eyebrow && description ? <span aria-hidden="true" className={styles.sep}> · </span> : null}
+                {description}
+              </p>
+            ) : null}
+          </div>
         </div>
         {action ? <div className={styles.action}>{action}</div> : null}
       </div>
