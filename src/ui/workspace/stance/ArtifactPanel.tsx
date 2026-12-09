@@ -123,7 +123,7 @@ function PasteForm({ send, compact, primary, extra }: Pick<TabProps, "send"> & {
     e.preventDefault();
     setDone(null);
     const next = {
-      name: name.trim() ? undefined : "이름을 적으세요. 예: 결제-정책.md",
+      name: name.trim() ? undefined : "이름을 적으세요. 예: 운영-검토안.txt, 예산-메모",
       content: !content.trim() ? "내용을 붙여 넣으세요." : byteLength(content) > TEXT_MAX_BYTES ? `2MB를 넘습니다(${formatBytes(byteLength(content))}). 나눠서 올리세요.` : undefined,
     };
     setErrors(next);

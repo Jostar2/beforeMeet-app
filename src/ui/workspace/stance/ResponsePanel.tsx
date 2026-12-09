@@ -221,7 +221,7 @@ function ResponseCard({ index, participantId, agenda, response, pastes, compress
         label="현재 생각"
         hint={`${thought.length} / ${THOUGHT_MAX}자`} /* 쓰는 법은 예시 글(placeholder)이 말한다(E4 6차: 회색 설명 줄 덜기) */
         value={thought}
-        placeholder="예: 이번 배포에서는 결제 흐름을 먼저 안정화해야 합니다."
+        placeholder="예: 전면 시행 전에 현장 혼선을 줄일 2주 안내 기간이 먼저 필요합니다."
         maxLength={THOUGHT_MAX}
         rows={3}
         readOnly={submitted}
@@ -236,7 +236,7 @@ function ResponseCard({ index, participantId, agenda, response, pastes, compress
         optional
         hint={`${blocker.length} / ${BLOCKER_MAX}자`}
         value={blocker}
-        placeholder="예: 다국어 지원을 이번 범위에 포함할지 정해야 합니다."
+        placeholder="예: 예외 대상이나 적용 시점을 이번 회의에서 정해야 합니다."
         maxLength={BLOCKER_MAX}
         rows={2}
         readOnly={submitted}

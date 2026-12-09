@@ -80,7 +80,7 @@ export function ActionList({ decision, view, send, people, isOwner, folded = fal
             }}
           >
             <Select label="담당자" value={assignee} placeholder="고르세요" required options={view.participants.map((p) => ({ value: p.id, label: `${p.name} · ${p.roleLabel}` }))} onValueChange={(nextValue) => setAssignee(nextValue)} />
-            <TextField label="할 일" value={text} required maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder="예: 결제 대기 화면 문구를 결정대로 고친다" />
+            <TextField label="할 일" value={text} required maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder="예: 확정된 기준을 안내문에 반영하고 담당 부서에 공유한다" />
             <Button type="submit" icon={<Plus size={14} aria-hidden="true" />} loading={busy === "add"} disabled={!assignee || !text.trim()}>추가</Button>
           </form>
         </Collapsible>
@@ -168,7 +168,7 @@ function ActionRow({ a, meId, isOwner, people, busy, act }: {
         >
           <TextField
             label="반영한 작업물 링크"
-            hint="웹 주소(https://…) 또는 경로(예: src/pay/Retry.tsx, PR #128)"
+            hint="관련 문서 주소(https://…) 또는 문서·공문·업무 번호(예: 기안-2026-14, 운영안 v2)"
             value={link}
             required
             maxLength={2000}

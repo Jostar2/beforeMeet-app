@@ -36,10 +36,10 @@ export const CARD_KIND_LABEL: Record<CardKind, string> = {
 };
 
 export const ARTIFACT_KIND_LABEL: Record<ArtifactKind, string> = {
-  doc: "문서",
-  code: "코드",
-  config: "설정",
-  "design-note": "디자인 메모",
+  doc: "문서·기획안",
+  code: "실무 자료·코드",
+  config: "규정·표·설정",
+  "design-note": "검토 메모·시안",
   "ai-chat": "AI 대화",
   other: "기타",
 };
@@ -140,15 +140,15 @@ export const DEMO_TEXT = {
   previewLockTitle: "공개 전 · 잠김",
   previewRevealTitle: "공개 뒤 · 갈린 지점",
   previewTableLabel: "공개된 답(합성 예시)",
-  previewQuestion: "3년 전 버전의 앱으로 결제하려는 사용자를 어떻게 하나?",
-  previewSplit: "결제를 막고 업데이트를 강제할지, 웹 결제로 우회시킬지가 갈립니다.",
+  previewQuestion: "새 취소·환불 기준을 다음 주부터 바로 적용할까요, 2주 유예 기간을 둘까요?",
+  previewSplit: "당장 새 기준을 적용해 손실을 막을지, 2주 안내 기간을 두어 현장 혼선을 줄일지가 갈립니다.",
   previewPeople: [
-    { id: "dev", name: "서진", roleLabel: "개발", answer: "결제를 막고 업데이트 화면만 보인다.", split: true },
-    { id: "design", name: "하람", roleLabel: "디자인", answer: "결제만 막고 나머지 기능은 쓰게 둔 채 업데이트 배너를 띄운다.", split: false },
-    { id: "support", name: "도윤", roleLabel: "고객지원", answer: "업데이트를 강제하지 말고 웹 결제 링크로 안내한다.", split: true },
+    { id: "fin", name: "서진", roleLabel: "재무·회계", answer: "다음 주부터 바로 새 기준을 적용해 환불 정산 누수를 막는다.", split: true },
+    { id: "ops", name: "하람", roleLabel: "운영", answer: "신규 신청건부터 새 기준을 적용하고 기존 건은 현행대로 마무리한다.", split: false },
+    { id: "cs", name: "도윤", roleLabel: "고객지원", answer: "민원 폭주를 막기 위해 2주 사전 공지와 유예 기간을 둔 뒤 전환한다.", split: true },
   ] as const,
   // 상태판 이름 줄에 "기획 나"(역할 + 이름 "나")가 한 덩어리로 읽혀서 "기획(나)" 한 낱말로 둔다(E4 4차). 머리글자는 "기".
-  previewMe: { id: "pm", name: "기획(나)", roleLabel: "" },
+  previewMe: { id: "lead", name: "기획(나)", roleLabel: "" },
   /** 저장된 회의 목록 */
   savedTag: "체험",
   savedExpired: "체험 보관 기간이 끝났습니다. 이 링크는 목록에서 지워 주세요.",
