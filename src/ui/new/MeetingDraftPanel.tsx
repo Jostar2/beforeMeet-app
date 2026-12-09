@@ -240,7 +240,7 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
           <span className={styles.uploadIcon}><Upload size={24} aria-hidden="true" /></span><p className={styles.dropTitle}>파일을 놓거나 선택하세요.</p>
           <Button onClick={() => fileInput.current?.click()} disabled={!!busy || !settings}>파일 선택</Button>
           <input ref={fileInput} type="file" multiple hidden aria-label="회의 준비 자료" onChange={e => { const selected = Array.from(e.target.files ?? []); e.target.value = ""; void readFiles(selected); }} />
-          <p className={styles.fileFormats}>TXT · MD · 코드 · JSON{settings?.plan.formats.includes("pdf") ? " · DOCX · 텍스트 PDF" : ""}</p>
+          <p className={styles.fileFormats}>문서(TXT · MD{settings?.plan.formats.includes("pdf") ? " · DOCX · 텍스트 PDF" : ""}) · 회의록 · 표/설정(JSON) · 실무 자료</p>
         </div>
         <p id="draft-source-count" className={styles.sourceLimit} role="status" aria-atomic="true">{sourceCount ? `자료 ${sourceCount}/${MEETING_DRAFT_LIMITS.files}개 · 메모 포함` : `메모 포함 자료 ${MEETING_DRAFT_LIMITS.files}개까지`} · 스캔 PDF·이미지는 지원하지 않습니다.</p>
         {overLimit ? <Alert tone="warn" title="자료 수를 줄여 주세요">붙여넣은 메모도 자료 1개로 셉니다. 파일을 {sourceCount - MEETING_DRAFT_LIMITS.files}개 제외하거나 메모를 비우면 다시 초안을 만들 수 있습니다. 입력한 내용은 유지됩니다.</Alert> : null}
@@ -262,7 +262,7 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
           <TextArea id="draft-paste" label="회의 준비 자료" rows={5} value={paste} maxLength={100000} disabled={!!busy} onChange={e => setPaste(e.target.value)} placeholder="이미 정리한 메모나 논의 중인 대화 내용을 붙여 넣으세요." />
         </Collapsible>
         <Collapsible title="추가로 알려줄 내용" summary={instruction.trim() ? "입력함" : "선택"}>
-          <TextArea id="draft-instruction" label="이번에 논의할 범위" optional rows={2} maxLength={2000} value={instruction} disabled={!!busy} onChange={e => setInstruction(e.target.value)} placeholder="예: 예산 한도와 일정 우선순위에 집중해 주세요." />
+          <TextArea id="draft-instruction" label="이번에 논의할 범위" optional rows={2} maxLength={2000} value={instruction} disabled={!!busy} onChange={e => setInstruction(e.target.value)} placeholder="예: 예산 상한, 시행 시기, 부서별 역할 분담에 집중해 주세요." />
         </Collapsible>
         {error ? (
           <FailureNote

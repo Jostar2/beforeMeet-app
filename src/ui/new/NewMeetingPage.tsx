@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, Circle, Link2, Plus } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { LIMITS, type CreateMeetingInput } from "@/domain/commands";
 import type { Reversibility } from "@/domain/types";
 import type { MeetingDraft } from "@/domain/meeting-draft";
@@ -36,6 +36,21 @@ type Errors = Record<string, string>;
 
 const REVERSIBILITY_OPTIONS = (["one-way", "two-way", "unknown"] as const).map((v) => ({ value: v, label: REVERSIBILITY_LABEL[v] }));
 const MAX_OTHERS = LIMITS.participants - 1;
+
+interface TeamPreset {
+  readonly id: string;
+  readonly label: string;
+  readonly organizerRole: string;
+  readonly participantRoles: readonly string[];
+}
+
+const TEAM_PRESETS: readonly TeamPreset[] = [
+  { id: "ops", label: "부서·실무 협의", organizerRole: "기획", participantRoles: ["운영", "재무·회계", "현장 담당"] },
+  { id: "biz", label: "사업·정책·계약", organizerRole: "사업기획", participantRoles: ["마케팅", "법무·감사", "고객지원"] },
+  { id: "pub", label: "행정·교육·행사", organizerRole: "정책·행정", participantRoles: ["교수·교사", "홍보·브랜드", "안전·시설"] },
+  { id: "field", label: "연구·의료·현장", organizerRole: "운영", participantRoles: ["연구", "임상·의료", "물류·품질"] },
+  { id: "product", label: "서비스·제품", organizerRole: "서비스 기획", participantRoles: ["디자인", "개발", "QA"] },
+];
 
 /** 행을 한 칸 옮긴다. */
 function move<T>(list: T[], index: number, delta: number): T[] {
@@ -154,6 +169,8 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
   const [agenda, setAgenda] = useState<AgendaRow[]>([{ key: "a0", question: "", context: "", ownerKey: "", reversibility: "unknown" }]);
   const roleSuggestions = useAllRoleSuggestions();
   const [focusedRoleTarget, setFocusedRoleTarget] = useState<"me" | number | null>(null);
+  const [activePreset, setActivePreset] = useState<string | null>(null);
+  const presetBaseId = useId();
   const [errors, setErrors] = useState<Errors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -254,6 +271,41 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
       const key = newKey("p");
       setOthers((list) => [...list, { key, name: "", roleLabel: pickedRole }]);
     }
+  }
+
+  function applyTeamPreset(preset: TeamPreset) {
+    setActivePreset(preset.id);
+    setMe((m) => ({ ...m, roleLabel: preset.organizerRole }));
+    clearError("me-role");
+    setOthers((prev) => {
+      const next: PersonRow[] = preset.participantRoles.map((roleLabel, idx) => ({
+        key: prev[idx]?.key ?? newKey("p"),
+        name: prev[idx]?.name ?? "",
+        roleLabel,
+      }));
+      const extras = prev.slice(preset.participantRoles.length).filter((p) => p.name.trim() || p.roleLabel.trim());
+      return [...next, ...extras].slice(0, MAX_OTHERS);
+    });
+    setErrors((prev) => {
+      const next = { ...prev };
+      for (const key of Object.keys(next)) {
+        if (key.endsWith("-role")) delete next[key];
+      }
+      return next;
+    });
+  }
+
+  function onPresetKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next = -1;
+    if (event.key === "ArrowRight") next = (index + 1) % TEAM_PRESETS.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + TEAM_PRESETS.length) % TEAM_PRESETS.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = TEAM_PRESETS.length - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    const target = TEAM_PRESETS[next];
+    applyTeamPreset(target);
+    document.getElementById(`${presetBaseId}-${target.id}`)?.focus();
   }
 
   const selectedRole = focusedRoleTarget === "me"
@@ -377,7 +429,7 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
       <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">01</span>어떤 회의인가요?</span>} className={styles.section}>
         <div className={styles.grid2}>
           <TextField id="title" label="제목" required maxLength={200} value={title}
-            onChange={(e) => { setTitle(e.target.value); clearError("title"); }} error={errors.title} placeholder="예: 하반기 행사 운영 및 예산 범위 정하기" />
+            onChange={(e) => { setTitle(e.target.value); clearError("title"); }} error={errors.title} placeholder="예: 하반기 운영 기준 및 부서별 역할 조율" />
           <DateTimeField id="when" label="일시 (서울 시각)" optional value={when}
             onValueChange={(nextValue) => { setWhen(nextValue); clearError("when"); }} error={errors.when} />
         </div>
@@ -408,9 +460,11 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
         open={goalsOpen} onOpenChange={setGoalsOpen}
       >
         <TextArea id="goal" label="목표" optional rows={2} maxLength={2000} value={goal} onChange={(e) => setGoal(e.target.value)}
-          placeholder="예: 각 부서의 제약을 확인하고 하반기 운영 기준을 정한다." />
-        <TextArea id="non-goals" label="비목표" optional rows={2} maxLength={2000} value={nonGoals} onChange={(e) => setNonGoals(e.target.value)} />
-        <TextArea id="success" label="성공 기준" optional rows={2} maxLength={2000} value={success} onChange={(e) => setSuccess(e.target.value)} />
+          placeholder="예: 각 부서·역할의 제약을 미리 확인하고 실행 기준을 하나로 맞춘다." />
+        <TextArea id="non-goals" label="비목표" optional rows={2} maxLength={2000} value={nonGoals} onChange={(e) => setNonGoals(e.target.value)}
+          placeholder="예: 내년 예산 총액 재조정은 이번 회의에서 다루지 않는다." />
+        <TextArea id="success" label="성공 기준" optional rows={2} maxLength={2000} value={success} onChange={(e) => setSuccess(e.target.value)}
+          placeholder="예: 시행 시기와 부서별 담당 기준이 한 장으로 합의된다." />
       </Collapsible>
       </div>
 
@@ -439,6 +493,29 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
       </Section>
 
       <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">03</span>누가 함께하나요?</span>} className={styles.section}>
+        <div className={styles.presetBlock}>
+          <p className={styles.presetLabel}>빠른 참석 구성</p>
+          <div className={styles.presets} role="tablist" aria-label="빠른 참석 구성 템플릿">
+            {TEAM_PRESETS.map((preset, index) => {
+              const selected = activePreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  id={`${presetBaseId}-${preset.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  tabIndex={selected || (activePreset === null && index === 0) ? 0 : -1}
+                  className={styles.presetTab}
+                  onClick={() => applyTeamPreset(preset)}
+                  onKeyDown={(event) => onPresetKeyDown(event, index)}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <div className={styles.rolePicker}>
           <p className={styles.rolePickerHelp}>분야별 추천 역할을 누르거나 &lsquo;+ 새 역할 추가&rsquo;로 우리 조직의 역할을 직접 만들어 저장할 수 있습니다.</p>
           <RoleCategoryBar onSelectRole={applyPickedRole} selectedRole={selectedRole} />
@@ -563,7 +640,7 @@ function AgendaFields({ row, index, ownerOptions, errors, clearError, onChange, 
         <Overflow label={`${label} 동작`} items={rowMenu(controls)} />
       </div>
       <TextField id={`${id}-question`} label="질문" required maxLength={500} value={row.question}
-        placeholder="예: 현장 안전 인력을 증원할지, 기존 예산 상한을 유지할지 정할까요?"
+        placeholder="예: 새 기준을 다음 달부터 바로 적용할까요, 2주 안내 기간을 둘까요?"
         onChange={(e) => { onChange({ question: e.target.value }); clearError(`${id}-question`); }}
         error={errors[`${id}-question`]}
         hint={q && !/[?？]$/.test(q) ? "물음표로 끝나는 질문으로 적으면 답이 갈리는 지점이 잘 보입니다." : undefined} />
@@ -577,7 +654,8 @@ function AgendaFields({ row, index, ownerOptions, errors, clearError, onChange, 
       </div>
       </Collapsible>
       <Collapsible title="배경" summary={row.context.trim() ? "적음" : "선택"} defaultOpen={Boolean(row.context)}>
-        <TextArea id={`${id}-context`} label="배경" optional rows={2} maxLength={2000} value={row.context} onChange={(e) => onChange({ context: e.target.value })} />
+        <TextArea id={`${id}-context`} label="배경" optional rows={2} maxLength={2000} value={row.context} onChange={(e) => onChange({ context: e.target.value })}
+          placeholder="예: 부서별 준비 기간과 예산·운영 제약을 함께 적으면 판단이 쉬워집니다." />
       </Collapsible>
     </li>
   );

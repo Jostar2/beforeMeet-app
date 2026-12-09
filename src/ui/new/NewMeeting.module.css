@@ -24,6 +24,17 @@
 .note { color: var(--muted); font-size: var(--text-sm); line-height: 1.65; }
 .req { color: var(--danger-text); }
 .section { padding: 24px 28px; gap: 24px; background: var(--card-elevated, #ffffff); border: 0; box-shadow: var(--shadow-card); --nested-bg: var(--band); --field-bg: var(--band); border-radius: var(--r-card, 26px); }
+.presetBlock { display: grid; gap: 8px; min-width: 0; }
+.presetLabel { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.presetTab {
+  min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-pill);
+  background: var(--surface); color: var(--ink); font-size: var(--text-sub); line-height: var(--lh-sub);
+  font-weight: var(--weight-regular); cursor: pointer; white-space: nowrap;
+  transition: background-color var(--duration-hover) var(--ease-out), border-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+}
+.presetTab:hover { background: var(--band); border-color: var(--line-hover); }
+.presetTab[aria-selected="true"] { background: var(--cta-wash); border-color: var(--cta-line); color: var(--cta-text); font-weight: var(--weight-strong); }
 .rolePicker { display: grid; gap: 10px; min-width: 0; }
 .rolePickerHelp { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); word-break: keep-all; }
 .goalsFold.goalsFold { border: 0; padding: 0; }
