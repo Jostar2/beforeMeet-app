@@ -98,7 +98,7 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
 
   return (
     <>
-      <header className={styles.head}>
+      <header className={styles.head} data-details-open={detailsOpen || undefined}>
         {exportError ? <Alert tone="error" onDismiss={() => setExportError(null)}>{exportError}</Alert> : null}
         <div className={styles.titleRow}>
           <div className={styles.titleFlow}>
