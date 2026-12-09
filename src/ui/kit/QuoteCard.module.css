@@ -1,8 +1,15 @@
-/* 근거 인용: 왼쪽 역할 톤 3px 강조선 + 옅은 면. 모서리 없음(상자로 세지 않는다), 그림자 없음. */
-.quote { display: grid; gap: var(--space-1); min-width: 0; margin: 0; padding: var(--space-4); border-radius: var(--radius-control); background: var(--nested-bg, var(--sunken)); }
-.meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 2px; min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
-.who { color: var(--tone-text); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
-.extra { margin-left: var(--space-2); }
+/* 근거 인용: 순백(#FFFFFF) 대칭 입장 타일 + 옅은 디퓨즈 그림자(한쪽 색 막대·테두리 없음). 역할 정체성은 28px+ 파스텔 배지로 전달한다. */
+.quote {
+  display: grid; gap: var(--space-1); min-width: 0; margin: 0; padding: 14px 16px;
+  border: 0; border-radius: var(--r-inner, 16px); background: var(--nested-bg, #ffffff); box-shadow: var(--shadow-tile);
+}
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.who {
+  display: inline-flex; align-items: center; max-width: 100%; min-height: 28px; padding: 3px 10px;
+  border-radius: var(--r-pill, 999px); background: var(--tone-soft); color: var(--tone-text);
+  font-weight: var(--weight-strong); overflow-wrap: anywhere;
+}
+.extra { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-left: var(--space-1); }
 .text { margin: 0; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; white-space: pre-line; }
 .clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
 .toggle {
