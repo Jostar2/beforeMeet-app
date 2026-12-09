@@ -38,8 +38,8 @@ export function Skeleton({ label, shape = "doc", guide = false, className }: Ske
         <div className={styles.wsRail} aria-hidden="true">
           <div className={styles.tabs}>{["40px", "56px", "40px", "52px", "48px", "40px"].map((w, i) => <Bar key={i} w={w} h="tab" />)}</div>
         </div>
-        {guide ? <div className={styles.wsGuide} aria-hidden="true"><Bar w="min(560px, 70%)" /></div> : null}
-        <div className={styles.group} aria-hidden="true"><Bar w="min(520px, 90%)" h="lead" /><Bar w="min(640px, 100%)" /><Bar w="min(480px, 85%)" /></div>
+        {/* 체험이면 탭 머리 큰 문장 바로 아래 받침 줄 첫 줄이 체험 안내(E4 6차: 안내는 탭 머리 안) */}
+        <div className={styles.group} aria-hidden="true"><Bar w="min(520px, 90%)" h="lead" />{guide ? <Bar w="min(560px, 70%)" /> : null}<Bar w="min(640px, 100%)" /><Bar w="min(480px, 85%)" /></div>
       </div>
     );
   }

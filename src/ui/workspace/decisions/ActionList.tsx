@@ -69,7 +69,7 @@ export function ActionList({ decision, view, send, people, isOwner, folded = fal
       ) : null}
 
       {isOwner ? (
-        <Collapsible title="후속 작업 추가" summary={actions.length === 0 ? "결정대로 누가 무엇을 바꿀지 담당자와 함께 적습니다" : undefined}>
+        <Collapsible title="후속 작업 추가">
           <form
             className={styles.addAction}
             onSubmit={async (e) => {
@@ -100,6 +100,8 @@ export function ActionList({ decision, view, send, people, isOwner, folded = fal
       </Collapsible>
     );
   }
+  // 작업이 아직 없으면 머리 없이 접힌 한 줄("후속 작업 추가")만(E4 6차: 같은 낱말의 머리와 접힘 줄을 겹쳐 두지 않는다)
+  if (actions.length === 0) return <section className={styles.actions} aria-label={DECISION_TEXT.followUps}>{body}</section>;
   return (
     <section className={styles.actions} aria-labelledby={titleId}>
       <div className={styles.subHead}>

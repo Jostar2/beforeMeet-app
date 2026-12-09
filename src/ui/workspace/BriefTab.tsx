@@ -144,6 +144,8 @@ function BriefLead({ content, showing, notice }: { content: BriefContent; showin
   return (
     <StageLead
       id="brief-lead"
+      // 설명 줄이 게시 결과(role="status")라 체험 안내를 받침 줄로 받지 않는다(안내는 틀이 위에 따로)
+      slot={false}
       eyebrow={showing === "draft" ? "사전 브리프 · 게시 전 초안" : "사전 브리프"}
       title={BRIEF_TEXT.lead(decide, settled)}
       // 나머지 섹션이 모두 0이고 알림도 없으면 설명 줄을 두지 않는다(머리글 뒤에 구분점만 남지 않게).

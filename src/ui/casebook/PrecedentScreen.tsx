@@ -20,7 +20,6 @@ import { Collapsible } from "../kit/Collapsible";
 import { DocColumn } from "../kit/DocColumn";
 import { Label } from "../kit/Label";
 import { Meta } from "../kit/Meta";
-import { DecisionOriginTag } from "../kit/OriginTag";
 import { PageHeader } from "../kit/PageHeader";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
 import { ACTION_STATUS_LABEL, ANSWER_STANCE_LABEL, CATEGORY_LABEL, DECISION_TEXT, PRECEDENT_STATUS_LABEL, ROUTE_LABEL } from "../labels";
@@ -125,7 +124,7 @@ function Block({ title, children, id }: { title: string; children?: ReactNode; i
   if (children === null || children === undefined || children === false || children === "") return null;
   return (
     <section className={styles.block} id={id}>
-      <h2>{title}</h2>
+      <h3>{title}</h3>
       {children}
     </section>
   );
@@ -161,6 +160,15 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
     downloadText(`${detail.code}.json`, `${JSON.stringify(detail, null, 2)}\n`, "application/json;charset=utf-8");
   }
 
+  // 결정 기록 칸(값이 있는 것만): 한 접힘 줄 안에
+  const records = ([
+    ["반대 의견", text(d.dissent)],
+    ["손해 보는 역할", text(d.consequences)],
+    ["확인 방법", text(d.confirmation)],
+    ["재검토일", d.reviewAt ? <p>{formatDate(d.reviewAt)}</p> : null],
+    ["적용 조건", text(d.appliesWhen)],
+  ] as [string, ReactNode][]).filter(([, v]) => v !== null);
+
   const codeLink = (code: string) => <Link href={casebookPath(code)} className={styles.mono}>{code}</Link>;
 
   return (
@@ -169,14 +177,15 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
         className={styles.header}
         eyebrow={<>{back} / <span className={styles.mono}>{detail.code}</span></>}
         title={s.agendaQuestion}
-        status={
-          <Label tone={detail.status === "active" ? "success" : "neutral"}>
+        status={detail.status === "active" ? undefined : (
+          <Label tone="neutral">
             {PRECEDENT_STATUS_LABEL[detail.status]}{detail.supersededByCode ? ` → ${detail.supersededByCode}` : ""}
           </Label>
-        }
+        )}
       />
 
-      <div className={styles.layout}>
+      {/* E4 6차: 속성 표(판례 정보·내보내기)는 옆 칸이 아니라 문서 끝. 바깥 DocColumn이 본문과 같은 폭·간격으로 둘을 한 열에 쌓는다 */}
+      <DocColumn>
         <DocColumn as="article" className={styles.doc}>
           {detail.evidenceChanged ? (
             <Alert tone="warn" title="승인 뒤 근거가 바뀌었습니다">이 기록은 승인 시점의 내용입니다. 변경된 입장을 반영하려면 새 결정으로 이 판례를 대체해 주세요.</Alert>
@@ -206,19 +215,13 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
                 <span><span className={styles.strong}>{personShort(s.owner.name, s.owner.roleLabel)} 승인</span><span className={styles.muted}> · {formatDateTime(s.approvedAt)}</span></span>
               </li>
             </ol>
-            {/* 근거 연결: 이 결정이 기대는 갈린 지점·사례·역할별 답의 수(아래 각 칸으로 이어진다) */}
-            {s.divergences.length > 0 || s.cases.length > 0 ? (
-              <Meta items={[
-                <span key="k" className={styles.strong}>{DECISION_TEXT.basisTitle}</span>,
-                s.divergences.length > 0 ? <a key="d" href="#precedent-divergences" className={styles.link}>{DECISION_TEXT.basisDivergence} {s.divergences.length}</a> : null,
-                s.cases.length > 0 ? <a key="c" href="#precedent-cases" className={styles.link}>사례 {s.cases.length} · 역할별 답 {s.cases.reduce((n, c) => n + c.answers.length, 0)}</a> : null,
-              ]} />
-            ) : null}
             {/* 대체 관계는 승인 표시 옆("대체됨 → 코드")과 오른쪽 속성 열에만 둔다 */}
           </section>
 
-          <Block title="사례와 역할별 답" id="precedent-cases">
-            {s.cases.length > 0 ? (
+          {/* E4 6차: 결정 문장·이유·결정 경로 아래는 접힘 줄(제목 › 요약). 근거(사례·갈린 지점)부터, 기록·후속 작업은 그 아래 */}
+          <div className={styles.folds}>
+          {s.cases.length > 0 ? (
+            <Collapsible id="precedent-cases" level={2} title="사례" summary={`${s.cases.length}개 · 역할별 답 ${s.cases.reduce((n, c) => n + c.answers.length, 0)}`}>
               <ol className={styles.cases}>
                 {s.cases.map((c, i) => (
                   <li key={i}>
@@ -245,11 +248,11 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
                   </li>
                 ))}
               </ol>
-            ) : null}
-          </Block>
+            </Collapsible>
+          ) : null}
 
-          <Block title="갈린 지점" id="precedent-divergences">
-            {s.divergences.length > 0 ? (
+          {s.divergences.length > 0 ? (
+            <Collapsible id="precedent-divergences" level={2} title="갈린 지점" summary={`${s.divergences.length}개`}>
               <ul className={styles.list}>
                 {s.divergences.map((v, i) => (
                   <li key={i}>
@@ -258,17 +261,17 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
                   </li>
                 ))}
               </ul>
-            ) : null}
-          </Block>
+            </Collapsible>
+          ) : null}
 
-          <Block title="반대 의견">{text(d.dissent)}</Block>
-          <Block title="손해 보는 역할">{text(d.consequences)}</Block>
-          <Block title="확인 방법">{text(d.confirmation)}</Block>
-          <Block title="재검토일">{d.reviewAt ? <p>{formatDate(d.reviewAt)}</p> : null}</Block>
-          <Block title="적용 조건">{text(d.appliesWhen)}</Block>
+          {records.length > 0 ? (
+            <Collapsible level={2} title={DECISION_TEXT.record} summary={records.length > 2 ? `${records[0][0]} · ${records[1][0]} 외 ${records.length - 2}` : records.map(([k]) => k).join(" · ")}>
+              {records.map(([k, v]) => <Block key={k} title={k}>{v}</Block>)}
+            </Collapsible>
+          ) : null}
 
-          <Block title="후속 작업">
-            {detail.actions.length > 0 ? (
+          {detail.actions.length > 0 ? (
+            <Collapsible level={2} title={DECISION_TEXT.followUps} summary={DECISION_TEXT.followUpsSummary(detail.actions.filter((a) => a.status === "reflected").length, detail.actions.length)}>
               <ul className={styles.list}>
                 {detail.actions.map((a, i) => (
                   <li key={i}>
@@ -282,17 +285,15 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
                   </li>
                 ))}
               </ul>
-            ) : null}
-          </Block>
+            </Collapsible>
+          ) : null}
+          </div>
         </DocColumn>
 
         <aside className={styles.side} aria-label="판례 속성">
-          <h2 className={styles.sideTitle}>승인 기록</h2>
+          <h2 className={styles.sideTitle}>판례 정보</h2>
           <PropertyPanel label="판례 속성" className={styles.props}>
-            <PropertyField name="결정권자">{s.owner.name} · {s.owner.roleLabel}</PropertyField>
-            <PropertyField name="승인 시각">{formatDateTime(s.approvedAt)}</PropertyField>
             <PropertyField name="회의">{s.meetingTitle}</PropertyField>
-            <PropertyField name="작성"><DecisionOriginTag origin={d.origin} /></PropertyField>
             <PropertyField name="분류">{s.divergences.length > 0 ? [...new Set(s.divergences.map((v) => CATEGORY_LABEL[v.category]))].join(" · ") : null}</PropertyField>
             <PropertyField name="작업반영">{detail.actionsTotal > 0 ? `${detail.actionsReflected}/${detail.actionsTotal}` : null}</PropertyField>
             <PropertyField name="대체 관계">
@@ -312,7 +313,7 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
             </PropertyField>
           </PropertyPanel>
         </aside>
-      </div>
+      </DocColumn>
     </>
   );
 }
