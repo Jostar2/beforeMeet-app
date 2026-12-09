@@ -91,7 +91,7 @@ function Align({ view, send, navigate }: TabProps) {
     <div className={styles.tab}>
       {error && <Alert tone="error" onDismiss={clearError}>{error}</Alert>}
 
-      {/* 탭 머리는 다른 탭과 같은 틀(StageLead: 큰 문장 + 한 줄 설명 + 행동 하나). 단계 번호("02 · 입장 비교")는 틀의 단계 줄이 말한다(E4 4차). */}
+      {/* 탭 머리는 다른 탭과 같은 틀(StageLead: 큰 문장 + 한 줄 설명 + 행동 하나). 단계 번호("02 · 입장 비교")는 두지 않는다: 회의 단계는 작업공간 머리의 상태 칩 하나가 말한다(E4 4차). */}
       <StageLead id="align-lead" title={lead.title} description={lead.description} action={leadAction} />
 
       {view.collection.agendas.length === 0 && <EmptyState message="아직 안건이 없습니다." />}

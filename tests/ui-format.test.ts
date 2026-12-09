@@ -228,6 +228,24 @@ describe("준비도 배지", () => {
     assert.equal(headPhase(triaged, true).label, "비교 중");
     assert.equal(headPhase(base("triage"), false).label, "분류 중");
   });
+
+  test("머리 칩: 정렬 경로도 같다(수락한 정렬 항목으로 게시할 차례면 브리프 준비 중, 제안이 남았거나 근거가 바뀐 항목만이면 비교 중)", () => {
+    const aln = (status: "proposed" | "accepted" | "dismissed", evidenceChanged = false) => ({ status, evidenceChanged });
+    assert.equal(headPhase(base("comparing"), false, [aln("accepted")]).label, "브리프 준비 중");
+    assert.equal(headPhase(base("comparing"), false, [aln("accepted"), aln("dismissed")]).label, "브리프 준비 중");
+    assert.equal(headPhase(base("comparing"), false, [aln("accepted"), aln("proposed")]).label, "비교 중", "제안이 남음");
+    assert.equal(headPhase(base("comparing"), false, [aln("accepted", true)]).label, "비교 중", "근거가 바뀐 항목은 게시 할 일을 만들지 않는다");
+    assert.equal(headPhase(base("comparing"), true, [aln("accepted")]).label, "비교 중", "게시 뒤");
+  });
+
+  test("회의 목록 배지는 머리 칩과 같은 말: 분류 끝·게시 전이면 비교 중이 아니라 브리프 준비 중(갈린 지점·정렬 둘 다)", () => {
+    const triaged = base("comparing");
+    triaged.agendas[0].accepted = 1;
+    assert.equal(readinessLabel(triaged, null), "브리프 준비 중");
+    assert.equal(readinessLabel(triaged, null), headPhase(triaged, false).label);
+    assert.equal(readinessLabel(base("comparing"), null, [{ status: "accepted", evidenceChanged: false }]), "브리프 준비 중");
+    assert.equal(readinessLabel(base("comparing"), null), "비교 중");
+  });
 });
 
 describe("AI 실행", () => {

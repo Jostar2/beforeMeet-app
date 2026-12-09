@@ -240,7 +240,7 @@ function SavedRow({ link, index, onRemove, titleElement }: { link: SavedLink; in
   else if (state.status === "error") status = <Label tone="danger" title={state.message}>{state.dead ? "열 수 없는 링크" : "불러오지 못함"}</Label>;
   else if (view) status = todoCount > 0
     ? <Label>내 할 일 {todoCount}</Label>
-    : <span>{readinessLabel(view.readiness, view.brief.published)}</span>;
+    : <span>{readinessLabel(view.readiness, view.brief.published, view.alignments)}</span>;
 
   const next = view?.todos[0];
   const nextHref = `${meetingPath(link.token)}${next ? `?tab=${next.tab}` : "?tab=overview"}`;

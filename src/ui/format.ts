@@ -1,6 +1,7 @@
 // 날짜·시간·경로 표시. 순수 함수만 둔다(tests/ui-format.test.ts).
 // 표시 시간대는 서울(UTC+9, 1988년 이후 일광절약 없음)로 고정한다. 서버 렌더와 브라우저 렌더가 같은 글자를 내야
 // hydration이 어긋나지 않고, 참석자마다 다른 시각을 보지 않는다.
+import type { Alignment } from "@/domain/types";
 import type { BriefVersionView, Readiness, Todo } from "@/domain/view-types";
 import { PHASE_BRIEF_PREPARING, PHASE_LABEL } from "./labels";
 
@@ -217,12 +218,16 @@ export const participantIdFromToken = (token: string) => token.split(".")[0] ?? 
  * 뷰의 값으로 사실과 어긋나는 두 경우만 고친다(서버 규칙은 바꾸지 않는다).
  * - 서버는 결정권자가 있는 안건이 모두 승인되면 "완료"다. 결정권자 없는 안건처럼 승인된 결정이 없는 안건이 남았으면 "결정 중".
  * - 분류를 끝내고 게시 전이면 서버 단계는 "비교 중"으로 돌아간다. 수락한 항목이 있고 남은 후보가 없으며 게시 전이면 "브리프 준비 중".
+ *   수락한 항목은 갈린 지점(readiness.agendas[].accepted)과 뷰의 정렬 항목(근거가 바뀌지 않은 accepted) 둘 다 센다:
+ *   서버의 게시 할 일과 같은 조건이다. 남은 후보도 둘 다 본다(갈린 지점 후보, 정렬 proposed).
+ *   참석자의 뷰에는 후보 수와 제안된 정렬 항목이 없다(여는 사람만). 그래서 참석자에게는 수락한 항목만으로 정한다.
  */
-export function headPhase(readiness: Readiness, published: boolean): { label: string; done: boolean } {
+export function headPhase(readiness: Readiness, published: boolean, alignments: readonly Pick<Alignment, "status" | "evidenceChanged">[] = []): { label: string; done: boolean } {
   const undecided = readiness.agendas.some((a) => a.decision !== "approved");
   if (readiness.phase === "done" && undecided) return { label: PHASE_LABEL.deciding, done: false };
-  if (readiness.phase === "comparing" && !published
-    && readiness.agendas.some((a) => a.accepted > 0) && readiness.agendas.every((a) => a.candidates === 0)) {
+  const accepted = readiness.agendas.some((a) => a.accepted > 0) || alignments.some((a) => a.status === "accepted" && !a.evidenceChanged);
+  const left = readiness.agendas.some((a) => a.candidates > 0) || alignments.some((a) => a.status === "proposed");
+  if (readiness.phase === "comparing" && !published && accepted && !left) {
     return { label: PHASE_BRIEF_PREPARING, done: false };
   }
   return { label: PHASE_LABEL[readiness.phase], done: readiness.phase === "done" };
@@ -230,9 +235,9 @@ export function headPhase(readiness: Readiness, published: boolean): { label: st
 
 /**
  * 회의 목록·속성줄의 준비도 배지 글자(screens.md):
- * "입장 수집 중 n/m" · "비교 중" · "브리프 vN 게시" · "결정 n/m".
+ * "입장 수집 중 n/m" · "비교 중"(분류 끝·게시 전이면 머리 칩과 같은 "브리프 준비 중") · "브리프 vN 게시" · "결정 n/m".
  */
-export function readinessLabel(readiness: Readiness, published: Pick<BriefVersionView, "version"> | null): string {
+export function readinessLabel(readiness: Readiness, published: Pick<BriefVersionView, "version"> | null, alignments: readonly Pick<Alignment, "status" | "evidenceChanged">[] = []): string {
   const decided = readiness.agendas.filter((a) => a.decision === "approved").length;
   const total = readiness.agendas.length;
   switch (readiness.phase) {
@@ -241,6 +246,8 @@ export function readinessLabel(readiness: Readiness, published: Pick<BriefVersio
     case "collecting":
       return `${PHASE_LABEL.collecting} ${formatRatio(readiness.submitted, readiness.participants)}`;
     case "comparing":
+      // 머리 칩과 같은 판정(분류 끝·게시 전이면 "브리프 준비 중")
+      return headPhase(readiness, !!published, alignments).label;
     case "triage":
       return PHASE_LABEL[readiness.phase];
     case "briefed":

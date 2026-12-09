@@ -47,7 +47,7 @@ function Refreshed({ loadedAt }: { loadedAt: number | null }) {
 
 /** 주 상태(회의 단계) 1개: 테두리형 중립 Label(ink 글자). 끝났을 때만 성공색. 코랄은 행동·갈림에만 쓴다. 글자는 format.headPhase. */
 function PhaseLabel({ view }: { view: MeetingView }) {
-  const { label, done } = headPhase(view.readiness, !!view.brief.published);
+  const { label, done } = headPhase(view.readiness, !!view.brief.published, view.alignments);
   return <Label tone={done ? "success" : "neutral"} title="회의 단계" className={done ? styles.phaseSlot : `${styles.phaseSlot} ${styles.phase}`}>{label}</Label>;
 }
 
