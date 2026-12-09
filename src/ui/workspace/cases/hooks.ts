@@ -1,7 +1,7 @@
 // 사례·분류함 탭 공용 훅: 명령 실행 상태, navigate로 들어온 항목 보이기.
 import { useCallback, useEffect, useState } from "react";
-import { errorMessage } from "../../api";
-import { useNavigationFocus } from "../navFocus";
+import { errorMessage, isAbortError } from "../../api";
+import { useSeqNavigationFocus } from "../overview/hooks";
 
 export interface ActionState {
   pending: boolean;
@@ -22,7 +22,7 @@ export function useAction(): ActionState {
       await fn();
       return true;
     } catch (e) {
-      setError(errorMessage(e));
+      if (!isAbortError(e)) setError(errorMessage(e));
       return false;
     } finally {
       setPending(false);
@@ -53,5 +53,5 @@ export function useRefocusWhenLost(): (id: string) => void {
  * 다음 프레임에 옮기면 탭을 옮긴 직후 Tab·Enter를 누른 사람의 포커스를 빼앗아 Enter가 엉뚱한 곳에 떨어졌다.
  */
 export function useFocusTarget(focusId: string | null, ready = true, block: ScrollLogicalPosition = "start", anchorId: string | null = null): void {
-  useNavigationFocus(focusId, { ready, block, anchorId });
+  useSeqNavigationFocus(focusId, { ready, block, anchorId });
 }

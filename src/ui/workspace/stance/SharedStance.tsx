@@ -9,6 +9,7 @@ import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
 import { Dialog } from "../../kit/Dialog";
 import { Select, TextArea } from "../../kit/Field";
+import { clearParticipantDrafts } from "../../store";
 import { useAction } from "../overview/hooks";
 import { MyCardList, sortCards } from "./MyCard";
 import { agendaShort, cardsToShare, goalCardText, submitBlockers } from "./stance";
@@ -144,7 +145,11 @@ function SubmitBar({ view, send, onSubmitted }: Pick<TabProps, "view" | "send"> 
         onCancel={() => setOpen(false)}
         onConfirm={async () => {
           const ok = await action.run(() => send({ type: "submit-stance" }));
-          if (ok) { setOpen(false); onSubmitted(); }
+          if (ok) {
+            clearParticipantDrafts(view.me.participantId, view.agenda.map((a) => a.id));
+            setOpen(false);
+            onSubmitted();
+          }
         }}
       >
         <ol className={styles.preview}>

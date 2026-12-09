@@ -21,6 +21,7 @@ import { AgendaBoard, isBusy, TriageLink } from "./cases/AgendaBoard";
 import { CaseDialogs, type CaseDialog } from "./cases/CaseCard";
 import styles from "./cases/cases.module.css";
 import { useAction, useFocusTarget } from "./cases/hooks";
+import { useFocusSeq } from "./overview/hooks";
 import { agendaCompared, agendaStepOf, caseAutoOpen, caseSplits, clip, firstCaseNeedingMe, tabStep, visibleSharedCards } from "./cases/model";
 import { noticeStage, useStageNotice } from "./stageNotice";
 import { runDismissible, runVisible, useAgendaRuns, type AgendaRuns } from "./cases/runs";
@@ -29,14 +30,29 @@ import type { TabProps } from "./types";
 
 export function CasesTab(props: TabProps) {
   const { view, navigate, focusId } = props;
+  const focusSeq = useFocusSeq();
   // 안내·할 일이 내가 답할 사례로 보내면 그 행이 펼쳐져 답 양식이 보이고 탭 머리 "답하기"가 숨는다. 그때 대상은 그 답 칸이다(다음 행동).
-  // 이 탭을 그린 처음(들어온 때) 한 번 정한다: 답한 뒤 대상이 사례 행으로 바뀌어 포커스를 다시 옮기지 않게.
-  const [target] = useState(() => (focusId && view.me.submitted && firstCaseNeedingMe(view, view.me.participantId)?.id === focusId ? answerFieldId(focusId) : focusId));
-  // 대상이 탭 머리(다음 행동)가 가리키는 안건이면 스크롤은 탭 머리로 잰다: 안건 위끝을 띠에 맞추면 바로 위 탭 머리의 주 버튼이 띠에 가려진다.
-  // 포커스는 그대로 안건으로 간다. 들어온 때 한 번 정한다(대상과 같다).
-  const [anchor] = useState(() => (target && view.agenda.some((a) => a.id === target)
-    && tabStep(view.agenda.map((a) => ({ agendaId: a.id, step: agendaStepOf(view, a.id) })), focusId).agendaId === target ? "cases-lead" : null));
-  useFocusTarget(target, view.me.submitted, target === focusId ? "start" : "nearest", anchor);
+  // 들어온 navigate 요청(focusSeq:focusId)마다 한 번만 정한다: 답한 뒤 대상이 사례 행으로 바뀌어 포커스를 다시 옮기지 않게 하되,
+  // 같은 탭 안에서 다른(또는 같은) 대상으로 새로 navigate하면 새 대상을 다시 잡는다.
+  const resolveSnap = () => {
+    const target = focusId && view.me.submitted && firstCaseNeedingMe(view, view.me.participantId)?.id === focusId
+      ? answerFieldId(focusId)
+      : focusId;
+    // 대상이 탭 머리(다음 행동)가 가리키는 안건이면 스크롤은 탭 머리로 잰다: 안건 위끝을 띠에 맞추면 바로 위 탭 머리의 주 버튼이 띠에 가려진다.
+    const anchor = target && view.agenda.some((a) => a.id === target)
+      && tabStep(view.agenda.map((a) => ({ agendaId: a.id, step: agendaStepOf(view, a.id) })), focusId).agendaId === target
+      ? "cases-lead"
+      : null;
+    return { key: `${focusSeq}:${focusId ?? ""}`, target, anchor };
+  };
+  const [snap, setSnap] = useState(resolveSnap);
+  const nextKey = `${focusSeq}:${focusId ?? ""}`;
+  let currentSnap = snap;
+  if (snap.key !== nextKey) {
+    currentSnap = resolveSnap();
+    setSnap(currentSnap);
+  }
+  useFocusTarget(currentSnap.target, view.me.submitted, currentSnap.target === focusId ? "start" : "nearest", currentSnap.anchor);
   if (!view.me.submitted) {
     return (
       <div className={styles.tab}>

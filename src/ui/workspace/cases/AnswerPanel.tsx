@@ -1,7 +1,7 @@
 "use client";
 // 열린 사례의 내 카드(answer-case). 역할 카드 줄 안의 "내 카드" 자리에서 답을 쓰고, 낸 뒤에는 같은 자리에 내 답이 남는다.
 // 공개 전에는 몇 번이든 고쳐 다시 낼 수 있다. 남의 답은 서버가 내려주지 않는다(남의 카드에는 칸이 없다).
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
@@ -10,6 +10,7 @@ import { Checkbox, TextArea } from "../../kit/Field";
 import { RoleCard } from "../../kit/RoleCard";
 import { ANSWER_STANCE_LABEL, CARD_KIND_LABEL, CASE_CARD_TEXT, LOCK_TEXT } from "../../labels";
 import { rolePerson } from "../../role";
+import { readDraft, writeDraft } from "../../store";
 import type { TabProps } from "../types";
 import styles from "./cases.module.css";
 import { useAction } from "./hooks";
@@ -25,6 +26,30 @@ export interface AnswerPanelProps {
 }
 
 export const answerFieldId = (caseId: string) => `${caseId}-answer`;
+
+export interface StoredAnswerDraft {
+  stance: "answer" | "not-mine";
+  answer: string;
+  reason: string;
+  cardIds: string[];
+}
+
+function parseAnswerDraft(raw: unknown): StoredAnswerDraft | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const stance = o.stance === "not-mine" ? "not-mine" : o.stance === "answer" ? "answer" : null;
+  if (!stance || typeof o.answer !== "string" || typeof o.reason !== "string" || !Array.isArray(o.cardIds)) return null;
+  const cardIds = o.cardIds.filter((x): x is string => typeof x === "string");
+  return { stance, answer: o.answer, reason: o.reason, cardIds };
+}
+
+export function readCaseAnswerDraft(participantId: string, caseId: string): StoredAnswerDraft | null {
+  return readDraft(participantId, caseId, parseAnswerDraft);
+}
+
+export function clearCaseAnswerDraft(participantId: string, caseId: string): void {
+  writeDraft(participantId, caseId, null);
+}
 
 /**
  * 내 카드(mine). editing이면 줄의 폭 전체를 쓰는 답 양식, 아니면 낸 답과 "답 고치기".
@@ -77,15 +102,45 @@ function AnswerForm({ view, send, c, onDone, onCancel, primary, beforeSubmit, af
   onDone: (revealed: boolean) => void; onCancel?: () => void; primary: boolean;
   beforeSubmit?: () => void; afterSubmit?: (revealed: boolean) => void;
 }) {
+  const participantId = view.me.participantId;
   const mine = c.myAnswer;
-  const [stance, setStance] = useState<"answer" | "not-mine">(mine?.stance ?? "answer");
-  const [answer, setAnswer] = useState(mine?.answer ?? "");
-  const [reason, setReason] = useState(mine?.reason ?? "");
-  const [cardIds, setCardIds] = useState<string[]>(mine?.cardIds ?? []);
+  const myCards = visibleSharedCards(view, c.agendaId).filter((card) => card.participantId === participantId);
+  const baseStance = mine?.stance ?? "answer";
+  const baseAnswer = mine?.answer ?? "";
+  const baseReason = mine?.reason ?? "";
+  const baseCardsKey = (mine?.cardIds ?? []).join(",");
+
+  const [initial] = useState<StoredAnswerDraft>(() => {
+    const saved = c.status === "open" ? readCaseAnswerDraft(participantId, c.id) : null;
+    if (!saved) return { stance: baseStance, answer: baseAnswer, reason: baseReason, cardIds: mine?.cardIds ?? [] };
+    return {
+      stance: saved.stance,
+      answer: saved.answer,
+      reason: saved.reason,
+      cardIds: saved.cardIds.filter((x) => myCards.some((card) => card.id === x)),
+    };
+  });
+
+  const [stance, setStance] = useState<"answer" | "not-mine">(initial.stance);
+  const [answer, setAnswer] = useState(initial.answer);
+  const [reason, setReason] = useState(initial.reason);
+  const [cardIds, setCardIds] = useState<string[]>(initial.cardIds);
   const [tried, setTried] = useState(false);
   const action = useAction();
   const id = useId();
-  const myCards = visibleSharedCards(view, c.agendaId).filter((card) => card.participantId === view.me.participantId);
+
+  useEffect(() => {
+    if (c.status !== "open") {
+      clearCaseAnswerDraft(participantId, c.id);
+      return;
+    }
+    const same = stance === baseStance
+      && answer === baseAnswer
+      && reason === baseReason
+      && cardIds.join(",") === baseCardsKey;
+    if (same) clearCaseAnswerDraft(participantId, c.id);
+    else writeDraft(participantId, c.id, { stance, answer, reason, cardIds });
+  }, [c.status, c.id, participantId, stance, answer, reason, cardIds, baseStance, baseAnswer, baseReason, baseCardsKey]);
 
   const isAnswer = stance === "answer";
   const answerError = tried && isAnswer && !answer.trim() ? "답을 적으세요." : null;
@@ -110,6 +165,7 @@ function AnswerForm({ view, send, c, onDone, onCancel, primary, beforeSubmit, af
       });
       revealed = r?.revealed === true;
     });
+    if (ok) clearCaseAnswerDraft(participantId, c.id);
     afterSubmit?.(ok && revealed);
     if (ok) onDone(revealed);
   }
@@ -157,7 +213,7 @@ function AnswerForm({ view, send, c, onDone, onCancel, primary, beforeSubmit, af
       {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
       <div className={styles.actions}>
         <Button type="submit" variant={primary ? "primary" : "secondary"} loading={action.pending}>{mine ? "다시 제출" : "답 제출"}</Button>
-        {onCancel ? <Button variant="ghost" onClick={onCancel} disabled={action.pending}>취소</Button> : null}
+        {onCancel ? <Button variant="ghost" onClick={() => { clearCaseAnswerDraft(participantId, c.id); onCancel(); }} disabled={action.pending}>취소</Button> : null}
         {/* "공개 전까지 다른 사람은 내 답을 보지 못합니다"는 낸 뒤 내 카드 바닥(비공개로 냈음 · 공개 전까지 나만 봅니다)과
             탭 머리 설명(공개 전에는 여는 사람도 남의 답을 볼 수 없습니다)이 말한다(E4 6차: 회색 설명 줄 덜기). */}
       </div>

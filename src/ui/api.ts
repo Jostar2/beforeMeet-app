@@ -11,7 +11,12 @@ import type { ClaudeAuthStatus, MeetingView, PrecedentDetail, PrecedentListItem,
 export type ApiErrorCode = ErrorCode | "network";
 
 export class ApiError extends Error {
-  constructor(public readonly code: ApiErrorCode, message: string, public readonly status: number) {
+  constructor(
+    public readonly code: ApiErrorCode,
+    message: string,
+    public readonly status: number,
+    public readonly retryable?: boolean,
+  ) {
     super(message);
     this.name = "ApiError";
   }
@@ -19,10 +24,16 @@ export class ApiError extends Error {
 
 export const isApiError = (e: unknown): e is ApiError => e instanceof ApiError;
 
+/** 요청 취소(AbortController 또는 AI 실행 전 확인 창 취소)인지. */
+export function isAbortError(err: unknown): boolean {
+  return (err instanceof DOMException && err.name === "AbortError")
+    || (err instanceof Error && err.name === "AbortError");
+}
+
 /** 화면에 보일 오류 문장. ApiError는 서버 문장 그대로, 그 밖은 일반 문장. */
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message;
-  if (e instanceof DOMException && e.name === "AbortError") return "요청이 취소되었습니다.";
+  if (isAbortError(e)) return "요청이 취소되었습니다.";
   return "알 수 없는 오류가 났습니다. 잠시 뒤 다시 시도하세요.";
 }
 
@@ -91,7 +102,7 @@ async function request(path: string, options: RequestOptions = {}): Promise<unkn
       signal: options.signal,
     });
   } catch (e) {
-    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    if (isAbortError(e)) throw e;
     throw new ApiError("network", "서버에 연결하지 못했습니다. 네트워크 연결을 확인하고 다시 시도하세요.", 0);
   }
 
@@ -103,7 +114,8 @@ async function request(path: string, options: RequestOptions = {}): Promise<unkn
     const err = isObject(body) && isObject(body.error) ? body.error : null;
     const code = typeof err?.code === "string" && KNOWN_CODES.has(err.code) ? (err.code as ErrorCode) : STATUS_CODE[res.status] ?? "internal";
     const message = typeof err?.message === "string" && err.message ? err.message : `서버가 요청을 처리하지 못했습니다(HTTP ${res.status}). 잠시 뒤 다시 시도하세요.`;
-    throw new ApiError(code, message, res.status);
+    const retryable = typeof err?.retryable === "boolean" ? err.retryable : undefined;
+    throw new ApiError(code, message, res.status, retryable);
   }
 
   if (options.accept === "text") return res.text();
@@ -115,7 +127,8 @@ async function request(path: string, options: RequestOptions = {}): Promise<unkn
   if (isObject(body) && body.ok === false) {
     const err = isObject(body.error) ? body.error : {};
     const code = typeof err.code === "string" && KNOWN_CODES.has(err.code) ? (err.code as ErrorCode) : "internal";
-    throw new ApiError(code, typeof err.message === "string" ? err.message : "요청이 실패했습니다.", res.status);
+    const retryable = typeof err.retryable === "boolean" ? err.retryable : undefined;
+    throw new ApiError(code, typeof err.message === "string" ? err.message : "요청이 실패했습니다.", res.status, retryable);
   }
   return body;
 }
@@ -204,10 +217,6 @@ export async function sendCommand<R = unknown>(token: string, command: Command, 
 export async function estimateCommand(token: string, command: Command, signal?: AbortSignal): Promise<UsageEstimate> {
   return unwrap<UsageEstimate>(await request("/api/estimate", { method: "POST", token, body: command, signal }), "estimate");
 }
-
-/** AI 명령(run-extraction 등)의 result. */
-export const runIdOf = (result: unknown): string | null =>
-  isObject(result) && typeof result.runId === "string" ? result.runId : null;
 
 // ── 판례집 ──────────────────────────────────────────────
 

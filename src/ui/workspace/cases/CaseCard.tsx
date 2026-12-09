@@ -18,9 +18,11 @@ import { formatRatio } from "../../format";
 import { CASE_CARD_TEXT, CASE_OUTCOME_LABEL, CASE_STATUS_LABEL, CASES_LEAD_TEXT, LOCK_TEXT } from "../../labels";
 import type { TabProps } from "../types";
 import { CaseEditor } from "./CaseEditor";
+import { clearCaseAnswerDraft, readCaseAnswerDraft, type StoredAnswerDraft } from "./AnswerPanel";
 import { caseCardsId, OpenRoles } from "./CaseRoles";
 import styles from "./cases.module.css";
 import { useAction } from "./hooks";
+import { useCopy } from "../overview/hooks";
 import { answerColumns, caseLockEntries, caseSplits, clip, firstCaseNeedingMe, needsMyAnswer, personLabel, personOf, splitSummaryParts, submittedCount } from "./model";
 import { settleUnveil, startUnveil, type Unveil } from "./unveil";
 import { isEditableTarget, watchScrollInput, type ScrollInput, type ScrollWatch } from "../navFocus";
@@ -143,6 +145,20 @@ function CaseFacts({ c }: { c: CaseView }) {
   );
 }
 
+/** 공개 전환 시점에 아직 제출되지 않았던 로컬 작성 초안이 있으면 복사 가능한 문자열로 꺼낸다. */
+function orphanedDraftText(saved: StoredAnswerDraft | null, myAnswer: CaseView["myAnswer"]): string | null {
+  if (!saved) return null;
+  const savedAnswer = saved.stance === "answer" ? saved.answer.trim() : "";
+  const savedReason = saved.reason.trim();
+  const sameAsSubmitted = !!myAnswer
+    && myAnswer.stance === saved.stance
+    && (myAnswer.answer ?? "").trim() === savedAnswer
+    && (myAnswer.reason ?? "").trim() === savedReason;
+  if (sameAsSubmitted) return null;
+  const text = [savedAnswer, savedReason ? `이유: ${savedReason}` : ""].filter(Boolean).join("\n");
+  return text || null;
+}
+
 export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, onDialog, showStatus }: CaseRowProps) {
   const org = view.me.isOrganizer;
   const me = view.me.participantId;
@@ -160,14 +176,25 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const [seenStatus, setSeenStatus] = useState(c.status);
   const [unveil, setUnveil] = useState<Unveil>(null);
   const [revealSeq, setRevealSeq] = useState(0);
+  const [orphanedDraft, setOrphanedDraft] = useState<string | null>(() =>
+    c.status === "revealed" ? orphanedDraftText(readCaseAnswerDraft(me, c.id), c.myAnswer) : null,
+  );
+  const { copied: copiedOrphan, copy: copyOrphan } = useCopy();
   if (seenStatus !== c.status) {
     setSeenStatus(c.status);
-    if (seenStatus === "open" && c.status === "revealed" && open) {
+    if (seenStatus === "open" && c.status === "revealed") {
       setRevealSeq((n) => n + 1);
-      // 가릴 카드는 남의 답 카드(내 카드는 이미 보이던 것). 0장이면 시작하지 않는다(끝을 알릴 animationend가 없다).
-      setUnveil(startUnveil(answerColumns(c).filter((x) => x.answer && x.participantId !== me).length, prefersReducedMotion()));
+      const orphan = orphanedDraftText(readCaseAnswerDraft(me, c.id), c.myAnswer);
+      if (orphan) setOrphanedDraft(orphan);
+      if (open) {
+        // 가릴 카드는 남의 답 카드(내 카드는 이미 보이던 것). 0장이면 시작하지 않는다(끝을 알릴 animationend가 없다).
+        setUnveil(startUnveil(answerColumns(c).filter((x) => x.answer && x.participantId !== me).length, prefersReducedMotion()));
+      }
     }
   }
+  useEffect(() => {
+    if (c.status === "revealed") clearCaseAnswerDraft(me, c.id);
+  }, [c.status, c.id, me]);
   // 도는 중에 행을 접으면 끝난 것으로 정리한다(접힌 패널에서는 animationend가 오지 않는다. 다시 펴도 돌지 않게).
   const settled = settleUnveil(unveil, open);
   if (settled !== unveil) setUnveil(settled);
@@ -183,27 +210,29 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
     const before = anchorTop.current;
     anchorTop.current = null;
     const moved = stopWatchingScroll();
-    if (before === null) return; // 다른 사람의 답으로 공개됨: 스크롤·포커스를 건드리지 않는다
-    const row = document.getElementById(cardsId);
-    // 누른 뒤 응답을 기다리는 동안 사용자가 스크롤했으면 그 자리를 빼앗지 않는다(보정하지 않는다).
-    if (row && !moved) {
-      // 잠긴 줄 위끝이 화면 안이었으면 그 y 그대로(전환이 제자리에서 보인다). 답 양식이 길어 줄 위끝이 화면 위(또는 맨 위 띠 아래)로
-      // 나가 있었으면 이어 볼 자리가 없으므로 다음 행동이 보이게 둔다: 탭 머리(다음 행동)부터 카드 줄까지가 화면 위 절반 안에 들면
-      // 탭 머리를 띠 바로 아래에, 아니면(좁은 화면) 카드 줄을 띠 바로 아래에.
-      const inset = Number.parseFloat(getComputedStyle(row).getPropertyValue("--sticky-top")) || 0;
-      const top = row.getBoundingClientRect().top;
-      const lead = document.getElementById("cases-lead");
-      const leadGap = lead ? top - lead.getBoundingClientRect().top : Infinity;
-      const goal = before >= inset ? before : leadGap >= 0 && leadGap <= (window.innerHeight - inset) / 2 ? inset + leadGap : inset;
-      const delta = top - goal;
-      // 답 양식이 빠져 문서가 짧아지면 그 자리까지 스크롤할 수 없다(맨 아래에서 멈춰 줄이 내려간다). 모자란 만큼 탭 끝에 빈 자리를 둔다(addRoom).
-      // 문서가 창보다 짧으면 더한 여백 일부가 창 높이 최소값(AppShell min-height 100vh)에 먹히므로 더한 뒤 한 번 더 재서 보탠다.
-      const short = () => window.scrollY + delta - (document.documentElement.scrollHeight - window.innerHeight);
-      const tab = row.closest<HTMLElement>("[data-cases-tab]");
-      // 더한 만큼이 다 먹히지 않을 수 있어 모자람이 없어질 때까지 몇 번 더 잰다(문서 끝 접힘 줄 등 높이에 따라 두 번으로 모자란 경우가 있다).
-      for (let i = 0; i < 4 && tab && short() > 0; i++) addRoom(tab, Math.ceil(short()));
-      if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
+    if (before !== null) {
+      const row = document.getElementById(cardsId);
+      // 누른 뒤 응답을 기다리는 동안 사용자가 스크롤했으면 그 자리를 빼앗지 않는다(보정하지 않는다).
+      if (row && !moved) {
+        // 잠긴 줄 위끝이 화면 안이었으면 그 y 그대로(전환이 제자리에서 보인다). 답 양식이 길어 줄 위끝이 화면 위(또는 맨 위 띠 아래)로
+        // 나가 있었으면 이어 볼 자리가 없으므로 다음 행동이 보이게 둔다: 탭 머리(다음 행동)부터 카드 줄까지가 화면 위 절반 안에 들면
+        // 탭 머리를 띠 바로 아래에, 아니면(좁은 화면) 카드 줄을 띠 바로 아래에.
+        const inset = Number.parseFloat(getComputedStyle(row).getPropertyValue("--sticky-top")) || 0;
+        const top = row.getBoundingClientRect().top;
+        const lead = document.getElementById("cases-lead");
+        const leadGap = lead ? top - lead.getBoundingClientRect().top : Infinity;
+        const goal = before >= inset ? before : leadGap >= 0 && leadGap <= (window.innerHeight - inset) / 2 ? inset + leadGap : inset;
+        const delta = top - goal;
+        // 답 양식이 빠져 문서가 짧아지면 그 자리까지 스크롤할 수 없다(맨 아래에서 멈춰 줄이 내려간다). 모자란 만큼 탭 끝에 빈 자리를 둔다(addRoom).
+        // 문서가 창보다 짧으면 더한 여백 일부가 창 높이 최소값(AppShell min-height 100vh)에 먹히므로 더한 뒤 한 번 더 재서 보탠다.
+        const short = () => window.scrollY + delta - (document.documentElement.scrollHeight - window.innerHeight);
+        const tab = row.closest<HTMLElement>("[data-cases-tab]");
+        // 더한 만큼이 다 먹히지 않을 수 있어 모자람이 없어질 때까지 몇 번 더 잰다(문서 끝 접힘 줄 등 높이에 따라 두 번으로 모자란 경우가 있다).
+        for (let i = 0; i < 4 && tab && short() > 0; i++) addRoom(tab, Math.ceil(short()));
+        if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
+      }
     }
+    // 내 답이든 타인 제출·강제 공개든, 작성 중이던 답 양식이 사라져 포커스가 body로 떨어졌으면 공개된 답 묶음으로 부드럽게 복구한다.
     const active = document.activeElement;
     if (!active || active === document.body) document.getElementById(answersId)?.focus({ preventScroll: true });
   }, [revealSeq, cardsId, answersId, stopWatchingScroll]);
@@ -281,6 +310,15 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
             </>
           ) : null}
           {c.status === "revealed" ? <RevealedAnswers view={view} c={c} titleHidden ownCitations cardsId={cardsId} groupId={answersId} unveil={unveil} onUnveilEnd={() => setUnveil("done")} /> : null}
+          {c.status === "revealed" && orphanedDraft ? (
+            <div className={styles.inline} role="status">
+              <span className={styles.inlineText}>공개되기 전 작성 중이던 미제출 초안이 있습니다.</span>
+              <Button size="sm" variant="ghost" onClick={() => void copyOrphan("orphan", orphanedDraft)}>
+                {copiedOrphan === "orphan" ? "초안 복사함" : "초안 복사"}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setOrphanedDraft(null)}>닫기</Button>
+            </div>
+          ) : null}
 
           <div aria-live="polite">{notice ? <DoneNote>{notice}</DoneNote> : null}</div>
           {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}

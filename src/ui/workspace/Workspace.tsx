@@ -26,7 +26,8 @@ import { TriageTab } from "./TriageTab";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { useAiEstimateGate } from "./AiEstimateGate";
 import { resolveFocusId } from "./lock";
-import { searchWithTab, shouldFollowUrlTab, tabOfSearch, useFallbackFocus } from "./navFocus";
+import { searchWithTab, shouldFollowUrlTab, tabOfSearch, targetScroll, useFallbackFocus } from "./navFocus";
+import { FocusSeqContext } from "./overview/hooks";
 import { OwnLinkRotated } from "./OwnLink";
 import { DemoBanner } from "../demo/DemoBanner";
 import { DemoGuide } from "../demo/DemoGuide";
@@ -116,7 +117,7 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
     const live = typeof window === "undefined" ? fromUrl : tabOfSearch(window.location.search, allowed);
     if (shouldFollowUrlTab(fromUrl, live)) setTab(fromUrl);
   }
-  const [focus, setFocus] = useState<{ id: string | null; seq: number }>({ id: null, seq: 0 });
+  const [focus, setFocus] = useState<{ id: string | null; seq: number; sameTab: boolean }>({ id: null, seq: 0, sameTab: false });
   const [navSeq, setNavSeq] = useState(0);
   const decisions = view.decisions;
 
@@ -125,13 +126,30 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
   const changeTab = useCallback((next: WorkspaceTab, rawTarget: string | null = null) => {
     if (!allowed.includes(next)) return;
     const targetId = resolveFocusId({ decisions }, next, rawTarget);
+    const sameTab = tab === next;
     setTab(next);
     setNavSeq((n) => n + 1);
-    setFocus((f) => ({ id: targetId, seq: targetId ? f.seq + 1 : f.seq }));
+    setFocus((f) => ({ id: targetId, seq: targetId ? f.seq + 1 : f.seq, sameTab: sameTab && !!targetId }));
     window.history.replaceState(null, "", `${pathname}${searchWithTab(window.location.search, next)}`);
-  }, [allowed, pathname, decisions]);
+  }, [allowed, pathname, decisions, tab]);
 
   const navigate = useCallback<TabProps["navigate"]>((next, targetId) => changeTab(next, targetId ?? null), [changeTab]);
+
+  // 같은 탭 안에서 같은 focusId로 다시 navigate할 때(언마운트 없이 key={tab} 유지), 자식 탭 효과가 건너뛰었으면 여기서 대상으로 옮긴다.
+  useEffect(() => {
+    if (!focus.sameTab || !focus.id) return;
+    const el = document.getElementById(focus.id);
+    if (!el) return;
+    const active = document.activeElement;
+    if (active === el || (active && el.contains(active))) return;
+    const inset = Number.parseFloat(getComputedStyle(el).getPropertyValue("--sticky-top")) || 0;
+    const r = el.getBoundingClientRect();
+    const how = targetScroll(r.top, r.bottom, inset, window.innerHeight);
+    if (how === "top") window.scrollBy({ top: r.top - inset });
+    else if (how === "into") el.scrollIntoView({ block: "center" });
+    if (!el.hasAttribute("tabindex") && el.tabIndex < 0) el.setAttribute("tabindex", "-1");
+    el.focus({ preventScroll: true });
+  }, [focus.seq, focus.sameTab, focus.id]);
 
   // 화면 안 버튼(다음 행동·체험 안내)으로 탭을 옮기면 누른 버튼이 사라진다. 대상이 지정되지 않은 이동에서 포커스를 잃었으면
   // 그 커밋에서 체험 안내(있으면) 또는 탭 내용으로 한 번 옮긴다. 대상이 지정된 이동은 대상 탭이 맡는다(navFocus). 탭 줄에서 옮기면 탭 버튼에 남는다.
@@ -182,7 +200,9 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
           {/* 체험 안내(진행 중)는 그 탭 머리(StageLead)의 받침 줄 자리로 들어간다. 받는 머리가 없는 화면이면 탭 내용 맨 위에 따로 둔다. 마친 띠는 늘 따로. */}
           <LeadSlotProvider node={guideInLead ? <DemoGuide view={view} token={token} tab={tab} navigate={navigate} /> : null}>
             {view.demo && !guideInLead ? <DemoGuide view={view} token={token} tab={tab} navigate={navigate} /> : null}
-            <Content key={`${tab}:${focus.seq}`} view={view} token={token} send={send} navigate={navigate} focusId={focus.id} />
+            <FocusSeqContext.Provider value={focus.seq}>
+              <Content key={tab} view={view} token={token} send={send} navigate={navigate} focusId={focus.id} />
+            </FocusSeqContext.Provider>
           </LeadSlotProvider>
         </Tabs>
       </div>

@@ -40,13 +40,25 @@
   .head { margin-top: -8px; }
   .title { font-size: var(--text-body); line-height: var(--lh-body); }
   .breadcrumb { display: none; }
-  .titleRow { grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "title title title actions" "phase nogoal details actions"; }
+  .titleRow {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "title title title actions" "phase nogoal details details";
+    row-gap: 2px;
+  }
   .headActions { align-self: start; }
   .titleFlow { display: contents; }
   .title { grid-area: title; }
   .phaseSlot { grid-area: phase; justify-self: start; }
-  .noGoal { grid-area: nogoal; }
+  .noGoal { grid-area: nogoal; font-size: var(--text-sub); line-height: var(--lh-sub); }
   .detailsToggle { justify-self: end; }
+}
+@media (max-width: 355px) {
+  .titleRow {
+    column-gap: 6px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "title title actions" "phase nogoal details";
+  }
+  .detailsToggle { padding-inline: 4px; }
 }
 /* 목적 전문(회의 정보 안): 줄을 바꿔 다 보인다 */
 .goalText { min-width: 0; max-width: var(--doc-w); color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }

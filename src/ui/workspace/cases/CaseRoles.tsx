@@ -12,7 +12,7 @@ import { ANSWER_STANCE_LABEL, CASE_CARD_TEXT, ROLE_TEXT } from "../../labels";
 import { rolePerson } from "../../role";
 import type { TabProps } from "../types";
 import { AnswerCitations } from "./AnswerCitations";
-import { AnswerPanel } from "./AnswerPanel";
+import { AnswerPanel, readCaseAnswerDraft } from "./AnswerPanel";
 import styles from "./cases.module.css";
 import { answerColumns, answerSplitMark, roleOrder } from "./model";
 
@@ -29,8 +29,8 @@ export function OpenRoles({ view, send, c, onRevealed, primary = false, beforeSu
 }) {
   const me = view.me.participantId;
   const isTarget = c.answerTargets.includes(me);
-  // 내 카드에서 답을 쓰는 동안은 줄의 폭 전체(넓은 줄에서는 남의 카드 줄 아래 한 줄)를 쓴다.
-  const [editing, setEditing] = useState(!c.myAnswer);
+  // 내 카드에서 답을 쓰는 동안은 줄의 폭 전체(넓은 줄에서는 남의 카드 줄 아래 한 줄)를 쓴다. 다른 탭을 다녀와도 고치던 초안이 있으면 펼친다.
+  const [editing, setEditing] = useState(() => !c.myAnswer || readCaseAnswerDraft(me, c.id) !== null);
   const ids = roleOrder(view, c.answerTargets, me);
   const wideMine = isTarget && editing;
   return (

@@ -23,7 +23,7 @@ import { useAction } from "./cases/hooks";
 import { caseLockEntries, clip } from "./cases/model";
 import { LockBoard } from "./cases/LockBoard";
 import { OwnLinkNotice } from "./OwnLink";
-import { useFocusTarget } from "./overview/hooks";
+import { useFocusSeq, useFocusTarget } from "./overview/hooks";
 import { SyntheticMark } from "../demo/SyntheticMark";
 import { INTENT_ADD_AGENDA, INTENT_ADD_PERSON, INTENT_EDIT_MEETING, isOverviewIntent } from "./overview/intents";
 import { timelineLines } from "./overview/timeline";
@@ -33,12 +33,22 @@ import type { TabProps } from "./types";
 import styles from "./overview/Overview.module.css";
 
 export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) {
+  const focusSeq = useFocusSeq();
   const intent = isOverviewIntent(focusId) ? focusId : null;
   // 머리 ⋯ 메뉴로 들어오면 양식을 열고 그 자리로 스크롤한다(포커스는 양식 첫 칸의 autoFocus).
+  // key={tab}으로 탭이 유지돼도 같은 탭 안 반복 navigate(focusSeq 증가)마다 양식을 다시 연다.
   useFocusTarget(focusId, intent !== null);
   const [editingMeeting, setEditingMeeting] = useState(intent === INTENT_EDIT_MEETING);
   const [addingAgenda, setAddingAgenda] = useState(intent === INTENT_ADD_AGENDA);
   const [addingPerson, setAddingPerson] = useState(intent === INTENT_ADD_PERSON);
+  const navKey = `${focusSeq}:${focusId ?? ""}`;
+  const [seenNav, setSeenNav] = useState(navKey);
+  if (seenNav !== navKey) {
+    setSeenNav(navKey);
+    if (intent === INTENT_EDIT_MEETING) setEditingMeeting(true);
+    else if (intent === INTENT_ADD_AGENDA) setAddingAgenda(true);
+    else if (intent === INTENT_ADD_PERSON) setAddingPerson(true);
+  }
 
   return (
     // E4 6차(한 화면에 말 하나): 한 열. 첫 화면은 탭 머리 + 안건 목록. 그 아래 보조 구역은 모두 접힘 한 줄(기본 접힘)로 차례로.
