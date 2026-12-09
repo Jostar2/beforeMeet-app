@@ -64,3 +64,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) { .navLink { transition: none; } }
+
+@media print {
+  .banners, .sidebar, .skip { display: none !important; }
+  .shell { min-height: auto; background: #fff; }
+  .main { padding: 0; }
+  .mainInner { max-width: none; }
+  .footer { background: transparent; padding: 12px 0 0; }
+}

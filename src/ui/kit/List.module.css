@@ -24,6 +24,8 @@
 .interactive:hover, .interactive:focus-within, .selected { --muted: #515154; }
 .leading { display: inline-flex; align-items: center; flex: 0 0 auto; color: var(--muted); }
 .main { display: grid; flex: 1 1 auto; min-width: 0; }
+/* 클릭 가능한 행(.stretch::after) 안에서도 TooltipText 트리거가 호버·키보드에 반응하도록 위로 올린다. */
+.main [tabindex="0"] { position: relative; z-index: 1; }
 .title {
   min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; text-decoration: none;
   font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere;

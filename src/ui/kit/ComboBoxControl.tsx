@@ -55,10 +55,26 @@ export function ComboBoxControl({ value, onValueChange, suggestions, ref, classN
         onFocus={(event) => { onFocus?.(event); if (!disabled && !readOnly) setOpen(true); }}
         onBlur={(event) => { onBlur?.(event); close(false); }}
         onKeyDown={(event) => { onKeyDown?.(event); if (!event.defaultPrevented) handleKey(event); }} />
-      <ChevronDown size={16} aria-hidden="true" className={styles.chevron} />
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-hidden="true"
+        disabled={disabled || readOnly}
+        className={styles.toggle}
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={() => {
+          if (disabled || readOnly) return;
+          setOpen((was) => !was);
+          anchorRef.current?.focus();
+        }}
+      >
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
     </span>
     <AnchoredLayer open={open} anchorRef={anchorRef} onClose={close} id={listId} role="listbox"
-      aria-label={rest["aria-label"]} aria-labelledby={rest["aria-labelledby"] ?? rest.id} className={styles.list} onKeyDown={handleKey}>
+      aria-label={rest["aria-label"]} aria-labelledby={rest["aria-labelledby"] ?? rest.id} className={styles.list}
+      onPointerDown={(event) => { if (event.target === event.currentTarget) event.preventDefault(); }}
+      onKeyDown={handleKey}>
       {options.map((option, index) => <div key={option} id={`${listId}-${index}`} role="option" aria-selected={option === value}
         className={[styles.option, index === activeIndex ? styles.active : ""].filter(Boolean).join(" ")}
         onPointerMove={() => setActive(index)} onPointerDown={(event) => event.preventDefault()} onClick={() => choose(index)}>
