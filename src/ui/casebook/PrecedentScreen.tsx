@@ -184,8 +184,8 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
         )}
       />
 
-      {/* E4 6차: 속성 표(승인 기록·내보내기)는 옆 칸이 아니라 문서 끝(styles.layout을 떼어 한 열로) */}
-      <div>
+      {/* E4 6차: 속성 표(판례 정보·내보내기)는 옆 칸이 아니라 문서 끝. 바깥 DocColumn이 본문과 같은 폭·간격으로 둘을 한 열에 쌓는다 */}
+      <DocColumn>
         <DocColumn as="article" className={styles.doc}>
           {detail.evidenceChanged ? (
             <Alert tone="warn" title="승인 뒤 근거가 바뀌었습니다">이 기록은 승인 시점의 내용입니다. 변경된 입장을 반영하려면 새 결정으로 이 판례를 대체해 주세요.</Alert>
@@ -313,7 +313,7 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
             </PropertyField>
           </PropertyPanel>
         </aside>
-      </div>
+      </DocColumn>
     </>
   );
 }
