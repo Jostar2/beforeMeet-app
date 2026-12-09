@@ -116,6 +116,8 @@ function AnswerForm({ view, send, c, onDone, onCancel, primary, beforeSubmit, af
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-label="내 답 내기">
+      {/* 답을 쓰는 동안 상황 문장은 양식 맨 위(질문은 상황 없이는 뜻을 알 수 없다. #50 검토 높음). 행의 상황 줄은 이때 두지 않는다(CaseRow). */}
+      <div className={styles.fact}><p className={styles.legend}>상황</p><p data-case-scenario="">{c.scenario}</p></div>
       <fieldset>
         {/* 선택지(답한다·내 소관 아님)는 그대로 두고 그 위 제목 줄은 보이지 않게(E4 6차: 보이는 입력은 답·이유 둘). 보조기기에는 읽힌다. */}
         <legend className="sr-only">답하는 방식</legend>

@@ -263,10 +263,9 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
         }
         actions={right ?? undefined}>
         <div className={styles.body}>
-          {/* 상황 문장은 늘 펼친 채 보인다(질문은 상황 없이는 뜻을 알 수 없다. #50 검토 높음). 답하는 동안(열린 사례)은 질문 바로 아래,
-              공개된 사례는 역할별 답 카드 줄 아래(공개 순간 카드 줄 자리와 탭 머리 다음 행동이 한 화면에 남게, 이전 자리 그대로). 판별 이유만 접힘.
-              초안·편집 중에는 카드 줄이 없고 상황·판별 이유는 아래 한 덩어리. */}
-          {c.status === "open" ? <p data-case-scenario="">{c.scenario}</p> : null}
+          {/* 상황 문장은 늘 펼친 채 보인다(질문은 상황 없이는 뜻을 알 수 없다. #50 검토 높음). 답을 쓰는 동안은 내 카드의 답 양식 맨 위(AnswerPanel),
+              그 밖(공개된 사례, 이미 답했거나 답할 사람이 아닌 열린 사례)은 역할 카드 줄 아래. 카드 줄 위에 두면 답 칸으로 옮길 때 카드 줄 위끝이
+              화면 안으로 내려와 공개 순간 자리 규칙이 탭 머리 다음 행동 대신 카드 줄을 지킨다. 판별 이유만 접힘. 초안은 아래 한 덩어리. */}
           {c.status === "open" ? (
             <>
               {/* 공개되면 답 양식이 사라진다. 포커스·스크롤은 위 layout effect가 공개된 줄이 그려진 커밋에서 한 번 맡는다. */}
@@ -295,9 +294,9 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
             // 초안(여는 사람이 열기 전에 읽고 고치는 것)은 상황·판별 이유를 한 덩어리로 펼쳐 둔다. 열린·공개된 사례는 상황이 위에 있고
             // 판별 이유만 접힘 한 줄(E4 6차 덜어내기).
             c.status === "draft" ? <CaseFacts c={c} /> : (<>
-              {c.status === "revealed" ? <dl className={[styles.facts, styles.factsAfter].join(" ")}><div className={styles.fact}><dt>상황</dt><dd data-case-scenario="">{c.scenario}</dd></div></dl> : null}
+              {c.status === "revealed" || !(isTarget && !c.myAnswer) ? <dl className={[styles.facts, styles.factsAfter].join(" ")}><div className={styles.fact}><dt>상황</dt><dd data-case-scenario="">{c.scenario}</dd></div></dl> : null}
               {c.rationale ? (
-              <Collapsible className={c.status === "revealed" ? undefined : styles.factsAfter} title={CASE_CARD_TEXT.factsFold}>
+              <Collapsible className={c.status === "revealed" || !(isTarget && !c.myAnswer) ? undefined : styles.factsAfter} title={CASE_CARD_TEXT.factsFold}>
                 <dl className={styles.facts}><div className={styles.fact}><dt className="sr-only">판별 이유</dt><dd className={styles.rationale}>{c.rationale}</dd></div></dl>
               </Collapsible>
               ) : null}
