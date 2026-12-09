@@ -1,7 +1,6 @@
 // Slack 메시지 페이로드(순수). Block Kit 구조만 만든다. 전송·설정은 src/server/slack.ts.
 // 명세: 재설계/설계/화면설계.md "Slack 화면". Slack은 알림 채널이 아니라 입력 경로다.
 import type { Id } from "./types";
-import type { CollectionAgendaProgress } from "./view-types";
 
 /** Block Kit 블록. 쓰는 종류만 담는다(불필요한 타입 확장 금지). */
 export type SlackBlock =
@@ -90,20 +89,6 @@ export function alignDoneNotice(input: { title: string; counts: { agreed: number
   };
 }
 
-/** 브리프 게시 알림(참석자). */
-export function briefPublishedNotice(input: { title: string; scheduledAt: string | null; linkUrl: string }): SlackMessage {
-  return {
-    text: `${input.title} 브리프가 게시되었습니다.`,
-    blocks: [
-      { type: "section", text: { type: "mrkdwn", text: `*브리프가 게시되었습니다*\n${meetingLine(input.title, input.scheduledAt)}` } },
-      { type: "section", text: { type: "mrkdwn", text: "회의 전에 5분만 읽어 주세요." } },
-      { type: "actions", elements: [
-        { type: "button", text: { type: "plain_text", text: "브리프 보기" }, action_id: "open_brief", url: input.linkUrl, style: "primary" },
-      ] },
-    ],
-  };
-}
-
 /**
  * 답변 모달. 안건 하나당 한 화면에서 공유를 확인하고 다음 미제출 안건으로 이어 간다.
  * 붙여넣기·AI 압축은 모달에 넣지 않는다 — 모달이 길어지면 참석율이 떨어진다.
@@ -187,10 +172,4 @@ export function identityModal(input: {
       },
     ],
   };
-}
-
-/** 수집 현황을 한 줄로. 정렬 탭·개요 탭이 같은 문장을 쓴다. */
-export function collectionLine(p: CollectionAgendaProgress): string | null {
-  if (p.mode === "full") return null;
-  return p.message;
 }

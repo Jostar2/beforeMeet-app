@@ -7,9 +7,13 @@
 - 컨테이너 배포: `Dockerfile`(Node 24 slim 멀티스테이지), `docker-compose.yml`(`beforemeet_data:/app/.data`), 온라인 백업 `scripts/backup-sqlite.mjs`(`VACUUM INTO`).
 - 백업 파일에는 원문 본문을 두지 않는다: `scripts/backup-sqlite.mjs`는 `VACUUM INTO`로 임시 사본을 만들고, 그 사본에서 `artifacts.content = ''`, `pastes.content = NULL`(`purgedAt`이 비었으면 백업 시각)로 바꾼 뒤 `VACUUM`해 백업 이름으로 옮긴다. 원본 DB는 바꾸지 않는다. VM 일일 백업(`scripts/vm-bootstrap.sh` cron, 14일 보관)과 `scripts/pull-vm-backup.sh` 회수본도 이 스크립트를 쓴다. 이유: 백업 시점에 제출하지 않은 참석자가 나중에 제출하면 원본에서는 원문이 지워지는데, 백업에는 보관 기간 동안 남는다(domain.md "제출과 원문 파기"). 대가: 이 백업으로 복원하면 백업 시점에 제출하지 않은 참석자의 작업물·붙여넣기 원문은 돌아오지 않고 "원문 지움"으로 보인다. 그 참석자는 자료를 다시 올리거나 붙여넣는다(같은 파일은 "원문 지움" 항목을 지운 뒤 올린다). 뽑아 둔 입장 후보, 초안 카드, 저장한 답변 초안은 복원된다. 앱의 회의 JSON 내보내기(`GET /api/meetings/export`)는 처음부터 원문·초안을 넣지 않는다.
 
-## 관리자
-- 관리자 = 서버를 `BM_ADMIN=1`로 띄움(`adminVia: "local"`) 또는 요청 헤더 `x-admin-token`이 `admin-token` 파일 값과 같음(timingSafeEqual, `adminVia: "token"`). Host 헤더는 보지 않는다(요청자가 바꿀 수 있다).
-- 관리자만: 회의 만들기(`POST /api/meetings`), 설정 저장(`PUT /api/settings`), 연결 시험(`POST /api/settings/test`). 셋 다 Origin이 있으면 Host와 같아야 한다.
+## 관리자 및 요청 보안
+- 관리자 = 서버를 `BM_ADMIN=1`로 띄움(`adminVia: "local"`) 또는 요청 헤더 `x-admin-token`이 `admin-token` 파일 값과 같음(timingSafeEqual, `adminVia: "token"`). Host 헤더는 신뢰하지 않는다(요청자가 바꿀 수 있다).
+- **로컬/LAN DNS Rebinding 방어 및 CSRF 검증**:
+  - 로컬 실행(`BM_ADMIN=1`)에서도 `Host` 헤더가 로컬 허용 목록(`127.0.0.1`, `localhost`, `[::1]`)과 일치하는지 검증해 DNS Rebinding을 차단한다.
+  - 쿠키 기반 변이 요청(`POST`/`PUT`/`PATCH`/`DELETE`)은 동일 출처(`Origin`/`Sec-Fetch-Site`) 및 `application/json` `Content-Type`(multipart 제외)을 검증해 CSRF를 차단한다.
+  - 모든 응답에 보안 헤더(`X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`)를 포함한다.
+- 관리자만: 회의 만들기(`POST /api/meetings`), 설정 저장(`PUT /api/settings`), 연결 시험(`POST /api/settings/test`), 알림 발송(`POST /api/notify`), Slack 설정(`GET`/`PUT`/`POST /api/slack`). 셋 다 Origin이 있으면 Host와 같아야 한다.
 - 예외: 혼자 체험 회의(`POST /api/demo`)는 관리자 검사 없이 만든다. `BM_DEMO=0`이면 끈다(기본 켜짐, `BM_ADMIN`과 무관). 관리자 검사(`requireAdmin`)는 그대로다.
 - `GET /api/settings`는 그 요청 기준 `admin`, `adminVia`, `lan`을 돌려준다.
 
@@ -78,6 +82,13 @@ evals/           합성 시나리오, 평가 실행기
 | `POST /api/settings/test` | 관리자 | Claude 구독 CLI(`claude auth status`) 연결 상태 점검 |
 | `GET /api/demo` | 없음 | `{ok: true, enabled}`. `BM_DEMO=0`이면 `enabled: false` |
 | `POST /api/demo` | 없음(같은 출처) | 혼자 체험 회의 만들기. 본문 없음(`{}` 허용). 201 `{ok, meetingId, token, path: "/p/<token>"}`(방문자 링크만, 합성 참석자 링크 없음). 꺼짐 `not_found`(404), 한도 초과 `rate_limited`(429) |
+| `POST /api/notify` | 관리자 | 수집 창 알림 대상 계산 및 Slack/Webhook 발송(`kind`, `dryRun`) |
+| `GET /api/participant` | Bearer(참석자) | MCP·외부 클라이언트용 내 참여 회의·안건·제출 상태 요약 |
+| `GET /api/participant/brief` | Bearer(참석자) | MCP·외부 클라이언트용 최신 게시 브리프 JSON/Markdown 조회 |
+| `POST /api/participant/stance` | Bearer(참석자) | MCP·외부 클라이언트용 안건별 답변(`responses`)·작업물(`artifacts`)·카드 일괄 제출 |
+| `GET`/`PUT`/`POST /api/slack` | 관리자 | Slack 연동 설정 조회·암호화 저장·연결 테스트 |
+| `POST /api/slack/interactions` | Slack 서명(`X-Slack-Signature`) | Slack 인터랙션(버튼·답변 모달 제출) 처리. `signingSecret` 미설정·서명 불일치 시 401 |
+| `GET /api/health` | 없음 | 컨테이너·배포 헬스체크(선택적 상태 점검 라우트) |
 
 오류 코드: `unauthorized`(401), `forbidden`(403), `not_found`(404), `conflict`(409, revision 불일치), `invalid`(422, 검증·불변 조건 위반), `rate_limited`(429), `ai_failed`(502), `internal`(500). 메시지는 한국어 사용자 문장. 회의 초안의 `ai_failed`는 `error.retryable`(다시 시도 가능 여부)을 함께 싣는다(ai.md "실패 분류와 재시도").
 

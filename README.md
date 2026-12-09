@@ -48,13 +48,16 @@ npm run seed:demo -- http://127.0.0.1:3010 approved
 
 - **스택:** Next.js 16 App Router, React 19, TypeScript strict, Node.js 내장 `node:sqlite` (`SCHEMA_VERSION = 10`)
 - **AI 전송 계층 (`ClaudeCliTransport`):** 상용 API 키나 외부 프록시 게이트웨이 없이 로컬에 로그인된 공식 `claude` 구독 CLI(`claude -p --output-format json --json-schema ... --no-session-persistence --safe-mode`)를 자식 프로세스로 호출합니다. 자식 환경에서 외부 API 키 변수를 명시적으로 제거해 구독 인증으로만 동작합니다. 테스트 모드(`BM_TEST_MODE=1 BM_AI_TRANSPORT=fixture`)에서는 `FixtureTransport`가 고정 응답을 반환합니다.
-- **배포 서버용 선택 전송 (`AnthropicApiTransport`, `BM_AI_PROVIDER=anthropic`):** 공식 `@anthropic-ai/sdk`로 Messages API를 스트리밍 호출하고 `output_config.format`(JSON 스키마)으로 구조화 출력을 강제합니다. 단계 설정의 모델 ID(`claude-sonnet-5-5`, `claude-opus-5-5`)와 추론 강도(`output_config.effort`)를 그대로 보내고, 응답 `usage`의 입력·출력 토큰을 AI 실행 기록에 남깁니다. 이 모드에서만 `ANTHROPIC_API_KEY`를 읽습니다(그 밖의 Anthropic 인증·주소 변수는 읽지 않음).
+- **배포 서버용 선택 전송 (`AnthropicApiTransport`, `OpenAiApiTransport`, `DemoReplayTransport`):**
+  - `BM_AI_PROVIDER=anthropic`(`AnthropicApiTransport`): 공식 `@anthropic-ai/sdk`로 Messages API를 스트리밍 호출하고 `output_config.format`(JSON 스키마)으로 구조화 출력을 강제합니다. 이 모드에서만 `ANTHROPIC_API_KEY`를 읽습니다.
+  - `BM_AI_PROVIDER=openai`(`OpenAiApiTransport`): 배포 서버에서 `OPENAI_API_KEY`와 `BM_OPENAI_MODEL`로 호출합니다.
+  - `DemoReplayTransport`: 혼자 체험 회의(`/api/demo`) 전용으로 미리 준비한 시나리오 결과를 재생하며, 일반 회의에는 절대 적용되지 않습니다.
 - **보안·프라이버시:**
   - 제출 시 작업물(`artifacts`)·붙여넣기(`pastes`) 원문 즉시 파기 및 `PRAGMA secure_delete = ON` + `VACUUM` 적용, DB·시크릿 파일 권한 `0600` 강제
   - 주민등록번호·API 비밀키(`sk-ant-...`, `sk-...`)·개인키 PEM 블록 본문 스캐너 차단 및 스트리밍 ZIP bomb 차단(누적 해제 상한 강제)
   - Slack 설정(`webhookUrl`, `botToken`, `signingSecret`) HKDF-SHA256 + AES-256-GCM 암호화 저장(`enc:v1:...`), 서명 미설정 시 `401` 즉시 차단, 참석자 계정 가로채기 방지
   - 참석자 토큰 판례집 스코프 격리(본인 회의 제출 후 + `precedentLinks` 연결 판례만 열람) 및 `/p/[token]` `HttpOnly; SameSite=Lax` 세션 쿠키 보호
-- **검증 체계:** 단위·통합 테스트 **522건** + MCP 서버 테스트 **9건** (총 **531건**), Playwright E2E **45건**(axe 접근성·시각 회귀 포함) + **70화면** UI 규칙 감사(`npm run ui:audit`), 정본 프리플라이트(`npm run check:ssot`)
+- **검증 체계:** 단위·통합 테스트 **716+건** + MCP 서버 테스트 **9건** (총 **725+건**), Playwright E2E(axe 접근성·시각 회귀 포함) + UI 규칙 감사(`npm run ui:audit`), 정본 프리플라이트(`npm run check:ssot`)
 
 상세 개발 규칙은 [AGENTS.md](AGENTS.md), 도메인·아키텍처 명세는 `docs/spec/`을 참고하세요.
 
@@ -117,7 +120,7 @@ Claude Desktop / Claude Code 설정 예시:
 ## 개발 및 검증 명령
 
 ```bash
-npm run check         # ESLint + Next typegen + tsc --noEmit + 단위/통합(504) + MCP(9)
+npm run check         # ESLint + Next typegen + tsc --noEmit + 단위/통합(716+) + MCP(9)
 npm run check:ssot    # 폐기 브랜드/게이트웨이 문자열 검사 + 스키마 버전 + MCP 빌드 검증
 npm run build         # 프로덕션 빌드 검증
 npm run test:e2e      # Playwright E2E 검증 (포트 3020, 고정 AI 응답)
