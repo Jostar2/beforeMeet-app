@@ -357,8 +357,16 @@ export async function expectAcceptInFirstScreen(page: Page, label: string, margi
   const bottom = box.y + box.height - testBand;
   expect(box.y, `${label}: 수락 버튼 위가 화면 안`).toBeGreaterThanOrEqual(testBand);
   expect(bottom, `${label}: 수락 버튼 아래 여백 ${margin}px 이상(아래 끝 ${Math.round(bottom)} / 화면 ${height}, 테스트 띠 ${testBand}px 뺌)`).toBeLessThanOrEqual(height - margin);
-  const keys = await page.locator('[aria-label^="단축키"]').boundingBox();
+  // 단축키 줄은 카드의 "자세히" 접힘 안이다(E4 6차): 펼친 뒤 보이고 화면 아래로 잘리지 않는지 보고, 다시 접는다(다음 측정이 같은 배치에서).
+  const form = page.locator("#triage-accept");
+  const more = form.locator("button[aria-expanded]").filter({ has: page.getByText("자세히", { exact: true }) });
+  await more.click();
+  const keysEl = form.locator('[aria-label^="단축키"]');
+  await expect(keysEl, `${label}: 자세히를 펼치면 단축키 줄`).toBeVisible();
+  const keys = await keysEl.boundingBox();
   expect(keys ? keys.y + keys.height - testBand : Infinity, `${label}: 단축키 줄이 잘리지 않는다`).toBeLessThanOrEqual(height);
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
   return bottom;
 }
 

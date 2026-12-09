@@ -34,6 +34,7 @@ export function MeetingInfo({ view, send, editing, onEditingChange }: Pick<TabPr
       summary={isEditing ? T.editing : undefined}
       open={open || isEditing}
       onOpenChange={(next) => { setOpen(next); if (!next && isEditing) onEditingChange(false); }}
+      className={styles.peopleFold}
     >
       {isEditing ? (
         <MeetingForm view={view} send={send} onDone={() => onEditingChange(false)} />

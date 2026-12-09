@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import type { Divergence, DivergenceCategory, DivergenceRoute, InformSpec } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
 import { Button } from "../../kit/Button";
+import { Collapsible } from "../../kit/Collapsible";
 import { Checkbox, Select, TextArea } from "../../kit/Field";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { CATEGORY_LABEL, CATEGORY_RESOLUTION, DIVERGENCE_STATUS_LABEL, ROUTE_LABEL } from "../../labels";
@@ -93,14 +94,16 @@ function useFocusField(): (id: string) => void {
 }
 
 /**
- * accept: 갈린 지점 카드 바닥에 늘 펼쳐 둔 수락 양식(분류·경로 고르기 + 주 버튼 "수락"을 한 줄에). extra는 같은 줄의 보조 동작(기각),
+ * accept: 갈린 지점 카드 바닥의 수락 양식(E4 6차): 주 버튼 "수락" 줄이 먼저, 분류·경로 고르기는 "자세히" 접힘 안(요약에 지금 값). extra는 같은 줄의 보조 동작(기각),
  * menu는 ⋯ "이 항목 다른 동작"(병합·보류)이고 여기에 "요지 고치기"와(경로가 정보 공유면) "전달 내용 고치기"를 더한다.
  * 전달 내용은 AI가 준 값이 온전하면 접어 두고(카드의 사실 줄에 보인다), 비었거나 고치기를 고르면 펼친다. 입력은 그대로다.
  * 입력(전달 내용·요지)이 펼쳐지면 수락 줄을 입력 뒤로 옮긴다: 보이는 순서와 DOM 순서가 같다(입력 → 수락, ui-rules 8절).
  * edit: 처리됨의 수락 항목 고치기(요지·전달 내용까지 펼침, 첫 칸에 포커스).
  */
-export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra, menu, menuLabel = "이 항목 다른 동작" }: FormBase & {
+export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra, menu, menuLabel = "이 항목 다른 동작", details }: FormBase & {
   mode: "accept" | "edit"; extra?: ReactNode; menu?: OverflowItem[]; menuLabel?: string;
+  /** accept: "자세히" 접힘 안에 분류·경로 선택칸 앞에 둘 사실 줄(관련 참석자·제안 경로)과 뒤에 둘 단축키 줄 */
+  details?: { facts?: ReactNode; after?: ReactNode };
 }) {
   const [category, setCategory] = useState<DivergenceCategory>(d.category);
   const [route, setRoute] = useState<DivergenceRoute>(d.route);
@@ -145,17 +148,29 @@ export function AcceptForm({ view, send, d, onDone, onCancel, mode, extra, menu,
     </div>
   ) : null;
 
+  const selects = (
+    <div className={styles.row2}>
+      <Select ref={first} id={mode === "accept" ? acceptFieldId(d.id) : `${id}-cat`} label="분류" value={category} options={CATEGORY_OPTIONS} onValueChange={(nextValue) => setCategory(nextValue as DivergenceCategory)} />
+      <Select id={`${id}-route`} label="경로" value={route} options={ROUTE_OPTIONS} onValueChange={(nextValue) => setRoute(nextValue as DivergenceRoute)} />
+    </div>
+  );
+
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-label={mode === "accept" ? "수락: 분류와 경로 확정" : "수락한 항목 고치기"} id={mode === "accept" ? "triage-accept" : undefined}>
       {mode === "edit" ? <p className={styles.formTitle}>수락한 항목 고치기</p> : null}
-      {/* 입력이 접혀 있으면 분류·경로와 수락 줄을 한 줄에(좁으면 줄 바꿈), 펼쳐지면 수락 줄은 입력 뒤(아래)로 */}
-      <div className={mode === "accept" && !expanded ? styles.decideRow : undefined}>
-        <div className={styles.row2}>
-          <Select ref={first} id={mode === "accept" ? acceptFieldId(d.id) : `${id}-cat`} label="분류" value={category} options={CATEGORY_OPTIONS} onValueChange={(nextValue) => setCategory(nextValue as DivergenceCategory)} />
-          <Select id={`${id}-route`} label="경로" value={route} options={ROUTE_OPTIONS} onValueChange={(nextValue) => setRoute(nextValue as DivergenceRoute)} />
-        </div>
-        {expanded ? null : acceptRow}
-      </div>
+      {mode === "accept" ? (
+        <>
+          {/* E4 6차: 카드는 갈림 문장·인용·수락·기각만 먼저. 분류·경로 선택칸과 사실 줄·단축키는 "자세히" 안(고르지 않으면 AI 제안값으로 수락한다) */}
+          {expanded ? null : acceptRow}
+          <Collapsible level={3} title="자세히" summary={`${CATEGORY_LABEL[category]} · ${ROUTE_LABEL[route]}`} className={styles.related}>
+            <div className={styles.form}>
+              {details?.facts}
+              {selects}
+              {details?.after}
+            </div>
+          </Collapsible>
+        </>
+      ) : selects}
       {showInform ? <InformFields view={view} value={inform} onChange={setInform} showErrors={tried} idPrefix={informId} /> : null}
       {editSummary ? (
         <TextArea id={summaryId} label="요지" required rows={3} maxLength={1000} value={summary} error={summaryError} onChange={(e) => setSummary(e.target.value)} />

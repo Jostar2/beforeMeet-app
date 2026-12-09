@@ -1,15 +1,6 @@
-/* 브리프: 본문 한 열(DocColumn 720) + 오른쪽 속성 열(ui-rules 8절). 섹션은 h2 + 목록, 상자 없음 */
+/* 브리프: 본문 한 열(DocColumn 720). 속성 열은 문서 끝 접기 줄 "브리프 정보"(E4 6차). 섹션은 h2 + 목록, 상자 없음 */
 .tab { display: grid; gap: var(--ws-block-gap); min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .doc { gap: var(--space-5); }
-.aside { min-width: 0; }
-@media (min-width: 1200px) {
-  .tab { grid-template-columns: minmax(0, 1fr) 260px; gap: var(--space-6); }
-  /* 탭 머리(StageLead)가 있으면 두 열 위에 걸치고 본문·속성 열은 그 아래 줄 */
-  .withLead > :first-child { grid-column: 1 / -1; grid-row: 1; }
-  .doc { grid-column: 1; grid-row: 1; }
-  .aside { grid-column: 2; grid-row: 1; position: sticky; top: calc(var(--sticky-top, 0px) + var(--space-4)); }
-  .withLead > .doc, .withLead > .aside { grid-row: 2; }
-}
 
 /* 탭 머리 한 줄 설명 자리: 나머지 섹션 수, 게시 직후에는 그 자리에 게시 결과(성공색·600, 줄 높이 그대로) */
 .leadStatus { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; vertical-align: top; }
@@ -42,9 +33,6 @@
 .human { color: var(--ink); font-weight: var(--weight-strong); }
 @media (max-width: 1199px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  /* 좁은 화면: 속성 열이 본문 위에 오므로 칸 사이를 줄인다 */
-  .aside dl > div { padding: var(--space-2) 0; }
-  .aside dl > div:first-child { padding-top: 0; }
 }
 .publishForm { display: grid; gap: var(--space-2); }
 .publishForm textarea { min-height: 0; }

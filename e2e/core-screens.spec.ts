@@ -2,7 +2,7 @@
 // - 공개 전: 누가 냈는지와 수만 보이고, 남의 답 내용은 화면(DOM)에 없다. 공개 조건 문장은 개요의 공개 전 현황에 한 번(사례 탭에는 없다, E4 4차).
 // - 공개 뒤: 갈린 지점이 근거로 인용한 답 칸에만 "갈림"이 붙는다(고정 응답 1번 후보 = 첫 답 PM, 세 번째 답 백엔드).
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { chooseByKeyboard, cmd, expectAcceptInFirstScreen, expectFocusNotLost, expectTriageLeadOnScreen, getView, seedMeeting, type SeededPerson } from "./helpers";
+import { chooseByKeyboard, cmd, openFold, expectAcceptInFirstScreen, expectFocusNotLost, expectTriageLeadOnScreen, getView, seedMeeting, type SeededPerson } from "./helpers";
 
 const CONDITION = "답할 사람이 모두 내거나 여는 사람이 먼저 공개하면 한꺼번에 열립니다.";
 
@@ -23,8 +23,10 @@ test("공개 전 현황과 잠긴 사례: 수·이름만 있고 답 내용은 DO
 
   // 여는 사람의 개요: 잠긴 사례마다 한 행(수 2/4, 아직 낸 사람 이름), 공개 조건은 섹션에 한 번
   await page.goto(pm.link);
-  const section = page.getByRole("region", { name: "공개 전 현황" });
-  await expect(section).toBeVisible();
+  // 공개 전 현황은 안건 아래 접기 줄(E4 6차, 요약 "잠긴 사례 n개"): 펼쳐서 본다
+  const section = page.locator("#overview-lock");
+  await expect(section.getByRole("button", { name: /공개 전 현황.*잠긴 사례 \d+개/ })).toBeVisible();
+  await openFold(page, "공개 전 현황", section);
   await expect(section.getByText(CONDITION, { exact: false })).toHaveCount(1);
   const row = section.getByRole("listitem").filter({ hasText: question.slice(0, 20) });
   await expect(row).toContainText("2/4");
@@ -86,7 +88,8 @@ test("공개 전 현황과 잠긴 사례: 수·이름만 있고 답 내용은 DO
   await expect(lead.getByText(CONDITION, { exact: false }), "기다리는 동안 사례 탭에 공개 조건 한 문장").toBeVisible();
   await expect(page.getByText(/^잠긴 사례 \d+개 · 답을 기다리는 중$/), "같은 문장을 안건 줄에서 다시 쓰지 않는다").toHaveCount(1);
   await page.goto(design.link);
-  await expect(page.getByRole("region", { name: "공개 전 현황" }).getByText(CONDITION, { exact: false }), "참석자 개요의 공개 조건").toBeVisible();
+  await openFold(page, "공개 전 현황", page.locator("#overview-lock"));
+  await expect(page.locator("#overview-lock").getByText(CONDITION, { exact: false }), "참석자 개요의 공개 조건").toBeVisible();
 
   // 여는 사람도 답을 다 내면 머리는 기다림이다. 사례가 없는 안건 2의 사례 만들기는 머리 옆 보조 버튼으로 첫 화면(1440·390)에 남고,
   // 안건 2 구역에는 상태 줄("사례 없음")만 두고 같은 버튼을 다시 두지 않는다(#47 검토 M2).
@@ -249,9 +252,10 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     await expect(switcher, "처리됨이 0개면 후보/처리됨 전환을 그리지 않는다").toHaveCount(0);
     await recordEnter();
     const top0 = await cardTop();
-    // 수락 전 화면에서 "수락해야 브리프에 들어간다"는 카드 바닥 문장 한 곳에만
+    // 수락 전 화면에서 "수락해야 브리프에 들어간다"는 한 곳에만
     await expect(page.getByText(/브리프에 들어/), "수락 전: 브리프에 들어가는 조건은 한 번").toHaveCount(1);
-    await expect(page.getByText("수락하기 전까지는 브리프에 들어가지 않습니다.", { exact: false })).toBeVisible();
+    // 그 한 곳은 탭 머리 받침(E4 6차, 카드 바닥 문장은 뺐다)
+    await expect(lead.getByText("AI가 찾은 후보입니다. 수락한 것만 브리프에 들어갑니다.", { exact: true })).toBeVisible();
     for (let n = 1; n <= 3; n += 1) {
       // 둘째 수락은 움직임 줄이기(prefers-reduced-motion)에서: 다음 카드가 떠오르지 않는다
       await page.emulateMedia({ reducedMotion: n === 2 ? "reduce" : "no-preference" });
@@ -465,3 +469,14 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     await page.unroute("**/api/view");
   });
 }
+
+// E4 6차: 브리프의 게시 자리는 문서 끝이다. 개요 할 일 "게시하러 가기"는 브리프 탭을 맨 위로 열지 않고 게시 버튼으로 스크롤·포커스를 옮긴다(1440, 검토 높음).
+test("개요 '게시하러 가기'는 문서 끝의 게시 버튼을 화면 안에 보이고 포커스를 옮긴다", async ({ page, request }) => {
+  const seeded = await seedMeeting(request, "triaged");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(seeded.organizer.link);
+  await page.locator("#overview-todos").getByRole("button", { name: /^게시하러 가기/ }).click();
+  const submit = page.locator("#brief-publish").getByRole("button", { name: "게시", exact: true });
+  await expect(submit, "게시 버튼에 포커스").toBeFocused();
+  await expect(submit, "게시 버튼이 화면 안").toBeInViewport();
+});

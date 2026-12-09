@@ -37,11 +37,19 @@ function AgendaDetail({ view, agenda }: { view: MeetingView; agenda: AgendaItem 
     byCategory.length > 0 ? `갈린 지점 ${byCategory.map(([c, n]) => `${CATEGORY_LABEL[c]} ${n}`).join(", ")}` : r && r.accepted > 0 ? `갈린 지점 ${r.accepted}` : null,
     r && isOrganizer && r.candidates > 0 ? `분류 전 후보 ${r.candidates}` : null,
   ].filter(Boolean);
-  if (!agenda.context && counts.length === 0) return <span className={styles.rowDetail}>아직 진행된 것이 없습니다.</span>;
+  // 결정권자·되돌림은 행을 펼쳤을 때만(E4 6차: 행은 질문 한 줄 + 상태 하나). 결정권자는 "이름(역할)", 없음은 주의색, 되돌림 "모름"은 쓰지 않는다.
+  const owner = agenda.ownerId ? view.participants.find((p) => p.id === agenda.ownerId) : undefined;
+  const who = (
+    <span className={styles.rowCounts}>
+      {owner ? `결정권자 ${personShort(owner.name, owner.roleLabel)}` : <Label tone="attention">결정권자 없음</Label>}
+      {agenda.reversibility === "unknown" ? null : ` · ${REVERSIBILITY_LABEL[agenda.reversibility]}`}
+    </span>
+  );
   return (
     <span className={styles.rowDetail}>
+      {who}
       {agenda.context ? <span className={styles.prewrap}>{agenda.context}</span> : null}
-      {counts.length > 0 ? <span className={styles.rowCounts}>{counts.join(" · ")}</span> : null}
+      {counts.length > 0 ? <span className={styles.rowCounts}>{counts.join(" · ")}</span> : !agenda.context ? <span>아직 진행된 것이 없습니다.</span> : null}
     </span>
   );
 }
@@ -98,7 +106,6 @@ export function AgendaSection({ view, send, adding, onAddingChange }: Pick<TabPr
         {view.agenda.length === 0 ? (
           <ListEmpty>{isOrganizer ? "안건이 없습니다. 회의 동작(⋯)의 안건 추가로 답할 질문을 적으세요." : "아직 안건이 없습니다. 여는 사람이 추가하면 여기에 보입니다."}</ListEmpty>
         ) : view.agenda.map((a, i) => {
-          const owner = a.ownerId ? view.participants.find((p) => p.id === a.ownerId) : undefined;
           const label = `안건 ${i + 1}`;
           const items: OverflowItem[] = [
             { label: "고치기", onSelect: () => { onAddingChange(false); setEditing(a.id); setPicked(a.id); } },
@@ -111,12 +118,6 @@ export function AgendaSection({ view, send, adding, onAddingChange }: Pick<TabPr
               key={a.id}
               id={a.id}
               title={<><span className="sr-only">{label}: </span>{a.question}</>}
-              meta={[
-                // 결정권자는 다른 탭과 같은 "이름(역할)" 한 꼴. 없음은 경고라 주의색(코랄은 주 버튼·갈림 등에만, ui-rules 13절)
-                owner ? `결정권자 ${personShort(owner.name, owner.roleLabel)}` : <Label key="no-owner" tone="attention">결정권자 없음</Label>,
-                // 되돌림을 모르면 메타에 쓰지 않는다(미정은 표시하지 않는다, ui-rules 5절)
-                a.reversibility === "unknown" ? null : REVERSIBILITY_LABEL[a.reversibility],
-              ]}
               status={<AgendaStage view={view} agenda={a} />}
               onSelect={() => setPicked((x) => (x === a.id ? null : a.id))}
               selected={picked === a.id}
