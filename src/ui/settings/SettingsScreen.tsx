@@ -13,6 +13,7 @@ import { formatLatency } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
+import { TooltipText } from "../kit/Tooltip";
 import { Collapsible } from "../kit/Collapsible";
 import { TextField } from "../kit/Field";
 import { SelectControl } from "../kit/SelectControl";
@@ -54,7 +55,7 @@ export function SettingsScreen() {
 
   return (
     <>
-      <PageHeader title="설정" eyebrow="내 작업 환경" meta={<p className={styles.lead}>요금제와 AI를 한곳에서 관리하세요. 변경한 설정은 다음 실행부터 적용됩니다.</p>} />
+      <PageHeader title="설정" meta={<p className={styles.lead}>요금제와 AI를 관리합니다. 바꾼 설정은 다음 실행부터 적용됩니다.</p>} />
       {loadError ? <Alert tone="error" title="설정을 불러오지 못했습니다">{loadError}</Alert> : null}
       {!settings && !loadError ? <p className={styles.muted} role="status">설정을 불러오는 중입니다.</p> : null}
       {settings ? <SettingsBody settings={settings} onSaved={setSettings} /> : null}
@@ -119,7 +120,7 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
       <PlanSection settings={settings} onSaved={onSaved} onForbidden={setAskToken} />
       <StageForm settings={settings} models={settings.selectableModels} onSaved={onSaved} onForbidden={setAskToken} />
 
-      <Section id="settings-connection" className={styles.settingSection} title="연결과 권한" description="공식 Claude 구독 CLI 연결 상태와 이 서버의 관리 권한을 확인합니다.">
+      <Section id="settings-connection" className={styles.settingSection} title="연결과 권한">
         <PropertyPanel label="Claude 구독 CLI 연결 상태" className={styles.panel}>
           <PropertyField name="호출 방식"><code className={styles.code}>claude -p --output-format json</code></PropertyField>
           <PropertyField name="CLI 상태">
@@ -168,7 +169,7 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
         </PropertyPanel>
       </Section>
 
-      <Section id="settings-privacy" className={styles.settingSection} title="자료와 공유" description="내 자료와 팀에 공유하는 내용은 구분됩니다.">
+      <Section id="settings-privacy" className={styles.settingSection} title="자료와 공유">
         <div className={styles.privacyRows}>
           <div><ShieldCheck size={20} aria-hidden="true" /><div><h3>원문과 입장 후보는 본인만</h3><p className={styles.muted}>팀에 공유되는 것은 직접 제출한 입장입니다. AI가 만든 제안은 본인이 확인한 뒤 제출합니다.</p></div></div>
           <div><KeyRound size={20} aria-hidden="true" /><div><h3>AI 처리 경로</h3><p className={styles.muted}>외부 중계 게이트웨이 없이, 서버에 설정된 Claude 구독 CLI 또는 Anthropic·OpenAI API로 직접 처리합니다. 비밀값이나 공유할 수 없는 자료는 입력하지 마세요.</p></div></div>
@@ -207,7 +208,7 @@ function PlanSection({ settings, onSaved, onForbidden }: { settings: SettingsVie
   }
 
   return (
-    <Section id="settings-plan" className={styles.settingSection} title="요금제와 사용량" description="현재는 결제 없이 요금제를 선택합니다. 처리량은 AI에 보낸 입력 글자 수입니다.">
+    <Section id="settings-plan" className={styles.settingSection} title="요금제와 사용량">
       <fieldset className={styles.planGroup} disabled={!settings.admin || saving}>
         <legend className="sr-only">요금제</legend>
         {PLAN_OPTIONS.map((p) => {
@@ -230,7 +231,7 @@ function PlanSection({ settings, onSaved, onForbidden }: { settings: SettingsVie
       <div className={styles.usage}>
         <div className={styles.usageHead}><span>{plan.month} 처리량</span><strong>{formatChars(plan.monthChars)} <span className={styles.muted}>/ {formatChars(plan.monthlyChars)}</span></strong></div>
         <progress aria-label="이번 달 포함 처리량 사용" value={Math.min(plan.monthChars, plan.monthlyChars)} max={plan.monthlyChars} />
-        <p className={styles.muted}>포함 처리량 {formatChars(plan.monthRemaining)} 남음{plan.overagePer10kCharsKRW !== null ? ` · 초과 요금 ${formatKRW(plan.monthOverageKRW)} (표시만, 청구 없음)` : ""}</p>
+        <p className={styles.muted}>포함 처리량(AI에 보낸 입력 글자 수) {formatChars(plan.monthRemaining)} 남음{plan.overagePer10kCharsKRW !== null ? ` · 초과 요금 ${formatKRW(plan.monthOverageKRW)} (표시만, 청구 없음)` : ""}</p>
       </div>
       <LiveRegion>
         {message ? <Alert tone={message.tone} announce={false} onDismiss={() => setMessage(null)}>{message.text}</Alert> : null}
@@ -277,7 +278,7 @@ function StageForm({ settings, models, onSaved, onForbidden }: { settings: Setti
       id="settings-models"
       className={styles.settingSection}
       title="단계별 모델"
-      description="각 작업에 사용할 모델과 추론 강도를 선택하세요. 제품 AI는 Claude Sonnet 5.5 이상을 사용합니다."
+      description="제품 AI는 Claude Sonnet 5.5 이상을 사용합니다."
     >
       <div className={styles.stages} role="group" aria-label="단계별 모델과 추론 강도">
         <div className={styles.stageHeader} aria-hidden="true">
@@ -336,8 +337,7 @@ function StageRow({ stage, value, savedModel, models, readOnly, sharedInfo, onCh
   return (
     <div className={styles.stage} role="group" aria-labelledby={`${id}-name`}>
       <div className={styles.stageHead}>
-        <h3 id={`${id}-name`}>{name}</h3>
-        <p className={styles.muted}>{STAGE_HINT[stage]}</p>
+        <h3 id={`${id}-name`}><TooltipText title={STAGE_HINT[stage]}>{name}</TooltipText></h3>
       </div>
       <label className={styles.control} htmlFor={`${id}-model`}>
         <span id={`${id}-model-label`} className={styles.controlName}>모델<span className="sr-only"> ({name})</span></span>
