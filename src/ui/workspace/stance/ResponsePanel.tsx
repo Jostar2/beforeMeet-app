@@ -97,6 +97,14 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
   const dirty = draft !== null && (draft.thought !== (response?.thought ?? "") || draft.blocker !== (response?.blocker ?? ""));
 
   const set = (next: { thought: string; blocker: string }) => setDraft(next);
+  // "결정 필요한 것" 접힘(제어): 저장된 값이 나중에 들어와도(다른 기기에서 저장 등) 펼친다. 렌더 중 상태 조정(#50 검토 낮음 7).
+  const savedBlocker = Boolean(response?.blocker);
+  const [blockerOpen, setBlockerOpen] = useState(Boolean(blocker));
+  const [seenSavedBlocker, setSeenSavedBlocker] = useState(savedBlocker);
+  if (savedBlocker !== seenSavedBlocker) {
+    setSeenSavedBlocker(savedBlocker);
+    if (savedBlocker) setBlockerOpen(true);
+  }
 
   return (
     <article className={styles.responseCard} id={agenda.id} tabIndex={-1} aria-label={`안건 ${index}: ${agenda.question}`}>
@@ -129,7 +137,7 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
       />
 
       {/* 선택 칸이라 접힘 한 줄로(E4 6차 덜어내기: 첫 화면에 보이는 입력은 "현재 생각" 하나). 적은 값이 있으면 펼쳐 둔다. */}
-      <Collapsible title="결정 필요한 것" summary={blocker.trim() ? "적음" : "선택"} defaultOpen={Boolean(blocker)} level={4}>
+      <Collapsible title="결정 필요한 것" summary={blocker.trim() ? "적음" : "선택"} open={blockerOpen} onOpenChange={setBlockerOpen} level={4}>
       <TextArea
         label="결정 필요한 것"
         optional

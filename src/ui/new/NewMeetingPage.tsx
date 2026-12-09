@@ -123,6 +123,8 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
   const [collectionOpens, setCollectionOpens] = useState("");
   const [collectionCloses, setCollectionCloses] = useState("");
   const [collectionWindowOpen, setCollectionWindowOpen] = useState(false);
+  // 목표·비목표·성공 기준 접힘(제어): AI 초안을 적용해 값이 채워지면 펼친다(#50 검토 중간 3, 처음 한 번만 보는 defaultOpen이 아니라).
+  const [goalsOpen, setGoalsOpen] = useState(false);
   const [goal, setGoal] = useState("");
   const [nonGoals, setNonGoals] = useState("");
   const [success, setSuccess] = useState("");
@@ -160,6 +162,7 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
     setNonGoals(value => value.trim() ? value : draft.nonGoals ?? "");
     setSuccess(value => value.trim() ? value : draft.successCriteria ?? "");
     setAgenda([...existing, ...additions.map(a => ({ key: newKey("a"), question: a.question, context: a.context ?? "", ownerKey: "", reversibility: "unknown" as const }))]);
+    if (draft.goal || draft.nonGoals || draft.successCriteria) setGoalsOpen(true);
     setErrors({}); setApplyError(null); setDraftApplied(true); openForm();
     return true;
   }
@@ -336,16 +339,15 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
       </Section>
 
       {/* 목표·비목표·성공 기준은 선택이라 한 접힘 줄로(E4 6차 덜어내기: 먼저 보이는 입력은 제목·안건·참석자). 값이 있으면 펼쳐 둔다.
-          목적이 비었을 때의 결과("참석자들이 이해한 목적의 차이가 첫 안건이 됩니다")는 펼친 안쪽 목표 칸 도움말에 남는다. */}
+          목적이 비었을 때의 결과("참석자들이 이해한 목적의 차이가 첫 안건이 됩니다")는 접힘 요약에 둔다(접혀 있어도 보인다). */}
       <Collapsible
         className={styles.fold}
         title="목표 · 비목표 · 성공 기준"
-        summary={[goal.trim() ? "목표 있음" : "", nonGoals.trim() ? "비목표 있음" : "", success.trim() ? "성공 기준 있음" : ""].filter(Boolean).join(" · ") || "선택"}
-        defaultOpen={Boolean(goal || nonGoals || success)}
+        summary={[goal.trim() ? "목표 있음" : "선택 · 목적이 없으면 참석자들이 이해한 목적의 차이가 첫 안건이 됩니다", nonGoals.trim() ? "비목표 있음" : "", success.trim() ? "성공 기준 있음" : ""].filter(Boolean).join(" · ")}
+        open={goalsOpen} onOpenChange={setGoalsOpen}
       >
         <TextArea id="goal" label="목표" optional rows={2} maxLength={2000} value={goal} onChange={(e) => setGoal(e.target.value)}
-          placeholder="예: 각 역할의 제약을 확인하고 출시 범위를 정한다."
-          hint={goal.trim() ? undefined : <span className={styles.consequence}>목적이 없으면 참석자들이 이해한 목적의 차이가 첫 안건이 됩니다.</span>} />
+          placeholder="예: 각 역할의 제약을 확인하고 출시 범위를 정한다." />
         <TextArea id="non-goals" label="비목표" optional rows={2} maxLength={2000} value={nonGoals} onChange={(e) => setNonGoals(e.target.value)} />
         <TextArea id="success" label="성공 기준" optional rows={2} maxLength={2000} value={success} onChange={(e) => setSuccess(e.target.value)} />
       </Collapsible>

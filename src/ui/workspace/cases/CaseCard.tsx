@@ -218,7 +218,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const splits = c.status === "revealed" ? caseSplits(view, c.id) : [];
   const split = splitSummaryParts(splits);
   const meta = [
-    open ? null : clip(c.scenario, 32), // 펼치면 상황 전문이 본문(초안) 또는 '상황과 판별 이유' 접힘에 있다
+    open ? null : clip(c.scenario, 32), // 펼치면 상황 전문이 본문에 있다(질문 바로 아래, 초안은 아래 한 덩어리)
     c.status === "open" ? <span key="lock"><LockDots entries={lock} />제출 {formatRatio(progress.done, progress.total)}</span> : null,
     c.status === "revealed" && c.missingAtReveal.length > 0 ? `미제출 ${c.missingAtReveal.length}명` : null,
     c.status === "draft" ? <OriginTag key="origin" origin={c.origin} /> : null,
@@ -263,7 +263,10 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
         }
         actions={right ?? undefined}>
         <div className={styles.body}>
-          {/* 공개 전·뒤의 역할 카드 줄이 질문 바로 아래(이 사례의 주인공). 초안·편집 중에는 카드 줄이 없다. */}
+          {/* 상황 문장은 늘 펼친 채 보인다(질문은 상황 없이는 뜻을 알 수 없다. #50 검토 높음). 답하는 동안(열린 사례)은 질문 바로 아래,
+              공개된 사례는 역할별 답 카드 줄 아래(공개 순간 카드 줄 자리와 탭 머리 다음 행동이 한 화면에 남게, 이전 자리 그대로). 판별 이유만 접힘.
+              초안·편집 중에는 카드 줄이 없고 상황·판별 이유는 아래 한 덩어리. */}
+          {c.status === "open" ? <p data-case-scenario="">{c.scenario}</p> : null}
           {c.status === "open" ? (
             <>
               {/* 공개되면 답 양식이 사라진다. 포커스·스크롤은 위 layout effect가 공개된 줄이 그려진 커밋에서 한 번 맡는다. */}
@@ -289,13 +292,16 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
                 onDone={() => { setEditing(false); setNotice("초안을 고쳤습니다."); }} />
             </div>
           ) : (
-            // 상황 전문·판별 이유는 카드 줄 아래 한 덩어리. 초안(여는 사람이 열기 전에 읽고 고치는 것)은 그대로 펼쳐 두고,
-            // 열린·공개된 사례에서는 접힘 한 줄로 둔다(E4 6차 덜어내기: 첫 화면은 역할 카드 줄 하나. 접힌 행 메타에 상황 앞부분이 있다).
-            c.status === "draft" ? <CaseFacts c={c} /> : (
-              <Collapsible className={styles.factsAfter} title={c.rationale ? CASE_CARD_TEXT.factsFold : CASE_CARD_TEXT.factsFoldScenario}>
-                <CaseFacts c={c} />
+            // 초안(여는 사람이 열기 전에 읽고 고치는 것)은 상황·판별 이유를 한 덩어리로 펼쳐 둔다. 열린·공개된 사례는 상황이 위에 있고
+            // 판별 이유만 접힘 한 줄(E4 6차 덜어내기).
+            c.status === "draft" ? <CaseFacts c={c} /> : (<>
+              {c.status === "revealed" ? <dl className={[styles.facts, styles.factsAfter].join(" ")}><div className={styles.fact}><dt>상황</dt><dd data-case-scenario="">{c.scenario}</dd></div></dl> : null}
+              {c.rationale ? (
+              <Collapsible className={c.status === "revealed" ? undefined : styles.factsAfter} title={CASE_CARD_TEXT.factsFold}>
+                <dl className={styles.facts}><div className={styles.fact}><dt className="sr-only">판별 이유</dt><dd className={styles.rationale}>{c.rationale}</dd></div></dl>
               </Collapsible>
-            )
+              ) : null}
+            </>)
           )}
           {!c.discriminating && org && c.status === "draft" ? <p className={styles.muted}>판별력 낮음: 역할마다 답이 비슷하게 나올 수 있습니다. 상황을 더 구체적으로 고치거나 지우세요.</p> : null}
 

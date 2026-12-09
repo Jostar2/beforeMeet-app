@@ -110,7 +110,6 @@ export const LOCK_TEXT = {
   answered: "답을 냈습니다. 공개 전까지 고칠 수 있습니다.",
   answeredAndOpened: "답을 냈습니다. 모두 답해 사례가 공개되었습니다.",
   mineOnly: "공개 전까지 나만 봅니다",
-  formNote: "공개 전까지 다른 사람은 내 답을 보지 못합니다.",
   /** 입장(사례와 달리 한꺼번에 열리지 않는다: 자기 입장을 제출하면 그때 남의 입장이 보인다) */
   stanceOpen: "다른 사람의 입장을 볼 수 있습니다.",
   stanceRemaining: (n: number) => `${n}개 안건이 남았습니다. 모든 안건을 제출하면 다른 사람의 입장이 열립니다.`,
@@ -178,6 +177,8 @@ export const DEMO_TEXT = {
   syntheticAll: "모두 합성 예시",
   /** 재생한 AI 실행(RunStatus) */
   replayedRun: "합성 예시 · 미리 준비한 AI 결과",
+  /** 사례 목록 머리에 합친 재생 실행 표시(합성 예시는 띠와 이름마다의 표시가 말한다. E4 6차) */
+  replayedRunShort: "미리 준비한 AI 결과",
   /** 체험 내 입장 탭(카드로만 준비) */
   stanceDraftCount: (n: number) => `${n}장`,
   stanceDraftCards: "제출 전 입장 카드",
@@ -501,9 +502,8 @@ export const CASE_CARD_TEXT = {
   answerMore: "더 보기",
   answerLess: "접기",
   answerToggle: (who: string, open: boolean) => `${who} 답 ${open ? "접기" : "더 보기"}`,
-  /** 열린·공개된 사례의 상황·판별 이유 접힘 줄 이름(E4 6차 덜어내기, 초안은 펼친 채) */
-  factsFold: "상황과 판별 이유",
-  factsFoldScenario: "상황",
+  /** 열린·공개된 사례의 판별 이유 접힘 줄 이름(E4 6차 덜어내기. 상황은 질문 바로 아래 펼친 채, 초안은 둘 다 펼친 채) */
+  factsFold: "판별 이유",
   /** 답 양식의 근거 카드 고르기(선택, 접힘 한 줄) */
   pickCards: "근거로 고를 내 입장 카드",
   pickOptional: "선택",
