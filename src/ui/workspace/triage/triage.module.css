@@ -20,9 +20,9 @@
   white-space: nowrap; transition: color var(--duration-hover) var(--ease-out);
 }
 .switchTab:hover { color: var(--ink); }
-.switchTab[aria-selected="true"] { color: var(--accent-text); }
+.switchTab[aria-selected="true"] { color: var(--ink); }
 .switchSep { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
-/* 회색 안내 문장(빈 목록·힌트·신호 설명). 문장이라 14px(ui-rules 글자: 12px은 메타와 칸 이름만) */
+/* 회색 안내 문장(빈 목록·힌트·신호 설명). 문장이라 본문 크기(ui-rules 글자: 메타 13은 메타와 칸 이름만) */
 .muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
 
 /* 탭 머리 한 줄 설명: 처리 결과(성공 아이콘 + 문장)가 같은 자리에 바뀌어 든다 */
@@ -58,7 +58,7 @@
 .facts > div { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
 .facts dt { flex: 0 0 auto; font-weight: var(--weight-strong); }
 .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-/* 정보 공유의 전달 문장: "근거 출처 보기"를 펼쳤을 때만, 문장이라 14px */
+/* 정보 공유의 전달 문장: "근거 출처 보기"를 펼쳤을 때만, 문장이라 본문 크기 */
 .informWhat { margin-top: var(--space-1); color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .outcome { overflow-wrap: anywhere; }
 .caseBlock { display: grid; gap: var(--space-1); min-width: 0; }
@@ -69,12 +69,14 @@
 
 /* 동작(카드 바닥) */
 .decide { display: grid; gap: var(--space-3); min-width: 0; }
-/* 카드 바닥 한 문장("수락하기 전까지는 브리프에 들어가지 않습니다.", TRIAGE_TEXT.notInBrief): 문장이라 14px(12px은 메타·칸 이름만) */
+/* 카드 바닥 한 문장("수락하기 전까지는 브리프에 들어가지 않습니다.", TRIAGE_TEXT.notInBrief): 문장이라 본문 크기(메타 13은 메타·칸 이름만) */
 .human { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .decideRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); min-width: 0; }
 .decideRow > .row2 { flex: 1 1 420px; max-width: 560px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+/* 단축키 줄은 키보드가 있는 기기에서만(손가락 기기에서는 누를 키가 없다, 검토 상위 4) */
+@media (pointer: coarse) { .keys { display: none; } }
 .form { display: grid; gap: var(--space-3); min-width: 0; }
 .formTitle { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
 .row2 { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); min-width: 0; }
@@ -89,7 +91,20 @@
 .count { color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-regular); }
 
 /* 다른 모양 상세(바꿔 말하기 거절 신호, 직접 추가): 카드와 같은 테두리 면 */
-.plain { display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.plain { display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-5); border: 0; --nested-bg: var(--sunken); border-radius: var(--radius-panel); background: var(--surface); }
 @container (max-width: 480px) {
   .plain { padding: var(--space-4); }
+}
+
+/* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 수락 양식의 수락 줄(수락·기각·⋯)이 갈린 지점 카드 안에서 화면 아래에 붙는다.
+   sticky는 부모 상자 안에서만 붙으므로 수락 줄과 카드 사이의 묶음(바닥 → 결정 → 양식 → 분류·경로 줄)을 이 폭에서만 display: contents로 풀어
+   수락 줄이 카드 전체 높이에서 붙게 한다. DOM·양식(제출·라벨)·버튼 요소·id·포커스 순서는 그대로다(CSS만). 내용이 짧으면 제자리. */
+@media (max-width: 540px) {
+  .decide:has(> .form[id="triage-accept"]), .decide > .form[id="triage-accept"], .form[id="triage-accept"] > div:has(.actions) { display: contents; }
+  .form[id="triage-accept"] .actions {
+    position: sticky; bottom: 0; z-index: 6; flex-wrap: nowrap;
+    padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+    background: var(--surface); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--surface) 1px) fill 0 / 0 / 0 var(--space-4);
+  }
+  .form[id="triage-accept"] .actions > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); }
 }

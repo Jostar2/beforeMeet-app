@@ -1,7 +1,7 @@
 /* 갈린 지점 카드: 윗줄 → 갈림 문장(가장 큼) → 근거 인용 카드 → 바닥.
    lg(분류함 상세)는 흰 면 1px 테두리 카드(그림자 없음), md(사례 탭 요지 목록)는 상자 없이 둔다(안쪽 인용 카드까지 상자 깊이 2). */
 .card { display: grid; gap: var(--space-3); min-width: 0; }
-.lg { padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); container-type: inline-size; }
+.lg { padding: var(--space-5); border: 0; --nested-bg: var(--sunken); border-radius: var(--radius-panel); background: var(--surface); container-type: inline-size; }
 .md { gap: var(--space-2); }
 
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
@@ -16,7 +16,7 @@
 .md .sentence { font-size: var(--text-md); line-height: 1.5; font-weight: var(--weight-strong); }
 .titleAction { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; margin-left: auto; }
 
-/* 문장(주어·서술어가 있는 안내)은 14px(ui-rules 글자: 12px은 메타와 칸 이름만) */
+/* 문장(주어·서술어가 있는 안내)은 본문 크기(ui-rules 글자: 메타 13은 메타와 칸 이름만) */
 .warn { color: var(--attention-text); font-size: var(--text-body); line-height: var(--lh-body); }
 
 /* 근거 인용: 넓으면 나란히(시안처럼 한 줄에 셋), 좁으면 세로로 */
@@ -40,7 +40,7 @@
 .under { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-1) var(--space-4); min-width: 0; }
 .underMain { flex: 1 1 320px; min-width: 0; }
 .underSide { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); flex: 0 1 auto; margin-left: auto; }
-/* 누름 영역(32)은 지키고 글자 줄을 사실 줄 첫 줄(12/18)에 맞춘다: 위로 (32 - 18) / 2 */
+/* 누름 영역(32)은 지키고 글자 줄을 사실 줄 첫 줄(메타 줄 높이 --lh-meta)에 맞춘다: 위로 (누름 높이 - 줄 높이) / 2 */
 .underSide .moreToggle { margin: calc((var(--lh-meta) - var(--toggle-h)) / 2) 0 0; }
 
 /* 바닥: 사람이 하는 일. lg는 구분선 위 */
@@ -56,7 +56,7 @@
 .line { display: grid; gap: var(--space-2); min-width: 0; }
 .lineHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); min-width: 0; }
 .lineHead > :first-child { flex: none; }
-.lineSentence { flex: 1 1 320px; min-width: 0; margin: 0; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere; word-break: keep-all; }
+.lineSentence { flex: 1 1 320px; min-width: 0; margin: 0; color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); overflow-wrap: anywhere; word-break: keep-all; }
 .lineStatus { flex: none; display: inline-flex; }
 /* 누름 영역(32)은 지키고 글자 줄은 문장 줄(22)에 맞춘다: 위아래로 (22 - 32) / 2 */
 .lineToggle { --line-trim: calc((var(--lh-body) - var(--toggle-h)) / 2); flex: none; margin: var(--line-trim) calc(-1 * var(--space-1)) var(--line-trim) auto; white-space: nowrap; }
@@ -70,3 +70,5 @@
   .lineStatus { margin-left: var(--space-2); vertical-align: middle; }
   .lineToggle { display: inline-flex; align-items: center; vertical-align: baseline; margin-left: var(--space-2); }
 }
+/* 540px 이하: 수락 줄이 카드 전체에서 아래에 붙도록 바닥 묶음을 풀어 카드 격자에 바로 놓는다(triage.module.css의 고정 주 버튼 주석). */
+@media (max-width: 540px) { .footer:has([id="triage-accept"]) { display: contents; } }

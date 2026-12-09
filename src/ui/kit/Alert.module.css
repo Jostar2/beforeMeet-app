@@ -1,9 +1,9 @@
 .alert {
   display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: 8px 12px; min-width: 0; padding: 16px;
-  border: 1px solid transparent; border-radius: var(--radius-layer, 16px); font-size: var(--text-body); line-height: var(--lh-body);
+  border: 0; border-radius: var(--radius-layer, 16px); font-size: var(--text-body); line-height: var(--lh-body);
 }
-.alert:has(> .close) { grid-template-columns: 16px minmax(0, 1fr) 32px; }
-.alert > svg { grid-column: 1; grid-row: 1; margin-top: 3px; }
+.alert:has(> .close) { grid-template-columns: 16px minmax(0, 1fr) 36px; }
+.alert > svg { grid-column: 1; grid-row: 1; margin-top: 4px; }
 .content { display: grid; grid-column: 2; grid-row: 1; gap: 4px; min-width: 0; }
 .content > div { color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
 /* Recovery actions occupy their own line instead of squeezing the explanation on mobile. */
@@ -12,7 +12,8 @@
 .success { background: var(--success-wash); color: var(--success-text); border-color: var(--success-line); }
 .error { background: var(--danger-wash); color: var(--danger-text); border-color: var(--danger-line); }
 .warn { background: var(--attention-wash); color: var(--attention-text); border-color: var(--attention-line); }
-.info { background: var(--accent-wash); color: var(--accent-text); border-color: var(--accent-line); }
-.close { display: inline-flex; grid-column: 3; grid-row: 1; align-items: center; justify-content: center; width: 32px; min-height: 32px; padding: 6px; margin: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; transition: background var(--duration-hover) var(--ease-out); }
+/* 안내는 회색 면 + 먹색(E4 5차: 코랄은 주 버튼·갈림에만) */
+.info { background: var(--sunken); color: var(--ink); }
+.close { display: inline-flex; grid-column: 3; grid-row: 1; align-items: center; justify-content: center; width: 36px; min-height: 36px; padding: 6px; margin: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; transition: background var(--duration-hover) var(--ease-out); }
 .close:hover { background: rgb(0 0 0 / 6%); }
 .live:empty { display: none; }

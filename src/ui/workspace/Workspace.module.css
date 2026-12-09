@@ -15,13 +15,13 @@
 .titleFlow { grid-area: flow; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-width: 0; min-height: 32px; }
 .breadcrumb { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap; }
 .breadcrumb a { color: var(--muted); text-decoration: none; }
-.breadcrumb a:hover { color: var(--coral-text); text-decoration: underline; }
+.breadcrumb a:hover { color: var(--ink); text-decoration: underline; }
 .title { min-width: 0; font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); overflow-wrap: anywhere; }
 /* AI 기본법 안내: 접지 않는다. 넓으면 제목 줄 오른쪽(첫 줄 가운데에 맞춤), 좁으면 제목 줄 아래 한 줄. */
 .aiLaw { grid-area: law; padding-block: 7px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap; }
-/* ⋯ 버튼(44px)이 제목 줄(32px)을 늘리지 않게 */
-.headActions { grid-area: actions; flex: none; margin-block: -6px; }
-@media (max-width: 1279px) {
+/* ⋯ 버튼(48px)이 제목 줄(32px)을 늘리지 않게 */
+.headActions { grid-area: actions; flex: none; margin-block: -8px; }
+@media (max-width: 1439px) {
   .titleRow { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "flow details actions" "law law law"; }
   .aiLaw { padding-block: 0; white-space: normal; }
 }
@@ -58,7 +58,7 @@
 .goalText { min-width: 0; max-width: var(--doc-w); color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .goalKey { color: var(--ink); font-weight: var(--weight-strong); }
 /* 목적이 없으면 접지 않고 제목 줄에 늘 보인다 */
-.noGoal { color: var(--coral-text); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); white-space: nowrap; }
+.noGoal { color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); white-space: nowrap; }
 .refreshAgo { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* 탭 줄(탐색 한 층). 머리와 사이 8px. 탭 본문 폭은 --ws-body-w. */
@@ -77,28 +77,38 @@
   .tabs > div > [role="tablist"] > [role="tab"]:is(:has(> [data-digits="2"]), :has(> [data-digits="3"])) { padding-right: 4px; gap: 4px; }
   .tabs > div > [role="tablist"] > [role="tab"] > :is([data-digits="2"], [data-digits="3"]) { position: static; transform: none; }
 }
-/* 600px 이하: 자리를 미리 잡지 않고 탭 여백을 8px로 줄여 390에서 여는 사람의 일곱 탭(정렬 포함, 숫자 둘)도 한 줄에 든다.
+/* 600px 이하: 자리를 미리 잡지 않고 탭 여백을 4로 줄인다(E4 5차: 탭 글자 16 그대로, #43 검토 M1). 여는 사람의 일곱 탭(정렬 포함)에
+   숫자 셋까지 375에서 한 줄에 든다(16px 실측 탭 폭 합 329 ≤ 줄 폭 335. 여백 7이면 390에서 21px·375에서 36px 넘쳤다).
    숫자는 테두리·바탕 없는 12/600 글자. 선택 밑줄은 탭 여백 안쪽 끝에 맞춘다.
-   그래도 넘치면(숫자가 많거나 글자 확대) 넘칠 때만 오른쪽 끝을 흐린다(data-more는 Workspace가 잰다). 가로 스크롤 막대는 두지 않는다
-   (흐림이 더 있음을 말하고, 끌기·←/→·선택 탭 자동 이동으로 옮긴다). */
+   그래도 넘치면(두 자리 숫자, 글자 확대) 가려진 쪽 끝 24px를 흐리고(data-more·data-before는 Workspace가 잰다) 선택 탭은 흐림 밖으로 옮긴다(Tabs).
+   가로 스크롤 막대는 두지 않는다(흐림이 더 있음을 말하고, 끌기·←/→·선택 탭 자동 이동으로 옮긴다). */
 @media (max-width: 600px) {
   .tabs > div > [role="tablist"] { gap: 0; scrollbar-width: none; }
   .tabs > div > [role="tablist"]::-webkit-scrollbar { display: none; }
-  .tabs > div > [role="tablist"] > [role="tab"] { padding-inline: 8px; gap: 4px; }
-  .tabs > div > [role="tablist"] > [role="tab"][aria-selected="true"]::after { left: 8px; right: 8px; }
+  .tabs > div > [role="tablist"] > [role="tab"] { padding-inline: 4px; gap: 3px; }
+  .tabs > div > [role="tablist"] > [role="tab"][aria-selected="true"]::after { left: 4px; right: 4px; }
   .tabs > div > [role="tablist"] > [role="tab"] > [data-digits] { min-width: 0; height: auto; padding: 0; border: 0; background: transparent; }
 }
 .tabs > div > [role="tablist"][data-more] {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
+/* 왼쪽으로 밀려 앞 탭이 잘릴 때도 그쪽 끝을 흐린다(검토 B12). 양쪽이면 둘 다 */
+.tabs > div > [role="tablist"][data-before] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px);
+  mask-image: linear-gradient(to right, transparent, #000 24px);
+}
+.tabs > div > [role="tablist"][data-before][data-more] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
 /*
- * 상단 보조 알림(내 링크 안내, 링크 보내기). 다음 행동(NextAction)보다 낮게: 들어간 면만, 테두리·coral 막대 없음(모서리 없음, 상자 아님).
+ * 상단 보조 알림(내 링크 안내, 링크 보내기). 다음 행동(NextAction)보다 낮게: 들어간 면만, 테두리·coral 막대 없음. 모서리는 다른 면과 같은 반경 16(검토 상위 9).
  * 그래서 안에 행을 두어도 상자가 겹치지 않는다(ui-rules 3·4절).
  */
 .notice {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0;
-  padding: var(--space-2) var(--space-4); background: var(--surface-soft);
+  padding: var(--space-2) var(--space-4); background: var(--surface-soft); border-radius: var(--radius-layer, 16px);
 }
 .noticeIcon { align-self: flex-start; margin-top: 3px; color: var(--muted); }
 .noticeText { display: grid; gap: 2px; flex: 1 1 280px; min-width: 0; }
@@ -107,7 +117,7 @@
 .noticeLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); min-width: 0; }
 .noticeLine > p { min-width: 0; }
 .noticeBody { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
-/* 제목 없이 문장 하나로 말하는 알림(내 링크 안내): 문장 크기(14/22) */
+/* 제목 없이 문장 하나로 말하는 알림(내 링크 안내): 본문 크기 */
 .noticeSentence { font-size: var(--text-body); line-height: var(--lh-body); }
 .noticeWarn { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .noticeError { color: var(--danger-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
@@ -120,3 +130,13 @@
 .estimate dt { color: var(--muted); }
 .estimate dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: var(--weight-strong); }
 .estimateNote { margin: var(--space-2) 0 0; font-size: var(--text-meta); color: var(--muted); }
+
+/* 좁은 화면·손가락 기기의 누름 44(검토 B11): 보이는 글자·밑줄은 그대로 두고 누르는 높이만 늘린다.
+   작업공간 탭은 36 → 44(탭 줄은 가로 스크롤 상자라 가짜 요소가 잘리므로 높이 자체를 늘리고, 탭 내용 위 여백 8을 0으로 돌려 첫 화면 위치는 그대로).
+   "회의 정보"는 32 → 44(위아래로만 늘린 가짜 요소. 옆 ⋯와 겹치지 않는다). */
+@media (max-width: 540px), (pointer: coarse) {
+  .tabs > div > [role="tablist"] > [role="tab"] { min-height: 44px; }
+  .tabs > div > [role="tabpanel"] { padding-top: 0; }
+  .detailsToggle { position: relative; }
+  .detailsToggle::before { content: ""; position: absolute; inset: -6px 0; }
+}

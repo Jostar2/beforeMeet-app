@@ -43,10 +43,10 @@ const COLORS = [
 const TYPE = [
   { size: 36, name: "Display", sample: "생각은 각자. 결정은 함께." },
   { size: 28, name: "Page title", sample: "대화 전, 생각을 나란히." },
-  { size: 20, name: "Section", sample: "좋은 결정을 위한 시작" },
-  { size: 16, name: "Reading", sample: "서로의 생각을 읽고 맥락을 함께 이해합니다." },
-  { size: 14, name: "Body", sample: "화면에서 가장 먼저 해야 할 일을 분명하게 안내합니다." },
-  { size: 12, name: "Meta", sample: "도움말과 상태는 필요한 순간에, 읽을 수 있는 크기로." },
+  { size: 22, name: "Section", sample: "좋은 결정을 위한 시작" },
+  { size: 16, name: "Body", sample: "화면에서 가장 먼저 해야 할 일을 분명하게 안내합니다." },
+  { size: 13, name: "Meta", sample: "도움말과 상태는 필요한 순간에, 읽을 수 있는 크기로." },
+  { size: 12, name: "Chip", sample: "제출함 · 공개됨" },
 ] as const;
 /** 역할 카드 예시(합성). 참석자 순서대로 톤 1..6, 7명째부터 되풀이. 내용은 예시 문장이며 실제 회의가 아니다. */
 const ROLE_PEOPLE = [
@@ -115,7 +115,7 @@ export function DesignSystemScreen() {
       </Card>
       <div className={styles.geometry}>
         <p><strong>12px</strong><span>입력과 버튼</span></p><p><strong>16px</strong><span>선택 목록과 레이어</span></p><p><strong>20px</strong><span>독립된 패널</span></p>
-        <p><strong>44px</strong><span>기본 조작 높이</span></p>
+        <p><strong>48px</strong><span>기본 조작 높이</span></p>
       </div>
     </Section>
 
@@ -171,7 +171,7 @@ export function DesignSystemScreen() {
         </div>
         <Card className={styles.specimen}>
           <h3>문서 속성 예시</h3>
-          <PropertyPanel label="디자인 시스템 속성 예시"><PropertyField name="화면">컴포넌트 미리보기</PropertyField><PropertyField name="서체">SUIT Variable</PropertyField><PropertyField name="기본 조작 높이">44px</PropertyField></PropertyPanel>
+          <PropertyPanel label="디자인 시스템 속성 예시"><PropertyField name="화면">컴포넌트 미리보기</PropertyField><PropertyField name="서체">SUIT Variable</PropertyField><PropertyField name="기본 조작 높이">48px</PropertyField></PropertyPanel>
           <Collapsible title="접기와 펼치기 예시" summary="보조 정보">
             <p className={styles.bodyText}>지금 필요하지 않은 내용은 접고, 필요할 때 같은 자리에서 확인합니다.</p>
             <Meta items={["메타 정보 예시", "출처와 상태"]} />

@@ -265,7 +265,7 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
       const doneTab = switcher.getByRole("tab", { name: `처리됨 ${n}개` });
       await expect(doneTab).toHaveAttribute("aria-selected", "false");
       await expect(switcher.getByRole("tab", { name: `후보 ${3 - n}개` })).toHaveAttribute("aria-selected", "true");
-      await expect(doneTab).toHaveCSS("font-size", "12px");
+      await expect(doneTab).toHaveCSS("font-size", "13px");
       await expect(doneTab).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       if (n === 1) {
         // J/K 이동에는 등장 전환이 없다

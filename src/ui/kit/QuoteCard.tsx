@@ -1,9 +1,9 @@
 "use client";
-// 쓰임새: 근거 인용 한 개(갈린 지점·결정의 근거). 왼쪽 역할 톤 강조선 3px, 윗줄 메타(역할 · 이름 · 출처 종류), 본문 인용문.
+// 쓰임새: 근거 인용 한 개(갈린 지점·결정의 근거). 옅은 면 블록(한쪽 막대 없음, E4 5차), 윗줄 메타(역할 톤 글자의 역할 · 이름 · 출처 종류), 본문 인용문.
 // 긴 인용은 4줄에서 접고 "펼치기"로 연다(넘칠 때만 버튼이 생긴다). 인용문은 서버가 준 공개된 내용만 넣는다.
 // 상자로 세지 않는다(모서리 없음, 3변 테두리 없음): 카드 안에 두어도 상자 중첩 깊이가 늘지 않는다.
 // 쓰는 쪽 주의(ui-rules 10절): 톤은 rolePerson(view, id)로만 얻는다(걸러낸 목록을 roleTone에 넘기지 않는다).
-// 옅은 면 위 글자는 --tone-text만(--tone은 강조선). extra는 윗줄 <p> 안에 그려지므로 글자·칩 같은 인라인만 넘긴다.
+// 옅은 면 위 글자는 --tone-text만(--tone은 원 바탕 전용). extra는 윗줄 <p> 안에 그려지므로 글자·칩 같은 인라인만 넘긴다.
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { SyntheticMark } from "../demo/SyntheticMark";
 import { ROLE_TEXT } from "../labels";

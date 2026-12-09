@@ -46,8 +46,10 @@ export function Tabs<V extends string>({ items, value, onChange, label, idPrefix
       if (!list || !selected) return;
       const rail = list.getBoundingClientRect();
       const tab = selected.getBoundingClientRect();
-      if (tab.left < rail.left + 8) list.scrollLeft -= rail.left + 8 - tab.left;
-      else if (tab.right > rail.right - 8) list.scrollLeft += tab.right - rail.right + 8;
+      // Keep the selected tab clear of the 24px edge fade the workspace draws when the rail overflows (E4 5차, #43 검토 M1).
+      const margin = 28;
+      if (tab.left < rail.left + margin) list.scrollLeft -= rail.left + margin - tab.left;
+      else if (tab.right > rail.right - margin) list.scrollLeft += tab.right - rail.right + margin;
     }
     revealSelected();
     const observer = new ResizeObserver(revealSelected);

@@ -69,7 +69,7 @@ export function BriefItemView({ item, view, token, people, send, navigate, markR
 
   // 메타 한 줄: 결정권자 · 되돌림 · 분류 · 근거 n. 출처(AI 제안 · 여는 사람 확정 · 시각)는 근거를 펼쳤을 때만.
   const meta: ReactNode[] = [];
-  const word = (t: string) => <span className={styles.nowrap}>{t}</span>;
+  const word = (t: string) => <span className={styles.nowrap} title={t}>{t}</span>;
   if ((item.section === "decide" || item.section === "owner") && item.ownerId) meta.push(word(`결정권자 ${who(item.ownerId)}`));
   // 되돌림을 모르면("모름") 쓰지 않는다(미정은 표시하지 않는다, ui-rules 5절)
   if ((item.section === "decide" || item.section === "owner") && item.reversibility && item.reversibility !== "unknown") meta.push(word(REVERSIBILITY_LABEL[item.reversibility]));

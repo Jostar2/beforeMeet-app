@@ -1,5 +1,5 @@
 /* 근거 인용: 왼쪽 역할 톤 3px 강조선 + 옅은 면. 모서리 없음(상자로 세지 않는다), 그림자 없음. */
-.quote { display: grid; gap: var(--space-1); min-width: 0; margin: 0; padding: var(--space-3) var(--space-4); border-left: 3px solid var(--tone); background: var(--surface-soft); }
+.quote { display: grid; gap: var(--space-1); min-width: 0; margin: 0; padding: var(--space-4); border-radius: var(--radius-control); background: var(--nested-bg, var(--sunken)); }
 .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 2px; min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .who { color: var(--tone-text); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .extra { margin-left: var(--space-2); }
@@ -7,7 +7,7 @@
 .clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
 .toggle {
   justify-self: start; min-height: var(--control-h-sm); padding: 0 var(--space-2); margin-left: calc(-1 * var(--space-2));
-  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong);
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-hover);
   transition: background-color var(--duration-hover) var(--ease-out);
 }
 .toggle:hover { background: var(--surface-hover); }

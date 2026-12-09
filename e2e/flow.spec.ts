@@ -195,9 +195,9 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(send.getByRole("button", { name: "3개 모두 복사" })).toBeVisible();
     // LAN 실행이 아니고 127.0.0.1로 열었으니 팀원이 열 수 없다는 경고가 보인다.
     await expect(send.getByText("이 주소는 이 컴퓨터에서만 열립니다.", { exact: false })).toBeVisible();
-    // 읽어야 하는 안내 문장은 14px(12px은 메타·칸 이름만)
-    await expect(send.getByText("이 주소는 이 컴퓨터에서만 열립니다.", { exact: false })).toHaveCSS("font-size", "14px");
-    await expect(send.getByText(/^아직 입장을 내지 않은 \d+명\./)).toHaveCSS("font-size", "14px");
+    // 읽어야 하는 안내 문장은 본문 16px(E4 5차. 메타 13px은 메타·칸 이름만)
+    await expect(send.getByText("이 주소는 이 컴퓨터에서만 열립니다.", { exact: false })).toHaveCSS("font-size", "16px");
+    await expect(send.getByText(/^아직 입장을 내지 않은 \d+명\./)).toHaveCSS("font-size", "16px");
     for (const p of [design, backend, infra]) {
       const url = await send.getByLabel(`${p.name} · ${p.role}`).inputValue();
       expect(url).toMatch(linkPattern);
@@ -522,9 +522,9 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     await expect(pm.page.locator("#brief-publish-open")).toBeFocused();
     expect(Math.abs((await pm.page.evaluate(() => window.scrollY)) - readingAt), "게시 뒤 읽던 자리로 남는다").toBeLessThanOrEqual(1);
     await expect(pm.page.getByText("게시본 v1").first()).toBeVisible();
-    // "회의에서 정할 것" 항목 제목은 이 화면의 한 메시지라 20/700. 준비도의 0인 줄(열린 이의 0)은 그리지 않는다
+    // "회의에서 정할 것" 항목 제목은 이 화면의 한 메시지라 22/700(E4 5차 구역 제목). 준비도의 0인 줄(열린 이의 0)은 그리지 않는다
     const decideTitle = pm.page.locator('[aria-labelledby="brief-decide-title"] h3').first();
-    await expect(decideTitle).toHaveCSS("font-size", "20px");
+    await expect(decideTitle).toHaveCSS("font-size", "22px");
     await expect(decideTitle).toHaveCSS("font-weight", "700");
     await expect(pm.page.getByRole("list", { name: "준비도 지표" })).not.toContainText("열린 이의");
   });

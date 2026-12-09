@@ -104,7 +104,7 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
         title={DECISION_TEXT.lead[lead]}
         description="AI는 초안까지 쓰고, 확정은 결정권자가 승인으로 합니다."
         action={nextAgenda && !guideLeads && !nextFolded ? (
-          <Button onClick={() => navigate("decisions", nextAgenda.id)}>{nextHasDraft ? DECISION_TEXT.leadReview : DECISION_TEXT.leadWrite}</Button>
+          <Button className={nextHasDraft ? styles.leadReview : undefined} onClick={() => navigate("decisions", nextAgenda.id)}>{nextHasDraft ? DECISION_TEXT.leadReview : DECISION_TEXT.leadWrite}</Button>
         ) : undefined}
       /> : null}
       {agenda.map((a) => (

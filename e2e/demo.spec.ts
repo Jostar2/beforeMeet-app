@@ -638,21 +638,36 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   // 체험 회의 하나를 단계마다 진행시켜 본다(만들기는 서버 전체 시간당 한도가 있다).
   const demo = await seedDemo(request, "start");
   const advance = (from: DemoStage, to: DemoStage) => advanceDemo(request, demo.token, from, to);
-  // 390 첫 화면(ui-rules 13절, 합격 기준 y ≤ 330): 체험 띠 아래끝(29)에서 탭 머리 문장 위끝까지 301px 이하.
-  // 띠 아래끝을 기준으로 잰다(테스트 모드 띠가 위에 하나 더 있어도 같은 값). 막 연 화면(스크롤 0)에서 잰다.
-  const expectLeadHigh = async (tab: string, label: string) => {
+  // 390 첫 화면(ui-rules 13·14절, E4 5차 새 기준, 검토 B3): 막 연 화면(스크롤 0)에서 탭 머리 큰 문장 전체가 체험 띠 아래·화면 안에 있고,
+  // 그 화면의 다음 행동이 첫 화면에 다 보인다. 무엇을 재는지는 화면마다 다르다(next):
+  // - "primary": 코랄 주 버튼(본문·탭 머리, 체험 안내의 탭 이동 주 버튼, 아래 고정 줄의 주 버튼)이 첫 화면에 다 보인다. 분류함·결정은 고정 줄이 처음부터 아래에 붙는다.
+  // - "form": 답을 쓰는 화면(내 입장)은 고정 줄이 양식이 화면에 들어온 뒤에야 붙는다(ui-rules 14절). 390 체험 1/5는 역할 카드 줄이 첫 화면을 차지해
+  //   양식 첫 입력칸도 첫 화면 밖이다. 그래서 첫 화면에서는 탭 머리 문장만 재고, 다음 행동에 닿는 길은 아래 "바로 가기 → 제출 버튼이 화면 안·포커스" 단언이 잰다.
+  // 체험 안내의 보조 버튼("바로 가기")은 다음 행동으로 치지 않는다(그 버튼만으로 통과하던 구멍을 막음).
+  // 띠 아래끝 → 문장 위끝은 14px 기준의 301px 이하에서 E4 5차 글자(16/24·22/30)에 맞춘 새 값 330px 이하로 옮겼다(지시서 4절 3항.
+  // 지금 가장 낮은 곳은 4/5 사례 321px: 안내가 탭 이동 주 버튼을 든 단계. 다른 단계 193~297px).
+  const expectLeadHigh = async (tab: string, label: string, next: "primary" | "form" = "primary") => {
     const lead = page.locator(`#ws-panel-${tab} h2`).first();
     await expect(lead).toBeVisible();
-    const gap = await lead.evaluate((el) => {
+    const fold = await lead.evaluate((el) => {
       const band = document.querySelector('[role="note"][aria-label="체험 모드"]')!.getBoundingClientRect().bottom;
-      return Math.round(el.getBoundingClientRect().top - band + window.scrollY);
+      const r = el.getBoundingClientRect();
+      const inFirstScreen = (b: DOMRect) => b.width > 0 && b.height > 0 && b.top + window.scrollY >= band - 0.5 && b.bottom + window.scrollY <= window.innerHeight + 0.5;
+      const primaries = [...document.querySelectorAll<HTMLElement>('button[class*="__primary"], a[class*="__primary"]')].map((b) => b.getBoundingClientRect());
+      return {
+        top: Math.round(r.top + window.scrollY - band), bottom: Math.round(r.bottom + window.scrollY), vh: window.innerHeight,
+        primaryInView: primaries.some(inFirstScreen),
+      };
     });
-    expect(gap, `${label}: 체험 띠 아래끝 → 탭 머리 문장 위끝 ${gap}px`).toBeLessThanOrEqual(301);
+    expect(fold.top, `${label}: 탭 머리 문장이 체험 띠 아래(${fold.top}px)`).toBeGreaterThanOrEqual(0);
+    expect(fold.top, `${label}: 체험 띠 아래끝 → 탭 머리 문장 위끝 ${fold.top}px`).toBeLessThanOrEqual(330);
+    expect(fold.bottom, `${label}: 탭 머리 문장 아래끝 ${fold.bottom} ≤ 첫 화면 ${fold.vh}`).toBeLessThanOrEqual(fold.vh);
+    if (next === "primary") expect(fold.primaryInView, `${label}: 첫 화면에 코랄 주 버튼이 다 보인다`).toBe(true);
   };
 
   // 1/5 내 입장: 바로 가기 → 제출 버튼
   await page.goto(`${demo.link}?tab=stance`);
-  await expectLeadHigh("stance", "1/5 내 입장");
+  await expectLeadHigh("stance", "1/5 내 입장", "form");
   // 540px 이하 작업공간 띠: 제목 문장("합성 예시")과 보관 기한만, 설명 문장은 숨긴다
   await expect(banner(page).getByText("체험 모드 · 합성 예시 회의입니다.")).toBeVisible();
   await expect(banner(page).getByText(/다른 참석자 \d+명과/)).toBeHidden();

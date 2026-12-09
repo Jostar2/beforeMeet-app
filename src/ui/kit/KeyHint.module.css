@@ -2,5 +2,5 @@
 .key {
   display: inline-flex; align-items: center; justify-content: center; min-width: 22px; min-height: 22px; padding: 0 5px;
   border: 1px solid var(--line-hover); border-bottom-width: 2px; border-radius: 5px; background: var(--surface); color: var(--muted);
-  font-family: var(--font-mono); font-size: var(--text-meta); line-height: 18px; text-align: center;
+  font-family: var(--font-mono); font-size: var(--text-xs); line-height: 18px; text-align: center;
 }

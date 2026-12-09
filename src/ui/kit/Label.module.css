@@ -1,25 +1,27 @@
-/* Small status chips remain distinct from the one filled page state. */
+/* 상태 라벨(E4 5차): 테두리 없이 각 톤의 옅은 면 + 반경 6 + 12/600 낱말. 한 행에 1개. */
 .label {
-  display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; height: var(--label-h); padding: 0 8px;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); color: var(--muted);
-  font-size: var(--text-meta); font-weight: var(--weight-regular); line-height: 18px; white-space: nowrap; vertical-align: middle;
+  display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; height: var(--label-h); padding: 0 8px;
+  border: 0; border-radius: var(--radius-sm); background: var(--sunken); color: var(--muted);
+  font-size: var(--text-xs); font-weight: var(--weight-strong); line-height: var(--lh-xs); white-space: nowrap; vertical-align: middle;
 }
 .label > svg { width: 12px; height: 12px; }
 .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.neutral { border-color: var(--line); color: var(--muted); background: var(--surface-soft); }
-.accent { border-color: var(--accent-line); color: var(--accent-text); background: var(--accent-wash); }
-.success { border-color: var(--success-line); color: var(--success-text); background: var(--success-wash); }
-.attention { border-color: var(--attention-line); color: var(--attention-text); background: var(--attention-wash); }
-.danger { border-color: var(--danger-line); color: var(--danger-text); background: var(--danger-wash); }
-.human { border-color: var(--accent-line); color: var(--coral-text); background: var(--accent-wash); }
+.neutral { color: var(--muted); background: var(--sunken); }
+.accent { color: var(--accent-text); background: var(--accent-wash); }
+.success { color: var(--success-text); background: var(--success-wash); }
+.attention { color: var(--attention-text); background: var(--attention-wash); }
+.danger { color: var(--danger-text); background: var(--danger-wash); }
+/* 사람의 행동이 필요함(결정권자 없음 등): 코랄 대신 먹색 글자 + 회색 면(E4 5차) */
+.human { color: var(--ink); background: var(--line); }
+/* 채운 캡슐 금지(E4 5차): 화면의 주 상태도 옅은 면 + 반경 6 + 톤 글자. */
 .state {
-  display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; height: 24px; padding: 0 9px;
-  border: 1px solid transparent; border-radius: 999px; color: #fff; font-size: var(--text-meta); font-weight: var(--weight-strong); line-height: 18px; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; height: 24px; padding: 0 8px;
+  border: 0; border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: var(--weight-strong); line-height: var(--lh-xs); white-space: nowrap;
 }
 .state > svg { width: 14px; height: 14px; }
-.stateNeutral { background: var(--muted); }
-.stateAccent { background: var(--accent); }
-.stateSuccess { background: var(--success); }
-.stateAttention { background: var(--attention); }
-.stateDanger { background: var(--danger); }
+.stateNeutral { color: var(--ink); background: var(--sunken); }
+.stateAccent { color: var(--accent-text); background: var(--accent-wash); }
+.stateSuccess { color: var(--success-text); background: var(--success-wash); }
+.stateAttention { color: var(--attention-text); background: var(--attention-wash); }
+.stateDanger { color: var(--danger-text); background: var(--danger-wash); }
 .quiet { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); white-space: nowrap; }

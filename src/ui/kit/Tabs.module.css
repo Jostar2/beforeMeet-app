@@ -1,7 +1,7 @@
 /* 탭 줄: 아래 구분선 하나. 선택 표시는 하나(글자 색·굵기 + 2px 밑줄), 호버는 글자 색만. */
 .list {
   position: relative; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: thin;
-  scrollbar-color: var(--line-hover) transparent; border-bottom: 1px solid var(--line); scroll-padding-inline: 8px;
+  scrollbar-color: var(--line-hover) transparent; border-bottom: 1px solid var(--line-subtle); scroll-padding-inline: 8px;
 }
 .tab {
   position: relative; z-index: 0; display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; min-height: 48px; padding: 0 16px;
@@ -9,9 +9,15 @@
   font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-regular); white-space: nowrap; transition: color var(--duration-hover) var(--ease-out);
 }
 .tab:hover { color: var(--ink); }
-.tab[aria-selected="true"] { color: var(--accent-text); font-weight: var(--weight-strong); --counter-bg: var(--surface); --counter-ink: var(--accent-text); --counter-border: var(--accent-line); }
-.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; background: var(--accent); }
+/* 선택(E4 5차): 먹색 600 + 2px 먹색 밑줄. 코랄을 쓰지 않는다. 숫자 배지는 옅은 회색 면 그대로. */
+.tab[aria-selected="true"] { color: var(--ink); font-weight: var(--weight-strong); --counter-ink: var(--ink); }
+.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; background: var(--ink); }
 .tab:focus-visible { outline-offset: -3px; }
 .panel { min-width: 0; padding-top: var(--space-5); }
 .panel:focus-visible { outline-offset: 4px; border-radius: var(--radius-control, 12px); }
-@media (max-width: 540px) { .tab { padding-inline: 12px; gap: 6px; } }
+/* 좁은 화면: 탭 글자는 16 그대로, 넘치면 가로 스크롤(스크롤 막대는 숨긴다. 넘칠 때 오른쪽 흐림은 쓰는 쪽이 data-more로) */
+@media (max-width: 540px) {
+  .tab { padding-inline: 12px; gap: 6px; }
+  .list { scrollbar-width: none; }
+  .list::-webkit-scrollbar { display: none; }
+}

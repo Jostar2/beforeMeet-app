@@ -1,7 +1,7 @@
 .inputWrap { position: relative; min-width: 0; }
 .input.input { padding-right: 52px; font-variant-numeric: tabular-nums; }
-.calendarButton { position: absolute; inset: 0 0 0 auto; display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 0 var(--radius-control) var(--radius-control) 0; background: transparent; color: var(--muted); cursor: pointer; }
-.calendarButton:hover:not(:disabled) { color: var(--accent-text); background: var(--surface-hover); }
+.calendarButton { position: absolute; inset: 0 0 0 auto; display: grid; place-items: center; width: 48px; min-height: 48px; padding: 0; border: 0; border-radius: 0 var(--radius-control) var(--radius-control) 0; background: transparent; color: var(--muted); cursor: pointer; }
+.calendarButton:hover:not(:disabled) { color: var(--ink); background: var(--surface-hover); }
 .calendarButton:focus-visible { outline-offset: -4px; }
 .calendarButton:disabled { cursor: not-allowed; opacity: .5; }
 .layer.layer { padding: 0; width: min(320px, calc(100vw - 32px)); max-width: calc(100vw - 32px); border: 1px solid var(--line); border-radius: var(--radius-layer); background: var(--surface); box-shadow: var(--shadow-layer); }
@@ -18,8 +18,8 @@
 .day { position: relative; display: grid; place-items: center; width: 100%; min-height: 44px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-variant-numeric: tabular-nums; cursor: pointer; }
 .day[data-outside] { color: var(--muted); }
 .day:hover:not(:disabled) { background: var(--surface-hover); }
-.day[aria-current="date"] { border-color: var(--accent-line); color: var(--accent-text); }
-.day[data-selected], .day[data-selected]:hover { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: var(--weight-strong); }
+.day[aria-current="date"] { border-color: var(--line-hover); color: var(--ink); font-weight: var(--weight-strong); }
+.day[data-selected], .day[data-selected]:hover { background: var(--ink); border-color: var(--ink); color: var(--surface); font-weight: var(--weight-strong); }
 .day:focus-visible { outline-offset: -3px; }
 .day[data-selected]:focus-visible { outline-color: var(--surface); }
 .day:disabled { opacity: .35; cursor: not-allowed; }

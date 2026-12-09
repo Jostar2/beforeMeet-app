@@ -279,7 +279,7 @@ function SavedRow({ link, index, onRemove, titleElement }: { link: SavedLink; in
         <div className={styles.meetingFooter} aria-hidden="true"><span className={styles.progress}>&nbsp;</span><span className={styles.nextLink}>&nbsp;</span></div>
       ) : view ? (
         <div className={styles.meetingFooter}>
-          <span className={styles.progress}><span className={styles.progressTrack} aria-hidden="true"><span style={{ width: `${view.readiness.participants ? view.readiness.submitted / view.readiness.participants * 100 : 0}%` }} /></span>{view.readiness.submitted}/{view.readiness.participants}명 입장 제출</span>
+          <span className={styles.progress}><span className={styles.progressTrack} aria-hidden="true" data-full={view.readiness.participants > 0 && view.readiness.submitted >= view.readiness.participants ? "" : undefined}><span style={{ width: `${view.readiness.participants ? view.readiness.submitted / view.readiness.participants * 100 : 0}%` }} /></span>{view.readiness.submitted}/{view.readiness.participants}명 입장 제출</span>
           <Link href={nextHref} className={styles.nextLink}>
             {next ? <><span className={styles.nextLabel}>다음 할 일</span>{next.label}</> : "회의 살펴보기"}
             <ArrowRight size={16} aria-hidden="true" />

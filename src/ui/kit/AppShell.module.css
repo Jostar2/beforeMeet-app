@@ -6,7 +6,7 @@
 .skip { position: absolute; left: 16px; top: -100px; z-index: 50; padding: 12px 16px; background: var(--ink); color: white; border-radius: var(--radius-control); }
 .skip:focus { top: calc(var(--sticky-top) + 8px); }
 .frame { display: grid; min-height: calc(100vh - var(--sticky-top)); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; grid-template-areas: "nav" "main" "aside"; }
-.sidebar { grid-area: nav; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 20px 24px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.sidebar { grid-area: nav; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 20px 24px 12px; background: var(--surface); }
 .brand { display: inline-flex; align-items: center; width: fit-content; padding: 4px 0; color: var(--ink); border-radius: var(--radius-sm); }
 .brand .wordmark { width: 155px; height: auto; }
 .brand .symbol { display: none; width: 36px; height: auto; }
@@ -14,16 +14,16 @@
 .navGroups { display: flex; flex: 1 1 auto; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .navLabel { display: none; }
 .navList { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.navLink { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 14px; border-radius: var(--radius-control); color: var(--muted); font-size: var(--text-body); text-decoration: none; white-space: nowrap; transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out); }
+.navLink { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 12px 14px; border-radius: var(--radius-control); color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); text-decoration: none; white-space: nowrap; transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out); }
 .navLink svg { color: currentColor; }
 .navLink:hover { background: var(--surface-hover); color: var(--ink); }
-/* 현재 메뉴는 조용히: 옅은 중립 면 + 코랄 글자(모든 폭. 좁은 화면 한 줄 메뉴가 탭의 코랄 선택 표시와 겹쳐 보이지 않게) */
-.navLink[aria-current="page"] { background: var(--surface-hover); color: var(--accent-text); font-weight: var(--weight-strong); }
+/* 현재 메뉴는 조용히: 옅은 회색 면 + 먹색 600(E4 5차: 선택 표시에 코랄을 쓰지 않는다) */
+.navLink[aria-current="page"] { background: var(--sunken); color: var(--ink); font-weight: var(--weight-strong); }
 .navBottom { min-width: 0; }
 .sidebarNote { display: none; }
 .main { grid-area: main; min-width: 0; padding: 32px 24px 64px; outline: none; }
 .mainInner { max-width: 1120px; margin: 0 auto; display: grid; gap: 24px; min-width: 0; }
-.aside { grid-area: aside; min-width: 0; padding: 24px; border-top: 1px solid var(--line); }
+.aside { grid-area: aside; min-width: 0; padding: 24px; }
 /* 좁은 화면(E4 3차): 로고 기호 + 메뉴 세 개(내 회의·판례집·설정)를 한 줄에. 누름 영역 44px, 메뉴 이름은 보이는 글자 그대로. 위아래 4px(높이 53). */
 @media (max-width: 540px) {
   .sidebar { flex-wrap: nowrap; padding: 4px 20px; gap: 8px; }
@@ -32,27 +32,28 @@
   .brand .symbol { display: block; }
   .navGroups { flex: 1 1 auto; justify-content: flex-end; gap: 4px; }
   .navList { gap: 4px; }
-  .navLink { gap: 6px; padding: 10px; }
+  .navLink { gap: 6px; padding: 10px; min-height: 44px; }
   .main { padding: 28px 20px 48px; }
   .mainInner { gap: 24px; }
 }
 @media (max-width: 359px) { .main { padding-inline: 16px; } .sidebar { padding-inline: 16px; } .navLink { justify-content: center; min-width: 44px; padding-inline: 8px; } .navLink svg { display: none; } }
 @media (min-width: 900px) {
   .frame { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); grid-template-rows: 1fr auto; grid-template-areas: "nav main" "nav aside"; }
-  .sidebar { position: sticky; top: var(--sticky-top); align-self: start; height: calc(100vh - var(--sticky-top)); flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 30px 16px 20px; border-bottom: 0; border-right: 1px solid var(--line-subtle); overflow-y: auto; }
+  .sidebar { position: sticky; top: var(--sticky-top); align-self: start; height: calc(100vh - var(--sticky-top)); flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 30px 16px 20px; overflow-y: auto; }
   .brand { margin: 0 8px; }
   .brandNote { display: block; margin: 12px 8px 36px; }
   .navGroups { flex-direction: column; align-items: stretch; justify-content: flex-start; flex: 1; }
-  .navLabel { display: block; color: var(--muted); font-size: 12px; margin: 0 12px 4px; }
+  .navLabel { display: block; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); margin: 0 12px 4px; }
   .navBottom { margin-top: auto; padding-top: 32px; }
   .navList { flex-direction: column; }
-  .navLink { min-height: 44px; position: relative; }
+  .navLink { min-height: 48px; position: relative; }
   /* 비공개 안내는 본문보다 눈에 띄지 않게(E4 2차): 면·굵은 글자 없이 사이드바 아래 회색 12px 두 줄. */
-  .sidebarNote { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 8px; padding: 0 12px; margin-bottom: 12px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+  /* 두 줄에 맞춘다(240 폭 − 안쪽 여백): "공유는 내 손으로." / "내 자료는 비공개로 보관해요." */
+  .sidebarNote { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 2px 8px; padding: 0 6px 0 10px; margin-bottom: 12px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
   .noteMark { grid-row: span 2; margin-top: 1px; color: var(--muted); }
   .sidebarNote p { color: var(--muted); }
   .noteDetail { color: var(--muted); }
-  .sidebarNote a { grid-column: 2; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; color: var(--accent-text); font-weight: var(--weight-strong); text-decoration: none; }
+  .sidebarNote a { grid-column: 2; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; color: var(--ink); font-weight: var(--weight-strong); text-decoration: none; }
   .sidebarNote a:hover { text-decoration: underline; }
   .main { padding: 36px 40px 64px; }
   .aside { padding: 0 40px 48px; }
