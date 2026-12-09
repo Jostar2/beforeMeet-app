@@ -1,9 +1,11 @@
 "use client";
 // 내 입장 탭의 답변 입력. 화면설계.md "내 입장 탭" — 안건별 카드 1장(현재 생각 + 결정 필요한 것) → 제출.
 // 원칙: 붙여넣기·AI 압축은 기본 흐름이 아니다. 답변만으로 끝나야 참여율이 오른다(검증계획.md).
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { AgendaItem } from "@/domain/types";
-import type { MyPasteView, MyResponseView } from "@/domain/view-types";
+import type { AiRunView, MyPasteView, MyResponseView } from "@/domain/view-types";
+import { errorMessage, isAbortError } from "../../api";
+import { latestRun } from "../../format";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
@@ -12,23 +14,40 @@ import { EmptyState } from "../../kit/EmptyState";
 import { Label } from "../../kit/Label";
 import { Meta } from "../../kit/Meta";
 import { TextArea } from "../../kit/Field";
-import { useAction } from "../cases/hooks";
+import { RunStatus } from "../../kit/RunStatus";
+import { clearParticipantDrafts, dismissRun, readDraft, useRunDismissed, writeDraft } from "../../store";
 import type { TabProps } from "../types";
 import styles from "./Stance.module.css";
 
 const THOUGHT_MAX = 1000;
 const BLOCKER_MAX = 200;
 
+interface StoredResponseDraft {
+  thought: string;
+  blocker: string;
+  baseRevision: number | null;
+}
+
+function parseResponseDraft(raw: unknown): StoredResponseDraft | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.thought !== "string" || typeof o.blocker !== "string") return null;
+  const baseRevision = typeof o.baseRevision === "number" ? o.baseRevision : null;
+  return { thought: o.thought, blocker: o.blocker, baseRevision };
+}
+
 export function ResponsePanel({ view, send }: Pick<TabProps, "view" | "send">) {
-  const { pending, error, clearError, run } = useAction();
   const byAgenda = new Map<string, MyResponseView>(view.myResponses.map((r) => [r.agendaId, r]));
   const [openAgenda, setOpenAgenda] = useState<string | null>(() => view.agenda.find((a) => byAgenda.get(a.id)?.state !== "submitted")?.id ?? null);
+  const participantId = view.me.participantId;
+
+  useEffect(() => {
+    if (view.me.submitted) clearParticipantDrafts(participantId, view.agenda.map((a) => a.id));
+  }, [view.me.submitted, participantId, view.agenda]);
 
   return (
     <section id="stance-responses" className={styles.section} aria-labelledby="stance-responses-title">
       <h2 id="stance-responses-title" className="sr-only">안건별 답변</h2>
-
-      {error && <Alert tone="error" onDismiss={clearError}>{error}</Alert>}
 
       {view.agenda.length === 0 && <EmptyState message="아직 안건이 없습니다. 회의를 연 사람이 안건을 추가하면 여기에 나타납니다." />}
 
@@ -37,27 +56,18 @@ export function ResponsePanel({ view, send }: Pick<TabProps, "view" | "send">) {
           <ResponseCard
             key={agenda.id}
             index={i + 1}
+            participantId={participantId}
             agenda={agenda}
             response={byAgenda.get(agenda.id) ?? null}
             pastes={view.myPastes.filter((p) => p.agendaId === agenda.id)}
+            compressRun={latestRun(view.runs, "compress", agenda.id) ?? null}
             pasteLocked={view.me.submitted}
             expanded={openAgenda === agenda.id}
             onToggle={() => setOpenAgenda(openAgenda === agenda.id ? null : agenda.id)}
-            pending={pending}
-            onSave={(thought, blocker, expectedRevision) =>
-              run(() => send({ type: "save-response", agendaId: agenda.id, thought, blocker, expectedRevision }))
-            }
-            onSubmit={async (expectedRevision, expectedSummaryRevision) => {
-              const ok = await run(() => send({ type: "submit-response", agendaId: agenda.id, expectedRevision, expectedSummaryRevision }));
-              if (ok) setOpenAgenda(view.agenda.find((a) => a.id !== agenda.id && byAgenda.get(a.id)?.state !== "submitted")?.id ?? null);
-              return ok;
+            send={send}
+            onSubmitted={() => {
+              setOpenAgenda(view.agenda.find((a) => a.id !== agenda.id && byAgenda.get(a.id)?.state !== "submitted")?.id ?? null);
             }}
-            onAddPaste={(label, content) => run(() => send({ type: "add-paste", agendaId: agenda.id, label, content }))}
-            onDeletePaste={(pasteId) => run(() => send({ type: "delete-paste", pasteId }))}
-            onCompress={() => run(() => send({ type: "run-compress", agendaId: agenda.id }))}
-            onUpdateSummary={(responseId, text, expectedRevision) =>
-              run(() => send({ type: "update-summary", responseId, text, expectedRevision }))
-            }
           />
         ))}
       </div>
@@ -65,38 +75,88 @@ export function ResponsePanel({ view, send }: Pick<TabProps, "view" | "send">) {
   );
 }
 
-function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, onToggle, pending, onSave, onSubmit, onAddPaste, onDeletePaste, onCompress, onUpdateSummary }: {
+function ResponseCard({ index, participantId, agenda, response, pastes, compressRun, pasteLocked, expanded, onToggle, send, onSubmitted }: {
   index: number;
+  participantId: string;
   agenda: AgendaItem;
   response: MyResponseView | null;
   pastes: MyPasteView[];
+  compressRun: AiRunView | null;
   /** 입장을 제출했으면 원문을 새로 두지 않으므로(서버도 거부) 붙여넣기를 보이지 않는다. */
   pasteLocked: boolean;
   expanded: boolean;
   onToggle: () => void;
-  pending: boolean;
-  onSave: (thought: string, blocker: string | null, expectedRevision: number | null) => Promise<boolean>;
-  onSubmit: (expectedRevision: number, expectedSummaryRevision: number | null) => Promise<boolean>;
-  onAddPaste: (label: string, content: string) => Promise<boolean>;
-  onDeletePaste: (pasteId: string) => Promise<boolean>;
-  onCompress: () => Promise<boolean>;
-  onUpdateSummary: (responseId: string, text: string, expectedRevision: number) => Promise<boolean>;
+  send: TabProps["send"];
+  onSubmitted: () => void;
 }) {
-  // 서버 값이 바뀌면(다른 탭·새로 고침) 입력칸도 따라가야 하지만, 입력 중 덮어쓰면 안 된다.
-  // 그래서 저장한 revision을 기억해 두고, 서버 revision이 그보다 앞서면 서버 값을 새 기준으로 삼는다.
-  const [draft, setDraft] = useState<{ thought: string; blocker: string } | null>(null);
-  const [baseRevision, setBaseRevision] = useState<number | null>(response?.revision ?? null);
-  const [preview, setPreview] = useState<{ thought: string; blocker: string; revision: number | null; save: boolean; summary: MyResponseView["summary"] } | null>(null);
-
-  const serverRevision = response?.revision ?? null;
-  if (serverRevision !== baseRevision && draft === null) setBaseRevision(serverRevision);
-
   const submitted = response?.state === "submitted";
-  const thought = draft?.thought ?? response?.thought ?? "";
-  const blocker = draft?.blocker ?? response?.blocker ?? "";
-  const dirty = draft !== null && (draft.thought !== (response?.thought ?? "") || draft.blocker !== (response?.blocker ?? ""));
+  const serverThought = response?.thought ?? "";
+  const serverBlocker = response?.blocker ?? "";
+  const serverRevision = response?.revision ?? null;
 
-  const set = (next: { thought: string; blocker: string }) => setDraft(next);
+  // 서버 값이 바뀌면(다른 탭·새로 고침) 입력칸도 따라가야 하지만, 입력 중 덮어쓰면 안 된다.
+  // 다른 탭(개요·브리프 등)을 다녀와도 초안이 남도록 sessionStorage(beforemeet.draft.<participantId>.<agendaId>)에서 복원한다.
+  const [initial] = useState(() => {
+    if (submitted || pasteLocked) return { draft: null as { thought: string; blocker: string } | null, rev: serverRevision };
+    const saved = readDraft(participantId, agenda.id, parseResponseDraft);
+    if (!saved || (saved.thought === serverThought && saved.blocker === serverBlocker)) {
+      return { draft: null as { thought: string; blocker: string } | null, rev: serverRevision };
+    }
+    return {
+      draft: { thought: saved.thought, blocker: saved.blocker },
+      rev: saved.baseRevision ?? serverRevision,
+    };
+  });
+
+  const [draft, setDraft] = useState<{ thought: string; blocker: string } | null>(initial.draft);
+  const [baseRevision, setBaseRevision] = useState<number | null>(initial.rev);
+  const [preview, setPreview] = useState<{ thought: string; blocker: string; revision: number | null; save: boolean; summary: MyResponseView["summary"] } | null>(null);
+  const [pendingKind, setPendingKind] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const runCard = useCallback(async (kind: string, fn: () => Promise<unknown>): Promise<boolean> => {
+    setPendingKind(kind);
+    setError(null);
+    try {
+      await fn();
+      return true;
+    } catch (e) {
+      if (!isAbortError(e)) setError(errorMessage(e));
+      return false;
+    } finally {
+      setPendingKind((cur) => (cur === kind ? null : cur));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (submitted || pasteLocked) writeDraft(participantId, agenda.id, null);
+  }, [submitted, pasteLocked, participantId, agenda.id]);
+
+  // 초안이 없거나, 작성 중이던 값이 새로 도착한 서버 값과 완전히 같아졌으면 새 서버 revision으로 맞춘다.
+  const sameAsServer = draft !== null && draft.thought === serverThought && draft.blocker === serverBlocker;
+  if (sameAsServer) {
+    setDraft(null);
+    if (serverRevision !== baseRevision) setBaseRevision(serverRevision);
+  } else if (serverRevision !== baseRevision && draft === null) {
+    setBaseRevision(serverRevision);
+  }
+
+  const thought = submitted ? serverThought : (draft?.thought ?? serverThought);
+  const blocker = submitted ? serverBlocker : (draft?.blocker ?? serverBlocker);
+  const dirty = !submitted && draft !== null && (draft.thought !== serverThought || draft.blocker !== serverBlocker);
+  const revisionConflict = !submitted && dirty && serverRevision !== baseRevision;
+  const cardBusy = pendingKind !== null;
+
+  const set = (next: { thought: string; blocker: string }) => {
+    if (next.thought === serverThought && next.blocker === serverBlocker) {
+      setDraft(null);
+      setBaseRevision(serverRevision);
+      writeDraft(participantId, agenda.id, null);
+    } else {
+      setDraft(next);
+      writeDraft(participantId, agenda.id, { ...next, baseRevision });
+    }
+  };
   // "결정 필요한 것" 접힘(제어): 저장된 값이 나중에 들어와도(다른 기기에서 저장 등) 펼친다. 렌더 중 상태 조정(#50 검토 낮음 7).
   const savedBlocker = Boolean(response?.blocker);
   const [blockerOpen, setBlockerOpen] = useState(Boolean(blocker));
@@ -122,6 +182,39 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
       </div>
 
       <div id={`response-body-${agenda.id}`} className={styles.responseBody} hidden={!expanded}>
+      {error ? <Alert tone="error" onDismiss={() => setError(null)}>{error}</Alert> : null}
+      {revisionConflict ? (
+        <Alert tone="warn">
+          다른 곳에서 저장된 답변이 바뀌었습니다. 작성 중인 초안으로 이어서 저장하거나 저장된 최신 내용을 불러오세요.
+          <div className={styles.actionsRow}>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={cardBusy}
+              onClick={() => {
+                setBaseRevision(serverRevision);
+                if (draft) writeDraft(participantId, agenda.id, { ...draft, baseRevision: serverRevision });
+                setError(null);
+              }}
+            >
+              내 초안으로 이어서 저장
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={cardBusy}
+              onClick={() => {
+                writeDraft(participantId, agenda.id, null);
+                setDraft(null);
+                setBaseRevision(serverRevision);
+                setError(null);
+              }}
+            >
+              저장된 최신 내용 불러오기
+            </Button>
+          </div>
+        </Alert>
+      ) : null}
       {agenda.context ? <p className={styles.agendaContext}>{agenda.context}</p> : null}
       {submitted ? <div className={styles.submittedAnswer}><p>{thought}</p>{blocker ? <p><strong>결정 필요한 것</strong>{blocker}</p> : null}</div> : <>
       <TextArea
@@ -132,7 +225,7 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
         maxLength={THOUGHT_MAX}
         rows={3}
         readOnly={submitted}
-        disabled={pending}
+        disabled={cardBusy}
         onChange={(e) => set({ thought: e.target.value, blocker })}
       />
 
@@ -147,7 +240,7 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
         maxLength={BLOCKER_MAX}
         rows={2}
         readOnly={submitted}
-        disabled={pending}
+        disabled={cardBusy}
         onChange={(e) => set({ thought, blocker: e.target.value })}
       />
       </Collapsible>
@@ -157,10 +250,11 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
         <SummaryEditor
           responseId={response.responseId}
           summary={response.summary}
-          pending={pending}
+          saving={pendingKind === "summary"}
+          disabled={cardBusy}
           readOnly={submitted}
           onUpdate={(text, expectedRevision) =>
-            onUpdateSummary(response.responseId, text, expectedRevision)
+            runCard("summary", () => send({ type: "update-summary", responseId: response.responseId, text, expectedRevision }))
           }
         />
       )}
@@ -168,22 +262,27 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
       {!submitted && !pasteLocked && (
         <PasteSection
           pastes={pastes}
-          pending={pending}
+          compressRun={compressRun}
+          pendingKind={pendingKind}
+          cardBusy={cardBusy}
           canCompress={Boolean(response) && pastes.some((p) => !p.purged)}
-          onAddPaste={onAddPaste}
-          onDeletePaste={onDeletePaste}
-          onCompress={onCompress}
+          onAddPaste={(label, content) => runCard("add-paste", () => send({ type: "add-paste", agendaId: agenda.id, label, content }))}
+          onDeletePaste={(pasteId) => runCard(`delete:${pasteId}`, () => send({ type: "delete-paste", pasteId }))}
+          onCompress={() => runCard("compress", () => send({ type: "run-compress", agendaId: agenda.id }))}
         />
       )}
 
       {!submitted && (
         <div className={styles.responseActions}>
           <Button
-            loading={pending}
-            disabled={!dirty || !thought.trim()}
+            loading={pendingKind === "save"}
+            disabled={cardBusy || revisionConflict || !dirty || !thought.trim()}
             onClick={async () => {
-              const ok = await onSave(thought, blocker.trim() === "" ? null : blocker, baseRevision);
+              const ok = await runCard("save", () =>
+                send({ type: "save-response", agendaId: agenda.id, thought, blocker: blocker.trim() === "" ? null : blocker, expectedRevision: baseRevision }),
+              );
               if (ok) {
+                writeDraft(participantId, agenda.id, null);
                 setDraft(null);
                 setBaseRevision((r) => (r ?? 0) + 1);
               }
@@ -193,8 +292,8 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
           </Button>{" "}
           <Button
             variant="primary"
-            loading={pending}
-            disabled={!thought.trim()}
+            loading={pendingKind === "submit"}
+            disabled={cardBusy || revisionConflict || !thought.trim()}
             onClick={() => setPreview({ thought, blocker, revision: baseRevision, save: dirty || !response, summary: response?.summary ?? null })}
           >
             이 답변 제출
@@ -202,7 +301,7 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
         </div>
       )}
       </div>
-      <Dialog open={preview !== null} title="이 답변을 공유할까요?" confirmLabel="확인하고 제출" loading={pending}
+      <Dialog open={preview !== null} title="이 답변을 공유할까요?" confirmLabel="확인하고 제출" loading={pendingKind === "save" || pendingKind === "submit"}
         // 공유되는 것은 아래에 보이는 것만이라 설명 문장은 "아래 내용"으로 말한다(압축문이 없을 때 없는 이름을 꺼내지 않는다. E4 4차, 일반 회의 비평 S7).
         description="같은 회의 참석자에게 아래 내용이 공유됩니다. 제출한 답변은 수정할 수 없으며, 이 안건에 붙여넣은 자료의 원문은 삭제됩니다."
         onCancel={() => setPreview(null)}
@@ -210,13 +309,25 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
           if (!preview) return;
           let revision = preview.revision;
           if (preview.save) {
-            const ok = await onSave(preview.thought, preview.blocker.trim() === "" ? null : preview.blocker, revision);
+            const ok = await runCard("save", () =>
+              send({ type: "save-response", agendaId: agenda.id, thought: preview.thought, blocker: preview.blocker.trim() === "" ? null : preview.blocker, expectedRevision: revision }),
+            );
             if (!ok) { setPreview(null); return; }
             revision = (revision ?? 0) + 1;
+            writeDraft(participantId, agenda.id, null);
             setDraft(null);
             setBaseRevision(revision);
           }
-          if (revision !== null) await onSubmit(revision, preview.summary?.revision ?? null);
+          if (revision !== null) {
+            const ok = await runCard("submit", () =>
+              send({ type: "submit-response", agendaId: agenda.id, expectedRevision: revision, expectedSummaryRevision: preview.summary?.revision ?? null }),
+            );
+            if (ok) {
+              writeDraft(participantId, agenda.id, null);
+              setDraft(null);
+              onSubmitted();
+            }
+          }
           setPreview(null);
         }}>
         <div className={styles.submittedAnswer}>
@@ -233,20 +344,30 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
  * 붙여넣은 자료. 기본 흐름이 아니라 접어 둔다(검증계획.md: 붙여넣기를 유도하면 소요시간이 늘고 재사용률이 떨어진다).
  * 원문은 화면에 다시 보여 주지 않는다. 목록에는 이름과 길이만 있다.
  */
-function PasteSection({ pastes, pending, canCompress, onAddPaste, onDeletePaste, onCompress }: {
+function PasteSection({ pastes, compressRun, pendingKind, cardBusy, canCompress, onAddPaste, onDeletePaste, onCompress }: {
   pastes: MyPasteView[];
-  pending: boolean;
+  compressRun: AiRunView | null;
+  pendingKind: string | null;
+  cardBusy: boolean;
   canCompress: boolean;
   onAddPaste: (label: string, content: string) => Promise<boolean>;
   onDeletePaste: (pasteId: string) => Promise<boolean>;
   onCompress: () => Promise<boolean>;
 }) {
-  const [open, setOpen] = useState(false);
+  const compressBusy = !!compressRun && (compressRun.status === "queued" || compressRun.status === "running");
+  const compressDismissed = useRunDismissed(compressRun?.id);
+  const showCompressRun = !!compressRun && (compressBusy || compressRun.status === "succeeded" || (compressRun.status === "failed" && !compressDismissed));
+  const [open, setOpen] = useState(() => compressBusy || (compressRun?.status === "failed" && !compressDismissed));
+  const [seenRunId, setSeenRunId] = useState(compressRun?.id ?? null);
+  if ((compressRun?.id ?? null) !== seenRunId) {
+    setSeenRunId(compressRun?.id ?? null);
+    if (compressBusy || compressRun?.status === "failed") setOpen(true);
+  }
   const [label, setLabel] = useState("");
   const [content, setContent] = useState("");
 
   const alive = pastes.filter((p) => !p.purged);
-  const summary = alive.length > 0 ? `자료 ${alive.length}개 · AI 압축` : "자료 붙여넣기 (선택)";
+  const summary = compressBusy ? "AI 2줄 압축 중" : alive.length > 0 ? `자료 ${alive.length}개 · AI 압축` : "자료 붙여넣기 (선택)";
 
   return (
     <div>
@@ -263,7 +384,13 @@ function PasteSection({ pastes, pending, canCompress, onAddPaste, onDeletePaste,
                 {p.purged ? (
                   <span className={styles.quietState}> · 제출로 파기됨</span>
                 ) : (
-                  <Button size="sm" variant="ghost" loading={pending} onClick={() => void onDeletePaste(p.pasteId)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    loading={pendingKind === `delete:${p.pasteId}`}
+                    disabled={cardBusy}
+                    onClick={() => void onDeletePaste(p.pasteId)}
+                  >
                     지우기
                   </Button>
                 )}
@@ -276,7 +403,7 @@ function PasteSection({ pastes, pending, canCompress, onAddPaste, onDeletePaste,
           label="이름"
           hint="나중에 알아보기 위한 이름입니다. 예: Claude 대화 11/06"
           value={label}
-          disabled={pending}
+          disabled={cardBusy}
           maxLength={80}
           rows={1}
           onChange={(e) => setLabel(e.target.value)}
@@ -285,14 +412,14 @@ function PasteSection({ pastes, pending, canCompress, onAddPaste, onDeletePaste,
           label="내용"
           hint={`${content.length.toLocaleString("ko-KR")} / 20,000자`}
           value={content}
-          disabled={pending}
+          disabled={cardBusy}
           rows={5}
           onChange={(e) => setContent(e.target.value.slice(0, 20000))}
         />
-        <div>
+        <div className={styles.actionsRow}>
           <Button
-            loading={pending}
-            disabled={label.trim() === "" || content.trim() === ""}
+            loading={pendingKind === "add-paste"}
+            disabled={cardBusy || label.trim() === "" || content.trim() === ""}
             onClick={async () => {
               const ok = await onAddPaste(label.trim(), content);
               if (ok) {
@@ -302,16 +429,25 @@ function PasteSection({ pastes, pending, canCompress, onAddPaste, onDeletePaste,
             }}
           >
             붙여넣기 추가
-          </Button>{" "}
+          </Button>
           <Button
-            loading={pending}
-            disabled={!canCompress}
+            loading={pendingKind === "compress" || compressBusy}
+            loadingLabel="압축 중…"
+            disabled={cardBusy || !canCompress || compressBusy}
             onClick={() => void onCompress()}
             title={canCompress ? undefined : "답변을 먼저 저장하고 자료를 붙여넣어야 압축할 수 있습니다."}
           >
             AI로 2줄 압축
           </Button>
         </div>
+        {showCompressRun ? (
+          <RunStatus
+            run={compressRun}
+            onRetry={canCompress ? () => void onCompress() : undefined}
+            retrying={pendingKind === "compress"}
+            onDismiss={compressRun?.status === "failed" ? () => dismissRun(compressRun.id) : undefined}
+          />
+        ) : null}
       </Collapsible>
     </div>
   );
@@ -321,10 +457,11 @@ function PasteSection({ pastes, pending, canCompress, onAddPaste, onDeletePaste,
  * 공유될 압축문. 본인이 고칠 수 있다. 고치면 서버가 origin을 "manual"로 바꾼다.
  * 제출 뒤에는 고칠 수 없고 읽기만 한다.
  */
-function SummaryEditor({ responseId, summary, pending, readOnly, onUpdate }: {
+function SummaryEditor({ responseId, summary, saving, disabled, readOnly, onUpdate }: {
   responseId: string;
   summary: NonNullable<MyResponseView["summary"]>;
-  pending: boolean;
+  saving: boolean;
+  disabled: boolean;
   readOnly: boolean;
   onUpdate: (text: string, expectedRevision: number) => Promise<boolean>;
 }) {
@@ -353,25 +490,25 @@ function SummaryEditor({ responseId, summary, pending, readOnly, onUpdate }: {
             label="압축문"
             hint={`공유되는 문장입니다. ${text.length} / 300자`}
             value={text}
-            disabled={pending}
+            disabled={disabled}
             maxLength={300}
             rows={3}
             onChange={(e) => setText(e.target.value)}
           />
-          <div>
+          <div className={styles.actionsRow}>
             <Button
               variant="primary"
               size="sm"
-              loading={pending}
-              disabled={text.trim() === "" || text.trim() === summary.text}
+              loading={saving}
+              disabled={disabled || text.trim() === "" || text.trim() === summary.text}
               onClick={async () => {
                 const ok = await onUpdate(text.trim(), summary.revision);
                 if (ok) setEditing(false);
               }}
             >
               저장
-            </Button>{" "}
-            <Button size="sm" loading={pending} onClick={() => { setText(summary.text); setEditing(false); }}>
+            </Button>
+            <Button size="sm" disabled={disabled} onClick={() => { setText(summary.text); setEditing(false); }}>
               취소
             </Button>
           </div>
@@ -381,7 +518,7 @@ function SummaryEditor({ responseId, summary, pending, readOnly, onUpdate }: {
           <p>{summary.text}</p>
           <Meta items={[label]} />
           {readOnly ? null : (
-            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+            <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setEditing(true)}>
               고치기
             </Button>
           )}

@@ -1,10 +1,10 @@
 "use client";
 // AI 명령을 보내기 전에 처리량 예상을 보여 주고 확인을 받는다. 명세: docs/spec/screens.md "AI 실행 전 확인"
 // 예상은 서버(POST /api/estimate)가 실제 입력으로 계산한다. 한도에 막히면 창을 열지 않고 그 이유로 거부한다.
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AI_COMMANDS, type Command } from "@/domain/commands";
 import { PLANS, formatChars, formatKRW, type UsageEstimate } from "@/domain/plan";
-import { ApiError, estimateCommand } from "../api";
+import { ApiError, estimateCommand, isAbortError } from "../api";
 import { Dialog } from "../kit/Dialog";
 import type { TabProps } from "./types";
 import styles from "./Workspace.module.css";
@@ -45,25 +45,56 @@ export function useAiEstimateGate(token: string, send: TabProps["send"], options
   const skip = !!options.skip;
   const [state, setState] = useState<{ estimate: UsageEstimate } | null>(null);
   const resolver = useRef<((ok: boolean) => void) | null>(null);
+  const estimateAbort = useRef<AbortController | null>(null);
+  const reqSeq = useRef(0);
 
-  const close = (ok: boolean) => {
-    resolver.current?.(ok);
+  const settleResolver = useCallback((ok: boolean) => {
+    const prev = resolver.current;
     resolver.current = null;
+    prev?.(ok);
+  }, []);
+
+  const close = useCallback((ok: boolean) => {
+    settleResolver(ok);
     setState(null);
-  };
+  }, [settleResolver]);
+
+  useEffect(() => () => {
+    estimateAbort.current?.abort();
+    estimateAbort.current = null;
+    const pending = resolver.current;
+    resolver.current = null;
+    pending?.(false);
+  }, []);
 
   const gated = useCallback(async <R,>(command: Command): Promise<R> => {
     if (skip || !isAiCommand(command)) return send<R>(command);
-    const estimate = await estimateCommand(token, command);
+    // 이미 확인 창이 열려 있거나 예상 조회 중이면 이전 대기를 먼저 취소해 버튼 loading이 영구 고착되지 않게 한다.
+    estimateAbort.current?.abort();
+    settleResolver(false);
+    const ac = new AbortController();
+    estimateAbort.current = ac;
+    const seq = ++reqSeq.current;
+    let estimate: UsageEstimate;
+    try {
+      estimate = await estimateCommand(token, command, ac.signal);
+    } catch (e) {
+      if (ac.signal.aborted || isAbortError(e)) throw cancelled();
+      throw e;
+    } finally {
+      if (estimateAbort.current === ac) estimateAbort.current = null;
+    }
+    if (seq !== reqSeq.current || ac.signal.aborted) throw cancelled();
     // 한도에 막히면 확인 창 없이 실행할 때와 같은 문장으로 거부한다(탭이 Alert로 보인다).
     if (estimate.blocked) throw new ApiError(estimate.blocked.code, estimate.blocked.message, estimate.blocked.code === "invalid" ? 422 : 429);
     const ok = await new Promise<boolean>((resolve) => {
+      settleResolver(false);
       resolver.current = resolve;
       setState({ estimate });
     });
     if (!ok) throw cancelled();
     return send<R>(command);
-  }, [token, send, skip]) as TabProps["send"];
+  }, [token, send, skip, settleResolver]) as TabProps["send"];
 
   const dialog = (
     <Dialog open={state !== null} title="AI 실행 전 확인" confirmLabel="실행" onConfirm={() => close(true)} onCancel={() => close(false)}>

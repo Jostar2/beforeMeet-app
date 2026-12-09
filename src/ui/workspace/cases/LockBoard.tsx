@@ -2,7 +2,7 @@
 // 수 "2/4"(핵심 수치 28/700) + 머리글자 원(낸 사람 채움 → 아직 테두리, 아래 이름 줄과 같은 순서) + 이름 줄.
 // 머리글자는 역할 첫 글자(없으면 이름 첫 글자). 역할 구분은 글자로 하고 색만으로 구분하지 않는다.
 // 공개 조건 문장은 상태판마다 반복하지 않고 개요의 공개 전 현황 섹션에 한 번 둔다(LOCK_TEXT.caseCondition. 사례 탭에는 두지 않는다, E4 4차).
-import { Lock } from "lucide-react";
+import Image from "next/image";
 import { Fragment, type ReactNode } from "react";
 import { LOCK_TEXT } from "../../labels";
 import { SyntheticMark } from "../../demo/SyntheticMark";
@@ -55,7 +55,15 @@ export function LockBoard({ entries, noun, title, variant = "panel" }: LockBoard
   return (
     <div className={[styles.board, variant === "panel" ? styles.panel : ""].filter(Boolean).join(" ")}>
       <div className={styles.head}>
-        <Lock size={16} className={styles.lock} aria-hidden="true" />
+        <Image
+          src="/images/3d/lock_closed.webp"
+          alt=""
+          width={variant === "panel" ? 36 : 28}
+          height={variant === "panel" ? 36 : 28}
+          unoptimized
+          className={variant === "panel" ? styles.lockArtPanel : styles.lockArtRow}
+          aria-hidden="true"
+        />
         <p className={styles.count}>
           <span className="sr-only">{noun} 제출 </span>
           {done.length}<span className={styles.total}>/{entries.length}</span>

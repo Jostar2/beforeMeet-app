@@ -4,7 +4,7 @@
 // - 여는 사람이 아닌 참석자가 처음 열면 개요 큰 문장 아래 알림 한 줄(OwnLinkNotice, 문장 14/22). 닫으면 참석자별로 기억한다(localStorage).
 // - 닫은 뒤에도 머리의 ⋯ 메뉴(회의 동작)에서 같은 동작을 확인 대화상자(OwnLinkRotateDialog)와 함께 쓴다.
 // - 새로 받은 직후 새 주소에서 "새 링크를 복사·북마크하세요"(OwnLinkRotated).
-import { Check, Copy, KeyRound } from "lucide-react";
+import { Check, Copy, KeyRound, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { MeetingView } from "@/domain/view-types";
 import { ApiError } from "../api";
@@ -12,6 +12,7 @@ import { meetingPath } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
+import { DoneNote } from "../kit/DoneNote";
 import {
   clearOwnLinkRotated, dismissOwnLinkNotice, markOwnLinkRotated, removeIssuedLink, removeLink, saveLink,
   useOwnLinkJustRotated, useOwnLinkNoticeDismissed,
@@ -60,14 +61,14 @@ export function OwnLinkNotice({ view, token, send }: Pick<TabProps, "view" | "to
         {rotate.error ? <p className={styles.noticeError} role="alert">{rotate.error}</p> : null}
       </div>
       <div className={styles.noticeActions}>
-        <Button size="sm" variant="ghost" onClick={() => void rotate.run()} loading={rotate.pending} loadingLabel="받는 중">{OWN_LINK_BUTTON}</Button>
+        <Button size="sm" variant="ghost" onClick={() => { if (!rotate.pending) void rotate.run(); }} disabled={rotate.pending} loading={rotate.pending} loadingLabel="받는 중">{OWN_LINK_BUTTON}</Button>
         <Button variant="ghost" size="sm" onClick={() => dismissOwnLinkNotice(me)} disabled={rotate.pending}>닫기</Button>
       </div>
     </section>
   );
 }
 
-/** 새로 받은 직후(새 주소): 복사·북마크 안내. 닫을 때까지 보인다(이 탭에만). */
+/** 새로 받은 직후(새 주소): 복사·북마크 안내. 초록 상자 대신 DoneNote 한 줄로 알리고 닫을 때까지 보인다(이 탭에만). */
 export function OwnLinkRotated({ view, token }: Pick<TabProps, "view" | "token">) {
   const me = view.me.participantId;
   const justRotated = useOwnLinkJustRotated(me);
@@ -75,19 +76,23 @@ export function OwnLinkRotated({ view, token }: Pick<TabProps, "view" | "token">
   if (!justRotated) return null;
   const url = absoluteUrl(meetingPath(token));
   return (
-    <Alert
-      tone="success"
-      title="내 링크를 새로 받았습니다"
-      onDismiss={() => clearOwnLinkRotated(me)}
-      action={
-        <Button size="sm" onClick={() => void copy("own", url)} icon={copied === "own" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}>
-          {copied === "own" ? "복사함" : "새 링크 복사"}
-        </Button>
-      }
-    >
-      예전 링크는 더 이상 열리지 않습니다. 이 주소를 북마크하거나 복사해 두세요. 이 브라우저의 내 회의에는 새 링크로 저장했습니다.
-      <LiveRegion>{failed ? <span>복사하지 못했습니다. 주소창의 주소를 직접 복사하세요.</span> : copied ? <span className="sr-only">링크를 복사했습니다.</span> : null}</LiveRegion>
-    </Alert>
+    <>
+      <DoneNote
+        announce
+        action={
+          <span className={styles.noticeActions}>
+            <Button size="sm" onClick={() => void copy("own", url)} icon={copied === "own" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}>
+              {copied === "own" ? "복사함" : "새 링크 복사"}
+            </Button>
+            <Button size="sm" variant="ghost" aria-label="알림 닫기" icon={<X size={14} aria-hidden="true" />} onClick={() => clearOwnLinkRotated(me)} />
+          </span>
+        }
+      >
+        <strong className={styles.noticeTitle}>내 링크를 새로 받았습니다</strong>{" "}
+        예전 링크는 더 이상 열리지 않습니다. 이 주소를 북마크하거나 복사해 두세요. 이 브라우저의 내 회의에는 새 링크로 저장했습니다.
+      </DoneNote>
+      <LiveRegion>{failed ? <span className={styles.noticeError}>복사하지 못했습니다. 주소창의 주소를 직접 복사하세요.</span> : copied ? <span className="sr-only">링크를 복사했습니다.</span> : null}</LiveRegion>
+    </>
   );
 }
 

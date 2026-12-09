@@ -35,9 +35,11 @@
 .linkWho { min-width: 0; font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
 .linkState { min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .linkInput { width: 100%; min-height: var(--control-h-sm) !important; padding: 2px 8px !important; font-family: var(--font-mono); font-size: var(--text-meta) !important; line-height: var(--lh-meta) !important; color: var(--muted) !important; }
+.linkActions { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
 @media (max-width: 640px) {
-  .linkRow { grid-template-columns: minmax(0, 1fr) auto; }
+  .linkRow { grid-template-columns: minmax(0, 1fr); }
   .linkWho { grid-column: 1 / -1; }
+  .linkActions { justify-content: flex-start; }
 }
 
 /* 편집 양식(목록 아래). 상자 없이 위 구분선 */

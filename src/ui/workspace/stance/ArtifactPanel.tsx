@@ -1,6 +1,6 @@
 "use client";
 // 1단계 작업물: 붙여넣기(add-artifact), 파일 고르기, 목록·지우기(remove-artifact, ⋯), 입장 후보 뽑기(run-extraction).
-import { FileArchive, FileUp, FolderUp, Sparkles, X } from "lucide-react";
+import { FileArchive, FileSearch, FileUp, FolderUp, X } from "lucide-react";
 import { useCallback, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import type { Artifact, ArtifactKind } from "@/domain/types";
 import type { TabProps } from "../types";
@@ -10,6 +10,7 @@ import { ARTIFACT_KIND_LABEL } from "../../labels";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
 import { Dialog } from "../../kit/Dialog";
+import { DoneNote } from "../../kit/DoneNote";
 import { Select, TextArea, TextField } from "../../kit/Field";
 import { SelectControl } from "../../kit/SelectControl";
 import { List, ListRow } from "../../kit/List";
@@ -19,7 +20,6 @@ import { UPLOAD_LIMITS } from "@/domain/plan";
 import type { PlanView } from "@/domain/view-types";
 import { ACCEPT_ATTR, TEXT_ACCEPT_ATTR, byteLength, formatBytes, lineLabel } from "./stance";
 import { TEXT_MAX_BYTES, batches, intake, type IntakeEntry, type IntakeItem } from "./intake";
-import { extractZipBytes } from "./zip";
 import styles from "./Stance.module.css";
 
 const KIND_OPTIONS = (Object.keys(ARTIFACT_KIND_LABEL) as ArtifactKind[]).map((k) => ({ value: k, label: ARTIFACT_KIND_LABEL[k] }));
@@ -75,7 +75,7 @@ export function ArtifactPanel({ view, token, send, ex, runStatus }: Pick<TabProp
           </List>
           {submitted ? null : (
             <div className={styles.actionsRow}>
-              <Button variant="primary" icon={<Sparkles size={14} aria-hidden="true" />} onClick={() => void ex.start()}
+              <Button variant="primary" icon={<FileSearch size={14} aria-hidden="true" />} onClick={() => void ex.start()}
                 disabled={ex.selected.length === 0 || ex.running} loading={ex.action.pending} loadingLabel="요청 중…">
                 입장 후보 뽑기 ({ex.selected.length}개)
               </Button>
@@ -150,7 +150,7 @@ function PasteForm({ send, compact, primary, extra }: Pick<TabProps, "send"> & {
         <Select label="종류" value={kind} options={KIND_OPTIONS} onValueChange={(nextValue) => setKind(nextValue as ArtifactKind)} />
       </div>
       {action.error ? <Alert tone="error">{action.error}</Alert> : null}
-      {done ? <Alert tone="success" onDismiss={() => setDone(null)}>{done}</Alert> : null}
+      {done ? <DoneNote announce>{done}</DoneNote> : null}
       <div className={styles.actionsRow}>
         <Button type="submit" variant={primary ? "primary" : "secondary"} loading={action.pending}>올리기</Button>
         {extra}
@@ -184,10 +184,10 @@ const fileEntry = (f: File): IntakeEntry => ({
 
 type Excluded = { path: string; reason: string };
 
-/** ZIP 안의 파일을 스트리밍으로 꺼낸다. 누적 해제 용량 상한을 넘기는 ZIP bomb은 즉시 차단한다. */
+/** ZIP 안의 파일을 스트리밍으로 꺼낸다. 실제 ZIP을 풀 때만 ./zip 모듈을 동적 로드한다. */
 async function zipEntries(file: File, plan: PlanView, excluded: Excluded[]): Promise<IntakeEntry[]> {
-  const data = new Uint8Array(await file.arrayBuffer());
-  return extractZipBytes(data, plan, excluded);
+  const [{ extractZipBytes }, buf] = await Promise.all([import("./zip"), file.arrayBuffer()]);
+  return extractZipBytes(new Uint8Array(buf), plan, excluded);
 }
 
 const MAX_SHOWN = 100;
@@ -317,7 +317,7 @@ function useFilePicker(send: TabProps["send"], view: TabProps["view"], token: st
         </>
       ) : null}
       {results && results.ok + results.skipped > 0 ? (
-        <Alert tone="success" onDismiss={() => setResults(null)}>{results.ok}개를 올렸습니다.{results.skipped ? ` 이미 올린 ${results.skipped}개는 건너뛰었습니다.` : ""}</Alert>
+        <DoneNote announce>{results.ok}개를 올렸습니다.{results.skipped ? ` 이미 올린 ${results.skipped}개는 건너뛰었습니다.` : ""}</DoneNote>
       ) : null}
       {results?.failed ? <Alert tone="error" title="올리지 못한 묶음이 있습니다">{results.failed} 남은 파일은 목록에 있습니다.</Alert> : null}
     </div>
