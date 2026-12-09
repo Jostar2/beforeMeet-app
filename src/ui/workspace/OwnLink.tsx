@@ -19,7 +19,7 @@ import {
 } from "../store";
 import { absoluteUrl, useAction, useCopy } from "./overview/hooks";
 import type { TabProps } from "./types";
-import styles from "./Workspace.module.css";
+import styles from "./OwnLink.module.css";
 
 export const OWN_LINK_TITLE = "내 링크 안내";
 export const OWN_LINK_NOTICE = "이 링크는 여는 사람도 갖고 있습니다. 새로 받으면 나만 열 수 있습니다.";

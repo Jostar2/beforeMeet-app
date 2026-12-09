@@ -1,6 +1,7 @@
-/* 역할 카드(ui-rules 10절 "역할 톤과 역할 카드", 4절 상자): 1px 테두리, 그림자 없음, 안에 상자를 더 두지 않는다.
-   mine만 역할 톤 2px 테두리(카드 강조선). 장식 줄은 높이 8px·모서리 2px(상자로 세지 않는 크기). */
-/* inline-size 컨테이너는 내용으로 폭을 정하지 못하므로 width 100%로 자리의 폭을 채운다(start 정렬 부모에서 0px로 접히지 않게). */
+/* 역할 카드(Consumer Apple Craft v4.2, beforemeet-apple-craft.html parity):
+   - 잠김(locked) · 아직(pending): #f5f5f7(--band) 오목 카드, 반경 18px, 테두리 0, 그림자 없음.
+   - 공개됨(revealed) · 내 카드(mine): 순백 #ffffff 부상 카드, 반경 18px, --shadow-tile, 테두리 0(한쪽·전체 굵은 색 테두리 없음).
+     역할 구분은 파스텔 RoleToken + 내 카드의 --tone-soft 미세 외곽 링 및 --tone-text 표식으로 한다. */
 .rowWrap { container: role-row / inline-size; width: 100%; min-width: 0; }
 .row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 @container role-row (width >= 420px) { .row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -8,12 +9,33 @@
 .wide { grid-column: 1 / -1; }
 
 .card {
-  display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; margin: 0;
-  padding: var(--space-4); border: 0; border-radius: var(--radius-layer); background: var(--nested-bg, var(--card));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 15px 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--band);
+  box-shadow: none;
 }
-.card[data-state="mine"] { border: 2px solid var(--tone); padding: calc(var(--space-4) - 2px); }
 
-.head { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.card[data-state="revealed"],
+.card[data-state="mine"] {
+  background: var(--surface);
+  border: 0;
+  border-radius: 18px;
+  box-shadow: var(--shadow-tile);
+  --nested-bg: var(--band);
+  --field-bg: var(--band);
+}
+
+.card[data-state="mine"] {
+  box-shadow: var(--shadow-tile), 0 0 0 1.5px var(--tone-soft);
+}
+
+.head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .who { display: grid; flex: 1 1 auto; min-width: 0; }
 .role { color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .name { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
@@ -23,23 +45,20 @@
 
 .body { flex: 1 1 auto; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 .lines { display: grid; flex: 1 1 auto; align-content: start; gap: 8px; padding-block: 4px; }
-.lines > span { display: block; height: 8px; border-radius: 2px; background: var(--line); }
-.lines > span:nth-child(2) { width: 84%; }
-.lines > span:nth-child(3) { width: 58%; }
+.lines > span { display: block; height: 8px; border-radius: var(--r-pill, 999px); background: rgb(15 23 42 / 8.5%); }
+.lines > span:nth-child(2) { width: 82%; }
+.lines > span:nth-child(3) { width: 56%; }
 
-/* 공개 순간 전환(그 한 번만, unveil): 잠긴 카드의 장식 줄과 같은 가림이 본문을 덮고 있다가 왼쪽부터 걷히며 답이 드러난다.
-   240ms ease-out(ui-rules 움직임), clip-path·opacity만(3D 회전·이동·그림자 없음). 끝 상태에서 멈추고(forwards) 부모가 animationend에 걷어 낸다.
-   움직임 줄이기면 가림을 그리지 않는다(답이 바로 보인다). */
+/* 공개 순간 전환(그 한 번만, unveil): 잠긴 카드의 장식 줄과 같은 가림이 본문을 덮고 있다가 왼쪽부터 걷히며 답이 드러난다. */
 .unveilBody { position: relative; }
 .veil {
   position: absolute; inset: 0; display: grid; align-content: start; gap: 8px; padding-block: 4px;
-  background: var(--nested-bg, var(--card)); pointer-events: none;
+  background: var(--surface); pointer-events: none;
   animation: role-unveil var(--duration-enter) var(--ease-out) forwards;
 }
-.veil > span { display: block; height: 8px; border-radius: 2px; background: var(--line); }
-.veil > span:nth-child(2) { width: 84%; }
-.veil > span:nth-child(3) { width: 58%; }
-/* 가림은 끝까지 불투명하게 왼쪽부터 걷히고(clip-path), 마지막 순간에만 투명해진다(남는 가장자리 없이). */
+.veil > span { display: block; height: 8px; border-radius: var(--r-pill, 999px); background: rgb(15 23 42 / 8.5%); }
+.veil > span:nth-child(2) { width: 82%; }
+.veil > span:nth-child(3) { width: 56%; }
 @keyframes role-unveil {
   0% { clip-path: inset(0 0 0 0); opacity: 1; }
   90% { opacity: 1; }
@@ -54,7 +73,6 @@
 .card[data-state="locked"] .foot { color: var(--ink); font-weight: var(--weight-strong); }
 .lock { color: var(--tone-text); }
 
-/* 여러 열: 같은 줄의 카드가 같은 높이(격자가 줄의 가장 긴 카드에 맞춘다). 최소 높이는 두지 않는다(빈 카드만 있는 줄은 낮게). */
 /* 한 열(좁은 화면): 잠김·아직 카드는 머리와 상태를 한 줄로 줄인다(장식 줄 생략). 내용 카드는 그대로 쌓는다. */
 @container role-row (width < 420px) {
   .card[data-state="locked"], .card[data-state="pending"] { flex-direction: row; flex-wrap: wrap; align-items: center; }

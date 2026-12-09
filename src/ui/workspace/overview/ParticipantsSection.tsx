@@ -10,7 +10,8 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { MeetingView, ParticipantView } from "@/domain/view-types";
 import type { TabProps } from "../types";
 import { formatDateTime, meetingPath } from "../../format";
-import { ROLE_SUGGESTIONS } from "../../labels";
+import { RoleCategoryBar } from "../../kit/RoleCategoryBar";
+import { useAllRoleSuggestions } from "../../roles-catalog";
 import { Alert, LiveRegion } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
@@ -222,6 +223,7 @@ function PersonForm({ id: formId, title, submitLabel, initial, onCancel, onSubmi
   const [name, setName] = useState(initial?.name ?? "");
   const [role, setRole] = useState(initial?.roleLabel ?? "");
   const [errors, setErrors] = useState<{ name?: string; role?: string }>({});
+  const roleSuggestions = useAllRoleSuggestions();
   const action = useAction();
 
   async function submit(e: FormEvent) {
@@ -241,10 +243,11 @@ function PersonForm({ id: formId, title, submitLabel, initial, onCancel, onSubmi
       <div className={styles.form2}>
         <TextField id={`${id}-name`} label="이름" required maxLength={60} value={name} autoFocus autoComplete="off"
           onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })); }} error={errors.name} />
-        <TextField id={`${id}-role`} label="역할" required maxLength={40} value={role} suggestions={ROLE_SUGGESTIONS} autoComplete="off"
+        <TextField id={`${id}-role`} label="역할" required maxLength={40} value={role} suggestions={roleSuggestions} autoComplete="off"
           onValueChange={(nextValue) => { setRole(nextValue); setErrors((x) => ({ ...x, role: undefined })); }} error={errors.role}
-          hint="자유 입력. 목록에서 골라도 됩니다." />
+          hint="분야에서 고르거나 새 역할을 직접 입력·추가할 수 있습니다." />
       </div>
+      <RoleCategoryBar compact selectedRole={role} onSelectRole={(picked) => { setRole(picked); setErrors((x) => ({ ...x, role: undefined })); }} />
       {action.error ? <Alert tone="error">{action.error}</Alert> : null}
       <div className={styles.formButtons}>
         <Button type="submit" variant="primary" loading={action.pending}>{submitLabel}</Button>
