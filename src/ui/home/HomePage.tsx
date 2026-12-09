@@ -24,13 +24,14 @@ import { refreshLinkMeta, removeLink, saveLink, useDemoAvailability, useSavedLin
 import { BACKUP_TEXT, DEMO_TEXT } from "../labels";
 import { savedDemoState } from "../demo/model";
 import buttonStyles from "../kit/Button.module.css";
+import { BentoGallery } from "./BentoGallery";
 import { DemoActions, DemoHeaderAction, useDemoEntry, type DemoEntryState } from "./DemoEntry";
 import { ProductPreview } from "./ProductPreview";
 import styles from "./Home.module.css";
 
 const primaryLink = [buttonStyles.button, buttonStyles.primary].join(" ");
 const ghostLink = [buttonStyles.button, buttonStyles.ghost, styles.textAction].join(" ");
-// 제목 둘째 줄은 끝 낱말("맞춥니다")만 코랄(E4 3차 진단 4·10번). 문장은 labels.ts 그대로, 마지막 띄어쓰기에서 나눈다.
+// 제목 둘째 줄은 끝 낱말("맞춥니다")만 강조(E4 3차 진단 4·10번). 문장은 labels.ts 그대로, 마지막 띄어쓰기에서 나눈다.
 // 자를 곳(띄어쓰기)이 없으면 줄 전체를 강조 없이 그린다.
 const HEADING_SECOND = DEMO_TEXT.homeHeading[1];
 const HEADING_CUT = HEADING_SECOND.lastIndexOf(" ");
@@ -102,7 +103,7 @@ export function HomePage({ testMode }: { testMode?: boolean } = {}) {
 
       <div className={styles.body}>
         {demoOnly ? <WelcomeHero demo={demo} admin={admin} settingsKnown={settings !== null} ready={hydrated && availability !== "loading" && !demo.checking} joinOpen={links.length === 0} headingRef={headingRef} /> : null}
-        {/* 서버 렌더는 첫 방문 배치를 온전히 그린다(소개 면 → 세 단계 → 초대 링크 → AI 안내. 처음 여는 사람이 가장 중요하고,
+        {/* 서버 렌더는 첫 방문 배치를 온전히 그린다(소개 면 → 세 단계 벤토 → 초대 링크 → AI 안내. 처음 여는 사람이 가장 중요하고,
             AI 안내는 어떤 경우에도 서버 렌더에 있다). 저장된 링크는 브라우저에만 있어, 재방문자는 hydration 뒤 저장 목록이 붙으며
             배치가 바뀐다(새로고침 때만. E4 4차 검토 판정). */}
         {hydrated && links.length > 0 ? (
@@ -119,12 +120,21 @@ export function HomePage({ testMode }: { testMode?: boolean } = {}) {
             </ul>
           </section>
         ) : null}
-        {demoOnly ? <Workflow /> : null}
-        <OpenByLink folded={links.length > 0} />
-        {/* 비공개 안내 한 줄(E4 6차: 사이드바에서 옮김). AI 안내는 화면 맨 아래 한 줄(AppShell 바닥)이 늘 말한다. */}
-        <p className={styles.privacyNote}><LockKeyhole size={14} aria-hidden="true" />공유는 내 손으로. 내 자료는 비공개로 보관해요.</p>
-        {/* 관리자 여부는 설정 응답 뒤에 알아, 백업 복원은 맨 끝에 붙인다(먼저 그린 안내 줄을 밀지 않게). */}
-        {admin ? <RestoreMeetingJson /> : null}
+
+        {demoOnly ? <BentoGallery /> : null}
+
+        <div className={styles.closingBand}>
+          {demoOnly ? (
+            <div className={styles.closingArt} aria-hidden="true">
+              <Image src="/images/3d/quotes_align.webp" alt="" width={84} height={84} unoptimized />
+            </div>
+          ) : null}
+          <OpenByLink folded={links.length > 0} />
+          {/* 비공개 안내 한 줄(E4 6차: 사이드바에서 옮김). AI 안내는 화면 맨 아래 한 줄(AppShell 바닥)이 늘 말한다. */}
+          <p className={styles.privacyNote}><LockKeyhole size={14} aria-hidden="true" />공유는 내 손으로. 내 자료는 비공개로 보관해요.</p>
+          {/* 관리자 여부는 설정 응답 뒤에 알아, 백업 복원은 맨 끝에 붙인다(먼저 그린 안내 줄을 밀지 않게). */}
+          {admin ? <RestoreMeetingJson /> : null}
+        </div>
       </div>
 
       <Dialog
@@ -146,7 +156,7 @@ export function HomePage({ testMode }: { testMode?: boolean } = {}) {
 }
 
 /**
- * 첫 방문 소개 면: 핵심 문장(화면의 h1) → 주 행동(혼자 체험, 서버가 껐으면 새 회의 만들기 또는 초대 링크로 참여) → 보조 행동 → 한 줄 안내 | 제품 미리보기(합성 예시).
+ * 첫 방문 소개 면: 핵심 문장(화면의 h1) → 주 행동(혼자 체험, 서버가 껐으면 새 회의 만들기 또는 초대 링크로 참여) → 보조 행동 → 한 줄 안내 → 1040px 제품 미리보기 윈도우.
  * 문장과 미리보기는 서버 렌더부터 그린다. 주 행동은 저장된 링크·체험 상태를 안 뒤에 채우고, 그 전에는 같은 높이의 자리만 잡아 둔다.
  * joinOpen: 아래 "초대 링크로 참여" 입력이 펼쳐져 있는지(그때만 이 면의 참여 버튼이 그 입력으로 옮긴다).
  */
@@ -154,11 +164,11 @@ function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, headingRef }
   demo: DemoEntryState; admin: boolean; settingsKnown: boolean; ready: boolean; joinOpen: boolean; headingRef: { current: HTMLHeadingElement | null };
 }) {
   const withDemo = demo.action !== null;
-  const newMeeting = admin ? <Link href="/new" className={withDemo ? ghostLink : primaryLink}>새 회의 만들기{withDemo ? null : <ArrowRight size={18} aria-hidden="true" />}</Link> : null;
+  const newMeeting = admin ? <Link href="/new" className={withDemo ? ghostLink : [primaryLink, styles.primaryAction].join(" ")}>새 회의 만들기{withDemo ? null : <ArrowRight size={18} aria-hidden="true" />}</Link> : null;
   // 체험도 새 회의도 없으면(체험 꺼짐 + 관리자 아님) 초대 링크로 참여가 주 행동이다.
   const joinPrimary = !withDemo && !admin;
   const join = joinOpen
-    ? <Button variant={joinPrimary ? "primary" : "ghost"} className={joinPrimary ? undefined : styles.textAction} icon={<Link2 size={17} aria-hidden="true" />} onClick={() => document.getElementById("join-link")?.focus()}>초대 링크로 참여</Button>
+    ? <Button variant={joinPrimary ? "primary" : "ghost"} className={joinPrimary ? styles.primaryAction : styles.textAction} icon={<Link2 size={17} aria-hidden="true" />} onClick={() => document.getElementById("join-link")?.focus()}>초대 링크로 참여</Button>
     : null;
   let actions;
   if (!ready || (!withDemo && !settingsKnown)) {
@@ -176,29 +186,13 @@ function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, headingRef }
   return (
     <section className={styles.welcome} aria-labelledby="welcome-heading">
       <div className={styles.welcomeMain}>
-        <p className={styles.welcomeEyebrow}><span aria-hidden="true" />{DEMO_TEXT.homeEyebrow}</p>
+        <p className={styles.welcomeEyebrow}>{DEMO_TEXT.homeEyebrow}</p>
         <h1 id="welcome-heading" ref={headingRef}>{DEMO_TEXT.homeHeading[0]}<br />{headingSecond}</h1>
         <p className={styles.welcomeDescription}>{DEMO_TEXT.homeDescription}</p>
         {/* 주 행동 자리는 채우기 전·후 같은 최소 높이(가장 긴 상태 기준)라, 채워져도 가운데 맞춤된 제목·미리보기가 움직이지 않는다. */}
         <div className={styles.actionArea}>{actions}</div>
       </div>
       <ProductPreview />
-    </section>
-  );
-}
-
-function Workflow() {
-  return (
-    <section className={styles.workflow} aria-labelledby="workflow-heading">
-      <div className={styles.workflowHeading}>
-        <h2 id="workflow-heading">좋은 결정을 위한 세 단계</h2>
-      </div>
-      <ol className={styles.steps}>
-        {/* 3D 아이콘은 장식(alt=""). 파일이 없어도 자리(96)만 비고 글은 그대로 읽힌다. */}
-        <li><div className={styles.stepTop}><span className={styles.stepArt}><Image src="/images/3d/privacy_shield.webp" alt="" width={96} height={96} unoptimized /></span><span>01</span></div><h3>자료에서 맥락을 찾고</h3><p>자료를 넣어 안건 초안을 만들고,<br />{" "}공유할 내 입장을 직접 확인합니다.</p><span className={styles.stepLabel}>준비</span></li>
-        <li><div className={styles.stepTop}><span className={styles.stepArt}><Image src="/images/3d/split_bridge.webp" alt="" width={96} height={96} unoptimized /></span><span>02</span></div><h3>서로의 생각을 비교하고</h3><p>같은 생각과 갈린 지점을 모아,<br />{" "}회의에서 정할 일을 분명히 합니다.</p><span className={styles.stepLabel}>비교</span></li>
-        <li><div className={styles.stepTop}><span className={styles.stepArt}><Image src="/images/3d/brief_sheet.webp" alt="" width={96} height={96} unoptimized /></span><span>03</span></div><h3>결정의 이유를 남깁니다</h3><p>함께 내린 결정과 이유가<br />{" "}다음 작업의 기준으로 이어집니다.</p><span className={styles.stepLabel}>결정</span></li>
-      </ol>
     </section>
   );
 }
