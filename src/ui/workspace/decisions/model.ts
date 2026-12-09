@@ -3,14 +3,6 @@
 import type { Concern, Decision, DomainEvent, Id } from "@/domain/types";
 import type { PrecedentListItem } from "@/domain/view-types";
 
-/** 안건의 지금 결정: 진행 중(draft)·승인된 것이 있으면 그것, 없으면 가장 최근의 미룸·반려. */
-export function currentDecision(decisions: readonly Decision[], agendaId: Id): Decision | null {
-  const mine = decisions.filter((d) => d.agendaId === agendaId);
-  const live = mine.find((d) => d.status === "approved") ?? mine.find((d) => d.status === "draft");
-  if (live) return live;
-  return [...mine].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))[0] ?? null;
-}
-
 export const isLive = (d: Decision | null) => !!d && (d.status === "draft" || d.status === "approved");
 
 /** 안건의 결정 전부(만든 순서). 한 안건에 결정을 여러 건 둘 수 있다. */

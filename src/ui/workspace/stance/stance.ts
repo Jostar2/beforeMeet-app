@@ -1,5 +1,5 @@
 // 내 입장 탭의 순수 도우미: 파일 종류 추정, 후보 묶기, 제출 잠금 이유, 상대이해 요약.
-import type { AgendaItem, ArtifactKind, Paraphrase, ParaphraseStatus, StanceCandidate, StanceCard } from "@/domain/types";
+import type { AgendaItem, ArtifactKind, StanceCandidate, StanceCard } from "@/domain/types";
 import { PARSE_EXTENSIONS, TEXT_EXTENSIONS, extensionOf, isParseFileName, isTextFileName, type ParseExtension } from "@/domain/file";
 
 export { PARSE_EXTENSIONS, TEXT_EXTENSIONS, extensionOf, isParseFileName, isTextFileName };
@@ -58,18 +58,6 @@ export function submitBlockers(candidates: readonly StanceCandidate[], myCards: 
 
 /** 제출하면 공유될 카드(draft·shared). */
 export const cardsToShare = (myCards: readonly StanceCard[]) => myCards.filter((c) => c.status !== "withdrawn");
-
-/** 카드 하나의 상대이해 상태: 지금 판에 대한 바꿔 말하기 중 확인 대기 > 확인 > 거절 > 바뀜 > 없음. */
-export function understandingOf(card: StanceCard, paraphrases: readonly Paraphrase[]): { state: ParaphraseStatus | "none"; count: number } {
-  const mine = paraphrases.filter((p) => p.cardId === card.id);
-  const current = mine.filter((p) => p.cardRevision === card.revision && p.status !== "stale");
-  for (const s of ["pending", "confirmed", "rejected"] as const) {
-    const n = current.filter((p) => p.status === s).length;
-    if (n > 0) return { state: s, count: n };
-  }
-  if (mine.length > 0) return { state: "stale", count: mine.length };
-  return { state: "none", count: 0 };
-}
 
 /** 목적 이해 카드 문장: "목적을 내 말로" + "내 역할에서의 성공 기준"을 한 문장 묶음으로. */
 export function goalCardText(purpose: string, success: string): string {
