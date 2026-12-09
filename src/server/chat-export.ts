@@ -4,13 +4,16 @@
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 
-function textOf(content: unknown): string {
+const MAX_TEXT_DEPTH = 24;
+
+function textOf(content: unknown, depth = 0): string {
+  if (depth > MAX_TEXT_DEPTH) return "";
   if (typeof content === "string") return content;
-  if (Array.isArray(content)) return content.map(textOf).filter(Boolean).join("\n");
+  if (Array.isArray(content)) return content.map((item) => textOf(item, depth + 1)).filter(Boolean).join("\n");
   if (isObj(content)) {
     if (typeof content.text === "string") return content.text;
-    if (Array.isArray(content.parts)) return textOf(content.parts);
-    if (content.content !== undefined) return textOf(content.content);
+    if (Array.isArray(content.parts)) return textOf(content.parts, depth + 1);
+    if (content.content !== undefined) return textOf(content.content, depth + 1);
   }
   return "";
 }

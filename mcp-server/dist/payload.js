@@ -9,6 +9,8 @@
 export const MAX_BYTES = 1_048_576;
 /** 한 번에 넘길 수 있는 파일 수. */
 export const MAX_FILES = 20;
+/** 직렬화된 전체 전송 본문 상한(4 MiB, 서버 readJson 5 MiB 한도 내 안전 여유). */
+export const MAX_PAYLOAD_BYTES = 4 * 1024 * 1024;
 /** 서버(src/domain/file.ts)와 같은 목록. 에이전트가 PDF·이미지를 넘기면 여기서 먼저 걸러 낸다. */
 const TEXT_EXTENSIONS = [
     '.md', '.markdown', '.txt', '.text', '.log', '.json', '.jsonl', '.yaml', '.yml', '.toml', '.ini', '.cfg', '.conf', '.properties',
@@ -171,7 +173,26 @@ export function buildStancePayload(input) {
             return { agendaId, thought, ...(blocker ? { blocker } : { blocker: null }) };
         });
     }
+    const payloadBytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
+    if (payloadBytes > MAX_PAYLOAD_BYTES) {
+        throw new Error(`전송 본문 전체 크기가 4 MiB를 넘습니다(${(payloadBytes / (1024 * 1024)).toFixed(1)} MiB). 파일을 나눠서 보내세요.`);
+    }
     return payload;
+}
+/**
+ * 서버 전송 본문 정리. 사람이 쓰지 않은 고정 목적 문구는 임의로 주입하지 않으며,
+ * responses·goal 없이 message만 명시된 경우에만 message를 goal로 넘긴다.
+ */
+export function resolveStanceRequestBody(payload) {
+    const trimmedMessage = payload.message.trim();
+    const body = !payload.responses && !payload.goal && trimmedMessage
+        ? { ...payload, goal: trimmedMessage }
+        : payload;
+    const totalBytes = Buffer.byteLength(JSON.stringify(body), 'utf8');
+    if (totalBytes > MAX_PAYLOAD_BYTES) {
+        throw new Error(`전송 본문 전체 크기가 4 MiB를 넘습니다(${(totalBytes / (1024 * 1024)).toFixed(1)} MiB). 파일을 나눠서 보내세요.`);
+    }
+    return body;
 }
 const SECTION_LABELS = [
     ['goal', '목적 정렬 (Goal)'],
