@@ -15,13 +15,13 @@ import { Meta } from "../../kit/Meta";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { OriginTag } from "../../kit/OriginTag";
 import { formatRatio } from "../../format";
-import { CASE_CARD_TEXT, CASE_OUTCOME_LABEL, CASE_STATUS_LABEL, LOCK_TEXT } from "../../labels";
+import { CASE_CARD_TEXT, CASE_OUTCOME_LABEL, CASE_STATUS_LABEL, CASES_LEAD_TEXT, LOCK_TEXT } from "../../labels";
 import type { TabProps } from "../types";
 import { CaseEditor } from "./CaseEditor";
 import { caseCardsId, OpenRoles } from "./CaseRoles";
 import styles from "./cases.module.css";
 import { useAction } from "./hooks";
-import { answerColumns, caseLockEntries, caseSplits, clip, firstCaseNeedingMe, personLabel, personOf, splitSummaryParts, submittedCount } from "./model";
+import { answerColumns, caseLockEntries, caseSplits, clip, firstCaseNeedingMe, needsMyAnswer, personLabel, personOf, splitSummaryParts, submittedCount } from "./model";
 import { settleUnveil, startUnveil, type Unveil } from "./unveil";
 import { isEditableTarget, watchScrollInput, type ScrollInput, type ScrollWatch } from "../navFocus";
 import { Note } from "./Note";
@@ -216,7 +216,12 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
     !c.discriminating ? "판별력 낮음" : null,
     showStatus && c.outcome ? CASE_OUTCOME_LABEL[c.outcome] : null,
   ];
-  const right = showStatus ? <CaseStatusBadge c={c} />
+  // 내 답이 필요한 사례는 접혀 있어도 "답할 사례"가 보인다. 첫 사례만 펼치므로 둘째부터는 이 표시가 없으면
+  // 답할 것인지 모른다(#47 검토 낮음 1). 잠긴 상태를 함께 말하므로 상태 Label 대신 같은 자리에 둔다. 톤은 "잠김"과 같은 중립
+  // (코랄은 주 버튼·갈림만, 그리고 human 톤 12px 글자는 대비 4.45:1로 axe 기준 4.5:1에 못 미친다). 행 버튼 이름에는 제목 안의 같은 낱말이 든다.
+  const needsMe = needsMyAnswer(c, me);
+  const right = needsMe ? <span aria-hidden="true"><Label>{CASES_LEAD_TEXT.needsAnswer}</Label></span>
+    : showStatus ? <CaseStatusBadge c={c} />
     : c.outcome ? <Label tone={c.outcome === "aligned" ? "success" : "accent"}>{CASE_OUTCOME_LABEL[c.outcome]}</Label> : null;
 
   const tools: OverflowItem[] = [];
@@ -238,7 +243,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
       <Collapsible level={3} open={open} onOpenChange={onOpenChange} className={styles.collapse}
         title={
           <span className={styles.rowTitle} id={headingId}>
-            <span className={styles.rowQuestion}><span className="sr-only">사례 {index + 1}. </span>{c.question}</span>
+            <span className={styles.rowQuestion}><span className="sr-only">사례 {index + 1}. {needsMe ? `${CASES_LEAD_TEXT.needsAnswer}. ` : ""}</span>{c.question}</span>
             <Meta as="span" items={meta} className={styles.rowMeta} />
             {/* 접힌 행의 코랄 요약은 수만("갈림 후보 3", E4 3차 진단 4번). 첫 요지 문장까지 든 한 줄은 행 이름(보조기기)에만 두어
                 접힘·펼침에서 같게 둔다. 펼치면 요지 목록이 바로 아래에 있어 수도 숨긴다. */}

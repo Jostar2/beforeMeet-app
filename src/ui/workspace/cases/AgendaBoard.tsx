@@ -36,6 +36,8 @@ export interface AgendaBoardProps {
   step: AgendaStep;
   /** 탭 맨 위 다음 행동이 이 안건을 가리키는지(그러면 안건 안에 같은 행동을 다시 두지 않는다) */
   isTop: boolean;
+  /** 탭 머리가 이 안건의 행동을 보조 버튼으로 들고 있는지(기다림 머리 옆 "안건 n · AI로 사례 만들기"). 그러면 상태 줄은 두고 버튼은 뺀다. */
+  actionInHead?: boolean;
   /** 탭 머리 큰 문장. 이 안건의 상태 한 줄이 같은 문장이면(잠긴 사례가 이 안건에만 있을 때 등) 다시 쓰지 않는다. */
   headText?: string;
   runs: AgendaRuns;
@@ -48,7 +50,7 @@ export interface AgendaBoardProps {
 type Run = AiRun | null | undefined;
 export const isBusy = (r: Run) => !!r && (r.status === "queued" || r.status === "running");
 
-export function AgendaBoard({ view, token, send, navigate, agenda, index, step, isTop, headText, runs, isOpen, setOpen, onDialog, onNotice }: AgendaBoardProps) {
+export function AgendaBoard({ view, token, send, navigate, agenda, index, step, isTop, actionInHead, headText, runs, isOpen, setOpen, onDialog, onNotice }: AgendaBoardProps) {
   const org = view.me.isOrganizer;
   const cases = casesOfAgenda(view, agenda.id);
   const owner = agenda.ownerId ? personOf(view, agenda.ownerId) : null;
@@ -96,11 +98,11 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
   const headSummary = [casesSummary, runNote].filter(Boolean).join(" · ");
   const stepLine = isTop ? null : inlineStep({ step, busy, start, openFirst: () => { const c = step.kind === "open" ? cases.find((x) => x.id === step.firstDraftId) : null; if (c) onDialog("open", c); }, token, navigate });
   // 탭 머리 큰 문장과 같은 말이고 버튼도 없으면 안건 아래에 다시 쓰지 않는다(E4 4차: "잠긴 사례 n개 · 답을 기다리는 중"이 28px·14px로 두 번).
-  const inline = stepLine && !(stepLine.text === headText && !stepLine.action) ? stepLine : null;
+  const inline = stepLine && !(stepLine.text === headText && !stepLine.action) ? (actionInHead ? { text: stepLine.text } : stepLine) : null;
 
   const agendaMeta = [
     owner ? `결정권자 ${personShort(owner.name, owner.roleLabel)}` : <span key="owner" className={styles.human}>결정권자 없음</span>,
-    // 되돌림 "모름"은 미정이라 메타에 쓰지 않는다(ui-rules 5절). 개요 안건 행만 설정 값으로 "되돌림 모름"을 보인다.
+    // 되돌림 "모름"은 미정이라 메타에 쓰지 않는다(ui-rules 5절. 개요 안건 행도 같다). "모름"은 안건 편집의 선택지에만 있다.
     agenda.reversibility === "unknown" ? null : REVERSIBILITY_LABEL[agenda.reversibility],
   ];
   const toolsId = `${agenda.id}-tools`;

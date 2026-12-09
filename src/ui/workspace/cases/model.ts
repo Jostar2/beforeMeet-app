@@ -198,10 +198,32 @@ export function agendaStep(input: {
   return { kind: "empty" };
 }
 
+/** 이 안건의 갈린 지점 찾기가 끝났는지: 최신 실행이 성공했거나 그 안건의 갈린 지점이 있다(참석자 뷰에도 실행 기록은 온다). */
+export function agendaCompared(view: Pick<MeetingView, "runs" | "divergences">, agendaId: string): boolean {
+  return latestRun(view.runs, "compare", agendaId)?.status === "succeeded" || view.divergences.some((d) => d.agendaId === agendaId);
+}
+
+/**
+ * 사례 행을 사람이 누르기 전 펼쳐 둘지(E4 4차, 일반 회의 비평 3·10번).
+ * - 할 일·안내가 보낸 사례.
+ * - 잠긴 사례: 내 답이 필요한 것은 안건 순서로 첫 하나만(답 양식이 여럿 한꺼번에 펼쳐지지 않게), 이미 답한 것은 펼친다(내 답과 기다림).
+ * - 공개된 사례: 그 안건의 갈린 지점을 찾기 전이고 내가 답할 사례가 남지 않았으면 여는 사람·참석자 모두 펼친다(공개 순간).
+ *   내가 답할 사례가 남았으면 펼치지 않는다(위에서 펼쳐진 공개 행이 답 칸을 밀어내지 않게. #47 검토 M1).
+ *   찾은 뒤에는 이 값이 false지만, 이 탭에서 한 번 펼쳐 보인 행은 사람이 접기 전까지 펼친 채 둔다(CasesTab의 고정, 검토 H1).
+ */
+export function caseAutoOpen(
+  c: Pick<CaseView, "id" | "status" | "answerTargets" | "myAnswer">,
+  ctx: { focusId: string | null; me: string; firstAnswerId: string | null; compared: boolean },
+): boolean {
+  if (c.id === ctx.focusId) return true;
+  if (c.status === "open") return c.answerTargets.includes(ctx.me) && (!!c.myAnswer || c.id === ctx.firstAnswerId);
+  if (c.status === "revealed") return !ctx.compared && ctx.firstAnswerId === null;
+  return false;
+}
+
 /** 뷰에서 안건 하나의 단계를 고른다. 갈린 지점 찾기가 끝났는지는 실행 기록이나 그 안건의 갈린 지점으로 안다. */
 export function agendaStepOf(view: MeetingView, agendaId: string): AgendaStep {
-  const cmp = latestRun(view.runs, "compare", agendaId);
-  const compared = cmp?.status === "succeeded" || view.divergences.some((d) => d.agendaId === agendaId);
+  const compared = agendaCompared(view, agendaId);
   const candidates = view.divergences.filter((d) => d.agendaId === agendaId && (d.status === "candidate" || d.status === "snoozed")).length;
   return agendaStep({ cases: casesOfAgenda(view, agendaId), me: view.me.participantId, organizer: view.me.isOrganizer, compared, candidates, preferCompare: !!view.demo });
 }
@@ -209,18 +231,28 @@ export function agendaStepOf(view: MeetingView, agendaId: string): AgendaStep {
 /**
  * 탭 맨 위 한 줄(ui-rules 1절): 안건들 중 지금 할 일 하나. 내가 답할 사례가 있으면 그 수를 모아 첫 사례로,
  * 아니면 할 일이 있는 첫 안건(할 일에서 온 안건을 먼저). 할 일이 없으면 agendaId null과 요약 단계.
+ * 안건 순서보다 이미 진행 중인 안건의 할 일(초안 열기·갈린 지점 찾기·분류)과 잠긴 사례의 기다림이 다른 안건의
+ * "AI로 사례 만들기"보다 앞이다(E4 4차, 일반 회의 비평 2번): 사례가 있는 안건을 먼저 끝까지 가져가고, 잠긴 사례가 있는데 머리가
+ * "안건 2 · 아직 사례가 없습니다"를 말하면 지금 상태와 어긋난다. 기다림이 머리면 그 사례 만들기는 머리의 보조 행동(also)으로
+ * 첫 화면에 남긴다(#47 검토 M2). 할 일에서 그 안건으로 왔으면(preferAgendaId) 그 안건의 사례 만들기가 머리다.
  */
-export function tabStep(steps: { agendaId: string; step: AgendaStep }[], preferAgendaId: string | null): { agendaId: string | null; step: AgendaStep } {
+export function tabStep(steps: { agendaId: string; step: AgendaStep }[], preferAgendaId: string | null): {
+  agendaId: string | null; step: AgendaStep;
+  /** 머리가 기다림일 때 머리 옆에 보조 버튼으로 둘 다른 안건의 사례 만들기 */
+  also?: { agendaId: string; step: AgendaStep };
+} {
   const answers = steps.filter((s) => s.step.kind === "answer");
   if (answers.length > 0) {
     const count = answers.reduce((n, s) => n + (s.step.kind === "answer" ? s.step.count : 0), 0);
     return { agendaId: answers[0].agendaId, step: { kind: "answer", count } };
   }
   const actionable = steps.filter((s) => stepHasAction(s.step));
-  const pick = actionable.find((s) => s.agendaId === preferAgendaId) ?? actionable[0];
+  const pick = actionable.find((s) => s.agendaId === preferAgendaId) ?? actionable.find((s) => s.step.kind !== "generate");
   if (pick) return pick;
   const open = steps.reduce((n, s) => n + (s.step.kind === "wait" ? s.step.open : 0), 0);
-  if (open > 0) return { agendaId: null, step: { kind: "wait", open } };
+  // 여기까지 왔으면 남은 할 일은 사례 만들기뿐이다.
+  if (open > 0) return { agendaId: null, step: { kind: "wait", open }, ...(actionable[0] ? { also: actionable[0] } : {}) };
+  if (actionable[0]) return actionable[0];
   const revealed = steps.reduce((n, s) => n + (s.step.kind === "done" ? s.step.revealed : 0), 0);
   if (revealed > 0) return { agendaId: null, step: { kind: "done", revealed, compared: steps.every((s) => s.step.kind !== "done" || s.step.compared) } };
   return { agendaId: null, step: { kind: "empty" } };

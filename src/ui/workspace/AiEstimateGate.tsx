@@ -31,7 +31,7 @@ export function EstimateBody({ estimate }: { estimate: UsageEstimate }) {
       </dl>
       <p className={styles.estimateNote}>
         처리량은 AI에 보내는 입력 글자 수입니다. 응답 형식이 틀려 한 번 다시 부르면 더 쓸 수 있습니다.
-        {plan.overagePer10kCharsKRW !== null ? ` 월 ${formatChars(plan.monthlyChars)}를 넘으면 1만 자당 ${formatKRW(plan.overagePer10kCharsKRW)}이 붙습니다(v0은 표시만 하고 청구하지 않습니다).` : ""}
+        {plan.overagePer10kCharsKRW !== null ? ` 월 ${formatChars(plan.monthlyChars)}를 넘으면 1만 자당 ${formatKRW(plan.overagePer10kCharsKRW)}이 붙습니다(지금은 청구하지 않습니다).` : ""}
       </p>
     </>
   );
