@@ -10,8 +10,8 @@
 .welcomeMain { display: grid; justify-items: center; min-width: 0; padding-top: 24px; text-align: center; }
 .welcomeEyebrow { display: none; }
 .welcomeMain h1 { max-width: 14em; font-size: var(--text-hero); line-height: var(--lh-hero); font-weight: 600; letter-spacing: var(--tracking-display); text-wrap: balance; }
-/* 코랄은 주 버튼·링크·갈림에만(E4 6차): 제목의 끝 낱말도 먹색 */
-.welcomeMain h1 > span { color: inherit; }
+/* Consumer Apple Craft v4.1: 제목 둘째 줄 끝 낱말("맞춥니다")에 애플 블루 글자 강조(--cta-text, 대비 5.57:1) */
+.welcomeMain h1 > span { color: var(--cta-text); }
 .welcomeDescription { max-width: 34em; margin-top: 16px; color: var(--muted); font-size: var(--text-section); line-height: 30px; word-break: keep-all; text-wrap: balance; }
 /* 주 행동 자리: 채우기 전·후 같은 최소 높이(가장 긴 상태: 주 버튼 줄 + 글자 링크 줄 + 안내 두 줄). */
 .actionArea { display: flow-root; width: 100%; min-height: 152px; }
@@ -32,10 +32,11 @@
 .workflow { display: grid; gap: 32px; min-width: 0; }
 .workflowHeading { text-align: center; }
 .workflowHeading h2 { font-size: var(--text-headline); line-height: var(--lh-headline); letter-spacing: var(--tracking-title); }
-.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0; margin: 0; list-style: none; }
-.steps li { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 32px 24px; text-align: center; background: var(--card); border-radius: var(--radius-panel); }
-.stepTop { display: grid; justify-items: center; gap: 8px; margin-bottom: 16px; color: var(--muted); }
-.stepTop > img { width: 96px; height: 96px; object-fit: contain; }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 0; margin: 0; list-style: none; }
+.steps li { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 36px 24px 32px; text-align: center; background: var(--card); border-radius: var(--radius-panel); }
+.stepTop { display: grid; justify-items: center; gap: 10px; margin-bottom: 16px; color: var(--muted); }
+.stepArt { display: grid; place-items: center; width: 112px; height: 112px; border-radius: 24px; background: var(--stage-bg); }
+.stepArt > img { width: 88px; height: 88px; object-fit: contain; }
 .stepTop > span { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-variant-numeric: tabular-nums; }
 .steps h3 { font-size: var(--text-section); line-height: var(--lh-section); font-weight: 600; letter-spacing: var(--tracking-title); margin-bottom: 8px; }
 .steps p { color: var(--muted); font-size: var(--text-sub); line-height: var(--lh-sub); }
@@ -47,8 +48,8 @@
 .sectionHeading p { color: var(--muted); font-size: var(--text-sm); }
 .count { color: var(--muted); font-size: var(--text-base); font-weight: 400; font-variant-numeric: tabular-nums; }
 .meetingList { display: grid; gap: 14px; padding: 0; margin: 0; list-style: none; min-width: 0; }
-.meetingCard { transition: border-color .18s, box-shadow .18s; background: var(--card); border: 0; --nested-bg: var(--surface); --field-bg: var(--surface); border-radius: var(--radius-panel); min-width: 0; overflow: hidden; }
-.meetingCard:hover, .meetingCard:focus-within { border-color: var(--line-hover); box-shadow: var(--shadow-card); }
+.meetingCard { transition: background-color var(--duration-hover) var(--ease-out); background: var(--card); border: 0; --nested-bg: var(--surface); --field-bg: var(--surface); border-radius: var(--radius-panel); min-width: 0; overflow: hidden; }
+.meetingCard:hover, .meetingCard:focus-within { background: var(--card-hover); }
 .meetingMain { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 16px; align-items: center; padding: 22px 24px; }
 .meetingMain > :last-child { z-index: 1; }
 .meetingIcon { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; color: var(--muted); background: var(--sunken); border-radius: var(--radius-control); }
@@ -97,7 +98,8 @@
   .steps { grid-template-columns: minmax(0,1fr); gap: 8px; }
   .steps li { display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 16px; align-items: start; padding: 20px; text-align: left; }
   .stepTop { grid-row: span 2; margin: 0; }
-  .stepTop > img { width: 72px; height: 72px; }
+  .stepArt { width: 72px; height: 72px; border-radius: 16px; }
+  .stepArt > img { width: 60px; height: 60px; }
   .stepTop > span { display: none; }
   .steps h3 { margin-bottom: 4px; }
   .steps p br { display: none; }

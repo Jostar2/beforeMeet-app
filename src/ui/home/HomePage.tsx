@@ -42,7 +42,7 @@ const noop = () => () => {};
 /** 첫 hydration이 끝났는지. 저장된 링크는 브라우저에만 있어서, 그 전에는 빈 상태 문장을 보이지 않는다. */
 const useHydrated = () => useSyncExternalStore(noop, () => true, () => false);
 
-export function HomePage() {
+export function HomePage({ testMode }: { testMode?: boolean } = {}) {
   const links = useSavedLinks();
   const hydrated = useHydrated();
   const availability = useDemoAvailability();
@@ -84,7 +84,7 @@ export function HomePage() {
   }
 
   return (
-    <AppShell>
+    <AppShell testMode={testMode}>
       {demoOnly ? null : (
         <PageHeader
           title={<span ref={(el) => { headingRef.current = el?.closest("h1") ?? null; }}>내 회의</span>}
@@ -195,9 +195,9 @@ function Workflow() {
       </div>
       <ol className={styles.steps}>
         {/* 3D 아이콘은 장식(alt=""). 파일이 없어도 자리(96)만 비고 글은 그대로 읽힌다. */}
-        <li><div className={styles.stepTop}><Image src="/images/3d/lock_closed.webp" alt="" width={96} height={96} unoptimized /><span>01</span></div><h3>자료에서 맥락을 찾고</h3><p>자료를 넣어 안건 초안을 만들고,<br />{" "}공유할 내 입장을 직접 확인합니다.</p><span className={styles.stepLabel}>준비</span></li>
-        <li><div className={styles.stepTop}><Image src="/images/3d/not_equal.webp" alt="" width={96} height={96} unoptimized /><span>02</span></div><h3>서로의 생각을 비교하고</h3><p>같은 생각과 갈린 지점을 모아,<br />{" "}회의에서 정할 일을 분명히 합니다.</p><span className={styles.stepLabel}>비교</span></li>
-        <li><div className={styles.stepTop}><Image src="/images/3d/stamp.webp" alt="" width={96} height={96} unoptimized /><span>03</span></div><h3>결정의 이유를 남깁니다</h3><p>함께 내린 결정과 이유가<br />{" "}다음 작업의 기준으로 이어집니다.</p><span className={styles.stepLabel}>결정</span></li>
+        <li><div className={styles.stepTop}><span className={styles.stepArt}><Image src="/images/3d/privacy_shield.webp" alt="" width={96} height={96} unoptimized /></span><span>01</span></div><h3>자료에서 맥락을 찾고</h3><p>자료를 넣어 안건 초안을 만들고,<br />{" "}공유할 내 입장을 직접 확인합니다.</p><span className={styles.stepLabel}>준비</span></li>
+        <li><div className={styles.stepTop}><span className={styles.stepArt}><Image src="/images/3d/split_bridge.webp" alt="" width={96} height={96} unoptimized /></span><span>02</span></div><h3>서로의 생각을 비교하고</h3><p>같은 생각과 갈린 지점을 모아,<br />{" "}회의에서 정할 일을 분명히 합니다.</p><span className={styles.stepLabel}>비교</span></li>
+        <li><div className={styles.stepTop}><span className={styles.stepArt}><Image src="/images/3d/brief_sheet.webp" alt="" width={96} height={96} unoptimized /></span><span>03</span></div><h3>결정의 이유를 남깁니다</h3><p>함께 내린 결정과 이유가<br />{" "}다음 작업의 기준으로 이어집니다.</p><span className={styles.stepLabel}>결정</span></li>
       </ol>
     </section>
   );

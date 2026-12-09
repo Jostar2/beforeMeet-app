@@ -1,10 +1,30 @@
-/* 첫 방문 홈의 제품 미리보기(E4 6차): 큰 면(#f5f5f7, 반경 28) 하나. 넓으면 [공개 전 카드 | 공개 뒤 역할 카드 줄] 두 칸, 좁으면 한 열.
-   면 안의 카드는 흰 면(테두리·그림자 없음). */
+/* 첫 방문 홈의 제품 미리보기(Consumer Apple Craft v4.1):
+   상단 iOS 알약 세그먼트(깊이 1→2) + 하단 큰 면(#f5f5f7, 반경 28, 깊이 1) 하나.
+   넓으면 [공개 전 카드 또는 3D 비네트 | 공개 뒤 역할 카드 줄 또는 대칭 입장 비교] 두 칸, 좁으면 한 열. */
+.showcase { display: grid; gap: var(--space-4); min-width: 0; }
+.segTrack {
+  display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 2px; justify-self: center;
+  max-width: 100%; overflow-x: auto; scrollbar-width: none;
+  padding: 4px; border-radius: var(--radius-pill); background: rgb(118 118 128 / 12%);
+}
+.segTrack::-webkit-scrollbar { display: none; }
+.segTab {
+  flex: 0 0 auto; min-height: 36px; padding: 0 16px; border: 0; border-radius: var(--radius-pill);
+  background: transparent; color: var(--muted); font-size: var(--text-sub); line-height: var(--lh-sub);
+  font-weight: var(--weight-regular); white-space: nowrap;
+  transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+}
+.segTab:hover { color: var(--ink); }
+.segTab[aria-selected="true"] { background: var(--surface); color: var(--ink); font-weight: var(--weight-strong); }
+
 .preview { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; margin: 0; padding: 40px; background: var(--card); border-radius: var(--radius-hero); --nested-bg: var(--surface); --field-bg: var(--surface);
   /* 미리보기 안의 큰 수(상태판 3/4)는 홈 구역 머리 크기(28, 좁으면 24)로: 홈 한 화면의 글자 종류를 7 이하로(ui-rules 9절) */
   --text-title: var(--text-headline); --lh-title: var(--lh-headline); }
 .preview > .caption { grid-column: 1 / -1; }
-@media (min-width: 900px) { .preview { grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); column-gap: 32px; align-items: start; } }
+@media (min-width: 900px) {
+  .preview { grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); column-gap: 32px; align-items: start; }
+  .previewStage { grid-template-columns: 240px minmax(0, 1fr); }
+}
 .caption { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .caption strong { color: var(--ink); font-weight: var(--weight-strong); }
 .card { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-5); background: var(--surface); border: 0; --nested-bg: var(--card); border-radius: var(--radius-panel); }
@@ -23,12 +43,41 @@
 /* 답 문장은 제품 화면의 본문 크기. 미리보기가 작은 글씨 덩어리로 보이지 않게(E4 3차 진단 10번). */
 .answer { font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .splitAnswer { font-weight: var(--weight-strong); }
-.splitMark { color: var(--accent-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-style: normal; font-weight: var(--weight-strong); white-space: nowrap; }
+.splitMark { color: var(--coral-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-style: normal; font-weight: var(--weight-strong); white-space: nowrap; }
 /* 카드 안쪽 여백은 역할 카드 기본(16), 칸 사이는 좁은 칸이라 8. 두 클래스를 겹쳐 특정도로 이긴다(CSS가 실리는 순서에 기대지 않는다). */
 .previewCard.previewCard { gap: var(--space-2); padding: var(--space-4); }
+
+/* 단계별 좌측 3D 스튜디오 비네트(깊이 2) */
+.stageArt {
+  display: grid; justify-items: center; align-content: center; gap: 6px; padding: var(--space-5) var(--space-4);
+  background: var(--surface); border-radius: var(--radius-panel); text-align: center;
+}
+.stageArt > img { width: 96px; height: 96px; object-fit: contain; margin-bottom: var(--space-2); }
+.stageTitle { color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
+.stageSub { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.stageAction { display: flex; justify-content: flex-start; margin-top: var(--space-2); }
+
+/* 3단계: 비편향 순백 대칭 2열 입장 비교(바깥 투명, 각 카드 깊이 2, 브리지 28px 원형 span) */
+.splitStage { display: grid; gap: var(--space-3); min-width: 0; }
+.agreedLine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--muted); font-size: var(--text-sub); line-height: var(--lh-sub); }
+.splitHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); }
+.stancePair { display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); align-items: center; gap: var(--space-2); min-width: 0; }
+.stanceCard { display: grid; gap: var(--space-2); align-content: start; min-width: 0; height: 100%; padding: var(--space-5); background: var(--surface); border-radius: var(--radius-panel); }
+.stanceWho { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
+.stanceCore { color: var(--ink); font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
+.stanceReason { color: var(--muted); font-size: var(--text-sub); line-height: var(--lh-sub); }
+.bridge {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--surface); color: var(--muted); font-size: var(--text-sub); font-weight: var(--weight-strong);
+}
+
 @media (max-width: 700px) {
   .preview { padding: var(--space-5); border-radius: var(--radius-panel); }
+  .stancePair { grid-template-columns: minmax(0, 1fr); }
+  .bridge { justify-self: center; }
 }
 @media (max-width: 560px) {
   .preview { padding: var(--space-4); }
+  .segTab { min-height: 40px; padding: 0 12px; }
 }
+@media (prefers-reduced-motion: reduce) { .segTab { transition: none; } }

@@ -28,6 +28,6 @@
 .timeRow label span { margin-left: 6px; color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-regular); }
 .timeRow input { width: 100%; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; }
 .timeError { grid-column: 1 / -1; color: var(--danger-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
-.footer { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-subtle); }
+.footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-subtle); }
 .quickActions, .commitActions { display: flex; align-items: center; gap: 2px; }
 .footer button { min-height: 44px; padding-inline: 10px; }

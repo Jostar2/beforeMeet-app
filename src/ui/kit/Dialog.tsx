@@ -32,6 +32,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 export function Dialog({ open, title, description, children, confirmLabel, cancelLabel = "취소", tone = "default", confirmDisabled, loading, onConfirm, onCancel }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const descId = useId();
@@ -42,12 +43,13 @@ export function Dialog({ open, title, description, children, confirmLabel, cance
     if (open && !dlg.open) {
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       dlg.showModal();
+      if (tone === "danger") cancelRef.current?.focus();
     } else if (!open && dlg.open) {
       dlg.close();
       opener.current?.focus();
       opener.current = null;
     }
-  }, [open]);
+  }, [open, tone]);
 
   // 열린 채로 사라지면(화면 이동) 포커스만 돌려준다.
   useEffect(() => () => { opener.current?.focus(); }, []);
@@ -72,7 +74,7 @@ export function Dialog({ open, title, description, children, confirmLabel, cance
 
   function onKeyDown(e: KeyboardEvent<HTMLDialogElement>) {
     if (e.key !== "Tab" || !ref.current) return;
-    const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null);
+    const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.getClientRects().length > 0);
     if (items.length === 0) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -98,7 +100,7 @@ export function Dialog({ open, title, description, children, confirmLabel, cance
             {children}
           </div>
           <div className={styles.footer}>
-            <Button variant="ghost" onClick={onCancel} disabled={loading} autoFocus={tone === "danger"}>{cancelLabel}</Button>
+            <Button ref={cancelRef} variant="ghost" onClick={onCancel} disabled={loading} autoFocus={tone === "danger"}>{cancelLabel}</Button>
             <Button variant={tone === "danger" ? "danger" : "primary"} onClick={onConfirm} disabled={confirmDisabled} loading={loading}>{confirmLabel}</Button>
           </div>
         </>
