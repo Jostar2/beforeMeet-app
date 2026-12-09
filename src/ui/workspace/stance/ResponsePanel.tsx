@@ -128,6 +128,8 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
         onChange={(e) => set({ thought: e.target.value, blocker })}
       />
 
+      {/* 선택 칸이라 접힘 한 줄로(E4 6차 덜어내기: 첫 화면에 보이는 입력은 "현재 생각" 하나). 적은 값이 있으면 펼쳐 둔다. */}
+      <Collapsible title="결정 필요한 것" summary={blocker.trim() ? "적음" : "선택"} defaultOpen={Boolean(blocker)} level={4}>
       <TextArea
         label="결정 필요한 것"
         optional
@@ -140,6 +142,7 @@ function ResponseCard({ index, agenda, response, pastes, pasteLocked, expanded, 
         disabled={pending}
         onChange={(e) => set({ thought, blocker: e.target.value })}
       />
+      </Collapsible>
       </>}
 
       {response?.summary && (

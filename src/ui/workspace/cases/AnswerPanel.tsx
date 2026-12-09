@@ -117,7 +117,8 @@ function AnswerForm({ view, send, c, onDone, onCancel, primary, beforeSubmit, af
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-label="내 답 내기">
       <fieldset>
-        <legend className={styles.legend}>답하는 방식</legend>
+        {/* 선택지(답한다·내 소관 아님)는 그대로 두고 그 위 제목 줄은 보이지 않게(E4 6차: 보이는 입력은 답·이유 둘). 보조기기에는 읽힌다. */}
+        <legend className="sr-only">답하는 방식</legend>
         <div className={styles.radios}>
           <label className={styles.radio}>
             <input type="radio" name={`${id}-stance`} value="answer" checked={isAnswer} onChange={() => setStance("answer")} />
