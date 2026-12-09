@@ -363,8 +363,12 @@ export async function expectAcceptInFirstScreen(page: Page, label: string, margi
   await more.click();
   const keysEl = form.locator('[aria-label^="단축키"]');
   await expect(keysEl, `${label}: 자세히를 펼치면 단축키 줄`).toBeVisible();
-  const keys = await keysEl.boundingBox();
-  expect(keys ? keys.y + keys.height - testBand : Infinity, `${label}: 단축키 줄이 잘리지 않는다`).toBeLessThanOrEqual(height);
+  // E4 6차(본문 17/27·조작 44): 체험 카드는 펼친 "자세히"(분류·경로 칸 + 단축키)가 첫 화면 아래로 이어진다.
+  // 단축키 줄은 펼친 자리에서 잘리지 않고(가로·세로 넘침 없이 다 보이고) 스크롤로 닿는지 보고, 재기 전 스크롤 위치로 돌린다.
+  const y0 = await page.evaluate(() => window.scrollY);
+  await keysEl.evaluate((el) => el.scrollIntoView({ block: "nearest", behavior: "instant" }));
+  await expect(keysEl, `${label}: 단축키 줄이 잘리지 않는다`).toBeInViewport({ ratio: 1 });
+  await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), y0);
   await more.click();
   await expect(more).toHaveAttribute("aria-expanded", "false");
   return bottom;
