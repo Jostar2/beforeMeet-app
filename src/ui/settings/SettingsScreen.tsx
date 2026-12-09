@@ -15,6 +15,7 @@ import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
 import { TooltipText } from "../kit/Tooltip";
 import { Collapsible } from "../kit/Collapsible";
+import { DoneNote } from "../kit/DoneNote";
 import { TextField } from "../kit/Field";
 import { SelectControl } from "../kit/SelectControl";
 import { Label } from "../kit/Label";
@@ -73,7 +74,22 @@ const PROVIDER_LABEL: Record<NonNullable<ClaudeAuthStatus["provider"]>, string> 
   openai: "OpenAI API",
 };
 
+const PROVIDER_KEY_ENV: Record<NonNullable<ClaudeAuthStatus["provider"]>, string> = {
+  anthropic: "ANTHROPIC_API_KEY",
+  openai: "OPENAI_API_KEY",
+};
+
+type AiProviderMode = "claude-cli" | "anthropic" | "openai";
+
+function activeProviderOf(settings: SettingsView): AiProviderMode {
+  const p = (settings as SettingsView & { aiProvider?: string }).aiProvider;
+  if (p === "anthropic" || p === "openai") return p;
+  return "claude-cli";
+}
+
 function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: (s: SettingsView) => void }) {
+  const aiProvider = activeProviderOf(settings);
+  const directProvider = aiProvider === "claude-cli" ? null : aiProvider;
   const [askToken, setAskToken] = useState<string | null>(null);
   const reload = async () => {
     try { onSaved(await getSettings()); } catch { /* 화면은 그대로 */ }
@@ -99,9 +115,19 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
   return (
     <div className={styles.body}>
       <div className={styles.overview} aria-label="현재 설정 요약">
-        <div><span className={styles.overviewName}>실행 모드</span><strong>{settings.testMode ? "테스트 모드" : "Claude 구독 CLI"}</strong><span className={styles.muted}>{settings.testMode ? "고정 응답으로 흐름을 확인합니다" : "공식 Claude Code 구독으로 처리합니다"}</span></div>
+        <div>
+          <span className={styles.overviewName}>실행 모드</span>
+          <strong>{settings.testMode ? "테스트 모드" : directProvider ? PROVIDER_LABEL[directProvider] : "Claude 구독 CLI"}</strong>
+          <span className={styles.muted}>
+            {settings.testMode ? "고정 응답으로 흐름을 확인합니다" : directProvider ? `${PROVIDER_KEY_ENV[directProvider]} 직접 호출로 처리합니다` : "공식 Claude Code 구독으로 처리합니다"}
+          </span>
+        </div>
         <div><span className={styles.overviewName}>현재 요금제</span><strong>{PLANS[settings.plan.id].label}</strong><span className={styles.muted}>이번 달 {formatChars(settings.plan.monthChars)} 사용</span></div>
-        <div><span className={styles.overviewName}>설정 권한</span><strong>{settings.admin ? "관리자" : "읽기 전용"}</strong><span className={styles.muted}>{settings.cliPresent ? "Claude CLI 설치됨" : "Claude CLI 확인 필요"}</span></div>
+        <div>
+          <span className={styles.overviewName}>설정 권한</span>
+          <strong>{settings.admin ? "관리자" : "읽기 전용"}</strong>
+          <span className={styles.muted}>{directProvider ? `${PROVIDER_LABEL[directProvider]} 활성` : settings.cliPresent ? "Claude CLI 설치됨" : "Claude CLI 확인 필요"}</span>
+        </div>
       </div>
       <nav className={styles.sectionNav} aria-label="설정 항목">
         <a href="#settings-plan">요금제와 사용량</a>
@@ -121,12 +147,20 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
       <StageForm settings={settings} models={settings.selectableModels} onSaved={onSaved} onForbidden={setAskToken} />
 
       <Section id="settings-connection" className={styles.settingSection} title="연결과 권한">
-        <PropertyPanel label="Claude 구독 CLI 연결 상태" className={styles.panel}>
-          <PropertyField name="호출 방식"><code className={styles.code}>claude -p --output-format json</code></PropertyField>
-          <PropertyField name="CLI 상태">
-            {settings.cliPresent
-              ? <span className={styles.inlineStatus}><CircleCheck size={16} aria-hidden="true" />설치 확인됨 · 로컬 Claude 구독(claude.ai) 전용</span>
-              : <span className={styles.warn}><TriangleAlert size={16} aria-hidden="true" />Claude Code CLI를 찾지 못했습니다. 설치 뒤 <code className={styles.code}>claude auth login</code>으로 로그인하세요.</span>}
+        <PropertyPanel label={directProvider ? `${PROVIDER_LABEL[directProvider]} 연결 상태` : "Claude 구독 CLI 연결 상태"} className={styles.panel}>
+          <PropertyField name="호출 방식">
+            <code className={styles.code}>
+              {directProvider === "anthropic" ? "Messages API (@anthropic-ai/sdk)" : directProvider === "openai" ? "Responses API (OpenAI)" : "claude -p --output-format json"}
+            </code>
+          </PropertyField>
+          <PropertyField name={directProvider ? "연결 상태" : "CLI 상태"}>
+            {directProvider ? (
+              <span className={styles.inlineStatus}><KeyRound size={16} aria-hidden="true" />{PROVIDER_LABEL[directProvider]} 직접 호출 모드 (<code className={styles.code}>{PROVIDER_KEY_ENV[directProvider]}</code> 사용)</span>
+            ) : settings.cliPresent ? (
+              <span className={styles.inlineStatus}><CircleCheck size={16} aria-hidden="true" />설치 확인됨 · 로컬 Claude 구독(claude.ai) 전용</span>
+            ) : (
+              <span className={styles.warn}><TriangleAlert size={16} aria-hidden="true" />Claude Code CLI를 찾지 못했습니다. 설치 뒤 <code className={styles.code}>claude auth login</code>으로 로그인하세요.</span>
+            )}
           </PropertyField>
           <PropertyField
             name="권한"
@@ -138,11 +172,19 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
           {settings.admin ? (
             <PropertyField name="연결 시험">
               <span className={styles.testRow}>
-                <Button size="sm" icon={<PlugZap size={14} aria-hidden="true" />} onClick={runTest} loading={checkingAuth} loadingLabel="확인 중">구독 상태 확인</Button>
-                <span className={styles.muted}>로컬 <code className={styles.code}>claude auth status</code>로 구독 로그인과 플랜을 확인합니다.</span>
+                <Button size="sm" icon={<PlugZap size={14} aria-hidden="true" />} onClick={runTest} loading={checkingAuth} loadingLabel="확인 중">
+                  {directProvider ? "API 키 설정 확인" : "구독 상태 확인"}
+                </Button>
+                <span className={styles.muted}>
+                  {directProvider ? (
+                    <>환경변수 <code className={styles.code}>{PROVIDER_KEY_ENV[directProvider]}</code>가 비어 있지 않은지 확인합니다.</>
+                  ) : (
+                    <>로컬 <code className={styles.code}>claude auth status</code>로 구독 로그인과 플랜을 확인합니다.</>
+                  )}
+                </span>
               </span>
               <LiveRegion>
-                {authError ? <Alert tone="error" announce={false} title="구독 상태 확인을 실행하지 못했습니다">{authError}</Alert> : null}
+                {authError ? <Alert tone="error" announce={false} title={directProvider ? "API 키 확인을 실행하지 못했습니다" : "구독 상태 확인을 실행하지 못했습니다"}>{authError}</Alert> : null}
                 {authStatus && !authStatus.ok ? (
                   <Alert tone="error" announce={false} title={authStatus.provider ? `${PROVIDER_LABEL[authStatus.provider]} 키가 설정되지 않았습니다` : "Claude 구독 연결을 확인하지 못했습니다"}>
                     {authStatus.error ?? "로그인 상태를 확인해 주세요."}
@@ -150,18 +192,18 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
                   </Alert>
                 ) : null}
                 {authStatus?.ok && authStatus.provider ? (
-                  <Alert tone="success" announce={false} title={`${PROVIDER_LABEL[authStatus.provider]} 키 설정됨`}>
-                    {authStatus.authMethod} 환경변수가 있습니다. 키가 유효한지는 실제 AI 실행에서 확인됩니다(이 시험은 API를 부르지 않습니다).
-                  </Alert>
+                  <DoneNote>
+                    {PROVIDER_LABEL[authStatus.provider]} 키 설정됨 · {authStatus.authMethod} 환경변수가 있습니다(실제 키 유효성은 AI 실행에서 확인됩니다).
+                  </DoneNote>
                 ) : null}
                 {authStatus?.ok && !authStatus.provider ? (
-                  <Alert tone="success" announce={false} title="Claude 구독 연결됨">
-                    인증 {authStatus.authMethod ?? "claude.ai"}
+                  <DoneNote>
+                    Claude 구독 연결됨 · 인증 {authStatus.authMethod ?? "claude.ai"}
                     {authStatus.subscriptionType ? ` · 구독 ${authStatus.subscriptionType}` : ""}
                     {authStatus.planTier ? ` (${authStatus.planTier})` : ""}
                     {authStatus.email ? ` · ${authStatus.email}` : ""}
                     {authStatus.latencyMs !== null ? ` · 지연 ${formatLatency(authStatus.latencyMs)}` : ""}
-                  </Alert>
+                  </DoneNote>
                 ) : null}
               </LiveRegion>
             </PropertyField>
@@ -234,7 +276,8 @@ function PlanSection({ settings, onSaved, onForbidden }: { settings: SettingsVie
         <p className={styles.muted}>포함 처리량(AI에 보낸 입력 글자 수) {formatChars(plan.monthRemaining)} 남음{plan.overagePer10kCharsKRW !== null ? ` · 초과 요금 ${formatKRW(plan.monthOverageKRW)} (표시만, 청구 없음)` : ""}</p>
       </div>
       <LiveRegion>
-        {message ? <Alert tone={message.tone} announce={false} onDismiss={() => setMessage(null)}>{message.text}</Alert> : null}
+        {message?.tone === "success" ? <DoneNote>{message.text}</DoneNote> : null}
+        {message?.tone === "error" ? <Alert tone="error" announce={false} onDismiss={() => setMessage(null)}>{message.text}</Alert> : null}
       </LiveRegion>
     </Section>
   );
@@ -309,7 +352,8 @@ function StageForm({ settings, models, onSaved, onForbidden }: { settings: Setti
         </div>
       ) : null}
       <LiveRegion>
-        {message ? <Alert tone={message.tone} announce={false} onDismiss={() => setMessage(null)}>{message.text}</Alert> : null}
+        {message?.tone === "success" ? <DoneNote>{message.text}</DoneNote> : null}
+        {message?.tone === "error" ? <Alert tone="error" announce={false} onDismiss={() => setMessage(null)}>{message.text}</Alert> : null}
       </LiveRegion>
     </Section>
   );
@@ -493,8 +537,10 @@ function SlackSection({ admin, onForbidden }: { admin: boolean; onForbidden: (me
             <span className={styles.muted}>{!status?.configured ? "Webhook URL이나 Bot Token을 넣어야 시험할 수 있습니다." : ""}</span>
           </div>
           <LiveRegion>
-            {saveMessage ? <Alert tone={saveMessage.tone} announce={false} onDismiss={() => setSaveMessage(null)}>{saveMessage.text}</Alert> : null}
-            {testMessage ? <Alert tone={testMessage.tone} announce={false} onDismiss={() => setTestMessage(null)}>{testMessage.text}</Alert> : null}
+            {saveMessage?.tone === "success" ? <DoneNote>{saveMessage.text}</DoneNote> : null}
+            {saveMessage?.tone === "error" ? <Alert tone="error" announce={false} onDismiss={() => setSaveMessage(null)}>{saveMessage.text}</Alert> : null}
+            {testMessage?.tone === "success" ? <DoneNote>{testMessage.text}</DoneNote> : null}
+            {testMessage?.tone === "error" ? <Alert tone="error" announce={false} onDismiss={() => setTestMessage(null)}>{testMessage.text}</Alert> : null}
           </LiveRegion>
         </div>
       ) : null}

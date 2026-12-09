@@ -1,6 +1,14 @@
 # 무료 자동 HTTPS (<VM_IP>.sslip.io 또는 사용자 도메인) + IP 직접 접속(:80) 동시 지원
 {$BM_PUBLIC_HOST::80} {
 	encode zstd gzip
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "frame-ancestors 'none'"
+		-Server
+	}
 	request_body {
 		max_size 210MB
 	}
@@ -11,6 +19,14 @@
 
 :80 {
 	encode zstd gzip
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "frame-ancestors 'none'"
+		-Server
+	}
 	request_body {
 		max_size 210MB
 	}

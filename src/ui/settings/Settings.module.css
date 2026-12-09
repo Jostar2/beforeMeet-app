@@ -80,4 +80,14 @@
   .sectionNav { gap: 6px; }
   .sectionNav a { padding: 8px 12px; font-size: var(--text-meta); }
 }
+@media (max-width: 480px) {
+  .overview { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .overview > div + div { padding-left: 0; padding-top: 12px; border-top: 1px solid var(--line-subtle); }
+  .overview > div > .muted { display: block; }
+}
 @media (prefers-reduced-motion: reduce) { .planOption { transition: none; } }
+
+@media print {
+  .settingSection { break-inside: avoid; background: #ffffff; padding: 16px 0; }
+  .sectionNav, .saveRow, .testRow { display: none; }
+}

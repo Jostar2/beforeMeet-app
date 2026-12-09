@@ -9,8 +9,9 @@ import type { DivergenceCategory, PrecedentStatus } from "@/domain/types";
 import type { PrecedentListItem } from "@/domain/view-types";
 import { errorMessage, filterByRole, getCasebook, importPrecedentJson } from "../api";
 import { casebookPath, formatDate } from "../format";
-import { Alert } from "../kit/Alert";
+import { Alert, LiveRegion } from "../kit/Alert";
 import { Button } from "../kit/Button";
+import { DoneNote } from "../kit/DoneNote";
 import { EmptyState } from "../kit/EmptyState";
 import { FailureNote } from "../kit/FailureNote";
 import { Skeleton } from "../kit/Skeleton";
@@ -40,10 +41,10 @@ type Load =
  * 판례집. 셸(AppShell)까지 여기서 그린다: 판례집은 처음 통한 저장 링크의 회의 범위로 보이므로,
  * 그 링크가 체험 회의면 맨 위에 체험 띠를 두고 행마다 "합성 예시"를 붙인다.
  */
-export function CasebookScreen() {
+export function CasebookScreen({ testMode }: { testMode?: boolean } = {}) {
   const [demoLink, setDemoLink] = useState<SavedLink | null>(null);
   return (
-    <AppShell demoBanner={demoLink ? <DemoBanner expiresAt={demoLink.demoExpiresAt ?? null} title={DEMO_TEXT.casebookBannerTitle} detail={DEMO_TEXT.casebookBannerDetail} /> : null}>
+    <AppShell testMode={testMode} demoBanner={demoLink ? <DemoBanner expiresAt={demoLink.demoExpiresAt ?? null} title={DEMO_TEXT.casebookBannerTitle} detail={DEMO_TEXT.casebookBannerDetail} /> : null}>
       <CasebookBody onDemo={setDemoLink} />
     </AppShell>
   );
@@ -152,7 +153,10 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
       <>
         <Header actions={importAction} />
         <div className={styles.body}>
-          {importNotice ? <Alert tone={importNotice.tone} onDismiss={() => setImportNotice(null)}>{importNotice.text}</Alert> : null}
+          <LiveRegion>
+            {importNotice?.tone === "success" ? <DoneNote>{importNotice.text}</DoneNote> : null}
+            {importNotice?.tone === "error" ? <Alert tone="error" announce={false} onDismiss={() => setImportNotice(null)}>{importNotice.text}</Alert> : null}
+          </LiveRegion>
           <EmptyState
             titleLevel={2}
             icon={<BookOpen size={20} />}
@@ -169,7 +173,10 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
     <>
       <Header actions={importAction} />
       <div className={styles.body}>
-        {importNotice ? <Alert tone={importNotice.tone} onDismiss={() => setImportNotice(null)}>{importNotice.text}</Alert> : null}
+        <LiveRegion>
+          {importNotice?.tone === "success" ? <DoneNote>{importNotice.text}</DoneNote> : null}
+          {importNotice?.tone === "error" ? <Alert tone="error" announce={false} onDismiss={() => setImportNotice(null)}>{importNotice.text}</Alert> : null}
+        </LiveRegion>
         <form className={styles.filters} role="search" aria-label="판례 거르기" onSubmit={(e) => { e.preventDefault(); setQ(qInput.trim()); }}>
           <div className={styles.search}>
             <Search size={20} aria-hidden="true" />

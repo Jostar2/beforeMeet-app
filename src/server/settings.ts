@@ -10,15 +10,17 @@ import { getSetting, setSetting } from "./repo";
 import { AI_STAGES, EFFORTS, SELECTABLE_MODELS, STAGE_DEFAULTS, isSelectableModel } from "@/ai/models";
 import { DEFAULT_PLAN, PLANS, isPlanId, type Plan, type PlanId } from "@/domain/plan";
 
-export const DEFAULT_LOCAL_CLAUDE_BIN = "/Users/jostar2/.local/bin/claude";
+/** 사용자 홈 기준 공식 Claude Code CLI 기본 경로. */
+export function defaultLocalClaudeBin(): string {
+  return join(homedir(), ".local", "bin", "claude");
+}
 
-/** 공식 Claude Code CLI 실행 경로. BM_CLAUDE_BIN → 로컬 기본 설치 경로 → PATH의 "claude" 순서로 고른다. */
+/** 공식 Claude Code CLI 실행 경로. BM_CLAUDE_BIN → ~/.local/bin/claude → PATH의 "claude" 순서로 고른다. */
 export function resolveClaudeBin(exists: (path: string) => boolean = existsSync): string {
   const custom = process.env.BM_CLAUDE_BIN?.trim();
   if (custom) return custom;
-  if (exists(DEFAULT_LOCAL_CLAUDE_BIN)) return DEFAULT_LOCAL_CLAUDE_BIN;
-  const homeBin = join(homedir(), ".local/bin/claude");
-  if (homeBin !== DEFAULT_LOCAL_CLAUDE_BIN && exists(homeBin)) return homeBin;
+  const homeBin = defaultLocalClaudeBin();
+  if (exists(homeBin)) return homeBin;
   return "claude";
 }
 
