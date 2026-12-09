@@ -1,4 +1,5 @@
 // 정렬. 한 안건에 대한 참석자 답변을 세 덩어리(agreed/share/decide)로 나눈다. 입력은 공개된 카드, 사례 답, 거절된 바꿔 말하기뿐(권한 경계).
+import type { z } from "zod";
 import type { DivergenceCategory, DivergenceRoute, Id, InformSpec, Ref } from "@/domain/types";
 import { applyConflictGuard } from "@/domain/conflict-guard";
 import { notFound } from "@/domain/errors";
@@ -91,14 +92,10 @@ export function buildAlignInput(snapshot: SharedSnapshot, agendaId: Id): AlignIn
   };
 }
 
-export async function runAlign(
-  transport: AiTransport,
-  setting: Pick<StageSetting, "model" | "effort">,
+function groundAlignModelItems(
+  value: z.infer<typeof SCHEMAS.align.zod>,
   input: AlignInput,
-  options: StageOptions = {},
-): Promise<StageResult<Alignment[]>> {
-  const { value, usage, model, calls } = await callValidated(transport, setting, alignPrompt(input), SCHEMAS.align, input, options);
-
+): { items: Alignment[]; dropped: number; domainFiltered: number } {
   // 1. 인용할 수 있는 것: 입력에 있던 카드·답·바꿔 말하기. revision은 입력에 있던 현재 값.
   const refs = new Map<Id, Ref>();
   const authorOf = new Map<Id, Id>();
@@ -110,12 +107,13 @@ export async function runAlign(
 
   // 2. 상한 넘김
   let dropped = Math.max(0, value.alignments.length - OUTPUT_LIMITS.alignments);
-  const output: Alignment[] = [];
+  let domainFiltered = 0;
+  const items: Alignment[] = [];
 
-  const keep = <T>(items: T[], ok: (x: T) => boolean, max: number): T[] => {
-    const unique = [...new Set(items)];
+  const keep = <T>(list: T[], ok: (x: T) => boolean, max: number): T[] => {
+    const unique = [...new Set(list)];
     const kept = unique.filter(ok).slice(0, max);
-    dropped += items.length - kept.length;
+    dropped += list.length - kept.length;
     return kept;
   };
 
@@ -130,7 +128,7 @@ export async function runAlign(
     const evidenced = new Set(citations.map((r) => authorOf.get(r.id)!));
     const participantIds = keep(a.participantIds, (id) => people.has(id) && evidenced.has(id), OUTPUT_LIMITS.ids);
     if (participantIds.length === 0) { dropped++; continue; }
-    if (a.bucket === "agreed" && participantIds.length <= 1) { dropped++; continue; }
+    if (a.bucket === "agreed" && participantIds.length <= 1) { dropped++; domainFiltered++; continue; }
 
     // 5. bucket·route 정합
     let bucket: AlignBucket = a.bucket;
@@ -157,13 +155,46 @@ export async function runAlign(
     }
 
     // 6. owner 규칙: 결정권자가 있는데 owner 항목이 나오면 버린다.
-    if (input.owner !== null && a.category === "owner") { dropped++; continue; }
+    if (input.owner !== null && a.category === "owner") { dropped++; domainFiltered++; continue; }
 
-    output.push({
+    items.push({
       agendaId: input.agenda.id, bucket, category: a.category, summary,
       participantIds, citations, route, inform,
     });
   }
+
+  return { items, dropped, domainFiltered };
+}
+
+export async function runAlign(
+  transport: AiTransport,
+  setting: Pick<StageSetting, "model" | "effort">,
+  input: AlignInput,
+  options: StageOptions = {},
+): Promise<StageResult<Alignment[]>> {
+  let modelGrounded: { items: Alignment[]; dropped: number; domainFiltered: number } = { items: [], dropped: 0, domainFiltered: 0 };
+  const validIds = input.participants.flatMap((p) => p.statements.map((s) => s.id));
+  const validParticipantIds = input.participants.map((p) => p.id);
+  const { value, usage, model, calls } = await callValidated(
+    transport,
+    setting,
+    alignPrompt(input),
+    SCHEMAS.align,
+    input,
+    options,
+    (v) => {
+      modelGrounded = groundAlignModelItems(v, input);
+      if (v.alignments.length > 0 && modelGrounded.items.length === 0 && modelGrounded.domainFiltered === 0) {
+        return [
+          `생성한 정렬 항목 ${v.alignments.length}건이 근거 검증에서 모두 탈락했습니다. citationIds에는 입력 statements[].id(${validIds.slice(0, 12).join(", ") || "없음"})만 넣고, participantIds에는 인용한 발언의 작성자 ID(${validParticipantIds.join(", ")})만 넣으세요.`,
+        ];
+      }
+      return [];
+    },
+  );
+
+  const output = [...modelGrounded.items];
+  let dropped = modelGrounded.dropped;
 
   // 6. 결정권자가 없는데 owner 항목이 없으면 코드가 직접 만든다.
   if (input.owner === null && !output.some((o) => o.category === "owner")) {

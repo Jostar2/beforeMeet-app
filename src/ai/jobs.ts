@@ -355,7 +355,7 @@ function checkRateLimit(ctx: Ctx, actor: Actor, now: string, demo = false): void
  * 동시 실행으로 세는 행의 시작 시각 하한. 이보다 오래 queued/running으로 남은 행은 끝나지 못하고 남은 행으로 보고 세지 않는다
  * (실행 하나는 형식 재시도까지 길어야 2 × 호출 제한 시간이다. AI_LIMITS.activeRunMaxAgeMs).
  */
-function activeSince(now: string): string {
+export function activeSince(now: string): string {
   return new Date(Date.parse(now) - AI_LIMITS.activeRunMaxAgeMs).toISOString();
 }
 
@@ -549,16 +549,35 @@ function citationCurrent(db: Db, meetingId: Id, ref: { type: string; id: Id; rev
     && target.status === "shared" && target.revision === para.cardRevision);
 }
 
-/** 결과 행 저장. 저장한 수와 건너뛴 수(같은 문장 후보)를 돌려준다. */
-function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean, note?: string | null): { created: number; skipped: number } {
+/** 결과 행 저장. 저장한 수와 건너뛴 수(같은 문장 후보·파기 후 역저장 방지)를 돌려준다. */
+function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean, note?: string | null, dropped = 0): { created: number; skipped: number } {
   const at = ctx.now();
   switch (result.stage) {
     case "extract": {
+      // 실행 시작 이후에 제출(원문 파기)이 일어났거나 대상 작업물이 파기(purgedAt !== null)된 뒤 늦게 끝난 extract는 DB에 역저장하지 않고 건너뛴다.
+      // (이미 제출한 참석자가 새 작업물을 다시 올려 뽑는 정상 흐름은 submittedAt <= run.startedAt 이고 purgedAt === null 이므로 허용한다.)
+      const submission = get(ctx.db, "submissions", { participantId: run.actorId });
+      const submittedDuringRun = Boolean(submission?.submittedAt && submission.submittedAt > run.startedAt);
+      const req = get(ctx.db, "aiRuns", { id: run.id })?.request as RunRequest | undefined;
+      const reqArtifactPurged = req?.stage === "extract" && req.artifactIds.some((id) => {
+        const art = get(ctx.db, "artifacts", { id });
+        return !art || art.purgedAt !== null;
+      });
+      if (submittedDuringRun || reqArtifactPurged) {
+        return { created: 0, skipped: result.output.length };
+      }
       // 이미 있는 후보(제외한 것 포함)와 같은 문장, 같은 배치 안의 같은 문장은 다시 만들지 않는다.
       const seen = new Set(list(ctx.db, "candidates", { participantId: run.actorId }).map((c) => normalizeText(c.text)));
       let created = 0;
       let skipped = 0;
       for (const c of result.output) {
+        if (c.evidence.some((ev) => {
+          const art = get(ctx.db, "artifacts", { id: ev.artifactId });
+          return !art || art.purgedAt !== null;
+        })) {
+          skipped++;
+          continue;
+        }
         const key = normalizeText(c.text);
         if (seen.has(key)) {
           skipped++;
@@ -615,6 +634,10 @@ function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean
       // 압축 결과를 summaries 테이블에 저장한다. 본인의 해당 안건 response가 있어야 한다.
       const agendaId = run.targetId;
       if (!agendaId) throw invalid("compress 실행에 안건 id가 없습니다.");
+      const submission = get(ctx.db, "submissions", { participantId: run.actorId });
+      const submittedDuringRun = Boolean(submission?.submittedAt && submission.submittedAt > run.startedAt);
+      const pastePurged = query(ctx.db, "pastes", `"agendaId" = ? AND "participantId" = ? AND "purgedAt" IS NOT NULL`, [agendaId, run.actorId]).length > 0;
+      if (submittedDuringRun || pastePurged) return { created: 0, skipped: 1 };
       const response = get(ctx.db, "responses", { agendaId, participantId: run.actorId });
       if (!response) throw invalid("답변을 먼저 저장하세요. 답변이 없으면 압축 결과를 저장할 곳이 없습니다.");
       if (response.state === "submitted" || staleInput) return { created: 0, skipped: 1 };
@@ -638,6 +661,10 @@ function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean
       // 정렬 결과를 alignments 테이블에 저장한다. agreed 포함 모든 bucket을 저장한다.
       const agendaId = run.targetId;
       if (!agendaId) throw invalid("align 실행에 안건 id가 없습니다.");
+      // 유효 항목이 0개이고 탈락만 있었던 경우 기존 정렬 결과를 dismissed로 덮어쓰지 않고 보존한다.
+      if (result.output.length === 0 && dropped > 0) {
+        return { created: 0, skipped: 0 };
+      }
       const req = loadRequest(ctx.db, run);
       const mode = agendaAlignMode(ctx, run.meetingId, agendaId, req.stage === "align" && Boolean(req.force));
       const effectiveNote = note ?? mode.message ?? null;
@@ -712,7 +739,7 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
         throw invalid(`실행 중 입력이 바뀌어 결과를 저장하지 못했습니다: ${why}`);
       }
       const staleInput = staleAtStart || hashInput(latest) !== run.inputHash;
-      const { created, skipped } = saveRows(ctx, run, out.result, staleInput, out.note);
+      const { created, skipped } = saveRows(ctx, run, out.result, staleInput, out.note, out.dropped);
       update(ctx.db, "aiRuns", { id: run.id }, { status: "succeeded", error: null, staleInput, created, dropped: out.dropped, skipped, usage, inputChars: sentChars, finishedAt: ctx.now() });
       emit(ctx, {
         meetingId: run.meetingId, actorId: null, type: "ai.succeeded", targetType: "aiRun", targetId: run.id,

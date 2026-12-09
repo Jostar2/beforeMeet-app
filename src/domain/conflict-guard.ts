@@ -87,11 +87,8 @@ const UNIT_MAP: Record<string, UnitSpec> = {
   gib: { group: "bytes_mb", factor: 1024 },
   tb: { group: "bytes_mb", factor: 1024 * 1024 },
 
-  // 금액(원·달러)
+  // 금액(원·달러). 천/만/억 수사는 KO_MULTIPLIERS로 공통 결합하며, 단독 '억'(예: 예산 2억)은 원화 단위로 본다.
   원: { group: "krw", factor: 1 },
-  천원: { group: "krw", factor: 1_000 },
-  만원: { group: "krw", factor: 10_000 },
-  억원: { group: "krw", factor: 100_000_000 },
   억: { group: "krw", factor: 100_000_000 },
   달러: { group: "usd", factor: 1 },
   usd: { group: "usd", factor: 1 },
@@ -109,6 +106,16 @@ const UNIT_MAP: Record<string, UnitSpec> = {
   qps: { group: "throughput", factor: 1 },
 };
 
+const KO_MULTIPLIERS: Record<string, number> = {
+  천: 1_000,
+  만: 10_000,
+  십만: 100_000,
+  백만: 1_000_000,
+  천만: 10_000_000,
+  억: 100_000_000,
+};
+const KO_MULTIPLIER_PATTERN = "천만|백만|십만|천|만|억";
+
 const escapeRe = (u: string) => u.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const KOREAN_UNITS = Object.keys(UNIT_MAP).filter((u) => /[가-힣]/u.test(u)).sort((a, b) => b.length - a.length).map(escapeRe).join("|");
@@ -118,13 +125,17 @@ const UNIT_KEYS_PATTERN = Object.keys(UNIT_MAP).sort((a, b) => b.length - a.leng
 // 한국어 단위 뒤에 바로 붙을 수 있는 조사·어미(명사 합성어 오탐인 '초안·분류·회의·일정' 등은 막는다).
 const KO_PARTICLE_TAIL = "(?:(?![A-Za-z가-힣])|(?=(?:이(?:다|고|며|면|라|니|지만|어도|어야)?|가|을|를|은|는|에(?:서)?|으로|로(?:서|써)?|와|과|도|만|씩|마다|까지|부터|동안|쯤|정도|내외|미만|이하|이상|초과|전후|가량|대신|말고|여야|이어야|이면|면|라야|보다|처럼|만큼|짜리|입니다|임)(?![가-힣])))";
 
+// 복합 한글 수사 정규화(예: "1억 5천만 원" → "150000000 원", "1만 5천 명" → "15000 명").
+const COMPOUND_EOK_RE = /(\d[\d,]*(?:\.\d+)?)\s*억\s*(\d[\d,]*(?:\.\d+)?)\s*(천만|백만|십만|만)(\s*(?:원|달러|명|인|개|건|회|번|자|점))?/gu;
+const COMPOUND_MAN_RE = /(\d[\d,]*(?:\.\d+)?)\s*만\s*(\d[\d,]*(?:\.\d+)?)\s*천(?=\s*(?:원|달러|명|인|개|건|회|번|자|점))/gu;
+
 const CONTRASTED_NUMBER_RE = new RegExp(
-  `\\d[\\d,]*(?:\\.\\d+)?\\s*(?:${UNIT_KEYS_PATTERN})(?:을|를|이|가)?\\s*(?:대신|말고|(?:이|가)?\\s*아니(?:라|고|ㄴ)|에서\\s+(?=\\d))`,
+  `\\d[\\d,]*(?:\\.\\d+)?(?:\\s*(?:${KO_MULTIPLIER_PATTERN}))?\\s*(?:${UNIT_KEYS_PATTERN})(?:을|를|이|가)?\\s*(?:대신|말고|(?:이|가)?\\s*아니(?:라|고|ㄴ)|에서\\s+(?=\\d))`,
   "giu",
 );
 
 const NUMERIC_UNIT_RE = new RegExp(
-  `(?<![A-Za-z0-9_])(\\d[\\d,]*(?:\\.\\d+)?)\\s*(?:(${KOREAN_UNITS})${KO_PARTICLE_TAIL}|(${LATIN_UNITS})(?![A-Za-z]))`,
+  `(?<![A-Za-z0-9_])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*(${KO_MULTIPLIER_PATTERN}))?\\s*(?:(${KOREAN_UNITS})${KO_PARTICLE_TAIL}|(${LATIN_UNITS})(?![A-Za-z]))`,
   "giu",
 );
 
@@ -148,14 +159,31 @@ export function extractNormalizedQuantities(texts: readonly string[]): Map<strin
       if (month >= 1 && month <= 12 && day >= 1 && day <= 31) add("calendar_date", month * 100 + day);
       return " ";
     });
+    cleaned = cleaned.replace(COMPOUND_EOK_RE, (_m, eokStr: string, subStr: string, subMult: string, unitTail?: string) => {
+      const eok = Number(eokStr.replace(/,/g, ""));
+      const sub = Number(subStr.replace(/,/g, ""));
+      const mult = KO_MULTIPLIERS[subMult] ?? 10_000;
+      if (!Number.isFinite(eok) || !Number.isFinite(sub)) return _m;
+      const val = eok * 100_000_000 + sub * mult;
+      return unitTail ? `${val}${unitTail}` : `${val}원`;
+    });
+    cleaned = cleaned.replace(COMPOUND_MAN_RE, (_m, manStr: string, cheonStr: string) => {
+      const man = Number(manStr.replace(/,/g, ""));
+      const cheon = Number(cheonStr.replace(/,/g, ""));
+      if (!Number.isFinite(man) || !Number.isFinite(cheon)) return _m;
+      return String(man * 10_000 + cheon * 1_000);
+    });
     cleaned = cleaned.replace(CONTRASTED_NUMBER_RE, " ");
 
     for (const match of cleaned.matchAll(NUMERIC_UNIT_RE)) {
       const num = Number(match[1].replace(/,/g, ""));
-      const unitRaw = (match[2] ?? match[3] ?? "").toLowerCase();
+      const multRaw = match[2] ?? "";
+      const unitRaw = (match[3] ?? match[4] ?? "").toLowerCase();
+      if (multRaw && unitRaw === "억") continue;
+      const mult = multRaw ? (KO_MULTIPLIERS[multRaw] ?? 1) : 1;
       const spec = UNIT_MAP[unitRaw];
       if (!Number.isFinite(num) || !spec) continue;
-      add(spec.group, num * spec.factor);
+      add(spec.group, num * mult * spec.factor);
     }
   }
   return byGroup;
@@ -178,6 +206,17 @@ export function detectNumericUnitConflict(byParticipant: ReadonlyMap<Id, readonl
   }
   return false;
 }
+
+// 이중부정("포함하지 않으면 안 됩니다", "제외하면 안 됩니다", "없으면 안 됩니다")은 강한 긍정이므로 부정 패턴보다 먼저 소비한다.
+const DOUBLE_NEGATIVE_AFFIRMATIVE_PATTERNS: readonly RegExp[] = [
+  /(?:포함|도입|허용|적용|진행|승인|채택|유지|지원|공개|배포|반영)\s*(?:하지\s*않으면|치\s*않으면|안\s*하면|하지\s*않고는|안\s*하고는)\s*(?:안\s*(?:됩|됨|된|돼|되)|어렵|곤란|불가)/u,
+  /(?:포함|도입|허용|적용|진행|승인|채택|유지|지원|공개|배포|반영)\s*(?:하지\s*않을\s*수|치\s*않을\s*수|안\s*할\s*수)\s*없/u,
+  /(?:제외|배제|생략|보류|연기|누락)\s*(?:하면|해서는|해선|하는\s*것은|하는\s*건)\s*(?:안\s*(?:됩|됨|된|돼|되)|불가|곤란|어렵|반대)/u,
+  /(?:제외|배제|생략|보류|연기)\s*(?:하지\s*말|하지\s*맙시다|하지\s*않아야|말아야)/u,
+  /(?:미루|빼|빠지)(?:면|서는|선)\s*(?:안\s*(?:됩|됨|된|돼|되)|불가|곤란|어렵)/u,
+  /(?:미루|빼)지\s*(?:말|맙시다|맙|않아야)/u,
+  /(?:없으면|없어서는|없어선)\s*안\s*(?:됩|됨|된|돼|되)/u,
+];
 
 // 부정된 긍정("포함하지", "찬성하지", "허용하면 안", "진행 불가")을 먼저 잡아 긍정 오탐을 막는다.
 const NEGATIVE_PATTERNS: readonly RegExp[] = [
@@ -208,6 +247,12 @@ export function classifyPolarity(texts: readonly string[]): StancePolarity {
     const text = raw.normalize("NFKC").trim();
     if (!text) continue;
     let residue = text;
+    for (const re of DOUBLE_NEGATIVE_AFFIRMATIVE_PATTERNS) {
+      if (re.test(residue)) {
+        pos++;
+        residue = residue.replace(new RegExp(re.source, "gu"), " ");
+      }
+    }
     for (const re of NEGATIVE_PATTERNS) {
       if (re.test(residue)) {
         neg++;
@@ -242,22 +287,73 @@ export function hasStatementConflict(byParticipant: ReadonlyMap<Id, readonly str
   return detectNumericUnitConflict(byParticipant) || detectPolarityConflict(byParticipant);
 }
 
+function findConflictingStatementRefs(participants: readonly GuardParticipant[]): { ids: Set<Id>; refs: Ref[] } {
+  const ids = new Set<Id>();
+  const refs: Ref[] = [];
+  const addStmt = (s: GuardStatement) => {
+    if (ids.has(s.id)) return;
+    ids.add(s.id);
+    refs.push({ type: s.type, id: s.id, revision: s.revision });
+  };
+
+  const quantByParticipant = participants.map((p) => [p.id, extractNormalizedQuantities(p.statements.map((s) => s.text))] as const);
+  const conflictingGroups = new Set<string>();
+  for (let i = 0; i < quantByParticipant.length; i++) {
+    for (let j = i + 1; j < quantByParticipant.length; j++) {
+      const [, qa] = quantByParticipant[i];
+      const [, qb] = quantByParticipant[j];
+      for (const [group, va] of qa) {
+        const vb = qb.get(group);
+        if (!vb || va.length === 0 || vb.length === 0) continue;
+        const overlaps = va.some((a) => vb.some((b) => Math.abs(a - b) <= 1e-6));
+        if (!overlaps) conflictingGroups.add(group);
+      }
+    }
+  }
+  if (conflictingGroups.size > 0) {
+    for (const p of participants) {
+      for (const s of p.statements) {
+        const q = extractNormalizedQuantities([s.text]);
+        for (const g of q.keys()) {
+          if (conflictingGroups.has(g)) {
+            addStmt(s);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  const textsByParticipant = new Map<Id, readonly string[]>();
+  for (const p of participants) {
+    if (p.statements.length > 0) textsByParticipant.set(p.id, p.statements.map((s) => s.text));
+  }
+  if (detectPolarityConflict(textsByParticipant)) {
+    for (const p of participants) {
+      const participantPol = classifyPolarity(p.statements.map((s) => s.text));
+      if (participantPol !== "affirmative" && participantPol !== "negative") continue;
+      for (const s of p.statements) {
+        const sp = classifyPolarity([s.text]);
+        if (sp === "affirmative" || sp === "negative") addStmt(s);
+      }
+    }
+  }
+
+  return { ids, refs };
+}
+
 /**
  * 정렬 후처리 가드:
  * 1) agreed 항목이 직접 인용한 발언들 사이에 수치+단위 불일치 또는 극성 충돌이 있으면 decide로 승격한다.
- * 2) 안건 전체 발언에 충돌이 있는데 decide 항목이 하나도 없다면(모델이 충돌을 누락하고 agreed만 낸 경우),
- *    해당 참석자들이 얽힌 agreed 항목을 decide로 승격하고 빠진 근거 인용을 보강한다.
+ * 2) 이미 decide(owner 제외) 또는 share 항목이 충돌 발언을 다루고 있으면 무관한 agreed 요약을 강제로 변조하지 않는다.
+ *    어떤 share/decide 항목에서도 다루지 않은 충돌이 남아 있을 때만 관련 agreed 항목을 decide로 승격하고 빠진 근거 인용을 보강한다.
  */
 export function applyConflictGuard<T extends GuardAlignment>(
   input: { participants: readonly GuardParticipant[] },
   alignments: readonly T[],
 ): T[] {
   const stmtById = new Map<Id, { authorId: Id; stmt: GuardStatement }>();
-  const agendaTextsByParticipant = new Map<Id, string[]>();
   for (const p of input.participants) {
-    if (p.statements.length > 0) {
-      agendaTextsByParticipant.set(p.id, p.statements.map((s) => s.text));
-    }
     for (const s of p.statements) stmtById.set(s.id, { authorId: p.id, stmt: s });
   }
 
@@ -299,21 +395,42 @@ export function applyConflictGuard<T extends GuardAlignment>(
     return hasStatementConflict(citedByParticipant) ? promote(item) : item;
   });
 
-  // 2차: 안건 전체에 충돌이 있는데 decide 항목이 하나도 없다면 agreed 항목을 decide로 승격해 묻힘 방지
+  // 2차: share 또는 decide(owner 제외)가 이미 다룬 발언을 제외하고도 남은 발언에 충돌이 있을 때만 승격
   const hasAnyDecide = afterDirect.some((a) => a.bucket === "decide" && a.category !== "owner");
-  if (!hasAnyDecide && hasStatementConflict(agendaTextsByParticipant)) {
-    const allFirstRefs: Ref[] = input.participants
-      .map((p) => p.statements[0])
-      .filter((s): s is GuardStatement => s !== undefined)
-      .map((s) => ({ type: s.type, id: s.id, revision: s.revision }));
-    let promotedOne = false;
-    return afterDirect.map((item) => {
-      if (!promotedOne && item.bucket === "agreed") {
-        promotedOne = true;
-        return promote(item, allFirstRefs);
+  if (!hasAnyDecide) {
+    const coveredIds = new Set<Id>(
+      afterDirect
+        .filter((a) => (a.bucket === "decide" && a.category !== "owner") || a.bucket === "share")
+        .flatMap((a) => a.citations.map((c) => c.id)),
+    );
+    const uncoveredParticipants = input.participants.map((p) => ({
+      id: p.id,
+      statements: p.statements.filter((s) => !coveredIds.has(s.id)),
+    }));
+    const uncoveredTexts = new Map<Id, readonly string[]>();
+    for (const p of uncoveredParticipants) {
+      if (p.statements.length > 0) uncoveredTexts.set(p.id, p.statements.map((s) => s.text));
+    }
+
+    if (hasStatementConflict(uncoveredTexts)) {
+      const { ids: conflictingIds, refs: conflictingRefs } = findConflictingStatementRefs(uncoveredParticipants);
+      const extraRefs = conflictingRefs.length > 0
+        ? conflictingRefs
+        : uncoveredParticipants
+            .map((p) => p.statements[0])
+            .filter((s): s is GuardStatement => s !== undefined)
+            .map((s) => ({ type: s.type, id: s.id, revision: s.revision }));
+
+      let targetIdx = afterDirect.findIndex(
+        (item) => item.bucket === "agreed" && item.citations.some((r) => conflictingIds.has(r.id)),
+      );
+      if (targetIdx === -1 && coveredIds.size === 0) {
+        targetIdx = afterDirect.findIndex((item) => item.bucket === "agreed");
       }
-      return item;
-    });
+      if (targetIdx !== -1) {
+        return afterDirect.map((item, idx) => (idx === targetIdx ? promote(item, extraRefs) : item));
+      }
+    }
   }
 
   return afterDirect;

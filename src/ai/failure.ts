@@ -71,8 +71,11 @@ export function providerErrorCode(raw: unknown): string | null {
   }
   const err = body && typeof body === "object" ? (body as { error?: unknown }).error : null;
   if (!err || typeof err !== "object") return null;
-  const { code, type } = err as { code?: unknown; type?: unknown };
-  for (const v of [code, type]) {
+  const { code, type, details } = err as { code?: unknown; type?: unknown; details?: unknown };
+  const detailCode = details && typeof details === "object"
+    ? ((details as { error_code?: unknown; code?: unknown }).error_code ?? (details as { code?: unknown }).code)
+    : null;
+  for (const v of [detailCode, code, type]) {
     if (typeof v === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(v)) return v;
   }
   return null;

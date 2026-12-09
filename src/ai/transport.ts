@@ -144,11 +144,20 @@ export function buildCliArgs(req: AiCallRequest): string[] {
   ];
 }
 
-/** 자식 프로세스에서 제거할 환경변수 목록. 오직 로컬 Claude 구독(claude.ai)으로만 실행되게 보장한다. */
+/** 자식 프로세스에서 제거할 환경변수 목록. 오직 로컬 Claude 구독(claude.ai)으로만 실행되게 보장한다(CLAUDE_CONFIG_DIR은 유지). */
 export const STRIPPED_SUBPROCESS_ENV_KEYS = [
   "ANTHROPIC_API_KEY",
   "ANTHROPIC_AUTH_TOKEN",
   "ANTHROPIC_BASE_URL",
+  "ANTHROPIC_CUSTOM_HEADERS",
+  "ANTHROPIC_PROFILE",
+  "ANTHROPIC_MODEL",
+  "ANTHROPIC_DEFAULT_SONNET_MODEL",
+  "ANTHROPIC_DEFAULT_OPUS_MODEL",
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_VERTEX",
+  "CLAUDE_CODE_USE_FOUNDRY",
+  "CLAUDE_CODE_OAUTH_TOKEN",
   "LAB_API_KEY",
   "LAB_GATEWAY_URL",
   "OPENAI_API_KEY",
@@ -661,16 +670,22 @@ export class OpenAiApiTransport implements AiTransport {
         costUsd: null,
       }, targetModel);
 
+      if (typeof parsed.refusal === "string" && parsed.refusal.trim()) {
+        throw new AiCallError("OpenAI 모델이 요청을 거절했습니다(refusal).", "model", null, usage);
+      }
       let outText = typeof parsed.output_text === "string" ? parsed.output_text : "";
-      if (!outText && Array.isArray(parsed.output)) {
+      if (Array.isArray(parsed.output)) {
         const parts: string[] = [];
         for (const item of parsed.output as Record<string, unknown>[]) {
           if (item?.type !== "message" || !Array.isArray(item.content)) continue;
           for (const c of item.content as Record<string, unknown>[]) {
-            if (c?.type === "output_text" && typeof c.text === "string") parts.push(c.text);
+            if (c?.type === "refusal") {
+              throw new AiCallError("OpenAI 모델이 요청을 거절했습니다(refusal).", "model", null, usage);
+            }
+            if (!outText && c?.type === "output_text" && typeof c.text === "string") parts.push(c.text);
           }
         }
-        outText = parts.join("");
+        if (!outText) outText = parts.join("");
       }
 
       return {
@@ -776,6 +791,7 @@ export class AnthropicApiTransport implements AiTransport {
       apiKey: key, // 키를 넘기면 SDK는 ANTHROPIC_AUTH_TOKEN·프로필·연합 인증 변수를 읽지 않는다.
       baseURL: this.baseUrl, // 명시해 ANTHROPIC_BASE_URL을 읽지 않는다.
       maxRetries: this.maxRetries,
+      logLevel: "off", // ANTHROPIC_LOG=debug 환경에서도 비공개 작업물 원문이 로그로 남지 않게 차단한다.
       openTelemetry: false, // 회의 자료가 추적 span에 실리지 않게 한다.
       ...(this.fetchImpl ? { fetch: this.fetchImpl } : {}),
     });
@@ -805,7 +821,16 @@ export class AnthropicApiTransport implements AiTransport {
       const category = message.stop_details?.category ?? "없음";
       throw new AiCallError(`Claude가 요청을 거절했습니다(stop_reason=refusal, 분류: ${category}, 모델: ${resolvedModel}).`, "model", null, usage);
     }
-    if (message.stop_reason === "max_tokens" || message.stop_reason === "model_context_window_exceeded") {
+    if (message.stop_reason === "model_context_window_exceeded") {
+      throw new AiCallError(
+        `모델 컨텍스트 한도를 넘었습니다(stop_reason=model_context_window_exceeded, 모델: ${resolvedModel}).`,
+        "http",
+        400,
+        usage,
+        "context_length_exceeded",
+      );
+    }
+    if (message.stop_reason === "max_tokens") {
       throw new AiOutputError(`모델 출력이 끝나기 전에 잘렸습니다(stop_reason=${message.stop_reason}, max_tokens=${this.maxTokens}).`, usage, "stream");
     }
     if (message.stop_reason === null) {
@@ -829,7 +854,15 @@ function anthropicFailure(err: unknown, req: AiCallRequest, timedOut: boolean, k
   if (err instanceof Anthropic.APIError) {
     const rid = err.requestID ? ` (request-id ${err.requestID})` : "";
     if (typeof err.status === "number") {
-      return new AiCallError(`Anthropic API가 HTTP ${err.status}로 응답했습니다${rid}: ${clean(err.message)}`, "http", err.status, null, providerErrorCode(err.error));
+      let code = providerErrorCode(err.error);
+      if (
+        err.status === 400
+        && (!code || code === "invalid_request_error")
+        && /prompt is too long|context window|context_length_exceeded|too many tokens/i.test(err.message)
+      ) {
+        code = "context_length_exceeded";
+      }
+      return new AiCallError(`Anthropic API가 HTTP ${err.status}로 응답했습니다${rid}: ${clean(err.message)}`, "http", err.status, null, code);
     }
     // 스트림 도중 온 error 이벤트(예: overloaded_error). 출력이 끊긴 것으로 보고 단계가 1회 다시 부르게 한다.
     return new AiOutputError(`Anthropic API 응답 스트림이 오류로 끊겼습니다${rid}: ${clean(err.message)}`, null, "stream");

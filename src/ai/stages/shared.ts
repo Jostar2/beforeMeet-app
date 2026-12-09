@@ -46,13 +46,16 @@ export class AiStageError extends DomainError {
 /** 사람이 읽는 문장에서 한글 글자 / 글자(문자 범주 L)의 하한. 낮으면 검증 실패로 재시도한다. */
 export const MIN_HANGUL_RATIO = 0.3;
 
-/** 한글 글자 / 글자. 글자가 하나도 없으면 null(숫자·기호만 있는 출력은 검사하지 않는다). */
+/** 한글 글자 / 글자. 백틱 인라인 코드(`...`)와 URL(http/https)은 제외하고 계산하며, 글자가 하나도 없으면 null이다. */
 export function hangulRatio(texts: (string | null)[]): number | null {
   let letters = 0;
   let hangul = 0;
   for (const t of texts) {
     if (!t) continue;
-    for (const ch of t) {
+    const cleaned = t
+      .replace(/```[\s\S]*?```|`[^`\r\n]+`/g, " ")
+      .replace(/https?:\/\/\S+/gi, " ");
+    for (const ch of cleaned) {
       if (!/\p{L}/u.test(ch)) continue;
       letters++;
       if (/\p{Script=Hangul}/u.test(ch)) hangul++;
@@ -73,7 +76,7 @@ function zodIssues(error: z.ZodError): string[] {
 }
 
 /**
- * 구조화 호출 → zod 검증. 실패하면 같은 모델로 1회 재시도(오류 문장을 user 끝에 붙임).
+ * 구조화 호출 → zod 검증(+ 선택적 근거 유효성 검증). 실패하면 같은 모델로 1회 재시도(오류 문장을 user 끝에 붙임).
  * 그래도 실패하면 AiStageError("ai_failed"). 전송 오류(HTTP·네트워크)는 재시도하지 않는다.
  */
 export async function callValidated<T>(
@@ -83,6 +86,7 @@ export async function callValidated<T>(
   schema: StageSchema<T>,
   input: unknown,
   options: StageOptions = {},
+  validate?: (value: T) => string[],
 ): Promise<{ value: T; usage: AiUsage | null; model: string; calls: number }> {
   let usage: AiUsage | null = null;
   let lastIssues: string[] = [];
@@ -127,6 +131,13 @@ export async function callValidated<T>(
     if (ratio !== null && ratio < MIN_HANGUL_RATIO) {
       lastIssues = [`사람이 읽는 문장이 한국어가 아닙니다(한글 글자 비율 ${Math.round(ratio * 100)}%, 기준 ${MIN_HANGUL_RATIO * 100}% 이상). 모든 문장을 한국어로 쓰세요. 고유 명사·코드 식별자만 원문 그대로 둡니다.`];
       continue;
+    }
+    if (validate) {
+      const groundingIssues = validate(parsed.data);
+      if (groundingIssues.length > 0) {
+        lastIssues = groundingIssues;
+        continue;
+      }
     }
     return { value: parsed.data, usage, model, calls };
   }

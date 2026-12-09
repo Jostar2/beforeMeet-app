@@ -105,3 +105,88 @@ test("applyConflictGuard: 안건 전체에 충돌이 있는데 모델이 충돌 
   assert.equal(guarded[0].bucket, "decide");
   assert.equal(guarded[0].citations.length, 2, "누락됐던 상대 참석자의 근거 카드까지 함께 묶는다");
 });
+
+test("한글 수사(천/만/억): 띄어쓰기 유무·복합 수사·아라비아 숫자 표기를 같은 물리량으로 정규화한다", () => {
+  assert.equal(detectNumericUnitConflict(mapOf([["p1", ["예산 상한 3만 원"]], ["p2", ["예산 상한 5만 원"]]])), true);
+  assert.equal(detectNumericUnitConflict(mapOf([["p1", ["예산 상한 3만 원"]], ["p2", ["예산 상한 30,000원"]]])), false);
+  assert.equal(detectNumericUnitConflict(mapOf([["p1", ["목표 MAU 5만 명"]], ["p2", ["목표 MAU 10만 명"]]])), true);
+  assert.equal(detectNumericUnitConflict(mapOf([["p1", ["목표 MAU 5만 명"]], ["p2", ["목표 MAU 50,000명"]]])), false);
+  assert.equal(detectNumericUnitConflict(mapOf([["p1", ["일일 처리량 2천 건"]], ["p2", ["일일 처리량 5천 건"]]])), true);
+  assert.equal(detectNumericUnitConflict(mapOf([["p1", ["총예산 1억 5천만 원"]], ["p2", ["총예산 1.5억 원"]]])), false);
+  assert.equal(detectNumericUnitConflict(mapOf([["p1", ["총예산 1억 5천만 원"]], ["p2", ["총예산 2억 원"]]])), true);
+  assert.equal(
+    detectNumericUnitConflict(mapOf([
+      ["p1", ["5만 원 대신 3만 원으로 낮춥시다"]],
+      ["p2", ["기존처럼 5만 원을 유지합시다"]],
+    ])),
+    true,
+  );
+});
+
+test("이중부정 극성: '포함하지 않으면 안 됩니다'·'제외하면 안 됩니다'를 긍정으로 분류해 반대 입장과 충돌을 잡는다", () => {
+  assert.equal(classifyPolarity(["이번 배포에 포함하지 않으면 안 됩니다"]), "affirmative");
+  assert.equal(classifyPolarity(["다국어 지원을 도입하지 않을 수 없습니다"]), "affirmative");
+  assert.equal(classifyPolarity(["보안 감사를 이번 범위에서 제외하면 안 됩니다"]), "affirmative");
+  assert.equal(classifyPolarity(["이 안전장치는 없으면 안 됩니다"]), "affirmative");
+  assert.equal(
+    detectPolarityConflict(mapOf([
+      ["p1", ["이번 배포에 포함하지 않으면 안 됩니다"]],
+      ["p2", ["이번 배포에서는 제외합시다"]],
+    ])),
+    true,
+  );
+});
+
+test("applyConflictGuard: share 또는 decide 항목이 이미 충돌 발언을 인용하고 있으면 무관한 agreed 요약을 변조하지 않는다", () => {
+  const participants: GuardParticipant[] = [
+    {
+      id: "par_1",
+      statements: [
+        { id: "c_agree_1", type: "card", text: "결제 장애 알림은 슬랙으로 통일합니다", revision: 1 },
+        { id: "c_num_1", type: "card", text: "PG 제약상 타임아웃은 25초여야 합니다", revision: 1 },
+      ],
+    },
+    {
+      id: "par_2",
+      statements: [
+        { id: "c_agree_2", type: "card", text: "결제 장애 알림은 슬랙 채널로 보냅니다", revision: 1 },
+        { id: "c_num_2", type: "card", text: "타임아웃은 60초를 가정했습니다", revision: 1 },
+      ],
+    },
+  ];
+
+  // share 항목이 PG 25초 제약(c_num_1)을 이미 다루고 있는 정상 정렬 출력
+  const alignedWithShare: GuardAlignment[] = [
+    {
+      agendaId: "agd_1", bucket: "agreed", category: "term", summary: "장애 알림은 슬랙으로 통일",
+      participantIds: ["par_1", "par_2"],
+      citations: [{ type: "card", id: "c_agree_1", revision: 1 }, { type: "card", id: "c_agree_2", revision: 1 }],
+      route: null, inform: null,
+    },
+    {
+      agendaId: "agd_1", bucket: "share", category: "constraint", summary: "PG 타임아웃 25초 제약 공유",
+      participantIds: ["par_1"],
+      citations: [{ type: "card", id: "c_num_1", revision: 1 }],
+      route: "inform", inform: { fromId: "par_1", toIds: ["par_2"], what: "PG 타임아웃 상한 25초" },
+    },
+  ];
+
+  const guarded = applyConflictGuard({ participants }, alignedWithShare);
+  assert.equal(guarded[0].bucket, "agreed", "share가 이미 충돌 제약을 인용했으므로 무관한 agreed 항목을 건드리지 않는다");
+  assert.equal(guarded[1].bucket, "share");
+
+  // share/decide가 없고 agreed가 둘일 때는 충돌 발언을 인용한 agreed 항목만 decide로 승격한다
+  const twoAgreeds: GuardAlignment[] = [
+    alignedWithShare[0],
+    {
+      agendaId: "agd_1", bucket: "agreed", category: "constraint", summary: "타임아웃도 적당히 합의됨",
+      participantIds: ["par_1", "par_2"],
+      citations: [{ type: "card", id: "c_num_1", revision: 1 }],
+      route: null, inform: null,
+    },
+  ];
+  const guardedTwo = applyConflictGuard({ participants }, twoAgreeds);
+  assert.equal(guardedTwo[0].bucket, "agreed", "앞의 무관한 합의는 유지");
+  assert.equal(guardedTwo[1].bucket, "decide", "충돌 발언을 인용한 항목만 승격");
+  assert.deepEqual(guardedTwo[1].citations.map((c) => c.id), ["c_num_1", "c_num_2"]);
+});
