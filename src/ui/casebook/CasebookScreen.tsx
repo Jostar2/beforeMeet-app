@@ -2,9 +2,10 @@
 // /casebook 판례집 목록. 명세: docs/spec/screens.md "/casebook", 규칙: docs/spec/ui-rules.md 4·5절.
 // 구조: 거르기 한 줄(상태·분류·역할·검색) → "판례 n건" → List(행 = 코드 · 결정 문장, 메타 = 날짜(근거가 바뀌었으면 "근거 변경됨"), 오른쪽 상태 1개).
 // E4 6차: 결정권자·분류·작업반영·사례 문장은 판례 상세에 있다(검색·거르기는 그대로 그 값을 본다). 합성 표시는 맨 위 띠 한 번.
+import Image from "next/image";
 import Link from "next/link";
 import { BookOpen, Search, Upload, X } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { DivergenceCategory, PrecedentStatus } from "@/domain/types";
 import type { PrecedentListItem } from "@/domain/view-types";
 import { errorMessage, filterByRole, getCasebook, importPrecedentJson } from "../api";
@@ -25,10 +26,13 @@ import { useSavedLinks, type SavedLink } from "../store";
 import buttonStyles from "../kit/Button.module.css";
 import { AppShell } from "../kit/AppShell";
 import { DemoBanner } from "../demo/DemoBanner";
+import { useCustomRoles } from "../roles-catalog";
 import { accessErrorMessage, firstAcceptedToken, NoValidLinkError, useHydrated, withSavedToken } from "./access";
 import styles from "./Casebook.module.css";
 
 const CATEGORIES: DivergenceCategory[] = ["term", "constraint", "priority", "goal", "owner"];
+const FALLBACK_ROLE_CHIPS = ["기획", "운영", "재무·회계", "마케팅", "디자인"] as const;
+const MAX_ROLE_CHIPS = 6;
 type StatusFilter = PrecedentStatus | "all";
 const secondaryLink = [buttonStyles.button, buttonStyles.secondary, buttonStyles.small].join(" ");
 
@@ -128,6 +132,48 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
   // 디바운스 대기 중에도 입력은 유지하고 결과 영역만 갱신 상태로 전환한다.
   const refreshing = load.state === "loading" || load.key !== requestKey || qInput.trim() !== q;
   const items = useMemo(() => (load.state === "ready" ? filterByRole(load.items, role) : []), [load, role]);
+  const customRoles = useCustomRoles();
+  const roleChips = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    const pushRole = (raw: string | null | undefined) => {
+      const cleaned = raw?.trim();
+      if (!cleaned) return;
+      const key = cleaned.toLocaleLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(cleaned);
+    };
+    if (load.state === "ready") {
+      for (const item of load.items) {
+        pushRole(item.owner.roleLabel);
+        for (const r of item.roles) pushRole(r);
+      }
+    }
+    for (const r of customRoles) pushRole(r);
+    for (const r of FALLBACK_ROLE_CHIPS) pushRole(r);
+    return out.slice(0, MAX_ROLE_CHIPS);
+  }, [load, customRoles]);
+  const roleTabs = useMemo(
+    () => [{ value: "", label: "전체 역할" }, ...roleChips.map((r) => ({ value: r, label: r }))],
+    [roleChips],
+  );
+  const normalizedRole = role.trim().toLocaleLowerCase();
+  const selectedRoleIdx = roleTabs.findIndex((t) => (t.value === "" ? normalizedRole === "" : t.value.toLocaleLowerCase() === normalizedRole));
+  const focusRoleIdx = selectedRoleIdx >= 0 ? selectedRoleIdx : 0;
+  const roleTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  function onRoleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, idx: number) {
+    let next: number | null = null;
+    if (e.key === "ArrowRight") next = (idx + 1) % roleTabs.length;
+    else if (e.key === "ArrowLeft") next = (idx - 1 + roleTabs.length) % roleTabs.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = roleTabs.length - 1;
+    if (next === null) return;
+    e.preventDefault();
+    setRole(roleTabs[next].value);
+    roleTabRefs.current[next]?.focus();
+  }
+
   const filtered = status !== "active" || !!category || !!q || !!role.trim();
   function resetFilters() {
     setStatus("active");
@@ -147,98 +193,143 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
     </>
   );
 
-  if (!hydrated) return <Header />;
+  if (!hydrated) {
+    return (
+      <div className={styles.surfaceWrap}>
+        <div className={styles.surfaceInner}>
+          <Header />
+        </div>
+      </div>
+    );
+  }
   if (!hasLinks) {
     return (
-      <>
+      <div className={styles.surfaceWrap}>
+        <div className={styles.surfaceInner}>
+          <Header actions={importAction} />
+          <div className={styles.body}>
+            <LiveRegion>
+              {importNotice?.tone === "success" ? <DoneNote>{importNotice.text}</DoneNote> : null}
+              {importNotice?.tone === "error" ? <Alert tone="error" announce={false} onDismiss={() => setImportNotice(null)}>{importNotice.text}</Alert> : null}
+            </LiveRegion>
+            <EmptyState
+              titleLevel={2}
+              icon={<BookOpen size={20} />}
+              title="팀의 결정, 다음 회의의 출발점"
+              message="회의 링크가 있어야 판례집을 볼 수 있습니다. 받은 개인 링크로 회의를 한 번 열면 이 브라우저에 저장됩니다."
+              action={<Link href="/" className={secondaryLink}>내 회의로</Link>}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.surfaceWrap}>
+      <div className={styles.surfaceInner}>
         <Header actions={importAction} />
         <div className={styles.body}>
           <LiveRegion>
             {importNotice?.tone === "success" ? <DoneNote>{importNotice.text}</DoneNote> : null}
             {importNotice?.tone === "error" ? <Alert tone="error" announce={false} onDismiss={() => setImportNotice(null)}>{importNotice.text}</Alert> : null}
           </LiveRegion>
-          <EmptyState
-            titleLevel={2}
-            icon={<BookOpen size={20} />}
-            title="팀의 결정, 다음 회의의 출발점"
-            message="회의 링크가 있어야 판례집을 볼 수 있습니다. 받은 개인 링크로 회의를 한 번 열면 이 브라우저에 저장됩니다."
-            action={<Link href="/" className={secondaryLink}>내 회의로</Link>}
-          />
+          <form className={styles.filters} role="search" aria-label="판례 거르기" onSubmit={(e) => { e.preventDefault(); setQ(qInput.trim()); }}>
+            <div className={styles.search}>
+              <Search size={20} aria-hidden="true" />
+              <label htmlFor={`${id}-q`} className="sr-only">검색</label>
+              <input ref={searchRef} id={`${id}-q`} type="search" value={qInput} onChange={(e) => setQInput(e.target.value)} placeholder="사례·결정 문장 검색 (예: 예산, 일정, 운영 기준)" autoComplete="off" />
+            </div>
+            <div className={styles.filterRow}>
+              <span className={styles.filter}>
+                <label id={`${id}-status-label`} htmlFor={`${id}-status`}>상태</label>
+                <SelectControl id={`${id}-status`} aria-labelledby={`${id}-status-label`} value={status} onValueChange={(nextValue) => setStatus(nextValue as StatusFilter)}
+                  options={[{ value: "active", label: "유효" }, { value: "superseded", label: "대체됨" }, { value: "all", label: "전체" }]} />
+              </span>
+              <span className={styles.filter}>
+                <label id={`${id}-category-label`} htmlFor={`${id}-category`}>분류</label>
+                <SelectControl id={`${id}-category`} aria-labelledby={`${id}-category-label`} value={category} onValueChange={(nextValue) => setCategory(nextValue as DivergenceCategory | "")}
+                  placeholder="전체" options={CATEGORIES.map((value) => ({ value, label: CATEGORY_LABEL[value] }))} />
+              </span>
+              <span className={styles.filter}>
+                <label htmlFor={`${id}-role`}>역할</label>
+                <input {...roleHelpProps} ref={roleHelpRef} id={`${id}-role`} className={styles.roleInput} value={role} onChange={(e) => setRole(e.target.value)} placeholder="예: 운영, 재무, 기획, 디자인" autoComplete="off" />
+                {roleHelpTooltip}
+              </span>
+              {filtered || qInput ? <Button variant="ghost" size="sm" icon={<X size={14} aria-hidden="true" />} onClick={resetFilters}>필터 초기화</Button> : null}
+            </div>
+            <div role="tablist" aria-label="역할별 판례 보기" className={styles.roleTabs}>
+              {roleTabs.map((tab, i) => {
+                const selected = i === selectedRoleIdx;
+                return (
+                  <button
+                    key={tab.label}
+                    ref={(el) => { roleTabRefs.current[i] = el; }}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    tabIndex={i === focusRoleIdx ? 0 : -1}
+                    className={styles.roleTab}
+                    onClick={() => setRole(tab.value)}
+                    onKeyDown={(e) => onRoleTabKeyDown(e, i)}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </form>
+
+          {/* 불러오는 중: 목록 자리를 같은 모양으로 잡는다(지난 조건의 결과는 숨긴다). */}
+          {refreshing ? <Skeleton shape="list" label="판례를 불러오는 중입니다." /> : null}
+          {!refreshing && load.state === "error" ? (
+            <FailureNote
+              title={load.noLink ? "판례집을 열 수 있는 링크가 없습니다" : "판례를 불러오지 못했습니다"}
+              cause={load.message}
+              retryable={!load.noLink}
+              retryLabel="다시 불러오기"
+              onRetry={() => { searchRef.current?.focus(); setRetry((n) => n + 1); }}
+              action={load.noLink ? <Link href="/" className={secondaryLink}>내 회의로</Link> : undefined}
+            />
+          ) : null}
+          {!refreshing && load.state === "ready" ? (
+            <section aria-labelledby={`${id}-count`} className={styles.results}>
+              <p id={`${id}-count`} className={styles.count} role="status">
+                {/* 수만 말한다. 비었을 때의 설명은 아래 빈 상태 하나가 맡는다(같은 말을 세 번 하지 않는다). */}
+                {`판례 ${items.length}건`}
+              </p>
+              {items.length > 0 ? <PrecedentList items={items} /> : (
+                <EmptyState
+                  titleLevel={2}
+                  icon={filtered ? <Search size={20} /> : <BookOpen size={20} />}
+                  title={filtered ? "검색 범위를 넓혀 보세요" : "다시 꺼내 볼 첫 결정을 기다립니다"}
+                  message={filtered ? "다른 문장을 검색하거나 선택한 필터를 초기화할 수 있습니다." : "결정의 이유와 역할별 답이 함께 남아, 다음에 같은 질문을 만나도 처음부터 논의하지 않아도 됩니다."}
+                  action={filtered ? <Button onClick={resetFilters}>전체 유효 판례 보기</Button> : <Link href="/" className={secondaryLink}>내 회의로</Link>}
+                />
+              )}
+            </section>
+          ) : null}
         </div>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <Header actions={importAction} />
-      <div className={styles.body}>
-        <LiveRegion>
-          {importNotice?.tone === "success" ? <DoneNote>{importNotice.text}</DoneNote> : null}
-          {importNotice?.tone === "error" ? <Alert tone="error" announce={false} onDismiss={() => setImportNotice(null)}>{importNotice.text}</Alert> : null}
-        </LiveRegion>
-        <form className={styles.filters} role="search" aria-label="판례 거르기" onSubmit={(e) => { e.preventDefault(); setQ(qInput.trim()); }}>
-          <div className={styles.search}>
-            <Search size={20} aria-hidden="true" />
-            <label htmlFor={`${id}-q`} className="sr-only">검색</label>
-            <input ref={searchRef} id={`${id}-q`} type="search" value={qInput} onChange={(e) => setQInput(e.target.value)} placeholder="사례나 결정 문장으로 찾아보세요" autoComplete="off" />
-          </div>
-          <div className={styles.filterRow}>
-          <span className={styles.filter}>
-            <label id={`${id}-status-label`} htmlFor={`${id}-status`}>상태</label>
-            <SelectControl id={`${id}-status`} aria-labelledby={`${id}-status-label`} value={status} onValueChange={(nextValue) => setStatus(nextValue as StatusFilter)}
-              options={[{ value: "active", label: "유효" }, { value: "superseded", label: "대체됨" }, { value: "all", label: "전체" }]} />
-          </span>
-          <span className={styles.filter}>
-            <label id={`${id}-category-label`} htmlFor={`${id}-category`}>분류</label>
-            <SelectControl id={`${id}-category`} aria-labelledby={`${id}-category-label`} value={category} onValueChange={(nextValue) => setCategory(nextValue as DivergenceCategory | "")}
-              placeholder="전체" options={CATEGORIES.map((value) => ({ value, label: CATEGORY_LABEL[value] }))} />
-          </span>
-          <span className={styles.filter}>
-            <label htmlFor={`${id}-role`}>역할</label>
-            <input {...roleHelpProps} ref={roleHelpRef} id={`${id}-role`} className={styles.roleInput} value={role} onChange={(e) => setRole(e.target.value)} placeholder="예: 백엔드" autoComplete="off" />
-            {roleHelpTooltip}
-          </span>
-            {filtered || qInput ? <Button variant="ghost" size="sm" icon={<X size={14} aria-hidden="true" />} onClick={resetFilters}>필터 초기화</Button> : null}
-          </div>
-        </form>
-
-        {/* 불러오는 중: 목록 자리를 같은 모양으로 잡는다(지난 조건의 결과는 숨긴다). */}
-        {refreshing ? <Skeleton shape="list" label="판례를 불러오는 중입니다." /> : null}
-        {!refreshing && load.state === "error" ? (
-          <FailureNote
-            title={load.noLink ? "판례집을 열 수 있는 링크가 없습니다" : "판례를 불러오지 못했습니다"}
-            cause={load.message}
-            retryable={!load.noLink}
-            retryLabel="다시 불러오기"
-            onRetry={() => { searchRef.current?.focus(); setRetry((n) => n + 1); }}
-            action={load.noLink ? <Link href="/" className={secondaryLink}>내 회의로</Link> : undefined}
-          />
-        ) : null}
-        {!refreshing && load.state === "ready" ? (
-          <section aria-labelledby={`${id}-count`} className={styles.results}>
-            <p id={`${id}-count`} className={styles.count} role="status">
-              {/* 수만 말한다. 비었을 때의 설명은 아래 빈 상태 하나가 맡는다(같은 말을 세 번 하지 않는다). */}
-              {`판례 ${items.length}건`}
-            </p>
-            {items.length > 0 ? <PrecedentList items={items} /> : (
-              <EmptyState
-                titleLevel={2}
-                icon={filtered ? <Search size={20} /> : <BookOpen size={20} />}
-                title={filtered ? "검색 범위를 넓혀 보세요" : "다시 꺼내 볼 첫 결정을 기다립니다"}
-                message={filtered ? "다른 문장을 검색하거나 선택한 필터를 초기화할 수 있습니다." : "결정의 이유와 역할별 답이 함께 남아, 다음에 같은 질문을 만나도 처음부터 논의하지 않아도 됩니다."}
-                action={filtered ? <Button onClick={resetFilters}>전체 유효 판례 보기</Button> : <Link href="/" className={secondaryLink}>내 회의로</Link>}
-              />
-            )}
-          </section>
-        ) : null}
       </div>
-    </>
+    </div>
   );
 }
 
-function Header({ actions }: { actions?: React.ReactNode }) {
-  return <PageHeader title="판례집" actions={actions} meta={<p className={styles.lead}>{CASEBOOK_TEXT.lead}</p>} />;
+function Header({ actions }: { actions?: ReactNode }) {
+  return (
+    <div className={styles.heroCard}>
+      <div className={styles.heroCopy}>
+        <PageHeader title="판례집" actions={actions} divider={false} meta={<p className={styles.lead}>{CASEBOOK_TEXT.lead}</p>} />
+      </div>
+      <div className={styles.heroStage} aria-hidden="true">
+        <Image src="/images/3d/book.webp" alt="" width={64} height={64} unoptimized className={styles.heroBook} />
+        <div className={styles.heroCaption}>
+          <strong className={styles.heroCaptionTitle}>사람이 확정한 결정 기준</strong>
+          <p className={styles.heroCaptionSub}>수정 없이 대체 이력으로 보존</p>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** 오른쪽 상태 1개: 대체됨(→ 새 코드)만 Label. 유효는 기본값이라 그리지 않는다. */

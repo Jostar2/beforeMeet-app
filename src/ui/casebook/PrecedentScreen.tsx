@@ -4,6 +4,7 @@
 //       + 오른쪽 속성 열(PropertyPanel: 결정권자·승인 시각·회의·작성·분류·작업반영·대체 관계·근거 변경·내보내기). 좁으면 본문 아래로.
 // 판례 내용은 사용자가 쓴 글이다. JSX 텍스트로만 그린다(HTML로 해석하지 않는다).
 import { ArrowLeft, ArrowRight, Download } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
@@ -80,43 +81,65 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
 
   const back = <Link href={casebookPath()} className={styles.back}><ArrowLeft size={16} aria-hidden="true" />판례집으로</Link>;
   // 받기 전·실패 머리도 받은 뒤 머리와 같은 눈썹 줄(판례집으로 / 코드)이다. 판례를 받은 뒤 제목이 내려가지 않게.
-  const header = <PageHeader className={styles.header} title={code} eyebrow={<>{back} / <span className={styles.mono}>{code}</span></>} />;
+  const stampBadge = (
+    <div className={styles.stampStage} aria-hidden="true">
+      <Image src="/images/3d/stamp.webp" alt="" width={38} height={38} unoptimized className={styles.stampImg} />
+    </div>
+  );
+  const header = (
+    <div className={styles.sheetHead}>
+      <PageHeader className={styles.header} title={code} eyebrow={<>{back} / <span className={styles.mono}>{code}</span></>} divider={false} />
+      {stampBadge}
+    </div>
+  );
 
-  if (!hydrated) return header;
+  if (!hydrated) {
+    return (
+      <div className={styles.surfaceWrap}>
+        <div className={styles.readingSheet}>{header}</div>
+      </div>
+    );
+  }
   if (!hasLinks) {
     return (
-      <>
-        {header}
-        <EmptyState message="회의 링크가 있어야 판례집을 볼 수 있습니다. 받은 개인 링크로 회의를 한 번 열면 이 브라우저에 저장됩니다." action={<Link href="/" className={secondaryLink}>내 회의로</Link>} />
-      </>
+      <div className={styles.surfaceWrap}>
+        <div className={styles.readingSheet}>
+          {header}
+          <EmptyState message="회의 링크가 있어야 판례집을 볼 수 있습니다. 받은 개인 링크로 회의를 한 번 열면 이 브라우저에 저장됩니다." action={<Link href="/" className={secondaryLink}>내 회의로</Link>} />
+        </div>
+      </div>
     );
   }
   if (load.state === "loading") {
     return (
-      <>
-        {header}
-        <Skeleton shape="doc" label="판례를 불러오는 중입니다." />
-      </>
+      <div className={styles.surfaceWrap}>
+        <div className={styles.readingSheet}>
+          {header}
+          <Skeleton shape="doc" label="판례를 불러오는 중입니다." />
+        </div>
+      </div>
     );
   }
   if (load.state === "error") {
     // 찾지 못함·링크 없음은 다시 불러와도 같다(다시 시도 없이 판례집으로). 그 밖의 실패만 다시 불러오기.
     return (
-      <>
-        {header}
-        <FailureNote
-          title={load.kind === "not-found" ? "판례를 찾지 못했습니다" : load.kind === "no-link" ? "판례집을 열 수 있는 링크가 없습니다" : "판례를 불러오지 못했습니다"}
-          cause={load.message}
-          retryable={load.kind === "other"}
-          retryLabel="다시 불러오기"
-          onRetry={() => { setLoad({ state: "loading" }); setRetry((n) => n + 1); }}
-          action={back}
-        />
-      </>
+      <div className={styles.surfaceWrap}>
+        <div className={styles.readingSheet}>
+          {header}
+          <FailureNote
+            title={load.kind === "not-found" ? "판례를 찾지 못했습니다" : load.kind === "no-link" ? "판례집을 열 수 있는 링크가 없습니다" : "판례를 불러오지 못했습니다"}
+            cause={load.message}
+            retryable={load.kind === "other"}
+            retryLabel="다시 불러오기"
+            onRetry={() => { setLoad({ state: "loading" }); setRetry((n) => n + 1); }}
+            action={back}
+          />
+        </div>
+      </div>
     );
   }
   const demo = links.some((l) => l.token === load.token && !!l.demoExpiresAt);
-  return <Detail detail={load.detail} token={load.token} demo={demo} back={back} />;
+  return <Detail detail={load.detail} token={load.token} demo={demo} back={back} stampBadge={stampBadge} />;
 }
 
 /** 본문 한 칸: h2 + 내용. 내용이 없으면 그리지 않는다(빈 영역을 만들지 않는다, ui-rules 1절). */
@@ -135,7 +158,7 @@ const text = (value: string | null) => (value && value.trim() ? <p className={st
 
 const isWebLink = (link: string) => /^https?:\/\//i.test(link.trim());
 
-function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token: string; demo: boolean; back: ReactNode }) {
+function Detail({ detail, token, demo, back, stampBadge }: { detail: PrecedentDetail; token: string; demo: boolean; back: ReactNode; stampBadge: ReactNode }) {
   const s = detail.snapshot;
   // 체험 판례: 방문자(결정권자)만 실제 사람이고 나머지 참석자는 합성 예시다.
   const synthetic = (a: { name: string; roleLabel: string }) => demo && !(a.name === s.owner.name && a.roleLabel === s.owner.roleLabel);
@@ -172,17 +195,22 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
   const codeLink = (code: string) => <Link href={casebookPath(code)} className={styles.mono}>{code}</Link>;
 
   return (
-    <>
-      <PageHeader
-        className={styles.header}
-        eyebrow={<>{back} / <span className={styles.mono}>{detail.code}</span></>}
-        title={s.agendaQuestion}
-        status={detail.status === "active" ? undefined : (
-          <Label tone="neutral">
-            {PRECEDENT_STATUS_LABEL[detail.status]}{detail.supersededByCode ? ` → ${detail.supersededByCode}` : ""}
-          </Label>
-        )}
-      />
+    <div className={styles.surfaceWrap}>
+      <div className={styles.readingSheet}>
+        <div className={styles.sheetHead}>
+          <PageHeader
+            className={styles.header}
+            eyebrow={<>{back} / <span className={styles.mono}>{detail.code}</span></>}
+            title={s.agendaQuestion}
+            divider={false}
+            status={detail.status === "active" ? undefined : (
+              <Label tone="neutral">
+                {PRECEDENT_STATUS_LABEL[detail.status]}{detail.supersededByCode ? ` → ${detail.supersededByCode}` : ""}
+              </Label>
+            )}
+          />
+          {stampBadge}
+        </div>
 
       {/* E4 6차: 속성 표(판례 정보·내보내기)는 옆 칸이 아니라 문서 끝. 바깥 DocColumn이 본문과 같은 폭·간격으로 둘을 한 열에 쌓는다 */}
       <DocColumn>
@@ -314,6 +342,7 @@ function Detail({ detail, token, demo, back }: { detail: PrecedentDetail; token:
           </PropertyPanel>
         </aside>
       </DocColumn>
-    </>
+      </div>
+    </div>
   );
 }

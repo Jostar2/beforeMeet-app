@@ -9,6 +9,7 @@ import type { MeetingView } from "@/domain/view-types";
 import { Label } from "../../kit/Label";
 import { Meta } from "../../kit/Meta";
 import { QuoteCard } from "../../kit/QuoteCard";
+import { RoleToken } from "../../kit/RoleToken";
 import { CARD_ORIGIN_LABEL, CATEGORY_LABEL, ORIGIN_LABEL, TRIAGE_TEXT } from "../../labels";
 import { rolePerson } from "../../role";
 import { cardConfirmedBy, citedCard } from "../confirm";
@@ -132,16 +133,16 @@ function Quotes({ view, shown, hidden, open, id, size }: { view: MeetingView; sh
     <div className={styles.quotesWrap} id={id}>
       {split ? (
         <ul className={[styles.quotes, styles.splitTray].join(" ")} aria-label="갈렸다고 본 근거">
-          <Quote key={split.pair[0].key} view={view} q={split.pair[0]} detail={open} className={styles.splitLeft} />
+          <Quote key={split.pair[0].key} view={view} q={split.pair[0]} detail={open} className={styles.splitLeft} showToken />
           <li aria-hidden="true" className={styles.bridgeCol}>
             <span className={styles.bridgeBadge} aria-hidden="true">⇄</span>
           </li>
-          <Quote key={split.pair[1].key} view={view} q={split.pair[1]} detail={open} className={styles.splitRight} />
-          {split.rest.map((q) => <Quote key={q.key} view={view} q={q} detail={open} className={styles.splitRest} />)}
+          <Quote key={split.pair[1].key} view={view} q={split.pair[1]} detail={open} className={styles.splitRight} showToken />
+          {split.rest.map((q) => <Quote key={q.key} view={view} q={q} detail={open} className={styles.splitRest} showToken />)}
         </ul>
       ) : (
         <ul className={styles.quotes} aria-label="갈렸다고 본 근거">
-          {shown.map((q) => <Quote key={q.key} view={view} q={q} detail={open} />)}
+          {shown.map((q) => <Quote key={q.key} view={view} q={q} detail={open} showToken={size === "lg"} />)}
         </ul>
       )}
       {hidden.length > 0 && open ? (
@@ -165,15 +166,16 @@ function quoteOrigin(view: MeetingView, q: QuoteItem): string | null {
  * 역할·이름·문장은 서버의 refIndex 값 그대로. 인용 뒤 카드가 바뀌었으면 "내용 바뀜"을 윗줄에 붙인다.
  * detail이면 카드 인용의 출처·본인 확정·시각(cardConfirmedBy)을 윗줄 끝에 붙인다.
  */
-function Quote({ view, q, detail, className }: { view: MeetingView; q: QuoteItem; detail: boolean; className?: string }) {
+function Quote({ view, q, detail, className, showToken = false }: { view: MeetingView; q: QuoteItem; detail: boolean; className?: string; showToken?: boolean }) {
   const rv = q.view;
   const who = rolePerson(view, rv.authorId);
   const origin = detail ? quoteOrigin(view, q) : null;
   const flags = [rv.kind === "paraphrase" ? quoteSource(rv.kind) : null, rv.stale ? "내용 바뀜" : null].filter(Boolean).join(" · ");
-  const extra = origin || flags ? (
+  const extra = origin || flags || showToken ? (
     <>
       {origin ? <span className={styles.confirmed}>{origin}</span> : null}
       {flags ? <span className={styles.flag}>{origin ? " · " : ""}{flags}</span> : null}
+      {showToken ? <RoleToken size="sm" tone={who.tone} initial={who.initial} /> : null}
     </>
   ) : undefined;
   return (

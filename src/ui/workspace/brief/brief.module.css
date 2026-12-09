@@ -1,6 +1,6 @@
-/* 브리프: 본문 한 열(DocColumn 720). 속성 열은 문서 끝 접기 줄 "브리프 정보"(E4 6차). 섹션은 h2 + 목록, 상자 없음 */
-.tab { display: grid; gap: var(--space-3); min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; }
-.doc { gap: var(--space-3); }
+/* 브리프: 본문 한 열(DocColumn). 섹션·머리 경고는 순백(#FFFFFF) 부상 시트(반경 24, --shadow-card), 속성 열은 문서 끝 접기 줄 "브리프 정보". */
+.tab { display: grid; gap: 6px; min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; margin-top: -10px; }
+.doc { gap: 8px; }
 
 /* 탭 머리 한 줄 설명 자리: 나머지 섹션 수, 게시 직후에는 그 자리에 게시 결과(성공색·600, 줄 높이 그대로) */
 .leadStatus { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; vertical-align: top; }
@@ -38,21 +38,30 @@
 .publishForm textarea { min-height: 0; }
 .publishRow { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
-/* 머리 경고: 제목과 중립 구분선으로 본문보다 먼저 읽히는 섹션 */
-.warnings { display: grid; gap: var(--space-3); }
-.warn { padding-bottom: var(--space-2); border-bottom: 1px solid var(--line-subtle); }
+/* 머리 경고와 각 브리프 섹션: 순백(#FFFFFF) 부상 시트 */
+.warnings {
+  display: grid; gap: var(--space-2); padding: 12px 18px;
+  border: 0; border-radius: 24px; background: #ffffff; box-shadow: var(--shadow-card);
+  --nested-bg: var(--tray); --field-bg: var(--band);
+}
+.warn { padding-bottom: var(--space-2); border-bottom: 1px solid var(--hairline, var(--line-subtle)); }
+.warn:last-child { padding-bottom: 0; border-bottom: 0; }
 
 /* 섹션 */
-.section { display: grid; gap: var(--space-1); min-width: 0; }
+.section {
+  display: grid; gap: 2px; min-width: 0; padding: 12px 18px;
+  border: 0; border-radius: 24px; background: #ffffff; box-shadow: var(--shadow-card);
+  --nested-bg: var(--tray); --field-bg: var(--band);
+}
 .sectionTitle { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); }
 /* 첫 섹션 제목 줄 오른쪽의 "나와 관련된 것 먼저"(항목이 5개 이상이거나 섞여 있을 때만) */
 .sectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); min-width: 0; }
 .sectionAside { flex: 0 0 auto; }
 .sectionAside > * { width: auto; }
 .items { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
-.items > li + li { border-top: 1px solid var(--line-subtle); }
-.items > li > .item { padding: var(--space-2) 0; }
-.items > li:first-child > .item { padding-top: 2px; }
+.items > li + li { border-top: 1px solid var(--hairline, var(--line-subtle)); }
+.items > li > .item { padding: 6px 0; }
+.items > li:first-child > .item { padding-top: 0; }
 .items > li:last-child > .item { padding-bottom: 0; }
 
 /* 항목 */
@@ -92,7 +101,12 @@
   .tabLink::before { content: ""; position: absolute; inset: -10px -4px; }
 }
 
+@media (max-width: 540px) {
+  .tab { margin-top: 0; }
+  .warnings, .section { padding: 14px 16px; border-radius: 20px; }
+}
+
 @media print {
-  .section, .item, .warn { break-inside: avoid; }
+  .warnings, .section, .item, .warn { break-inside: avoid; box-shadow: none; border-radius: 0; }
   .switch, .publishForm, .linkForm, .sectionAside { display: none; }
 }
