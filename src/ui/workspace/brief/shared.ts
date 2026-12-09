@@ -13,6 +13,11 @@ export function useFocusTarget(focusId: string | null): void {
   useNavigationFocus(focusId, { block: "center" });
 }
 
+/** 게시본이 있을 때 양식을 여는 "새 판 게시"(게시 뒤 포커스 대상, 체험 안내·개요 할 일 "게시하러 가기"의 대상) */
+export const PUBLISH_OPEN_ID = "brief-publish-open";
+/** 처음 게시의 "게시" 버튼(개요 할 일 "게시하러 가기"의 대상. 게시 자리는 문서 끝이다, E4 6차) */
+export const PUBLISH_SUBMIT_ID = "brief-publish-submit";
+
 export interface People {
   name: (id: string | null | undefined) => string;
   /** "이름 · 역할" */

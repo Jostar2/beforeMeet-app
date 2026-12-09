@@ -58,8 +58,10 @@ function Facts({ view, d, only }: { view: MeetingView; d: Divergence; only?: "li
     <>
       {only === "what" ? null : <dl className={styles.facts}>
         {d.participantIds.length > 0 ? <div><dt>관련 참석자</dt><dd><People view={view} ids={d.participantIds} /></dd></div> : null}
-        <div><dt>{d.status === "accepted" ? "경로" : "제안 경로"}</dt><dd>{ROUTE_LABEL[d.route]}{inform ? ` · ${informPath(view, inform)}` : ""}</dd></div>
+        <div><dt>{d.status === "accepted" ? "경로" : "제안 경로"}</dt><dd>{ROUTE_LABEL[d.route]}{inform && only !== "list" ? ` · ${informPath(view, inform)}` : ""}</dd></div>
       </dl>}
+      {/* 카드에 늘 보이는 것(E4 6차 검토 중간): 누가 누구에게(13px 메타 한 줄) + 무엇을. 수락으로 확정하는 대상이라 "자세히"에 접지 않는다 */}
+      {only === "what" && inform ? <p className={styles.facts}><span className="sr-only">전달 방향: </span>{informPath(view, inform)}</p> : null}
       {only !== "list" && inform ? <p className={styles.informWhat}><span className="sr-only">전달할 내용: </span>{inform.what}</p> : null}
     </>
   );

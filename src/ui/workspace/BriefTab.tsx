@@ -3,7 +3,7 @@
 // 화면 규칙: docs/spec/ui-rules.md 8절. 본문 한 열 문서(머리 경고 → 회의에서 정할 것 → 정보 공유로 풀림 → 아직 안 됨 → 이미 맞음 → 관련 판례)
 // → 문서 끝에 여는 사람의 게시(주 버튼 하나 + 문장 하나) → 접힌 "브리프 정보"(게시 판·시각, 준비도 숫자, 여는 사람 메모). E4 6차: 오른쪽 속성 열을 없앴다.
 // 내용은 서버가 조립한 BriefContent 그대로다. 화면은 순서만 바꿀 수 있다("나와 관련된 것 먼저", 첫 섹션 제목 줄 오른쪽).
-import { CircleCheck, Send } from "lucide-react";
+import { ArrowDown, CircleCheck, Send } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import type { BriefContent, BriefItem, BriefSection, MeetingView } from "@/domain/view-types";
@@ -24,7 +24,7 @@ import { BRIEF_SECTION_LABEL, BRIEF_TEXT } from "../labels";
 import { BriefItemView } from "./brief/BriefItemView";
 import { BODY_SECTIONS, isRelevant, leadCounts, mineFirstChangesOrder, ordered } from "./brief/model";
 import { PrecedentLinker } from "./brief/PrecedentLinker";
-import { peopleOf, useFocusTarget, type People } from "./brief/shared";
+import { PUBLISH_OPEN_ID, PUBLISH_SUBMIT_ID, peopleOf, useFocusTarget, type People } from "./brief/shared";
 import { TabLink } from "./brief/TabLink";
 import { guideMoveTarget } from "../demo/DemoGuide";
 import { liveOpenConcerns } from "./lock";
@@ -63,7 +63,7 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   const people = peopleOf(view);
   const panel = (
     <PropertyPanel>
-      <VersionField view={view} showing={showing} canSwitch={canSwitch} onMode={setMode} people={people} />
+      <VersionField view={view} showing={showing} people={people} />
       {content ? <ReadinessField content={content} view={view} showing={showing!} /> : null}
     </PropertyPanel>
   );
@@ -89,8 +89,14 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
 
   return (
     <div className={styles.tab}>
-      {content ? <BriefLead content={content} showing={showing!} notice={publishedNotice} /> : null}
+      {content ? (
+        <BriefLead content={content} showing={showing!} notice={publishedNotice} hasPublished={!!published}
+          // 게시 자리는 문서 끝(E4 6차): 게시할 것이 있으면 머리에서 그 자리로 옮기는 조용한 버튼(주 버튼이 아니다. 체험은 안내가 같은 이동을 든다)
+          publishTarget={isOrganizer && draft && (!published || draftDiffersFromPublished) && !view.demo
+            ? (published ? PUBLISH_OPEN_ID : PUBLISH_SUBMIT_ID) : null} />
+      ) : null}
       <DocColumn className={styles.doc} as="div">
+        {canSwitch && showing ? <VersionSwitch view={view} showing={showing} onMode={setMode} /> : null}
         {memo}
         {!content ? (
           <EmptyState title="아직 게시된 브리프가 없습니다" message="여는 사람이 갈린 지점을 분류하고 게시하면 여기에 나옵니다." />
@@ -110,8 +116,6 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   );
 }
 
-/** 게시본이 있을 때 양식을 여는 "새 판 게시"(게시 뒤 포커스 대상, 체험 안내의 "바로 가기" 대상) */
-const PUBLISH_OPEN_ID = "brief-publish-open";
 
 /**
  * 탭 머리(StageLead): 큰 문장 = 회의에서 정할 것의 수(브리프의 한 메시지), 한 줄 설명 = 나머지 섹션의 수(0은 쓰지 않는다).
@@ -119,26 +123,33 @@ const PUBLISH_OPEN_ID = "brief-publish-open";
  * 수는 보고 있는 판(초안·게시본)의 내용 그대로다. 게시는 속성 열의 양식에서 한다(머리에 같은 버튼을 두지 않는다).
  * 게시 성공 알림은 한 줄 설명 자리에 바뀌어 든다(성공색·600, role="status"). 본문을 밀지 않고, 단계가 바뀌어 사라질 때도 당기지 않는다.
  */
-function BriefLead({ content, showing, notice }: { content: BriefContent; showing: "draft" | "published"; notice: string | null }) {
+function BriefLead({ content, showing, notice, hasPublished, publishTarget }: {
+  content: BriefContent; showing: "draft" | "published"; notice: string | null; hasPublished: boolean; publishTarget: string | null;
+}) {
   const { decide, settled } = leadCounts(content);
+  const goPublish = () => {
+    const el = publishTarget ? document.getElementById(publishTarget) : null;
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
+  };
   return (
     <StageLead
       id="brief-lead"
       title={BRIEF_TEXT.lead(decide, settled)}
       // E4 6차: 맥락 줄("사전 브리프")과 나머지 섹션 수 줄은 뺐다(탭 이름·각 섹션 제목의 수가 말한다). 받침 한 줄은 게시 결과 문장,
-      // 없으면 초안을 보는 여는 사람에게 "게시 전 초안"(참석자는 게시본만 본다). 낭독 자리(role="status")는 늘 둔다.
+      // 없으면 초안을 보는 여는 사람에게 "게시 전 초안", 게시본이 있으면 "게시 뒤 바뀐 초안"(참석자는 게시본만 본다). 낭독 자리(role="status")는 늘 둔다.
       description={(
         <span role="status" className={styles.leadStatus}>
-          {notice ? <><CircleCheck size={14} className={styles.noticeIcon} aria-hidden="true" /><span className={styles.noticeText}>{notice}</span></> : showing === "draft" ? "게시 전 초안" : null}
+          {notice ? <><CircleCheck size={14} className={styles.noticeIcon} aria-hidden="true" /><span className={styles.noticeText}>{notice}</span></> : showing === "draft" ? (hasPublished ? "게시 뒤 바뀐 초안" : "게시 전 초안") : null}
         </span>
       )}
+      action={publishTarget ? <Button size="sm" variant="ghost" icon={<ArrowDown size={14} aria-hidden="true" />} onClick={goPublish}>게시하러 가기</Button> : undefined}
     />
   );
 }
 
-function VersionField({ view, showing, canSwitch, onMode, people }: {
-  view: MeetingView; showing: "draft" | "published" | null; canSwitch: boolean; onMode: (m: "draft" | "published") => void; people: People;
-}) {
+function VersionField({ view, showing, people }: { view: MeetingView; showing: "draft" | "published" | null; people: People }) {
   const { published } = view.brief;
   return (
     <PropertyField name="브리프">
@@ -153,16 +164,24 @@ function VersionField({ view, showing, canSwitch, onMode, people }: {
         {published ? (
           <Meta items={[showing === "draft" ? `게시본 v${published.version}` : null, formatDateTime(published.publishedAt), `${people.name(published.publishedBy)} 게시`]} />
         ) : null}
-        {canSwitch ? (
-          <>
-            <p className={styles.muted}>{showing === "draft" ? "게시 후 바뀐 것이 있습니다. 참석자는 게시본을 봅니다." : "게시 후 바뀐 초안이 있습니다."}</p>
-            <button type="button" className={styles.switch} onClick={() => onMode(showing === "draft" ? "published" : "draft")}>
-              {showing === "draft" ? `게시본 v${published!.version} 보기` : "초안 보기"}
-            </button>
-          </>
-        ) : null}
       </div>
     </PropertyField>
+  );
+}
+
+/**
+ * 여는 사람의 초안·게시본 바꿔 보기(게시 뒤 초안이 바뀐 때만). 지금 보는 판을 가르는 것이라 접지 않고 문서 맨 위에 둔다(E4 6차 검토 L2).
+ */
+function VersionSwitch({ view, showing, onMode }: { view: MeetingView; showing: "draft" | "published"; onMode: (m: "draft" | "published") => void }) {
+  const { published } = view.brief;
+  if (!published) return null;
+  return (
+    <div className={styles.version}>
+      <p className={styles.muted}>{showing === "draft" ? "게시 후 바뀐 것이 있습니다. 참석자는 게시본을 봅니다." : "게시 후 바뀐 초안이 있습니다."}</p>
+      <button type="button" className={styles.switch} onClick={() => onMode(showing === "draft" ? "published" : "draft")}>
+        {showing === "draft" ? `게시본 v${published.version} 보기` : "초안 보기"}
+      </button>
+    </div>
   );
 }
 
@@ -248,7 +267,7 @@ function PublishField({ view, token, send, navigate, onPublished, onStart }: {
             rows={2} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} autoFocus={formOpen} />
           <div className={styles.publishRow}>
             {/* 체험 안내가 다른 탭으로 옮기는 주 버튼을 들고 있으면(분류 전 등) 게시는 보조로 둔다(첫 화면 주 버튼 하나) */}
-            <Button type="submit" variant={guideMoveTarget(view, "brief") ? "secondary" : "primary"} icon={<Send size={14} aria-hidden="true" />} loading={busy} loadingLabel="게시 중">
+            <Button id={PUBLISH_SUBMIT_ID} type="submit" variant={guideMoveTarget(view, "brief") ? "secondary" : "primary"} icon={<Send size={14} aria-hidden="true" />} loading={busy} loadingLabel="게시 중">
               {published ? `v${published.version + 1}로 게시` : "게시"}
             </Button>
             {published ? <Button variant="ghost" onClick={() => { setFormOpen(false); setNote(""); }}>취소</Button> : null}

@@ -4,7 +4,7 @@
 // → (잠긴 사례) 공개 전 현황 → 안건 List → 참석자 → 직접 답변 수집 | 오른쪽: 목적과 성공 기준 → 타임라인(최근 10개).
 import { ArrowRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { MeetingView } from "@/domain/view-types";
+import type { MeetingView, Todo } from "@/domain/view-types";
 import { formatDateTime, formatRatio, formatRelative } from "../format";
 import { ApiError, sendNowNotify } from "../api";
 import { COLLECTION_TEXT, LOCK_TEXT, TAB_LABEL } from "../labels";
@@ -28,6 +28,7 @@ import { SyntheticMark } from "../demo/SyntheticMark";
 import { INTENT_ADD_AGENDA, INTENT_ADD_PERSON, INTENT_EDIT_MEETING, isOverviewIntent } from "./overview/intents";
 import { timelineLines } from "./overview/timeline";
 import { overviewLead } from "./overview/lead";
+import { PUBLISH_OPEN_ID, PUBLISH_SUBMIT_ID } from "./brief/shared";
 import type { TabProps } from "./types";
 import styles from "./overview/Overview.module.css";
 
@@ -61,6 +62,15 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
 }
 
 /**
+ * 할 일이 가리키는 탭 안의 자리. 서버 할 일은 대상 id를 주지 않는 것이 있다(브리프 게시). 게시 자리는 문서 끝이라(E4 6차)
+ * 그 탭을 맨 위로 열면 첫 화면 밖이다: 게시 버튼(게시본이 있으면 "새 판 게시")으로 스크롤·포커스를 옮긴다(체험 안내 jumpTo와 같은 자리).
+ */
+function todoFocusId(view: TabProps["view"], todo: Pick<Todo, "kind" | "targetId">): string | null {
+  if (todo.kind === "publish-brief") return view.brief.published ? PUBLISH_OPEN_ID : PUBLISH_SUBMIT_ID;
+  return todo.targetId;
+}
+
+/**
  * 탭 머리(StageLead): 내 할 일이 있으면 큰 문장("~할 차례입니다")·설명(그 대상)·주 버튼을 모두 첫 할 일 하나에서, 없으면 지금 상태 한 문장.
  * 체험 안내(n/5)는 작업공간 틀이 이 바로 위에 붙인다. 나머지 할 일은 안건 아래 접힘 한 줄(OtherTodos).
  */
@@ -74,7 +84,7 @@ function TodoLead({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
         title={lead.title}
         description={lead.description ?? undefined}
         action={action ? (
-          <Button variant="primary" onClick={() => navigate(action.tab, action.targetId)} aria-label={action.ariaLabel} icon={<ArrowRight size={16} aria-hidden="true" />}>{action.text}</Button>
+          <Button variant="primary" onClick={() => navigate(action.tab, lead.todo ? todoFocusId(view, lead.todo) : action.targetId)} aria-label={action.ariaLabel} icon={<ArrowRight size={16} aria-hidden="true" />}>{action.text}</Button>
         ) : undefined}
       />
     </section>
@@ -90,7 +100,7 @@ function OtherTodos({ view, navigate }: Pick<TabProps, "view" | "navigate">) {
     <Collapsible id="overview-other-todos" level={2} title="다른 할 일" summary={`${rest.length}개`} className={styles.peopleFold}>
       <List label="다른 할 일">
         {rest.map((t, i) => (
-          <ListRow key={`${t.kind}:${t.targetId ?? i}`} title={t.label} meta={[TAB_LABEL[t.tab]]} onSelect={() => navigate(t.tab, t.targetId)} />
+          <ListRow key={`${t.kind}:${t.targetId ?? i}`} title={t.label} meta={[TAB_LABEL[t.tab]]} onSelect={() => navigate(t.tab, todoFocusId(view, t))} />
         ))}
       </List>
     </Collapsible>

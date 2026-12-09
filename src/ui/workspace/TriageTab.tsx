@@ -339,12 +339,14 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
       <StageLead id="triage-lead" title={progressText(progress)}
         // 처리 결과 문장은 이 한 줄 설명 자리에 바뀌어 든다(한 줄이라 높이가 늘지 않아 카드·수락 버튼이 밀리지 않는다).
         // 결과 문장은 성공색·600, 낭독은 role="status"(ui-rules 11절 성공 알림). 둔 때의 단계가 지나면 그리지 않는다.
-        description={(
+        description={(<>
           <span role="status" className={styles.leadStatus}>
             {shownNotice ? <><CircleCheck size={14} className={styles.noticeIcon} aria-hidden="true" /><span className={styles.noticeText}>{shownNotice}</span></>
               : finished ? completedSummary(view, done) : leadDescription(progress, queue.length > 0)}
           </span>
-        )}
+          {/* 결과 문장이 받침을 대신하는 동안에도 다음 카드가 열려 있다: 같은 사실을 이어 붙인다(E4 6차 검토 L1. 낭독 자리 밖, 회색) */}
+          {shownNotice && !finished && progress.total > 0 ? <span> {TRIAGE_TEXT.leadAfterNotice}</span> : null}
+        </>)}
         action={switcher || goBrief || addButton ? <>{switcher}{goBrief}{addButton}</> : undefined}>
         {snooze.error ? <Alert tone="error" onDismiss={snooze.clearError}>{snooze.error}</Alert> : null}
         {runLines}

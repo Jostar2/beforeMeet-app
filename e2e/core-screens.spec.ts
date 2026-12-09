@@ -463,3 +463,14 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     await page.unroute("**/api/view");
   });
 }
+
+// E4 6차: 브리프의 게시 자리는 문서 끝이다. 개요 할 일 "게시하러 가기"는 브리프 탭을 맨 위로 열지 않고 게시 버튼으로 스크롤·포커스를 옮긴다(1440, 검토 높음).
+test("개요 '게시하러 가기'는 문서 끝의 게시 버튼을 화면 안에 보이고 포커스를 옮긴다", async ({ page, request }) => {
+  const seeded = await seedMeeting(request, "triaged");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(seeded.organizer.link);
+  await page.locator("#overview-todos").getByRole("button", { name: /^게시하러 가기/ }).click();
+  const submit = page.locator("#brief-publish").getByRole("button", { name: "게시", exact: true });
+  await expect(submit, "게시 버튼에 포커스").toBeFocused();
+  await expect(submit, "게시 버튼이 화면 안").toBeInViewport();
+});
