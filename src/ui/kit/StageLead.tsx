@@ -1,7 +1,8 @@
 "use client";
 // 쓰임새: 탭 맨 위 "큰 문장 + 한 줄 설명 + 다음 행동 1개"(ui-rules 1절·11절). 탭마다 하나, 상자 없이 둔다.
 // 화면의 큰 문장(28/34·700)은 이것 하나다(작업공간 제목은 20/700). 모든 탭 머리가 같은 크기다(E4 6차, 결정 탭 포함). size="section"(16/24)은 탭 머리가 아닌 자리용.
-// 체험 안내(n/5)는 작업공간 틀이 LeadSlot으로 넘기면 받침 줄 자리에 그린다(그때 설명 줄은 그리지 않는다: 받침은 한 줄). 이 부품은 체험 안내를 모른다.
+// 체험 안내(n/5)는 작업공간 틀이 LeadSlot으로 넘기면 받침 줄 첫 줄에 그리고, 원래 설명 줄은 그 바로 아래에 그대로 둔다(설명이 담은 사실을 지우지 않는다.
+// 체험 중에만 한 줄 늘어난다). 이 부품은 체험 안내를 모른다.
 // 큰 문장이 화면에서 가장 먼저 읽히도록 맥락(eyebrow)은 큰 문장 위가 아니라 설명 줄 앞에 붙인다("맥락 · 설명").
 import type { ReactNode } from "react";
 import { useLeadSlot } from "./LeadSlot";
@@ -36,13 +37,14 @@ export function StageLead({ title, description, action, eyebrow, size = "lead", 
       <div className={styles.main}>
         <div className={styles.text}>
           <H id={headingId} className={styles.title}>{title}</H>
-          {slot ?? (eyebrow || description ? (
+          {slot}
+          {eyebrow || description ? (
             <p className={styles.description}>
               {eyebrow ? <span className={styles.eyebrow}>{eyebrow}</span> : null}
               {eyebrow && description ? <span aria-hidden="true" className={styles.sep}> · </span> : null}
               {description}
             </p>
-          ) : null)}
+          ) : null}
         </div>
         {action ? <div className={styles.action}>{action}</div> : null}
       </div>

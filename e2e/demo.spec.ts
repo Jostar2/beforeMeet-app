@@ -675,6 +675,9 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   // 1/5 내 입장: 바로 가기 → 제출 버튼
   await page.goto(`${demo.link}?tab=stance`);
   await expectLeadHigh("stance", "1/5 내 입장", "form");
+  // 체험 안내가 받침 줄 첫 줄을 차지해도 원래 설명(제출 전 열람을 막는 이유)은 그 아래에 화면 글자로 남는다(E4 6차 검토 H1)
+  await expect(page.locator("#stance-roles [data-demo-step]")).toHaveCount(1);
+  await expect(page.locator("#stance-roles").getByText(/먼저 낸 사람의 입장이 보입니다/)).toBeVisible();
   // 540px 이하 작업공간 띠: 제목 문장("합성 예시")과 보관 기한만, 설명 문장은 숨긴다
   await expect(banner(page).getByText("체험 모드 · 합성 예시 회의입니다.")).toBeVisible();
   await expect(banner(page).getByText(/다른 참석자 \d+명과/)).toBeHidden();
@@ -733,6 +736,9 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   await expect(answerField390).toBeFocused();
   await inView(answerField390, "2/5 답 칸");
   await expect(page.getByRole("button", { name: "답하기" })).toHaveCount(0);
+  // 2/5 사례 탭 머리: 안내 아래에 원래 설명(공개 전에는 여는 사람도 남의 답을 볼 수 없다)이 남는다(검토 M2)
+  await expect(page.locator("#cases-lead").getByText("공개 전에는 여는 사람도 남의 답을 볼 수 없습니다.", { exact: true })).toBeVisible();
+  await expect(page.locator("#cases-lead").locator("[data-demo-step]")).toHaveCount(1);
 
   // 3/5 공개 뒤: 갈린 지점 찾기
   await advance("cases-open", "revealed");
@@ -777,6 +783,9 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   await advance("triage", "decide");
   await page.goto(`${demo.link}?tab=decisions`);
   await expectLeadHigh("decisions", "5/5 결정");
+  // 5/5 결정 탭 머리: 안내 아래에 승인 수("안건 n개 중 m개 승인")가 남는다(검토 M1)
+  await expect(page.locator("#decisions-lead").locator("[data-demo-step]")).toHaveCount(1);
+  await expect(page.locator("#decisions-lead").getByText(/^안건 \d+개 중 \d+개 승인$/)).toBeVisible();
   await guide(page).getByRole("button", { name: "바로 가기" }).click();
   await expect(page.getByRole("button", { name: "이 결정 승인", exact: true })).toBeFocused();
   await inView(page.getByRole("button", { name: "이 결정 승인", exact: true }), "5/5 승인");
