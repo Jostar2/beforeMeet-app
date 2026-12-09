@@ -244,7 +244,8 @@ function measurePage(clipH) {
   const headings = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].filter(isVis).map((h) => `${h.tagName}:${h.innerText.trim().slice(0, 30)}`);
 
   // 한쪽 색 막대(ui-rules 14절, E4 5차. 검토 B6에서 구멍을 메움). 세 가지를 본다.
-  // ① 테두리: 한 변만 2px 이상이고 나머지 세 변은 1px 이하(`border: 1px … ; border-left: 3px …` 꼴 포함). 좌·우 변은 높이 16 이상, 위·아래 변은 폭 16 이상.
+  // ① 테두리: 좌·우 한 변만 2px 이상이고 나머지 세 변은 1px 이하(`border: 1px … ; border-left: 3px …` 꼴 포함, 높이 16 이상).
+  //    위·아래 한 변은 나머지 세 변이 0일 때만(폭 16 이상). 1px 테두리에 아래만 2px인 키 표시(KeyHint 키캡)는 막대가 아니다.
   // ② 가짜 요소(::before·::after): 폭 2~6px·높이 16 이상의 색 있는 세로 조각(타임라인 연결선 1px은 걸리지 않는다).
   // ③ inset 그림자: 가로 어긋남이 있고 흐림이 0인 `box-shadow: inset Npx 0 0 …`.
   const sideOf = (s, k) => (s[`border${k}Style`] !== "none" && !/rgba\(.*, 0\)$/.test(s[`border${k}Color`]) ? parseFloat(s[`border${k}Width`]) : 0);
@@ -256,9 +257,11 @@ function measurePage(clipH) {
     const s = getComputedStyle(el);
     const w = ["Top", "Right", "Bottom", "Left"].map((k) => sideOf(s, k));
     const thick = w.map((x, i) => (x >= 2 ? i : -1)).filter((i) => i >= 0);
-    if (thick.length === 1 && w.every((x, i) => i === thick[0] || x <= 1)) {
+    if (thick.length === 1) {
       const side = thick[0];
-      if (((side === 1 || side === 3) && r.height >= 16) || ((side === 0 || side === 2) && r.width >= 16)) { oneSideBars.push(`${chainOf(el)} "${(el.innerText || "").trim().slice(0, 20)}" (테두리)`); continue; }
+      const vertical = (side === 1 || side === 3) && r.height >= 16 && w.every((x, i) => i === side || x <= 1);
+      const horizontal = (side === 0 || side === 2) && r.width >= 16 && w.every((x, i) => i === side || x === 0);
+      if (vertical || horizontal) { oneSideBars.push(`${chainOf(el)} "${(el.innerText || "").trim().slice(0, 20)}" (테두리)`); continue; }
     }
     const sh = s.boxShadow;
     if (sh && sh !== "none" && /inset/.test(sh)) {

@@ -297,7 +297,44 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     await page.unroute("**/api/view");
   });
 
-  test("직접 답변 마감이 있어도 집계 범위 문장(14)을 그리고 마감은 그 아래 메타 한 줄(12)", async ({ page }) => {
+  test("탭 줄(390·375, 여는 사람 일곱 탭, 숫자 셋): 선택한 탭은 흐림 밖에 온전히 보이고 스크롤 막대가 없다", async ({ page }) => {
+    // #43 검토 M1: 600px 이하 탭 여백 4로 16px 탭 글자의 일곱 탭 + 숫자 셋이 375에서도 한 줄에 든다(탭 폭 합 329 ≤ 335).
+    // 390에서는 한 줄에 드는 것까지 잰다(여유 21px). 375는 여유가 6px라 글꼴 차이를 생각해 "선택한 탭이 흐림 밖에 온전히 보이고
+    // 스크롤 막대가 없다"만 잰다(넘치면 가려진 쪽 끝만 24px 흐리고 선택 탭은 흐림 밖으로 옮긴다).
+    const rail = page.getByRole("tablist", { name: "회의 작업공간", exact: true });
+    type TodoJson = { kind: string; label: string; tab: string; targetId: string | null };
+    await page.route("**/api/view", async (route) => {
+      const res = await route.fetch();
+      const json = (await res.json()) as { view?: { todos: TodoJson[] } };
+      if (json.view) {
+        const base: TodoJson = json.view.todos[0] ?? { kind: "approve-decision", label: "할 일", tab: "decisions", targetId: null };
+        json.view.todos = ["cases", "brief", "decisions"].map((tab) => ({ ...base, tab, targetId: null }));
+      }
+      await route.fulfill({ response: res, json });
+    });
+    for (const width of [390, 375]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const tab of ["overview", "cases", "decisions"] as const) {
+        await page.goto(`${meeting.organizer.link}?tab=${tab}`);
+        await expect(rail.getByRole("tab")).toHaveCount(7);
+        await expect(rail.locator("[data-digits]")).toHaveCount(3);
+        await expect(rail.getByRole("tab", { selected: true })).toHaveAttribute("id", `ws-tab-${tab}`);
+        await expect.poll(() => rail.evaluate((list: HTMLElement) => {
+          const sel = list.querySelector<HTMLElement>('[aria-selected="true"]')!.getBoundingClientRect();
+          const r = list.getBoundingClientRect();
+          const left = r.left + (list.hasAttribute("data-before") ? 24 : 0) - 0.5;
+          const right = r.right - (list.hasAttribute("data-more") ? 24 : 0) + 0.5;
+          return { clear: sel.left >= left && sel.right <= right, scrollbar: list.offsetHeight - list.clientHeight - parseFloat(getComputedStyle(list).borderTopWidth) - parseFloat(getComputedStyle(list).borderBottomWidth), fits: list.scrollWidth <= list.clientWidth + 1 };
+        }).then((g) => ({ clear: g.clear, scrollbar: g.scrollbar, ...(width === 390 ? { fits: g.fits } : {}) })),
+        { message: `${width}px ${tab}: 선택한 탭이 흐림 밖에 온전히 보이고 스크롤 막대가 없다${width === 390 ? ", 일곱 탭이 한 줄에 든다" : ""}` })
+          .toEqual({ clear: true, scrollbar: 0, ...(width === 390 ? { fits: true } : {}) });
+      }
+    }
+    await expectNoHorizontalOverflow(page, "375px 탭 줄");
+    await page.unroute("**/api/view");
+  });
+
+  test("직접 답변 마감이 있어도 집계 범위 문장(16)을 그리고 마감은 그 아래 메타 한 줄(13)", async ({ page }) => {
     const closesAt = "2026-11-19T18:00:00+09:00";
     for (const cards of [true, false]) {
       await page.route("**/api/view", async (route) => {

@@ -77,15 +77,16 @@
   .tabs > div > [role="tablist"] > [role="tab"]:is(:has(> [data-digits="2"]), :has(> [data-digits="3"])) { padding-right: 4px; gap: 4px; }
   .tabs > div > [role="tablist"] > [role="tab"] > :is([data-digits="2"], [data-digits="3"]) { position: static; transform: none; }
 }
-/* 600px 이하: 자리를 미리 잡지 않고 탭 여백을 줄인다(E4 5차: 탭 글자 16 그대로). 390에서 참석자의 여섯 탭은 한 줄에 들고,
-   여는 사람의 일곱 탭(정렬 포함)은 넘친다. 숫자는 테두리·바탕 없는 12/600 글자. 선택 밑줄은 탭 여백 안쪽 끝에 맞춘다.
-   넘칠 때만 오른쪽 끝을 흐린다(data-more는 Workspace가 잰다). 가로 스크롤 막대는 두지 않는다
-   (흐림이 더 있음을 말하고, 끌기·←/→·선택 탭 자동 이동으로 옮긴다). */
+/* 600px 이하: 자리를 미리 잡지 않고 탭 여백을 4로 줄인다(E4 5차: 탭 글자 16 그대로, #43 검토 M1). 여는 사람의 일곱 탭(정렬 포함)에
+   숫자 셋까지 375에서 한 줄에 든다(16px 실측 탭 폭 합 329 ≤ 줄 폭 335. 여백 7이면 390에서 21px·375에서 36px 넘쳤다).
+   숫자는 테두리·바탕 없는 12/600 글자. 선택 밑줄은 탭 여백 안쪽 끝에 맞춘다.
+   그래도 넘치면(두 자리 숫자, 글자 확대) 가려진 쪽 끝 24px를 흐리고(data-more·data-before는 Workspace가 잰다) 선택 탭은 흐림 밖으로 옮긴다(Tabs).
+   가로 스크롤 막대는 두지 않는다(흐림이 더 있음을 말하고, 끌기·←/→·선택 탭 자동 이동으로 옮긴다). */
 @media (max-width: 600px) {
   .tabs > div > [role="tablist"] { gap: 0; scrollbar-width: none; }
   .tabs > div > [role="tablist"]::-webkit-scrollbar { display: none; }
-  .tabs > div > [role="tablist"] > [role="tab"] { padding-inline: 7px; gap: 3px; }
-  .tabs > div > [role="tablist"] > [role="tab"][aria-selected="true"]::after { left: 7px; right: 7px; }
+  .tabs > div > [role="tablist"] > [role="tab"] { padding-inline: 4px; gap: 3px; }
+  .tabs > div > [role="tablist"] > [role="tab"][aria-selected="true"]::after { left: 4px; right: 4px; }
   .tabs > div > [role="tablist"] > [role="tab"] > [data-digits] { min-width: 0; height: auto; padding: 0; border: 0; background: transparent; }
 }
 .tabs > div > [role="tablist"][data-more] {
