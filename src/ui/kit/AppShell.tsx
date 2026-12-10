@@ -134,7 +134,7 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
       </div>
       {/* AI 기본법 제31조 안내: 모든 화면 맨 아래 한 줄(E4 6차. 머리에서 옮김, 서버 렌더에도 있다) */}
       <footer className={styles.footer}><p>{`${FRAME_TEXT.aiLaw}.`}</p></footer>
-      <SpotlightTour />
+      <SpotlightTour autoOpen={showGuide && !showBanner && (testMode !== undefined || settings !== null)} />
     </div>
   );
 }

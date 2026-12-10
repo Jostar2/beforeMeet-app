@@ -4,7 +4,7 @@
 // E4 6차: 결정권자·분류·작업반영·사례 문장은 결정 노트 상세에 있다(검색·거르기는 그대로 그 값을 본다). 합성 표시는 맨 위 띠 한 번.
 import Image from "next/image";
 import Link from "next/link";
-import { BookOpen, Search, Upload, X } from "lucide-react";
+import { BookOpen, ChevronRight, Search, Upload, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import type { DivergenceCategory, PrecedentStatus } from "@/domain/types";
 import type { PrecedentListItem } from "@/domain/view-types";
@@ -382,14 +382,20 @@ function PrecedentList({ items }: { items: PrecedentListItem[] }) {
         <ListRow
           key={p.id}
           className={styles.precedentRow}
-          leading={<BookOpen size={20} aria-hidden="true" />}
           href={casebookPath(p.code)}
           title={<><span className={styles.code}>{p.code}</span> <span className={styles.statement}>{p.statement}</span></>}
-          meta={[
-            <span key="date" className={styles.date}>{formatDate(p.createdAt, now)}</span>,
-            p.evidenceChanged ? <TooltipText key="ev" className={styles.changed} title="승인 뒤 인용한 입장 카드가 바뀌었습니다. 결정 노트 내용은 그대로입니다.">근거 변경됨</TooltipText> : null,
-          ]}
-          status={statusOf(p)}
+          meta={p.evidenceChanged ? (
+            <TooltipText className={styles.changed} title="승인 뒤 인용한 입장 카드가 바뀌었습니다. 결정 노트 내용은 그대로입니다.">
+              근거 변경됨
+            </TooltipText>
+          ) : undefined}
+          status={(
+            <span className={styles.rowEnd}>
+              {statusOf(p)}
+              <span className={styles.date}>{formatDate(p.createdAt, now)}</span>
+              <ChevronRight size={15} aria-hidden="true" className={styles.rowChevron} />
+            </span>
+          )}
         />
       ))}
     </List>

@@ -71,7 +71,13 @@
   height: var(--control-h, 44px);
   border-radius: var(--r-inner, 14px);
   background: #ffffff;
-  box-shadow: var(--shadow-tile);
+  border: 1px solid rgb(15 23 42 / 9%);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+  transition: border-color var(--duration-hover) var(--ease-out), box-shadow var(--duration-hover) var(--ease-out);
+}
+.search:focus-within {
+  border-color: var(--cta);
+  box-shadow: 0 0 0 3px rgb(0 113 227 / 16%);
 }
 .searchIcon { position: absolute; left: 14px; color: var(--muted); pointer-events: none; }
 .search > input {
@@ -79,6 +85,11 @@
   border: 0; padding: 0 14px 0 42px;
   border-radius: inherit; background: transparent;
   font-size: var(--text-sub); line-height: var(--lh-sub); color: var(--ink);
+}
+.search > input:focus,
+.search > input:focus-visible {
+  box-shadow: none;
+  outline: none;
 }
 .search:has(.searchClear) > input { padding-right: 38px; }
 .searchClear {
@@ -118,7 +129,7 @@
   background: #ffffff; box-sizing: border-box;
 }
 .filter > [role="combobox"][aria-expanded="true"],
-.filter > input:focus { border-color: var(--ink); }
+.filter > input:focus { border-color: var(--cta); }
 .roleInput { width: 100%; }
 
 .roleDeckRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; min-width: 0; }
@@ -146,26 +157,46 @@
 
 .body { display: grid; gap: 20px; width: 100%; min-width: 0; }
 .muted { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
-.results { display: grid; gap: 12px; min-width: 0; }
-.count { color: var(--muted); font-size: var(--text-meta); line-height: 1.6; }
-/* 결정 노트 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
-.code { display: inline-block; margin-right: 8px; font-variant-numeric: tabular-nums; font-size: var(--text-meta); line-height: var(--lh-meta); color: var(--muted); font-weight: 400; white-space: nowrap; vertical-align: baseline; }
-.statement { font-size: var(--text-body); line-height: var(--lh-body); font-weight: 600; letter-spacing: var(--tracking-title); vertical-align: baseline; }
-.changed { color: var(--attention-text); }
+.results { display: grid; gap: 10px; min-width: 0; }
+.count { margin: 0; padding-left: 4px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+/* 결정 노트 코드: 본문 글꼴 + 고정폭 숫자 + Apple Blue 정돈 톤(배경 없는 텍스트로 Label 예산 0) */
+.code { display: inline-block; margin-right: 10px; font-variant-numeric: tabular-nums; font-size: var(--text-meta); line-height: var(--lh-app, 22px); color: var(--cta-text); font-weight: 600; white-space: nowrap; vertical-align: baseline; }
+.statement { font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); font-weight: 600; color: var(--ink); vertical-align: baseline; }
+.changed { color: var(--attention-text); font-weight: 600; }
 
-.precedentList.precedentList { display: grid; gap: 10px; background: transparent; border: 0; border-radius: 0; overflow: visible; }
+/* 단일 순백 Apple Inset Grouped Card: 1px 인셋 구분선 + 14px/22px 정돈 행 + 우측 날짜·화살표 */
+.precedentList.precedentList {
+  display: grid; gap: 0;
+  background: #ffffff;
+  border: 1px solid rgb(15 23 42 / 6%);
+  border-radius: var(--r-panel, 18px);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+  overflow: clip;
+}
 .precedentRow.precedentRow {
-  padding: 20px 24px !important; align-items: start;
-  background: #ffffff; border: 0; border-radius: var(--r-panel, 18px); box-shadow: var(--shadow-card);
+  padding: 15px 22px !important;
+  align-items: center;
+  gap: 16px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   transition: background-color var(--duration-hover) var(--ease-out);
 }
-.precedentRow + .precedentRow::before { display: none; }
-.precedentRow:hover, .precedentRow:focus-within { background: var(--surface-soft); --muted: #6e6e73; }
-.precedentRow > span:first-child { margin-top: 3px; color: var(--muted); }
-.precedentRow > div { gap: var(--gap-micro, 4px); }
-/* 결정 노트 목록 훑어보기: 코드 + 결정 한 줄(길면 두 줄에서 자름) → 날짜 키라인 정렬 */
+.precedentRow + .precedentRow::before {
+  display: block;
+  left: 22px;
+  right: 22px;
+  background: var(--hairline);
+}
+.precedentRow:hover, .precedentRow:focus-within { background: rgb(15 23 42 / 2.4%); --muted: #59595e; }
+.precedentRow > div { gap: 4px; }
+/* 결정 노트 목록 훑어보기: 코드 + 결정 문장(길면 두 줄에서 자름) */
 .precedentRow > div > a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow: hidden; }
-.date { color: var(--muted); font-variant-numeric: tabular-nums; }
+.rowEnd { display: inline-flex; align-items: center; gap: 10px; flex: 0 0 auto; white-space: nowrap; }
+.date { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rowChevron { flex: none; color: var(--muted); transition: color var(--duration-hover) var(--ease-out); }
+.precedentRow:hover .rowChevron, .precedentRow:focus-within .rowChevron { color: var(--ink); }
 
 @media (max-width: 780px) {
   .heroBanner { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 22px 20px; }
@@ -180,9 +211,11 @@
 @media (max-width: 640px) {
   .archiveWindow { --r-win: var(--r-card, 24px); }
   .body { gap: 16px; }
-  .precedentRow.precedentRow { padding: 18px 16px !important; border-radius: var(--r-stage, 16px); }
-  .precedentRow > span:first-child { display: none; }
-  .code { display: block; margin: 0 0 2px; }
+  .precedentList.precedentList { border-radius: var(--r-stage, 16px); }
+  .precedentRow.precedentRow { flex-wrap: wrap; row-gap: 6px; padding: 14px 16px !important; }
+  .precedentRow + .precedentRow::before { left: 16px; right: 16px; }
+  .code { display: inline-block; margin-right: 8px; }
+  .rowEnd { width: 100%; justify-content: flex-end; }
 }
 @media (max-width: 540px) {
   .surfaceWrap { margin-top: -8px; }

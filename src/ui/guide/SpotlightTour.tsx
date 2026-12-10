@@ -2,13 +2,13 @@
 // 화면 가이드(다크 스포트라이트 레이어 코치마크, Wave B). 흰 카드 없이, 어두운 반투명 덮개 위에 흰 글자가 직접 떠서 설명한다.
 // 구멍(SVG mask, rx 16) + 흰 2px 링이 대상을 비추고, 구멍 변 가운데에서 설명 쪽으로 곡선 지시선(발광 점 → 화살촉)이 이어진다.
 // 대상이 커서 설명이 밝은 구멍 위에 겹칠 때(over)와 대상이 없을 때(center)만 설명 뒤에 어두운 유리 받침을 깐다.
-// 여는 길: 위 막대의 "화면 가이드" 링크·홈 안내 링크(openScreenGuide → "bm:open-guide" 이벤트), 주소에 ?guide=1.
-// 평소 접속·e2e·ui:audit에서는 스스로 열리지 않는다(?guide=1일 때만). 닫혀 있으면 아무것도 그리지 않는다.
+// 여는 길: 첫 진입 시 자동 1회(autoOpen && !localStorage seen, 테스트 모드 제외), 위 막대의 "화면 가이드" 링크·홈 안내 링크(openScreenGuide), 주소 ?guide=1.
+// 테스트 모드(e2e·ui:audit)에서는 ?guide=1이 아니면 스스로 열리지 않는다. 닫혀 있으면 아무것도 그리지 않는다.
 // 위치 계산은 React 상태가 아니라 DOM에 바로 쓴다. 단계가 바뀔 때만 220ms 전환 한 번(스크롤·크기 바뀜은 즉시 따라간다), 무한 반복 없음.
 import { ArrowRight, Lightbulb, X } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { isGuideTab, leaderPath, placeCard, resolveTourSteps, spotlightHole, tourStepsFor, type NoteSide, type ResolvedTourStep, type TourTarget } from "./tour-steps";
+import { GUIDE_SEEN_KEY, isGuideTab, leaderPath, placeCard, resolveTourSteps, shouldAutoOpenGuide, spotlightHole, tourStepsFor, type NoteSide, type ResolvedTourStep, type TourTarget } from "./tour-steps";
 import styles from "./SpotlightTour.module.css";
 
 /** 화면 가이드를 여는 창 이벤트 이름. */
@@ -85,7 +85,15 @@ function setGeometry(el: SVGRectElement, x: number, y: number, w: number, h: num
 /** 받침(유리)이 필요한 자리: 밝은 구멍 위에 겹치거나 대상이 없을 때. */
 const needsBacking = (side: NoteSide) => side === "over" || side === "center";
 
-export function SpotlightTour() {
+function readGuideSeen(): boolean {
+  try { return window.localStorage.getItem(GUIDE_SEEN_KEY) === "1"; } catch { return false; }
+}
+
+function markGuideSeen(): void {
+  try { window.localStorage.setItem(GUIDE_SEEN_KEY, "1"); } catch { /* 저장소 차단 환경 무시 */ }
+}
+
+export function SpotlightTour({ autoOpen = false }: { autoOpen?: boolean } = {}) {
   const [open, setOpen] = useState(false);
   const [steps, setSteps] = useState<ResolvedTourStep[]>([]);
   const [index, setIndex] = useState(0);
@@ -108,6 +116,7 @@ export function SpotlightTour() {
   const bodyId = `guide-body-${uid}`;
 
   const begin = useCallback((resolved: ResolvedTourStep[]) => {
+    markGuideSeen();
     const active = document.activeElement;
     restoreRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
     shownRef.current = false;
@@ -117,6 +126,7 @@ export function SpotlightTour() {
   }, []);
 
   const close = useCallback(() => {
+    markGuideSeen();
     setOpen(false);
     const back = restoreRef.current;
     restoreRef.current = null;
@@ -130,9 +140,10 @@ export function SpotlightTour() {
     return () => window.removeEventListener(GUIDE_OPEN_EVENT, onOpen);
   }, [begin]);
 
-  // 주소에 ?guide=1이 있으면 화면이 그려진 뒤 연다(작업공간은 뷰를 받아야 대상이 생겨 최대 4초 기다린다).
+  // 첫 진입 시(또는 ?guide=1) 화면이 그려진 뒤 자동으로 연다(작업공간은 뷰를 받아야 대상이 생겨 최대 4초 기다린다).
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("guide") !== "1") return;
+    const mode = shouldAutoOpenGuide({ autoOpen, search: window.location.search, seen: readGuideSeen() });
+    if (!mode) return;
     let tries = 0;
     let timer = 0;
     const attempt = () => {
@@ -141,9 +152,9 @@ export function SpotlightTour() {
       if (resolved.every((s) => s.target !== null) || tries >= 20) begin(resolved);
       else timer = window.setTimeout(attempt, 200);
     };
-    timer = window.setTimeout(attempt, 300);
+    timer = window.setTimeout(attempt, 350);
     return () => window.clearTimeout(timer);
-  }, [begin]);
+  }, [autoOpen, begin]);
 
   const step = open ? steps[index] ?? null : null;
   const last = index >= steps.length - 1;

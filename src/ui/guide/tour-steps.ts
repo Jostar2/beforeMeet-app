@@ -2,6 +2,23 @@
 // 순수 데이터 + 순수 함수(DOM은 resolveTourSteps에서 넘겨받은 찾기 함수로만 본다).
 // 문장 원칙: AI는 초안·제안만 만들고 확정은 사람이 한다. 원문은 본인만 보고 제출하면 지운다(product.md 원칙).
 
+/** 첫 진입 화면 가이드 1회 확인 저장 키. */
+export const GUIDE_SEEN_KEY = "bm:guide-seen:v1";
+
+/**
+ * 화면 가이드를 자동으로 펼칠지 판정한다.
+ * - `?guide=1`: 언제나 즉시 펼침("forced", 이미 본 브라우저·테스트 모드 포함).
+ * - `?guide=0`: 자동 펼침 생략.
+ * - `autoOpen && !seen`: 실제 사용자 첫 진입 시 1회 자동 펼침("first-visit").
+ */
+export function shouldAutoOpenGuide(opts: { autoOpen: boolean; search: string; seen: boolean }): "forced" | "first-visit" | null {
+  const param = new URLSearchParams(opts.search).get("guide");
+  if (param === "1") return "forced";
+  if (param === "0") return null;
+  if (opts.autoOpen && !opts.seen) return "first-visit";
+  return null;
+}
+
 /** 비출 대상. 문자열은 CSS 선택자, closest가 있으면 찾은 요소에서 가장 가까운 그 조상을 비춘다. */
 export type TourTarget = string | { selector: string; closest: string };
 
