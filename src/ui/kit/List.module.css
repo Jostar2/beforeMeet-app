@@ -2,28 +2,28 @@
 .list {
   --nested-bg: var(--surface); --field-bg: var(--surface);
   position: relative; display: grid; min-width: 0; margin: 0; padding: 0; list-style: none;
-  background: var(--card); border: 0; border-radius: var(--radius-control); overflow: clip;
+  background: var(--card); border: 0; border-radius: var(--r-stage, 16px); overflow: clip;
 }
 /* overflow: clip(hidden이 아니라): 모서리는 자르되 스크롤 상자가 되지 않아, 행 안의 아래 고정 주 버튼(sticky)이 화면 기준으로 붙는다. */
 .rows { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .head {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 40px;
-  padding: var(--space-4) var(--space-5) var(--space-2); border-bottom: 0; background: transparent;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--gap-tight, 8px); min-height: 40px;
+  padding: 14px 18px 8px; border-bottom: 0; background: transparent;
   font-size: var(--text-body); font-weight: var(--weight-strong);
 }
 .row {
-  position: relative; display: flex; align-items: center; gap: var(--space-3); min-width: 0; min-height: 64px;
-  padding: var(--space-4) var(--space-5);
+  position: relative; display: flex; align-items: center; gap: var(--gap-item, 12px); min-width: 0; min-height: 64px;
+  padding: 14px 18px;
 }
 /* 행 사이 머리카락 선은 왼쪽을 들여 쓴다(iOS 묶음 목록) */
-.row + .row::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--line); }
+.row + .row::before { content: ""; position: absolute; top: 0; left: 18px; right: 0; height: 1px; background: var(--hairline); }
 .interactive:hover, .interactive:focus-within { background: var(--card-hover); }
 /* 고른 행은 한 단계 진한 회색 면(선택 표시는 먹색·회색) */
 .selected, .selected:hover, .selected:focus-within { background: var(--card-selected); }
 /* 진한 회색 면(호버 #ECECF0, 고른 행 #E4E4E9) 위에서 보조 글자 #6E6E73은 4.5:1에 못 미친다(4.3·4.0). 그 행 안의 보조 글자만 한 단계 진하게(#515154, 고른 행 위 6.6). */
 .interactive:hover, .interactive:focus-within, .selected { --muted: #515154; }
 .leading { display: inline-flex; align-items: center; flex: 0 0 auto; color: var(--muted); }
-.main { display: grid; flex: 1 1 auto; min-width: 0; }
+.main { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
 /* 클릭 가능한 행(.stretch::after) 안에서도 TooltipText 트리거가 호버·키보드에 반응하도록 위로 올린다. */
 .main [tabindex="0"] { position: relative; z-index: 1; }
 .title {

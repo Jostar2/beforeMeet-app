@@ -50,13 +50,13 @@
 }
 
 /* 본문: 가운데 모은 한 열(최대 980). 읽는 글(브리프·결정·판례)은 각 화면이 692로 좁힌다. */
-.main { grid-area: main; min-width: 0; padding: 40px 22px 48px; outline: none; }
-.mainInner { max-width: var(--page-w); margin: 0 auto; display: grid; gap: 32px; min-width: 0; }
+.main { grid-area: main; min-width: 0; padding: 36px 22px 56px; outline: none; }
+.mainInner { max-width: var(--page-w); margin: 0 auto; display: grid; gap: var(--gap-section, 32px); min-width: 0; }
 .aside { grid-area: aside; min-width: 0; padding: 0 22px 48px; }
 .aside > * { max-width: var(--page-w); margin-inline: auto; }
 
 /* 맨 아래 AI 안내 한 줄(AI 기본법 제31조): 모든 화면에 남는다(서버 렌더 포함). */
-.footer { padding: 16px 22px 20px; border-top: 1px solid var(--line-subtle); background: var(--sunken); }
+.footer { padding: 18px 22px 22px; border-top: 1px solid var(--hairline); background: var(--sunken); }
 .footer p { max-width: var(--page-w); margin: 0 auto; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 
 /* 좁은 화면: 로고 기호 + 메뉴 세 개(내 회의·판례집·설정)를 한 줄에. */
@@ -65,9 +65,10 @@
   .brand .wordmark { display: none; }
   .brand .symbol { display: block; }
   .navLink { min-height: 34px; padding: 0 10px; }
-  .main { padding: 28px 20px 56px; }
+  .main { padding: 24px 16px 48px; }
   .mainInner { gap: 24px; }
-  .aside { padding-inline: 20px; }
+  .aside { padding-inline: 16px; }
+  .footer { padding-inline: 16px; }
 }
 @media (max-width: 359px) { .main { padding-inline: 16px; } .sidebar { padding-inline: 12px; } .navLink { padding-inline: 8px; } }
 /* 오른쪽 속성 열이 있는 화면: 넓으면 본문(최대 980 − 속성 열)과 속성 열을 나란히 가운데에 */

@@ -1,17 +1,18 @@
 /* 카드(Apple Craft v4.2): 순백 부상 카드(#ffffff + 다층 디퓨즈 그림자), 네 면 테두리 0px. 카드 안 입력칸은 --band. */
-.card { --nested-bg: var(--band); --field-bg: var(--band); min-width: 0; background: var(--card-elevated, #ffffff); border: 0; border-radius: var(--r-card, 26px); box-shadow: var(--shadow-card); padding: var(--card-pad, 24px); }
+.card { --nested-bg: var(--band); --field-bg: var(--band); min-width: 0; background: var(--card-elevated, #ffffff); border: 0; border-radius: var(--r-card, 24px); box-shadow: var(--shadow-card); padding: 20px 24px; }
 /* 카드 안의 카드: 중립 구역 면(--band), 그림자 없음. 그 안의 입력칸은 흰 면. */
-.card .card { --nested-bg: var(--card-elevated, #ffffff); --field-bg: var(--card-elevated, #ffffff); background: var(--band); box-shadow: none; }
-.compact { padding: 16px; border-radius: var(--radius-layer, 16px); }
+.card .card { --nested-bg: var(--card-elevated, #ffffff); --field-bg: var(--card-elevated, #ffffff); border-radius: var(--r-stage, 16px); background: var(--band); box-shadow: none; }
+.compact { padding: 16px; border-radius: var(--r-stage, 16px); }
 .flush { padding: 0; }
 .ai { border-style: solid; }
 /* 복구 안내 카드: 순백 부상 카드(테두리 없음). 카드 안이면 중립 구역 면. */
 .alert { background: var(--card-elevated, #ffffff); box-shadow: var(--shadow-card); }
 .card .alert { background: var(--band); box-shadow: none; }
-.section { display: grid; gap: var(--space-4); min-width: 0; }
-.sectionHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+.section { display: grid; gap: var(--gap-group, 16px); min-width: 0; }
+.sectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
+.sectionHead > div:first-child { display: grid; gap: var(--gap-micro, 4px); min-width: 0; }
 .sectionTitle { font-size: var(--text-section); line-height: var(--lh-section); letter-spacing: var(--tracking-title); }
 h3.sectionTitle, h4.sectionTitle { font-size: var(--text-body); line-height: var(--lh-body); letter-spacing: 0; }
-.sectionDesc { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); margin-top: 4px; max-width: 72ch; }
-.sectionActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-@media (max-width: 540px) { .compact { padding: 14px; } .flush { padding: 0; } }
+.sectionDesc { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); margin-top: 0; max-width: 72ch; }
+.sectionActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-tight, 8px); }
+@media (max-width: 540px) { .card { padding: 18px 20px; } .compact { padding: 14px; } .flush { padding: 0; } }
