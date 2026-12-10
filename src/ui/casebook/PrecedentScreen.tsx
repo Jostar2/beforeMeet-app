@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import type { PrecedentDetail } from "@/domain/view-types";
 import { getPrecedent, getPrecedentMarkdown, isApiError } from "../api";
-import { casebookPath, formatDate, formatDateTime, personShort } from "../format";
+import { casebookPath, formatDate, formatDateTime, meetingPath, personShort } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { ApprovedMark } from "../kit/ApprovedMark";
 import { Button } from "../kit/Button";
@@ -24,7 +24,7 @@ import { Meta } from "../kit/Meta";
 import { PageHeader } from "../kit/PageHeader";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
 import { ACTION_STATUS_LABEL, ANSWER_STANCE_LABEL, CATEGORY_LABEL, DECISION_TEXT, PRECEDENT_STATUS_LABEL, ROUTE_LABEL } from "../labels";
-import { useSavedLinks, type SavedLink } from "../store";
+import { getViewSummary, useSavedLinks, useServerSettings, type SavedLink } from "../store";
 import { DEMO_TEXT } from "../labels";
 import { AppShell } from "../kit/AppShell";
 import { DemoBanner } from "../demo/DemoBanner";
@@ -139,7 +139,7 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
     );
   }
   const demo = links.some((l) => l.token === load.token && !!l.demoExpiresAt);
-  return <Detail detail={load.detail} token={load.token} demo={demo} back={back} stampBadge={stampBadge} />;
+  return <Detail detail={load.detail} token={load.token} demo={demo} links={links} back={back} stampBadge={stampBadge} />;
 }
 
 /** 본문 한 칸: h2 + 내용. 내용이 없으면 그리지 않는다(빈 영역을 만들지 않는다, ui-rules 1절). */
@@ -158,11 +158,60 @@ const text = (value: string | null) => (value && value.trim() ? <p className={st
 
 const isWebLink = (link: string) => /^https?:\/\//i.test(link.trim());
 
-function Detail({ detail, token, demo, back, stampBadge }: { detail: PrecedentDetail; token: string; demo: boolean; back: ReactNode; stampBadge: ReactNode }) {
+function Detail({ detail, token, demo, links, back, stampBadge }: {
+  detail: PrecedentDetail;
+  token: string;
+  demo: boolean;
+  links: readonly SavedLink[];
+  back: ReactNode;
+  stampBadge: ReactNode;
+}) {
   const s = detail.snapshot;
   // 체험 판례: 방문자(결정권자)만 실제 사람이고 나머지 참석자는 합성 예시다.
   const synthetic = (a: { name: string; roleLabel: string }) => demo && !(a.name === s.owner.name && a.roleLabel === s.owner.roleLabel);
   const d = s.decision;
+  const settings = useServerSettings();
+  const isAdmin = settings?.admin === true && !demo;
+  const detailMeetingId = (detail as { meetingId?: string }).meetingId;
+  const directById = detailMeetingId ? (links.find((l) => l.meetingId === detailMeetingId) ?? null) : undefined;
+  const titleCandidate =
+    links.find((l) => l.token === token && l.title.trim() === s.meetingTitle.trim() && Boolean(l.demoExpiresAt) === demo)
+    ?? links.find((l) => l.title.trim() === s.meetingTitle.trim() && Boolean(l.demoExpiresAt) === demo)
+    ?? null;
+  const [verifiedMatch, setVerifiedMatch] = useState<{ key: string; link: SavedLink | null } | null>(null);
+  const verifyKey = `${detail.id}:${links.map((l) => l.token).join(",")}`;
+
+  useEffect(() => {
+    if (!detail.evidenceChanged || directById !== undefined || links.length === 0) return;
+    const ac = new AbortController();
+    const candidates = [
+      ...(titleCandidate ? [titleCandidate] : []),
+      ...links.filter((l) => l.token !== titleCandidate?.token && Boolean(l.demoExpiresAt) === demo),
+    ];
+    (async () => {
+      for (const candidate of candidates) {
+        try {
+          const view = await getViewSummary(candidate.token, ac.signal);
+          if (ac.signal.aborted) return;
+          if (view.decisions.some((dec) => dec.precedentId === detail.id)) {
+            setVerifiedMatch({ key: verifyKey, link: candidate });
+            return;
+          }
+        } catch {
+          if (ac.signal.aborted) return;
+        }
+      }
+      if (!ac.signal.aborted) setVerifiedMatch({ key: verifyKey, link: null });
+    })();
+    return () => ac.abort();
+  }, [detail.evidenceChanged, detail.id, directById, links, demo, titleCandidate, verifyKey]);
+
+  const matchedLink: SavedLink | null =
+    directById !== undefined
+      ? directById
+      : verifiedMatch?.key === verifyKey
+        ? verifiedMatch.link
+        : titleCandidate;
   const [busy, setBusy] = useState<"md" | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -216,7 +265,26 @@ function Detail({ detail, token, demo, back, stampBadge }: { detail: PrecedentDe
       <DocColumn>
         <DocColumn as="article" className={styles.doc}>
           {detail.evidenceChanged ? (
-            <Alert tone="warn" title="승인 뒤 근거가 바뀌었습니다">이 기록은 승인 시점의 내용입니다. 변경된 입장을 반영하려면 새 결정으로 이 결정 노트를 대체해 주세요.</Alert>
+            <Alert
+              tone="warn"
+              title="승인 뒤 근거가 바뀌었습니다"
+              action={matchedLink || isAdmin ? (
+                <span className={styles.exports}>
+                  {matchedLink ? (
+                    <Link href={meetingPath(matchedLink.token, "decisions")} className={`${styles.link} ${styles.strong}`}>
+                      해당 회의 결정 탭으로 이동 ›
+                    </Link>
+                  ) : null}
+                  {isAdmin ? (
+                    <Link href="/new" className={styles.link}>
+                      /new에서 후속 회의 만들기 ›
+                    </Link>
+                  ) : null}
+                </span>
+              ) : undefined}
+            >
+              이 기록은 승인 시점의 내용입니다. 변경된 입장을 반영하려면 새 결정으로 이 결정 노트를 대체해 주세요.
+            </Alert>
           ) : null}
           {/* 결정 위계(결정 탭과 같음): 승인 표시(대체됐으면 "대체됨 → 코드") → 결정 문장(80자 이하 28/700, 넘으면 20/700, 8줄에서 접음.
               화면 제목인 질문은 20) → 이유 → 결정 경로 → 근거 연결 */}

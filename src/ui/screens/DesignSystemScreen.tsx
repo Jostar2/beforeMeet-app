@@ -33,20 +33,23 @@ import { roleInitial, roleTone } from "../role";
 import styles from "./DesignSystemScreen.module.css";
 
 const COLORS = [
-  { name: "Paper", token: "--bg", role: "페이지 바탕" },
-  { name: "Surface", token: "--surface", role: "작업 영역" },
-  { name: "Soft", token: "--surface-soft", role: "보조 영역" },
-  { name: "Coral", token: "--brand-coral", role: "브랜드" },
-  { name: "Action", token: "--accent", role: "주요 행동" },
-  { name: "Ink", token: "--ink", role: "제목과 본문" },
+  { name: "Canvas", hex: "#FFFFFF", token: "--bg", role: "순백 캔버스" },
+  { name: "Band", hex: "#F5F5F7", token: "--band", role: "교차 밴드 · 보조 면" },
+  { name: "Card", hex: "#FFFFFF", token: "--card-elevated", role: "부상 카드 · 시트" },
+  { name: "Apple Blue", hex: "#0071E3", token: "--cta", role: "주요 행동 (CTA)" },
+  { name: "Brand Coral", hex: "#E75746", token: "--brand-coral", role: "브랜드 · 갈림 표식" },
+  { name: "Ink", hex: "#1D1D1F", token: "--ink", role: "제목과 본문" },
 ] as const;
 const TYPE = [
-  { size: 36, name: "Display", sample: "생각은 각자. 결정은 함께." },
-  { size: 28, name: "Page title", sample: "대화 전, 생각을 나란히." },
-  { size: 22, name: "Section", sample: "좋은 결정을 위한 시작" },
-  { size: 16, name: "Body", sample: "화면에서 가장 먼저 해야 할 일을 분명하게 안내합니다." },
-  { size: 13, name: "Meta", sample: "도움말과 상태는 필요한 순간에, 읽을 수 있는 크기로." },
-  { size: 12, name: "Chip", sample: "제출함 · 공개됨" },
+  { size: 64, name: "Hero", sample: "회의 전, 입장 맞춤", weight: 700 },
+  { size: 56, name: "Display", sample: "생각은 각자. 결정은 함께.", weight: 700 },
+  { size: 32, name: "Page title", sample: "대화 전, 생각을 나란히.", weight: 700 },
+  { size: 28, name: "Headline", sample: "좋은 결정을 위한 시작", weight: 700 },
+  { size: 21, name: "Section", sample: "안건별로 갈린 지점을 확인합니다", weight: 700 },
+  { size: 17, name: "Body", sample: "화면에서 가장 먼저 해야 할 일을 분명하게 안내합니다.", weight: 400 },
+  { size: 14, name: "Sub", sample: "보조 설명과 탭·작은 버튼에 쓰는 크기입니다.", weight: 400 },
+  { size: 13, name: "Meta", sample: "도움말과 상태는 필요한 순간에, 읽을 수 있는 크기로.", weight: 400 },
+  { size: 12, name: "Chip", sample: "제출함 · 공개됨 · 갈림", weight: 600 },
 ] as const;
 /** 역할 카드 예시(합성). 참석자 순서대로 톤 1..6, 7명째부터 되풀이. 내용은 예시 문장이며 실제 회의가 아니다. */
 const ROLE_PEOPLE = [
@@ -101,21 +104,21 @@ export function DesignSystemScreen() {
       <a href="#roles"><span>05</span>역할 카드</a>
     </nav>
 
-    <Section id="foundation" title="기본 규칙" description="따뜻한 종이 바탕, 선명한 코랄, 읽기 편한 잉크 색.">
+    <Section id="foundation" title="기본 규칙" description="순백(#FFFFFF)과 #F5F5F7 교차 캔버스, Apple Blue(#0071E3) 주 행동, Warm Brand Coral(#E75746) 브랜드·갈림 표식.">
       <div className={styles.swatches}>{COLORS.map(color => <div key={color.token} className={styles.swatch}>
         <div className={styles.swatchColor} style={{ background: `var(${color.token})` }} />
-        <div className={styles.swatchText}><strong>{color.name}</strong><span>{color.role}</span><code>{color.token}</code></div>
+        <div className={styles.swatchText}><strong>{color.name}</strong><span>{color.role}</span><code>{color.hex} · {color.token}</code></div>
       </div>)}</div>
       <Card className={styles.typeSheet}>
         <div className={styles.specimenHead}><h3>시스템 글꼴 · Pretendard</h3><span>Regular 400 · Semibold 600 · Bold 700(제목·핵심 수치)</span></div>
         <div className={styles.typeRows}>{TYPE.map(type => <div className={styles.typeRow} key={type.size}>
-          <div className={styles.typeMeta}><strong>{type.size}</strong><span>{type.name}</span></div>
-          <p style={{ "--sample-size": `${type.size}px` } as CSSProperties} className={type.size >= 20 ? styles.typeHeading : styles.typeBody}>{type.sample}</p>
+          <div className={styles.typeMeta}><strong>{type.size}px</strong><span>{type.name}</span></div>
+          <p style={{ "--sample-size": `${type.size}px`, "--sample-weight": type.weight } as CSSProperties} className={type.size >= 21 ? (type.size >= 56 ? styles.typeDisplay : styles.typeHeading) : styles.typeBody}>{type.sample}</p>
         </div>)}</div>
       </Card>
       <div className={styles.geometry}>
-        <p><strong>12px</strong><span>입력과 버튼</span></p><p><strong>16px</strong><span>선택 목록과 레이어</span></p><p><strong>20px</strong><span>독립된 패널</span></p>
-        <p><strong>48px</strong><span>기본 조작 높이</span></p>
+        <p><strong>12px</strong><span>입력과 선택 칸</span></p><p><strong>24px</strong><span>순백 부상 카드</span></p><p><strong>980px</strong><span>알약 버튼</span></p>
+        <p><strong>44px</strong><span>기본 조작 높이</span></p>
       </div>
     </Section>
 
@@ -147,7 +150,7 @@ export function DesignSystemScreen() {
         </Card>
       </div>
       <div className={styles.statusStrip}>
-        <div><h3>항목 상태 예시</h3><div className={styles.inline}><Label>대기</Label><Label tone="accent">검토 필요</Label><Label tone="success" icon={<Check size={12} aria-hidden="true" />}>확인됨</Label><Label tone="attention">주의</Label><Label tone="danger">오류</Label></div></div>
+        <div><h3>항목 상태 예시</h3><div className={styles.inline}><Label>대기</Label><Label tone="accent">검토 필요</Label><Label tone="coral">갈림</Label><Label tone="success" icon={<Check size={12} aria-hidden="true" />}>확인됨</Label><Label tone="attention">주의</Label><Label tone="danger">오류</Label></div></div>
         <div><h3>화면 상태와 수량 예시</h3><div className={styles.inline}><StateLabel tone="accent">준비 중</StateLabel><span className={styles.countExample}>할 일<Counter count={3} label="수량 예시 3개" /></span></div></div>
       </div>
     </Section>
@@ -171,7 +174,7 @@ export function DesignSystemScreen() {
         </div>
         <Card className={styles.specimen}>
           <h3>문서 속성 예시</h3>
-          <PropertyPanel label="디자인 시스템 속성 예시"><PropertyField name="화면">컴포넌트 미리보기</PropertyField><PropertyField name="서체">시스템 글꼴 · Pretendard</PropertyField><PropertyField name="기본 조작 높이">48px</PropertyField></PropertyPanel>
+          <PropertyPanel label="디자인 시스템 속성 예시"><PropertyField name="화면">컴포넌트 미리보기</PropertyField><PropertyField name="서체">시스템 글꼴 · Pretendard</PropertyField><PropertyField name="기본 조작 높이">44px</PropertyField></PropertyPanel>
           <Collapsible title="접기와 펼치기 예시" summary="보조 정보">
             <p className={styles.bodyText}>지금 필요하지 않은 내용은 접고, 필요할 때 같은 자리에서 확인합니다.</p>
             <Meta items={["메타 정보 예시", "출처와 상태"]} />

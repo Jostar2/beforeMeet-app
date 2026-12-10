@@ -1,16 +1,22 @@
 /* Disclosure rows share one control geometry without enclosing the document. */
-.wrap { min-width: 0; border-bottom: 1px solid var(--hairline); border-radius: var(--r-panel, 18px); }
+.wrap { min-width: 0; border-bottom: 1px solid var(--hairline); }
 .bar { display: flex; align-items: center; gap: var(--gap-tight, 8px); min-width: 0; min-height: 48px; }
 .heading { flex: 1 1 auto; min-width: 0; margin: 0; font-size: inherit; line-height: inherit; }
 .toggle {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; width: 100%; min-width: 0; min-height: 48px; padding: 14px 18px;
-  border: 0; border-radius: var(--r-panel, 18px); background: transparent; color: var(--ink); text-align: left; font-size: var(--text-body); line-height: var(--lh-body);
-  transition: background var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+  position: relative; isolation: isolate;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; width: 100%; min-width: 0; min-height: 48px; padding: 14px 0;
+  border: 0; border-radius: 12px; background: transparent; color: var(--ink); text-align: left; font-size: var(--text-body); line-height: var(--lh-body);
+  transition: color var(--duration-hover) var(--ease-out);
 }
-.toggle:hover { background: var(--surface-hover); }
+.toggle::before {
+  content: ""; position: absolute; inset: 2px -8px; z-index: -1; border-radius: 12px; background: transparent; pointer-events: none;
+  transition: background var(--duration-hover) var(--ease-out);
+}
+.toggle:hover { border-radius: 12px; }
+.toggle:hover::before { background: var(--surface-hover); }
 /* 호버·펼친 화살표는 ink(코랄은 주 버튼·갈림·글자 링크·선택 탭에만, ui-rules 13절). 호버는 면으로도 보인다 */
 .toggle:hover .title, .toggle:focus-visible .title { color: var(--ink); }
-.toggle:focus-visible { outline-offset: -2px; }
+.toggle:focus-visible { outline-offset: 2px; }
 .chevron { align-self: center; flex: 0 0 auto; color: var(--muted); transition: transform var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out); }
 /* 자기 단계의 화살표만(접힘 안에 접힘이 있으면 안쪽 접힌 칸의 화살표까지 돌아가 펼친 모양으로 보였다. #50 검토 중간 2) */
 .open > .bar .chevron { transform: rotate(90deg); color: var(--ink); }
@@ -18,5 +24,5 @@
 /* 제목 수준 2(탭 안의 섹션 제목 자리)는 다른 섹션 제목과 같은 700. 요약은 제목(h2·h3 기본 굵기)을 물려받지 않고 400 */
 h2.heading .title { font-weight: var(--weight-bold); }
 .summary { min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); overflow-wrap: anywhere; }
-.actions { display: inline-flex; align-items: center; gap: var(--gap-tight, 8px); flex: 0 0 auto; padding-right: 12px; }
-.panel { display: grid; gap: var(--gap-group, 16px); min-width: 0; padding: 4px 18px 18px; }
+.actions { display: inline-flex; align-items: center; gap: var(--gap-tight, 8px); flex: 0 0 auto; }
+.panel { display: grid; gap: var(--gap-group, 16px); min-width: 0; padding: 4px 0 18px; }

@@ -2,6 +2,11 @@
 
 코드의 정본은 `src/domain/types.ts`다. 이 문서와 코드가 다르면 둘 다 고친다.
 
+## 용어 정본: 사용자 노출 `결정 노트` ↔ 내부 `Precedent` (2026-12-10)
+- 사용자에게 보이는 이름은 **`결정 노트`**다(옛 "판례"·"판례집"). 이 문서의 "판례"는 내부 엔티티 `Precedent`를 가리키며 화면에서는 "결정 노트"로 보인다.
+- 내부 식별자는 유지한다: 엔티티 `Precedent`, 필드 `precedentLinks`·`supersededBy`, 명령 `link-precedent`, id 접두사 `prc_`, 코드 `BM-0001`, 경로 `/casebook`, 설정 키 `precedent.seqFloor`, 브리프 섹션 `precedents`. 이름을 바꾸는 마이그레이션은 하지 않는다(저장 데이터·백업·링크 호환).
+- 화면 문구는 `src/ui/labels.ts` 한 곳에서 정한다. 서버 오류 문장처럼 사용자에게 가는 문장에 "판례"를 새로 쓰지 않고 "결정 노트"를 쓴다.
+
 ## 저장
 - 서버 로컬 SQLite(`node:sqlite`, 파일 `.data/beforemeet.sqlite`, gitignore). 테스트는 `:memory:`.
 - 모든 쓰기는 `dispatch(actor, command)` 한 곳으로 들어온다. 한 명령 = 한 트랜잭션 = 1개 이상의 이벤트.
@@ -27,7 +32,7 @@
 | Brief | meetingId, version, content(BriefContent JSON), organizerNote?, publishedBy, publishedAt | 참석자 |
 | Decision | meetingId, agendaId, divergenceIds[], ownerId, statement, rationale, dissent?, consequences?, confirmation?, reviewAt?, appliesWhen?, origin: `ai-draft`/`ai-edited`/`manual`, revision, status: `draft`/`approved`/`rejected`/`postponed`, approvedRevision?, approvedAt? | 참석자 |
 | ActionItem | decisionId, assigneeId, text, status: `proposed`/`accepted`/`reflected`, link? | 참석자 |
-| Precedent | code(`BM-0001`, 재사용 안 함), decisionId, meetingId, snapshot(JSON), status: `active`/`superseded`, supersededBy? | 판례집 접근자("판례집 열람 범위") |
+| Precedent (화면 이름 `결정 노트`) | code(`BM-0001`, 재사용 안 함), decisionId, meetingId, snapshot(JSON), status: `active`/`superseded`, supersededBy? | 판례집 접근자("판례집 열람 범위") |
 | AiRun | stage: `extract`/`cases`/`compare`/`decision-draft`, model, effort, status: `queued`/`running`/`succeeded`/`failed`, error?, actorId, privateTo?(participantId), inputHash, request(실행기 내부용, 뷰에 안 나감), staleInput, created, dropped, usage?, startedAt, finishedAt? | privateTo가 있으면 그 사람만 |
 | Event | actorId, type, targetType, targetId, revision?, payload, privateTo?, at | privateTo가 있으면 그 사람만 |
 
@@ -36,7 +41,7 @@
 ## 상태 전이와 권한
 - **회의 만들기:** 관리자만(architecture.md "관리자"). 그래서 링크를 가진 사람은 관리자가 만든 회의의 참석자, 곧 팀이다. 예외: 혼자 체험 회의는 누구나 만든다(아래 "혼자 체험 회의").
 - **링크:** 링크는 발급 응답(회의 생성, `add-participant`, `rotate-link`, `rotate-own-link`)에서 한 번만 나가고 뷰에는 없다. 여는 사람은 남의 링크를 재발급할 수 있다(`rotate-link`, 공유 이벤트 `participant.link-rotated`로 당사자가 안다). 참석자는 누구나 자기 링크를 새로 받을 수 있다(`rotate-own-link`, 제출 전에도 됨, 공유 이벤트 `participant.link-claimed`). 이벤트에는 링크 값을 넣지 않는다.
-- **판례집 열람 범위:** 참석자 토큰으로는 **본인이 속한 회의에서 생성된 판례(본인 입장 제출 완료 후)** 또는 **해당 회의에 `precedentLinks`로 연결된 판례만** 볼 수 있다(목록·상세·Markdown·대체 관계 코드 모두 동일). 제출 전 열람 금지와 회의 간 격리를 동시에 보장하며, 관리자 권한은 서버 전체 판례를 열람한다.
+- **판례집(화면: 결정 노트 목록) 열람 범위:** 참석자 토큰으로는 **본인이 속한 회의에서 생성된 판례(본인 입장 제출 완료 후)** 또는 **해당 회의에 `precedentLinks`로 연결된 판례만** 볼 수 있다(목록·상세·Markdown·대체 관계 코드 모두 동일). 제출 전 열람 금지와 회의 간 격리를 동시에 보장하며, 관리자 권한은 서버 전체 판례를 열람한다.
 - **입장 후보:** AI가 `pending`으로 만든다. 소유자만 `included`(카드 생성, 수정하면 origin `ai-edited`)/`excluded`/`deferred`로 바꾼다. 제외한 후보와 같은 문장은 다시 만들지 않는다(같은 정규화 텍스트면 저장 생략).
 - **제출과 원문 파기:** 소유자만. 조건: `pending` 후보 0개, 목적 이해 카드 1개 이상, 진행 중인 `extract` 실행 없음(직접 답변 경로는 모든 안건 답변 제출). 제출하면 그 사람의 draft 카드가 모두 `shared`가 되고, 서버에 저장된 작업물(`artifacts.content = ""`, `purgedAt`)·붙여넣기(`pastes.content = null`, `purgedAt`) 원문은 즉시 비운 뒤 `VACUUM` + WAL 체크포인트로 디스크에서도 파기한다. **참석자 제외(`remove-participant`) 시에도 해당 참석자의 비공개 작업물·붙여넣기 원문 및 입장 후보(`StanceCandidate`) 인용을 즉시 파기**한다. 제출(`submissions.submittedAt`) 뒤에는 원문을 새로 두지 않는다: `add-artifact`·`add-artifacts`·`add-paste`는 `invalid`다. 모든 안건 제출로 열람이 열린 뒤 새로 생긴 안건도 붙여넣기는 안 되고 직접 답변만 한다. 스키마 9 → 10 마이그레이션은 이 규칙 전에 제출을 마친 참석자에게 남은 붙여넣기 원문을 비우고 그때 시각을 `purgedAt`으로 남긴다(이미 지운 행은 그대로).
 - **제출 전 열람 금지:** 제출하지 않은 참석자에게는 남의 입장에서 나온 것을 내려주지 않는다(여는 사람 포함): 남의 shared 카드, 바꿔 말하기(내가 쓴 것 제외), 사례와 답, 분류 항목, 브리프(게시본·초안), 결정, 후속 작업, 연결 판례, 공유 AI 실행, 회의 구성 외의 공유 이벤트. 보이는 것은 회의 정보, 안건, 참석자와 제출 여부, 내 것, 내가 건 이의다. 타임라인의 남의 제출 이벤트(`stance.submitted`)는 누가 제출했는지만 보이고 payload(제출한 카드 수)는 비운다. 남의 입장에서 나온 개수(안건별 shared 카드·열린 사례·공개 사례·수락 항목 수, 참석자별 카드·답 수)도 0으로 내려준다. 카드 라벨 번호(#n)는 행위자가 볼 수 있는 카드 안에서 매긴다. 같은 이유로 그것을 다루는 명령(사례, 답, 비교, 분류, 브리프, 판례 연결, 이의, 결정, 후속 작업, 바꿔 말하기)도 제출 전에는 `forbidden`이다(dispatch). 여는 사람도 먼저 제출한다.
@@ -45,7 +50,7 @@
 - **사례:** AI 또는 여는 사람이 `draft` 생성. 여는 사람만 수정·`open`. 답은 `open`일 때 본인만 제출·수정. 공개: 답 대상자(제출자 중 여는 사람이 지정, 기본 전원)가 모두 내면 자동으로 `revealed`, 또는 여는 사람이 강제 공개(미제출자 `missingAtReveal`에 기록, 이벤트 남김). 참석자를 빼서 남은 답 대상자가 모두 낸 상태가 되면 같은 트랜잭션에서 자동 공개(`missingAtReveal` 빈 배열, 이벤트 payload `{reason: "participant-removed"}`). 공개 뒤 답 수정 불가.
 - **분류함:** AI 비교가 `candidate`를 만든다. 여는 사람만 `accepted`(분류·경로 확정)/`declined`(사유 필수)/`merged`/`snoozed`, 그리고 되돌리기(`reopen` → candidate). 수락한 항목은 `edit`로 분류·경로·요지·전달 내용을 고칠 수 있다(상태 유지, 그 항목을 연결한 draft Decision은 `evidenceChanged=true`). 병합은 같은 안건 안에서만 되고, 원본이 evidenceChanged면 대상을 연결한 draft Decision도 `evidenceChanged=true`. 병합된 원본에 걸린 열린 이의는 대상을 연결한 결정의 승인을 막는다. 여는 사람은 수동 Divergence도 만들 수 있다(origin `manual`, 바로 `accepted`). 사례에 `accepted` Divergence가 연결되면 사례 outcome은 `diverged`. 여는 사람은 `revealed`이고 열린 Divergence(그 사례를 caseIds에 가진 `candidate`·`snoozed`·`accepted`)가 없는 사례를 `aligned`로 표시할 수 있다.
 - **브리프:** 초안은 DB 상태에서 매번 결정적으로 계산(`compileBrief`). 게시는 여는 사람만, 스냅샷 version+1. `candidate` Divergence는 브리프에 들어가지 않는다.
-- **이의:** 참석자 누구나. `resolved`는 건 사람만. `dismissed`는 대상 Decision의 결정권자(브리프 항목·Divergence면 여는 사람)만, 사유 필수.
+- **이의:** 참석자 누구나. `resolved`는 건 사람만. `dismissed`는 대상 Decision의 결정권자(브리프 항목·Divergence면 여는 사람)만, 사유 필수. 작업공간 우측 인스펙터(ui-rules 17.3)에서 거는 이의도 같은 `Concern` 명령이며, 대상(`targetType`·`targetId`)은 인스펙터 맨 위 대상 표시와 같아야 한다. 인스펙터가 따로 만드는 도메인 상태는 없다.
 - **결정:** 해당 안건 결정권자만 작성·승인. **한 안건에 결정을 여러 건 둘 수 있다.** 같은 갈린 지점·정렬 항목은 작성 중(`draft`)이거나 승인된 결정 하나에만 연결된다(연결이 빈 결정은 그 안건 전체로 본다. 반려·미룸은 연결을 풀고, 승인된 결정의 판례를 `supersedes`로 대체하는 새 결정은 같은 항목을 다시 연결할 수 있다). **내용 결정 항목** = 수락된 Divergence 중 route `decide`이고 category가 `goal`·`owner`가 아닌 것, 수락된 `decide` Alignment 중 같은 조건인 것(`src/domain/decision-basis.ts`). `inform`·`clarify-goal`·`owner`·`goal` 항목은 결정 입력이 아니다. AI 초안(origin `ai-draft`)은 `draft-decision {agendaId, divergenceIds?}`로 결정권자가 요청한다. `divergenceIds`가 없으면 아직 어떤 결정에도 연결되지 않은 내용 결정 항목 전부, 있으면 그 가운데 연결되지 않은 것만 받는다. 내용 결정 항목이 없거나 모두 연결돼 있으면 거부하고(결정권자 불명 항목만 있으면 "누가 정할지부터" 안내), 입력은 그 항목과 인용 카드·답뿐이다. 같은 안건의 AI 초안은 한 번에 하나만 돈다. 승인 조건: 결정권자 지정됨, `open` Concern 0개(대상: 이 결정, 연결한 Divergence, 브리프 항목 `decide:<agendaId>`·`decide-aln:<agendaId>` 및 해당 안건의 `inform:<id>`·`inform-aln:<id>`·`owner-div:<id>`), statement·rationale 비어 있지 않음, evidenceChanged false. 승인하면 `approvedRevision` 고정, Precedent 생성(수락된 `decide` Alignment도 스냅샷에 포함). 결정마다 따로 승인하고 판례도 결정마다 하나다. 다른 결정(같은 안건 포함)에 건 이의와 이 결정에 연결되지 않은 항목의 이의는 승인을 막지 않지만, 안건 단위 브리프 항목(`decide:<agendaId>`)의 이의는 그 안건의 모든 결정을 막는다. 승인 뒤 수정 금지.
 - **대체:** 새 결정이 승인될 때 `supersedes: precedentId`를 주면 같은 트랜잭션에서 옛 판례 `superseded`, 양쪽 링크.
 - **후속 작업:** 결정권자가 제안, 담당자만 `accepted`, 담당자만 `reflected`(link 필수).
@@ -73,6 +78,11 @@
 5. Precedent는 생성 뒤 snapshot이 바뀌지 않는다. code는 재사용하지 않는다(체험 회의 판례는 정리 때 회의와 함께 지워지지만 그 code도 다시 쓰지 않는다).
 6. 같은 DB 상태에서 `compileBrief`는 같은 결과를 낸다.
 
+
+## 샘플 키트·화면 가이드의 도메인 영향 (2026-12-10)
+- 원클릭 샘플 ZIP(`샘플 예시`)은 일반 자료와 같은 `Artifact`(`ai-chat`·`doc` 등)·`meeting-draft` 경로를 쓴다. 새 엔티티·명령·마이그레이션이 없고 `SCHEMA_VERSION`은 그대로다. AI 결과는 `pending`/`candidate`/`draft`로만 만들어지는 불변 조건 3이 샘플에도 같다. 샘플 원문도 제출 시 파기된다.
+- `화면 가이드`(`?guide=1`)는 화면 상태일 뿐이라 서버 상태·이벤트를 만들지 않는다.
+- `샘플 예시`(입력 자료)는 체험 회의의 `합성 예시`(합성 참석자·재생 결과, 아래 절)와 다른 개념이며, 샘플 자료로 만든 회의는 체험 표식(`demo.meeting:<meetingId>`)을 갖지 않는다.
 
 ## 혼자 체험 회의 (2026-12-06)
 - **표식:** 스키마를 바꾸지 않고 `settings` 테이블에 회의마다 한 줄(key `demo.meeting:<meetingId>`, value: 시나리오 id, 방문자·합성 참석자·안건 id, 만든 시각, 정리 예정 시각)을 둔다. 이 줄이 있는 회의만 체험 회의다. 토큰은 넣지 않는다.

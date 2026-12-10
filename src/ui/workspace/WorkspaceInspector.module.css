@@ -40,6 +40,82 @@
   display: none;
 }
 
+/* 접어도 언마운트하지 않고 숨긴다(쓰던 의견 초안 보존). display:flex보다 앞서야 한다. */
+.dock[hidden] {
+  display: none;
+}
+
+/* 1259px 이하: 본문 끝의 "안건 맥락 · 의견 남기기" 줄로 아래 시트를 연다. 1260px 이상에서는 숨겨 첫 화면 버튼 수에 들지 않는다. */
+.mobileToggleRow {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.mobileToggle {
+  --muted: #59595e;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+}
+
+.mobileToggle:hover {
+  background: rgb(15 23 42 / 5%);
+  color: var(--ink);
+}
+
+@media (min-width: 1260px) {
+  .mobileToggleRow {
+    display: none;
+  }
+}
+
+@media (max-width: 1259.98px) {
+  /* Workspace.module.css의 `.appFrame > :nth-child(3) { display: none }`보다 구체적이어야 한다(요소+클래스 2개). */
+  aside.inspector.inspectorMobileOpen {
+    display: block;
+    position: fixed;
+    z-index: 60;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    max-height: min(72dvh, 640px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px;
+    background: #f6f7fa;
+    border-radius: 20px;
+    box-shadow: 0 12px 40px rgb(15 23 42 / 18%);
+  }
+
+  .inspectorMobileOpen .dock {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (min-width: 720px) and (max-width: 1259.98px) {
+  aside.inspector.inspectorMobileOpen {
+    left: auto;
+    right: 16px;
+    bottom: 16px;
+    width: 360px;
+  }
+}
+
 .dockCollapsed {
   --muted: #59595e;
   position: sticky;
@@ -310,6 +386,40 @@
   font-weight: 600;
 }
 
+/* 대상 줄(무엇에 남는지)과 효과 안내(남기면 생기는 일). 입력칸 위에 늘 보인다. */
+.composeMeta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.composeTarget,
+.composeEffect,
+.composeEffectWarn {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.composeTarget {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.composeEffect {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.composeEffectWarn {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+/* 높이는 글에 맞춰 스크립트가 정한다(100~260px). 손잡이로 늘이지 않는다. */
 .composeTextarea {
   width: 100%;
   min-width: 0;
@@ -324,9 +434,8 @@
   font-size: var(--text-sub, 14px);
   line-height: 20px;
   font-weight: 400;
-  resize: vertical;
+  resize: none;
   overflow-y: auto;
-  transition: border-color var(--duration-hover) var(--ease-out), box-shadow var(--duration-hover) var(--ease-out);
 }
 
 .composeTextarea::placeholder {
@@ -334,18 +443,37 @@
   opacity: 1;
 }
 
-.composeTextarea:focus {
-  outline: none;
-  border-color: var(--cta);
-  box-shadow: 0 0 0 3px rgb(0 113 227 / 14%);
+/* 포커스는 전역 입력칸 규칙(--focus-field)과 같게 */
+.composeTextarea:focus-visible {
+  outline: var(--focus-field);
+  outline-offset: 2px;
+}
+
+.composeTextarea[readonly] {
+  color: var(--muted);
 }
 
 .composeFoot {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
+}
+
+.composeJump {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cta-text);
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .composeHint,
@@ -373,6 +501,19 @@
 .composeHintErr {
   color: var(--danger-text);
   font-weight: 600;
+}
+
+/* 결과·오류·확인 문장은 잘리지 않게 줄을 바꾼다(서버 오류 문장이 길 수 있다). */
+.composeHintOk,
+.composeHintErr {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.composeSubmit {
+  align-self: center;
 }
 
 .composeSubmit {

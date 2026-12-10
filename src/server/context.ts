@@ -6,12 +6,26 @@ import type { Command, CommandType, CommandOf } from "@/domain/commands";
 import type { Id } from "@/domain/types";
 import { insert, nextSeq } from "./repo";
 
+/**
+ * 진행 중인 AI 호출을 끊는 까닭. AbortSignal.reason으로 실행기에 전해진다.
+ * cancel: 사람이 cancel-run으로 취소(행은 처리기가 이미 닫았다). shutdown: 서버 종료(실행기가 재시작 문장으로 닫는다).
+ */
+export type AiAbortReason = "cancel" | "shutdown";
+
 /** AI 작업 실행기. 구현은 src/ai/jobs.ts. 처리기는 createRun을 트랜잭션 안에서, start를 커밋 뒤에 부른다. */
 export interface AiRunner {
   /** 커밋 뒤 비동기로 실행을 시작한다. 실패는 aiRuns 행에 기록하고 throw하지 않는다. */
   start(runId: Id): void;
   /** 테스트용: 시작된 모든 실행이 끝날 때까지 기다린다. */
   drain(): Promise<void>;
+  /**
+   * 이 프로세스에서 진행 중인 그 실행의 AI 호출을 끊는다(AbortController). 끊을 호출이 있었으면 true.
+   * 행 기록(실패·취소 문장, ai.failed)은 cancel-run 처리기가 트랜잭션 안에서 하고, 이것은 커밋 뒤에 부른다.
+   * 선택: 테스트 대역(NO_AI 등)은 없어도 된다.
+   */
+  cancel?(runId: Id): boolean;
+  /** 진행 중인 모든 AI 호출을 끊는다(서버 종료 때 자식 프로세스를 남기지 않으려고). 끊은 수를 돌려준다. */
+  abortAll?(reason: AiAbortReason): number;
 }
 
 export interface Ctx {

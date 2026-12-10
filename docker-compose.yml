@@ -4,8 +4,10 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: beforemeet
+    # 루프백에만 연다. 0.0.0.0으로 열면 BM_LAN=1 앱 포트가 TLS 없이 외부에 직접 노출된다(architecture.md "앱 포트(3010)가 외부에 닫혀 있는지").
+    # 외부 공개는 앞단 TLS 프록시(deploy/vm/docker-compose.vm.yml + Caddyfile)를 쓴다.
     ports:
-      - "3010:3010"
+      - "127.0.0.1:3010:3010"
     environment:
       NODE_ENV: production
       BM_DATA_DIR: /app/.data

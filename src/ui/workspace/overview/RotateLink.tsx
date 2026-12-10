@@ -22,7 +22,7 @@ export function RotateLinkDialog({ target, meetingId, send, onClose, onRotated }
       open={target !== null}
       tone="danger"
       title="링크 재발급"
-      description={<>{target?.name} 님의 지금 링크는 바로 열리지 않게 됩니다. 새 링크를 다시 보내야 합니다. 입장과 답은 그대로 남습니다.</>}
+      description={<>{target?.name} 님의 지금 링크는 바로 열리지 않게 됩니다. 새 링크를 다시 보내야 합니다. 제출하지 않은 작업물·후보·초안은 지워지고, 공유한 입장과 제출한 답은 남습니다.</>}
       confirmLabel="재발급"
       loading={rotate.pending}
       onCancel={() => { rotate.clear(); onClose(); }}

@@ -16,6 +16,7 @@ import { Meta } from "../../kit/Meta";
 import { TextArea } from "../../kit/Field";
 import { RunStatus } from "../../kit/RunStatus";
 import { clearParticipantDrafts, dismissRun, readDraft, useRunDismissed, writeDraft } from "../../store";
+import { SAMPLE_AI_CHAT_STANCE, copySampleText } from "../../samples/sample-kits";
 import type { TabProps } from "../types";
 import styles from "./Stance.module.css";
 
@@ -365,6 +366,17 @@ function PasteSection({ pastes, compressRun, pendingKind, cardBusy, canCompress,
   }
   const [label, setLabel] = useState("");
   const [content, setContent] = useState("");
+  const [sampleCopied, setSampleCopied] = useState<boolean | null>(null);
+
+  // 처음 써 보는 사람을 위한 샘플(합성 예시). 접힌 안에만 두어 첫 화면을 늘리지 않는다.
+  function fillSample() {
+    setLabel("샘플 AI 대화(예시)");
+    setContent(SAMPLE_AI_CHAT_STANCE.slice(0, 20000));
+    setSampleCopied(null);
+  }
+  async function copySample() {
+    setSampleCopied(await copySampleText(SAMPLE_AI_CHAT_STANCE));
+  }
 
   const alive = pastes.filter((p) => !p.purged);
   const summary = compressBusy ? "AI 2줄 압축 중" : alive.length > 0 ? `자료 ${alive.length}개 · AI 압축` : "자료 붙여넣기 (선택)";
@@ -398,6 +410,13 @@ function PasteSection({ pastes, compressRun, pendingKind, cardBusy, canCompress,
             ))}
           </ul>
         )}
+
+        <div className={styles.actionsRow} role="group" aria-label="샘플로 바로 시험하기">
+          <span className={styles.help}>샘플로 바로 시험하기</span>
+          <Button size="sm" variant="ghost" disabled={cardBusy} onClick={fillSample}>AI 대화 예시 채우기</Button>
+          <Button size="sm" variant="ghost" onClick={() => void copySample()}>{sampleCopied === true ? "복사됨" : "AI 대화 복사"}</Button>
+        </div>
+        {sampleCopied === false ? <Alert tone="warn" announce={false} onDismiss={() => setSampleCopied(null)}>클립보드에 복사하지 못했습니다. 「AI 대화 예시 채우기」를 눌러 칸에서 직접 복사하세요.</Alert> : null}
 
         <TextArea
           label="이름"

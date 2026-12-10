@@ -172,15 +172,20 @@
 }
 .rationale { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 
-/* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 내 카드(#ffffff) 안에서 화면 아래에 붙는다 */
+/* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 내 카드(#ffffff) 안에서 화면 아래에 붙는다(그림자 본문 번짐 차단 + 입력 포커스 시 sticky 완화) */
 @media (max-width: 540px) {
   .actions:has(> button[class*="__primary"]) {
     position: sticky; bottom: 0; z-index: 6; row-gap: var(--space-1);
     padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
-    background: var(--surface); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--surface) 1px) fill 0 / 0 / 0 var(--space-4);
+    background: var(--surface); box-shadow: none;
+    border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--surface) 1px) fill 0 / 0 / 0 var(--space-4);
   }
-  .actions:has(> button[class*="__primary"]) > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); }
+  .actions:has(> button[class*="__primary"]) > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); box-shadow: none; }
   .actions:has(> button[class*="__primary"]) > .muted { flex: 1 1 100%; font-size: var(--text-meta); line-height: var(--lh-meta); }
+  .form:has(textarea:focus, input:focus) .actions:has(> button[class*="__primary"]) {
+    position: static;
+    border-image: none;
+  }
 }
 
 /* 좁은 화면·손가락 기기의 누름 44(검토 B11) */

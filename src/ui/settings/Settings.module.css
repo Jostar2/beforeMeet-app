@@ -1,26 +1,43 @@
-.body { display: grid; gap: 28px; width: 100%; max-width: 960px; min-width: 0; }
+.body { display: grid; gap: 28px; width: 100%; max-width: 1240px; margin: 0 auto; min-width: 0; }
 .lead { color: var(--muted); font-size: var(--text-body); line-height: 1.65; max-width: 48rem; }
 .muted { color: var(--muted); font-size: var(--text-meta); line-height: 1.6; }
-.overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 24px 0; border-bottom: 1px solid var(--line); gap: 24px; }
+.overview {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px;
+  padding: 22px 28px; border: 0; border-radius: var(--r-card, 24px);
+  background: var(--card-elevated, #ffffff); box-shadow: var(--shadow-card);
+}
 .overview > div { display: grid; gap: 6px; min-width: 0; }
-.overview > div + div { padding-left: 24px; }
+.overview > div + div { padding-left: 24px; border-left: 1px solid var(--hairline); }
 .overview strong { font-size: var(--text-section); line-height: 1.4; font-weight: 600; letter-spacing: var(--tracking-title); }
 .overviewName { font-size: var(--text-meta); color: var(--muted); }
-.sectionNav { display: flex; flex-wrap: wrap; gap: 8px; }
-.sectionNav a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 0; border-radius: var(--radius-control); color: var(--ink); text-decoration: none; font-size: var(--text-body); background: var(--sunken); }
-.sectionNav a:hover { background: var(--surface-hover); border-color: var(--line-hover); }
-.settingSection { min-width: 0; padding: 28px; background: var(--card); border: 0; --nested-bg: var(--surface); --field-bg: var(--surface); border-radius: var(--radius-panel); scroll-margin-top: 120px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; min-width: 0; }
+.sections { display: grid; gap: 24px; min-width: 0; }
+.sectionNav { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.sectionNav a {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border: 0;
+  border-radius: var(--radius-pill, 980px); color: var(--ink); text-decoration: none;
+  font-size: var(--text-sub); line-height: var(--lh-sub); font-weight: var(--weight-strong);
+  background: var(--card-elevated, #ffffff); box-shadow: var(--shadow-tile);
+  transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+}
+.sectionNav a:hover { background: var(--surface-hover); color: var(--ink); text-decoration: none; }
+.settingSection {
+  min-width: 0; padding: 28px; background: var(--card-elevated, #ffffff); border: 0;
+  border-radius: var(--r-card, 24px); box-shadow: var(--shadow-card);
+  --nested-bg: var(--band); --field-bg: var(--band); --btn-secondary-bg: var(--band);
+  scroll-margin-top: calc(var(--sticky-top, 52px) + 24px);
+}
 .settingSection > div:first-child h2 { font-size: var(--text-section); line-height: 1.4; letter-spacing: var(--tracking-title); }
-.code { padding: 2px 5px; border-radius: 4px; background: var(--surface-soft); overflow-wrap: anywhere; }
-.panel { border-top: 1px solid var(--line-subtle); padding-top: 8px; }
+.code { padding: 2px 6px; border-radius: 6px; background: var(--band); overflow-wrap: anywhere; }
+.panel { border-top: 1px solid var(--hairline); padding-top: 8px; }
 .testRow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .inlineStatus { display: inline-flex; align-items: center; gap: 8px; }
 .inlineStatus svg { color: var(--success-text); flex: none; }
 .warn { display: flex; align-items: flex-start; gap: 8px; color: var(--attention-text); font-size: var(--text-meta); line-height: 1.6; }
 .warn svg { margin-top: 2px; flex: none; }
-.stages { display: grid; min-width: 0; border-top: 1px solid var(--line-subtle); }
+.stages { display: grid; min-width: 0; border-top: 1px solid var(--hairline); }
 .stageHeader { display: none; }
-.stage { display: grid; gap: 12px 20px; min-width: 0; padding: 20px 16px; border-bottom: 1px solid var(--line-subtle); grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "model" "effort" "info"; }
+.stage { display: grid; gap: 12px 20px; min-width: 0; padding: 20px 16px; border-bottom: 1px solid var(--hairline); grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "model" "effort" "info"; }
 .stage:last-child { border-bottom: 0; }
 .stage:focus-within { background: var(--surface-soft); }
 .stageHead { grid-area: head; display: grid; gap: 6px; min-width: 0; }
@@ -32,35 +49,57 @@
 .control > input, .control > [role="combobox"] { width: 100%; min-height: 44px; }
 .stageInfo { grid-area: info; display: grid; gap: 6px; min-width: 0; }
 .callInfo { display: grid; gap: 8px; min-width: 0; }
-.saveRow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line-subtle); }
+.saveRow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 16px; border-top: 1px solid var(--hairline); }
 .planGroup { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
-.planOption { display: flex; gap: 10px; padding: 20px; align-items: flex-start; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: var(--radius-layer); cursor: pointer; transition: border-color var(--duration-hover) var(--ease-out), background-color var(--duration-hover) var(--ease-out); }
-.planOption:hover { border-color: var(--line-hover); background: var(--surface-soft); }
+.planOption {
+  display: flex; gap: 10px; padding: 20px; align-items: flex-start; overflow-wrap: anywhere;
+  border: 0; border-radius: var(--r-stage, 16px); background: var(--band); box-shadow: none; cursor: pointer;
+  transition: background-color var(--duration-hover) var(--ease-out), box-shadow var(--duration-hover) var(--ease-out);
+}
+.planOption:hover { background: var(--card-hover); }
 .planGroup:disabled .planOption { cursor: default; }
 .planOption input { margin-top: 4px; flex: none; }
-/* 고른 요금제: 먹색 테두리(E4 5차: 선택 표시는 먹색) */
-.selectedPlan, .selectedPlan:hover { border-color: var(--ink); background: var(--surface); }
+/* 고른 요금제: 테두리 없는 부상 타일 + Apple Blue 1.5px 선택 링 */
+.selectedPlan, .selectedPlan:hover { background: var(--card-elevated, #ffffff); box-shadow: var(--shadow-tile), 0 0 0 1.5px var(--cta); }
 .planContent { display: grid; gap: 6px; min-width: 0; width: 100%; }
 .planTitle { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--text-body); }
-.selectedText { color: var(--ink); font-size: var(--text-meta); font-weight: 600; }
+.selectedText { color: var(--cta-text); font-size: var(--text-meta); font-weight: 600; }
 .planPrice { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin: 8px 0 6px; font-size: var(--text-title); line-height: 1.2; font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
 .planPrice > span { color: var(--muted); font-size: var(--text-meta); font-weight: 400; letter-spacing: normal; }
 .planAllowance { font-size: var(--text-body); }
-.planExtra { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line-subtle); font-size: var(--text-meta); line-height: 1.6; color: var(--muted); }
+.planExtra { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--hairline); font-size: var(--text-meta); line-height: 1.6; color: var(--muted); }
 .usage { display: grid; gap: 12px; padding-top: 8px; }
 .usageHead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; font-size: var(--text-body); }
-.usage progress { width: 100%; height: 8px; overflow: hidden; border: 0; border-radius: 8px; background: var(--sunken); accent-color: var(--ink); }
-.usage progress::-webkit-progress-bar { background: var(--sunken); border-radius: 8px; }
-.usage progress::-webkit-progress-value { background: var(--ink); border-radius: 8px; }
-.usage progress::-moz-progress-bar { background: var(--ink); border-radius: 8px; }
+.usage progress {
+  appearance: none; -webkit-appearance: none;
+  width: 100%; height: 8px; overflow: hidden; border: 0; border-radius: var(--r-pill, 999px);
+  background: var(--seg-track); accent-color: var(--cta);
+}
+.usage progress::-webkit-progress-bar { background: var(--seg-track); border-radius: var(--r-pill, 999px); }
+.usage progress::-webkit-progress-value { background: var(--cta); border-radius: var(--r-pill, 999px); }
+.usage progress::-moz-progress-bar { background: var(--cta); border-radius: var(--r-pill, 999px); }
 .privacyRows { display: grid; gap: 20px; }
 .privacyRows > div { display: flex; align-items: flex-start; gap: 14px; }
 .privacyRows svg { flex: none; color: var(--muted); margin-top: 2px; }
 .privacyRows h3 { font-size: var(--text-body); margin-bottom: 6px; }
-.advanced { background: var(--sunken); border: 0; border-radius: var(--radius-layer); padding: 8px 20px; }
+.advanced {
+  background: var(--card-elevated, #ffffff); border: 0; border-radius: var(--r-card, 24px);
+  box-shadow: var(--shadow-card); padding: 10px 28px;
+  --nested-bg: var(--band); --field-bg: var(--band); --btn-secondary-bg: var(--band);
+}
 .slackFields { display: grid; gap: 20px; padding-top: 16px; }
+@media (min-width: 960px) {
+  .layout { grid-template-columns: 204px minmax(0, 1fr); gap: 28px; }
+  .sectionNav {
+    position: sticky; top: calc(var(--sticky-top, 52px) + 24px);
+    display: grid; gap: 4px; padding: 10px; border: 0; border-radius: var(--r-panel, 18px);
+    background: var(--card-elevated, #ffffff); box-shadow: var(--shadow-card);
+  }
+  .sectionNav a { width: 100%; min-height: 40px; padding: 8px 14px; border-radius: 12px; background: transparent; box-shadow: none; font-weight: var(--weight-regular); }
+  .sectionNav a:hover { background: var(--band); color: var(--ink); }
+}
 @media (min-width: 740px) {
-  .stageHeader { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 7rem; gap: 20px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: transparent; color: var(--muted); font-size: var(--text-meta); font-weight: 600; }
+  .stageHeader { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 7rem; gap: 20px; padding: 12px 16px; border-bottom: 1px solid var(--hairline); background: transparent; color: var(--muted); font-size: var(--text-meta); font-weight: 600; }
   .stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 7rem; grid-template-areas: "head model effort" "head info info"; align-items: start; }
   /* 호출 안내가 공통이라 행마다 그리지 않을 때(E4 6차): 빈 둘째 줄과 그 간격을 두지 않고, 단계 이름을 선택 칸 가운데에 맞춘다 */
   .stage:not(:has(.stageInfo)) { grid-template-areas: "head model effort"; align-items: center; padding-block: 12px; }
@@ -68,11 +107,12 @@
 }
 @media (max-width: 640px) {
   .body { gap: 20px; }
-  .overview { gap: 14px; padding: 12px 0 20px; }
+  .overview { gap: 14px; padding: 18px 20px; border-radius: var(--r-panel, 18px); }
   .overview > div + div { padding-left: 14px; }
   .overview strong { font-size: var(--text-body); }
   .overview > div > .muted { display: none; }
-  .settingSection { padding: 20px; }
+  .settingSection { padding: 20px; border-radius: var(--r-panel, 18px); }
+  .advanced { padding: 8px 20px; border-radius: var(--r-panel, 18px); }
   .stage { padding-inline: 0; }
   .planGroup { grid-template-columns: minmax(0, 1fr); }
   .planOption { padding: 16px; }
@@ -82,12 +122,12 @@
 }
 @media (max-width: 480px) {
   .overview { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .overview > div + div { padding-left: 0; padding-top: 12px; border-top: 1px solid var(--line-subtle); }
+  .overview > div + div { padding-left: 0; padding-top: 12px; border-left: 0; border-top: 1px solid var(--hairline); }
   .overview > div > .muted { display: block; }
 }
-@media (prefers-reduced-motion: reduce) { .planOption { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .planOption, .sectionNav a { transition: none; } }
 
 @media print {
-  .settingSection { break-inside: avoid; background: #ffffff; padding: 16px 0; }
+  .overview, .settingSection, .advanced { break-inside: avoid; background: #ffffff; box-shadow: none; padding: 16px 0; }
   .sectionNav, .saveRow, .testRow { display: none; }
 }

@@ -36,14 +36,27 @@ export function shouldFollowUrlTab(fromUrl: WorkspaceTab, liveUrlTab: WorkspaceT
   return fromUrl === liveUrlTab;
 }
 
+/** html의 scroll-padding-bottom(모바일 아래 고정 주 버튼 높이)을 읽어 하단 가시 경계에서 뺀다. SSR·단위 테스트(Node)에서는 0. */
+function readScrollPaddingBottom(): number {
+  if (typeof document === "undefined" || typeof getComputedStyle !== "function" || !document.documentElement) return 0;
+  return Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0;
+}
+
 /**
- * 대상으로 옮길 때 어떻게 스크롤할지. 대상 전부가 이미 화면 안(맨 위에 붙은 띠 --sticky-top 아래부터 화면 아래끝까지)이면 "none"
- * (탭 머리·탭 줄이 화면 밖으로 밀리지 않게). 대상이 화면(띠 아래)보다 길면 "top"(위끝을 띠 바로 아래에), 아니면 "into"(이전처럼
+ * 대상으로 옮길 때 어떻게 스크롤할지. 대상 전부가 이미 화면 안(맨 위에 붙은 띠 --sticky-top 아래부터 아래 고정바 위까지)이면 "none"
+ * (탭 머리·탭 줄이 화면 밖으로 밀리지 않게). 대상이 가시 화면보다 길면 "top"(위끝을 띠 바로 아래에), 아니면 "into"(이전처럼
  * scrollIntoView). 분류함은 #28의 자체 규칙(카드 머리가 보이면 스크롤하지 않음)을 따로 쓴다.
  */
-export function targetScroll(top: number, bottom: number, inset: number, viewportHeight: number): "none" | "top" | "into" {
-  if (top >= inset && bottom <= viewportHeight) return "none";
-  return bottom - top > viewportHeight - inset ? "top" : "into";
+export function targetScroll(
+  top: number,
+  bottom: number,
+  inset: number,
+  viewportHeight: number,
+  bottomInset: number = readScrollPaddingBottom(),
+): "none" | "top" | "into" {
+  const visibleBottom = Math.max(inset, viewportHeight - Math.max(0, bottomInset));
+  if (top >= inset && bottom <= visibleBottom) return "none";
+  return bottom - top > visibleBottom - inset ? "top" : "into";
 }
 
 /**
@@ -126,9 +139,16 @@ export function startScrollWatch(): ScrollWatchHandle {
   };
 }
 
-/** 대상이 화면(띠 아래부터 화면 아래끝까지)과 전혀 겹치지 않는지. */
-export function isOffscreen(top: number, bottom: number, inset: number, viewportHeight: number): boolean {
-  return bottom <= inset || top >= viewportHeight;
+/** 대상이 가시 화면(띠 아래부터 아래 고정바 위까지)과 전혀 겹치지 않는지. */
+export function isOffscreen(
+  top: number,
+  bottom: number,
+  inset: number,
+  viewportHeight: number,
+  bottomInset: number = readScrollPaddingBottom(),
+): boolean {
+  const visibleBottom = Math.max(inset, viewportHeight - Math.max(0, bottomInset));
+  return bottom <= inset || top >= visibleBottom;
 }
 
 /** 키 입력 대상이 글을 쓰거나 값을 고르는 칸인지(입력칸·글상자·선택 상자·편집 가능한 요소). */

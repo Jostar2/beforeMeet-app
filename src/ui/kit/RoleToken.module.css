@@ -1,12 +1,16 @@
-/* 역할 토큰: 역할 톤 바탕 원 + 흰 머리글자(600) 또는 원형 사용자 프로필 사진. 상자·그림자 없음. Label이 아니다(상태 Label 수에 들지 않는다). */
+/* 역할 토큰: 역할 톤 바탕 원 + 흰 머리글자(600) 또는 원형 사용자 프로필 사진. Label이 아니다(상태 Label 수에 들지 않는다).
+   Apple 소프트 틴트(W12): 선명한 역할 톤 면 + 미세한 흰 광택 링(inset 1px 22%) + 아주 옜은 바닥 그림자. 너비는 그대로(sm 24 · md 32),
+   머리글자는 원 크기에 맞춘 sm 12 · md 13. 흰 글자는 단색 톤 위라 4.5:1 이상 그대로다(그라데이션 없음). */
 .token {
   display: inline-grid; place-items: center; flex: 0 0 auto; border-radius: 50%;
   background: var(--tone, var(--role-6)); color: #fff; font-weight: var(--weight-strong); user-select: none;
+  letter-spacing: -0.01em;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 22%), 0 1px 2px rgb(15 23 42 / 12%);
 }
-.md { width: 32px; height: 32px; font-size: var(--text-body); line-height: var(--lh-body); }
-.sm { width: 24px; height: 24px; font-size: var(--text-meta); line-height: var(--lh-meta); }
-/* 속이 빈 원: 흰 바탕 + 역할 톤 1px 테두리 + 톤 글자(4.5:1 이상) */
-.hollow { border: 1px solid var(--tone, var(--role-6)); background: var(--surface); color: var(--tone-text, var(--role-6-text)); }
+.md { width: 32px; height: 32px; font-size: var(--text-meta); line-height: 1; }
+.sm { width: 24px; height: 24px; font-size: var(--text-xs); line-height: 1; }
+/* 속이 빈 원: 흰 바탕 + 역할 톤 1px 테두리 + 톤 글자(4.5:1 이상). 광택 링·그림자는 두지 않는다("아직"을 채움과 구분). */
+.hollow { border: 1px solid var(--tone, var(--role-6)); background: var(--surface); color: var(--tone-text, var(--role-6-text)); box-shadow: none; }
 .hasAvatar {
   position: relative;
   overflow: hidden;

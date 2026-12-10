@@ -1,6 +1,6 @@
 // AI 실행 큐. 담당: AI 에이전트. 명세: docs/spec/ai.md, docs/spec/architecture.md
 import { createHash } from "node:crypto";
-import { emit, type Actor, type AiRunner, type Ctx } from "@/server/context";
+import { emit, type Actor, type AiAbortReason, type AiRunner, type Ctx } from "@/server/context";
 import type { AiRun, AiStage, Id } from "@/domain/types";
 import type { Command } from "@/domain/commands";
 import { DomainError, forbidden, invalid, notFound } from "@/domain/errors";
@@ -704,7 +704,21 @@ function failureNotice(error: unknown): { message: string; retryable: boolean } 
   return { message: notice.message, retryable: isRetryable(notice.action) };
 }
 
-async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<void> {
+const SHUTDOWN_REASON: AiAbortReason = "shutdown";
+const CANCEL_REASON: AiAbortReason = "cancel";
+
+/**
+ * 실행기가 결과·실패를 적기 직전에 행이 아직 running인지 본다. 아니면(cancel-run이 먼저 닫음) 사람이 남긴 기록은 두고
+ * 실제로 보낸 처리량·사용량만 고쳐 적는다. 트랜잭션 안에서 부른다. 계속 적어도 되면 true.
+ */
+function stillRunning(ctx: Ctx, runId: Id, usage: AiUsage | null, sentChars: number): boolean {
+  const current = get(ctx.db, "aiRuns", { id: runId });
+  if (current?.status === "running") return true;
+  if (current?.status === "failed") update(ctx.db, "aiRuns", { id: runId }, { usage, inputChars: sentChars });
+  return false;
+}
+
+async function execute(ctx: Ctx, runId: Id, transport: AiTransport, signal?: AbortSignal): Promise<void> {
   const run = transaction(ctx.db, () => {
     const row = get(ctx.db, "aiRuns", { id: runId });
     if (!row || row.status !== "queued") return null;
@@ -726,9 +740,11 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
     const request = loadRequest(ctx.db, run);
     const si = buildInput(ctx.db, run.meetingId, run.actorId, request);
     const staleAtStart = hashInput(si) !== run.inputHash;
-    const out = await runStage(counted, { model: run.model, effort: run.effort }, si);
+    const out = await runStage(counted, { model: run.model, effort: run.effort }, si, { signal });
     usage = out.usage;
     transaction(ctx.db, () => {
+      // 신호를 보지 않는 전송(고정 응답·재생)은 취소 뒤에도 결과를 돌려준다. 이미 닫힌 실행의 결과는 저장하지 않는다.
+      if (!stillRunning(ctx, run.id, usage, sentChars)) return;
       const me = get(ctx.db, "participants", { id: run.actorId });
       if (!me || me.removedAt) throw invalid("요청한 참석자가 회의에서 빠져 결과를 저장하지 않았습니다.");
       let latest: StageInput;
@@ -749,7 +765,9 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
     });
   } catch (error) {
     if (error instanceof AiStageError) usage = addUsage(usage, error.usage);
-    const { message, retryable } = failureNotice(error);
+    // 서버 종료로 끊긴 실행은 취소가 아니라 재시작 문장으로 닫는다(closeInterruptedRuns와 같은 문장).
+    const shutdown = signal?.aborted === true && signal.reason === SHUTDOWN_REASON;
+    const { message, retryable } = shutdown ? { message: AI_FAILURE_MESSAGES.restart, retryable: true } : failureNotice(error);
     if (!(error instanceof DomainError)) console.error(`[ai] ${run.id} 내부 오류: ${error instanceof Error ? error.name : typeof error}`);
     else if (error instanceof AiStageError) {
       // 서버 로그에는 종류·상태 코드·제공사 오류 코드만 남긴다(본문·키·주소·원응답 없음).
@@ -758,6 +776,8 @@ async function execute(ctx: Ctx, runId: Id, transport: AiTransport): Promise<voi
     const calls = error instanceof AiStageError ? error.calls : null;
     try {
       transaction(ctx.db, () => {
+        // cancel-run이 먼저 닫았으면 그 기록(취소 문장·ai.failed)을 두고 처리량만 고친다. ai.failed를 두 번 남기지 않는다.
+        if (!stillRunning(ctx, run.id, usage, sentChars)) return;
         update(ctx.db, "aiRuns", { id: run.id }, { status: "failed", error: message, usage, inputChars: sentChars, finishedAt: ctx.now() });
         emit(ctx, {
           meetingId: run.meetingId, actorId: null, type: "ai.failed", targetType: "aiRun", targetId: run.id,
@@ -783,29 +803,78 @@ export function transportForRun(ctx: Ctx, runId: Id, injected?: AiTransport): Ai
   return injected ?? createDefaultTransport();
 }
 
-/** 실제 실행기를 만든다. getCtx는 실행 시점의 Ctx(같은 DB)를 준다. transport는 테스트가 주입한다. */
+/**
+ * 실제 실행기를 만든다. getCtx는 실행 시점의 Ctx(같은 DB)를 준다. transport는 테스트가 주입한다.
+ * 실행마다 AbortController를 두고 그 신호를 단계·전송까지 넘긴다(ClaudeCliTransport는 끊기면 자식 프로세스에 SIGTERM→SIGKILL).
+ */
 export function createAiRunner(deps: { getCtx: () => Ctx; transport?: AiTransport }): AiRunner {
   const pending = new Set<Promise<void>>();
+  const controllers = new Map<Id, AbortController>();
   return {
     start(runId: Id) {
+      const controller = new AbortController();
+      controllers.set(runId, controller);
       // 호출자의 트랜잭션·스택 밖에서 시작한다.
       const p: Promise<void> = Promise.resolve()
         .then(() => {
           const ctx = deps.getCtx();
-          return execute(ctx, runId, transportForRun(ctx, runId, deps.transport));
+          return execute(ctx, runId, transportForRun(ctx, runId, deps.transport), controller.signal);
         })
         .catch(() => {
           // execute 바깥에서 던졌다(실행 맥락·전송을 얻지 못함, 시작 기록 실패). 행이 queued/running으로 남지 않게 닫는다.
           console.error(`[ai] ${runId} 실행기를 시작하지 못함`);
           closeAsFailed(deps.getCtx, runId, AI_FAILURE_MESSAGES.internal);
         })
-        .finally(() => pending.delete(p));
+        .finally(() => {
+          if (controllers.get(runId) === controller) controllers.delete(runId);
+          pending.delete(p);
+        });
       pending.add(p);
     },
     async drain() {
       while (pending.size) await Promise.all([...pending]);
     },
+    cancel(runId: Id) {
+      const controller = controllers.get(runId);
+      if (!controller || controller.signal.aborted) return false;
+      controller.abort(CANCEL_REASON);
+      return true;
+    },
+    abortAll(reason: AiAbortReason) {
+      let aborted = 0;
+      for (const controller of controllers.values()) {
+        if (controller.signal.aborted) continue;
+        controller.abort(reason);
+        aborted++;
+      }
+      return aborted;
+    },
   };
+}
+
+/**
+ * cancel-run 처리기 본체(트랜잭션 안에서 부른다). 실제 호출은 커밋 뒤 ctx.ai.cancel(runId)이 끊는다.
+ * - 요청한 사람 또는 여는 사람만 취소한다. 본인 전용 실행(extract·compress)은 요청자만 보므로, 남의 본인 전용 실행은
+ *   여는 사람에게도 있는지조차 알리지 않는다(notFound).
+ * - queued/running 행만 failed(취소 문장)로 닫고 ai.failed(retryable true, 실행과 같은 privateTo)를 남긴다.
+ *   대기 중이던 실행은 아직 보낸 것이 없으므로 처리량(inputChars)을 0으로 고친다. 실행 중이던 실행은 실행기가 끝날 때
+ *   실제로 보낸 글자 수로 고쳐 적는다(stillRunning).
+ */
+export function cancelRun(ctx: Ctx, actor: Actor, runId: Id): void {
+  const run = get(ctx.db, "aiRuns", { id: runId });
+  if (!run || run.meetingId !== actor.meetingId) throw notFound("AI 실행");
+  if (run.privateTo !== null && run.privateTo !== actor.participantId) throw notFound("AI 실행");
+  if (run.actorId !== actor.participantId && !actor.isOrganizer) throw forbidden("AI 실행은 요청한 사람이나 회의를 연 사람만 취소할 수 있습니다.");
+  if (run.status !== "queued" && run.status !== "running") throw invalid("이미 끝난 AI 실행입니다.");
+  const message = AI_FAILURE_MESSAGES.cancel;
+  update(ctx.db, "aiRuns", { id: run.id }, {
+    status: "failed", error: message, finishedAt: ctx.now(),
+    ...(run.status === "queued" ? { inputChars: 0 } : {}),
+  });
+  emit(ctx, {
+    meetingId: run.meetingId, actorId: actor.participantId, type: "ai.failed", targetType: "aiRun", targetId: run.id,
+    payload: { stage: run.stage, error: message, calls: null, retryable: true, cancelled: true }, privateTo: run.privateTo,
+  });
 }
 
 /** AI 명령 → 실행 요청(예상 계산용). AI 명령이 아니면 null. */

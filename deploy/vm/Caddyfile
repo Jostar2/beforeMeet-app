@@ -1,7 +1,10 @@
-# 무료 자동 HTTPS (<VM_IP>.sslip.io 또는 사용자 도메인) + IP 직접 접속(:80) 동시 지원
-{$BM_PUBLIC_HOST::80} {
+# 무료 자동 HTTPS (<VM_IP>.sslip.io 또는 사용자 도메인). 앱은 HTTPS로만 프록시한다.
+# BM_PUBLIC_HOST는 필수다(scripts/deploy-to-vm.sh가 .env.vm에 쓴다). 그 호스트로 Let's Encrypt 인증서를 받고,
+# http://<호스트> 요청은 Caddy 자동 HTTPS가 https로 돌려보낸다.
+{$BM_PUBLIC_HOST} {
 	encode zstd gzip
 	header {
+		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"
 		X-Frame-Options "DENY"
@@ -17,20 +20,9 @@
 	}
 }
 
-:80 {
-	encode zstd gzip
-	header {
-		X-Content-Type-Options "nosniff"
-		Referrer-Policy "no-referrer"
-		X-Frame-Options "DENY"
-		Permissions-Policy "camera=(), microphone=(), geolocation=()"
-		Content-Security-Policy "frame-ancestors 'none'"
-		-Server
-	}
-	request_body {
-		max_size 210MB
-	}
-	reverse_proxy beforemeet:3010 {
-		flush_interval -1
-	}
+# IP 직접 접속(http://<공인IP>) 등 다른 이름으로 들어온 평문 요청은 앱으로 프록시하지 않는다.
+# 평문으로 프록시하면 참석 링크 토큰·관리자 토큰(x-admin-token)·세션 쿠키가 암호화 없이 흐른다. 공개 호스트의 HTTPS로 돌려보낸다.
+http:// {
+	header -Server
+	redir https://{$BM_PUBLIC_HOST}{uri} permanent
 }

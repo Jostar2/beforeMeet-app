@@ -15,7 +15,10 @@ export const useFocusSeq = (): number => useContext(FocusSeqContext);
 export function useAction() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
   const run = useCallback(async (fn: () => Promise<unknown>): Promise<boolean> => {
+    if (inFlight.current) return false;
+    inFlight.current = true;
     setPending(true);
     setError(null);
     try {
@@ -26,6 +29,7 @@ export function useAction() {
       setError(isAbortError(e) ? null : errorMessage(e));
       return false;
     } finally {
+      inFlight.current = false;
       setPending(false);
     }
   }, []);

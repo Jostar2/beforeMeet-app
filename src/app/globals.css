@@ -38,11 +38,11 @@
   --line-strong: #86868b;
   --ink: #1d1d1f;
   --muted: #6e6e73;
-  /* 상호작용 주 행동(Apple Blue): 택타일 그라데이션 채움 버튼 #0071e3(흰 글자 4.70:1+), 밝은 면 위 글자 #0066cc(#ffffff 위 5.57:1, #f5f5f7 위 5.11:1, #eef5ff 위 5.07:1) */
+  /* 상호작용 주 행동(Apple Blue): 택타일 그라데이션 채움 버튼(#0774e3 → #0066cc, 전 구간 흰 글자 4.60:1~5.57:1 WCAG AA 통과), 밝은 면 위 글자 #0066cc(#ffffff 위 5.57:1, #f5f5f7 위 5.11:1, #eef5ff 위 5.07:1) */
   --cta: #0071e3;
   --cta-hover: #0066cc;
-  --cta-gradient: linear-gradient(180deg, #1680eb 0%, #0071e3 100%);
-  --cta-gradient-hover: linear-gradient(180deg, #0a74df 0%, #0066cc 100%);
+  --cta-gradient: linear-gradient(180deg, #0774e3 0%, #0066cc 100%);
+  --cta-gradient-hover: linear-gradient(180deg, #0068d1 0%, #005bb5 100%);
   --cta-text: #0066cc;
   --cta-wash: #eef5ff;
   --cta-line: #b8d6ff;
@@ -192,9 +192,9 @@
 
 @media (min-width: 1560px) {
   :root {
-    --page-w: 1180px;
-    --showcase-w: 1140px;
-    --bento-w: 1240px;
+    --page-w: 1240px;
+    --showcase-w: 1200px;
+    --bento-w: 1280px;
   }
 }
 
@@ -293,6 +293,7 @@ svg { display: block; flex-shrink: 0; }
 @media (max-width: 540px) {
   html:has(
     [class*="Stance-module__"][class*="__submitBar"] > div > button[class*="__primary"],
+    [class*="Stance-module__"][class*="__responseActions"] > button[class*="__primary"]:not(:disabled),
     [class*="cases-module__"][class*="__actions"] > button[class*="__primary"],
     form[id="triage-accept"],
     [class*="decisions-module__"][class*="__approve"] > [class*="__actionsRow"] > button[class*="__primary"]:not(:disabled)

@@ -153,6 +153,9 @@ export interface MyPasteView {
   purged: boolean;
 }
 
+/** 작업물 요약 뷰(요약 조회에서는 원문 content가 빈 문자열로 생략된다). */
+export type ArtifactSummaryView = Omit<Artifact, "content"> & { content: string };
+
 export interface MeetingView {
   me: { participantId: Id; name: string; roleLabel: string; isOrganizer: boolean; submitted: boolean };
   meeting: Meeting;

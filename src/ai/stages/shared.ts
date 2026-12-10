@@ -46,15 +46,35 @@ export class AiStageError extends DomainError {
 /** 사람이 읽는 문장에서 한글 글자 / 글자(문자 범주 L)의 하한. 낮으면 검증 실패로 재시도한다. */
 export const MIN_HANGUL_RATIO = 0.3;
 
-/** 한글 글자 / 글자. 백틱 인라인 코드(`...`)와 URL(http/https)은 제외하고 계산하며, 글자가 하나도 없으면 null이다. */
+/**
+ * 한국어 문장 안에 원문 그대로 두는 짧은 약어·단위. 비IT 분야(의료·재무·행사 운영)의 정상 응답이 이것들 때문에
+ * 한글 비율 기준에 걸려 재시도·실패하지 않게 비율 계산에서 뺀다. 영어 문장(소문자 낱말)은 그대로 센다.
+ * - 단위 분수: mg/dL, mmol/L, km/h 같은 "라틴 글자 1~5 / 라틴 글자 1~5"
+ * - 대문자 약어: KPI, EBITDA, ROI, ICU, KPIs처럼 대문자로 시작해 대문자·숫자 1~5자가 붙은 낱말(끝 소문자 s 하나 허용)
+ * - 숫자에 붙은 라틴 단위: 10mg, 5kg, 30 ms, 2.5mL(한글 단위는 그대로 센다)
+ * 경계는 라틴 글자·숫자로만 본다. "KPI를", "mg/dL로"처럼 한글 조사가 바로 붙어도 빠진다.
+ */
+const UNIT_FRACTION_RE = /(?<![A-Za-z])[A-Za-zµμ]{1,5}\/[A-Za-z]{1,5}(?![A-Za-z0-9])/g; // 숫자 바로 뒤(120mg/dL)도 뺀다
+const UPPER_ABBREVIATION_RE = /(?<![A-Za-z0-9])[A-Z][A-Z0-9&]{1,5}s?(?![A-Za-z0-9])/g;
+const NUMBER_UNIT_RE = /\d+(?:[.,]\d+)?\s?[A-Za-zµμ]{1,4}(?![A-Za-z0-9])/g;
+
+/** 비율 계산에서 뺄 약어·단위를 지운다(hangulRatio 전용). */
+export function stripAbbreviations(text: string): string {
+  return text.replace(UNIT_FRACTION_RE, " ").replace(NUMBER_UNIT_RE, " ").replace(UPPER_ABBREVIATION_RE, " ");
+}
+
+/**
+ * 한글 글자 / 글자. 백틱 인라인 코드(`...`)·URL(http/https)·짧은 대문자 약어와 단위(stripAbbreviations)는 제외하고 계산하며,
+ * 글자가 하나도 없으면 null이다.
+ */
 export function hangulRatio(texts: (string | null)[]): number | null {
   let letters = 0;
   let hangul = 0;
   for (const t of texts) {
     if (!t) continue;
-    const cleaned = t
+    const cleaned = stripAbbreviations(t
       .replace(/```[\s\S]*?```|`[^`\r\n]+`/g, " ")
-      .replace(/https?:\/\/\S+/gi, " ");
+      .replace(/https?:\/\/\S+/gi, " "));
     for (const ch of cleaned) {
       if (!/\p{L}/u.test(ch)) continue;
       letters++;
@@ -129,7 +149,7 @@ export async function callValidated<T>(
     }
     const ratio = schema.texts ? hangulRatio(schema.texts(parsed.data)) : null;
     if (ratio !== null && ratio < MIN_HANGUL_RATIO) {
-      lastIssues = [`사람이 읽는 문장이 한국어가 아닙니다(한글 글자 비율 ${Math.round(ratio * 100)}%, 기준 ${MIN_HANGUL_RATIO * 100}% 이상). 모든 문장을 한국어로 쓰세요. 고유 명사·코드 식별자만 원문 그대로 둡니다.`];
+      lastIssues = [`사람이 읽는 문장이 한국어가 아닙니다(한글 글자 비율 ${Math.round(ratio * 100)}%, 기준 ${MIN_HANGUL_RATIO * 100}% 이상). 모든 문장을 한국어로 쓰세요. 고유 명사·코드 식별자·단위·약어만 원문 그대로 둡니다.`];
       continue;
     }
     if (validate) {

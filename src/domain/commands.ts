@@ -63,6 +63,8 @@ export const CommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("run-compress"), agendaId: id }),
   // run-align: 여는 사람이 안건의 제출된 답변 전체를 정렬한다. 참여율이 낮을 때 강제 실행은 force: true.
   z.strictObject({ type: z.literal("run-align"), agendaId: id, force: z.boolean().optional() }),
+  // cancel-run: 대기·실행 중인 AI 실행을 끊는다. 요청한 사람 또는 여는 사람만(본인 전용 실행은 요청자만). 결과 { runId }.
+  z.strictObject({ type: z.literal("cancel-run"), runId: id }),
   z.strictObject({ type: z.literal("resolve-candidate"), candidateId: id, action: z.enum(["include", "exclude", "defer"]), text: optText(1000), kind: stanceKind.nullable(), agendaId: id.nullable() }),
   z.strictObject({ type: z.literal("create-card"), agendaId: id.nullable(), kind: cardKind, text: text(1000) }),
   z.strictObject({ type: z.literal("update-card"), cardId: id, kind: cardKind, text: text(1000), expectedRevision: rev }),

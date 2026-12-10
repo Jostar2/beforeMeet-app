@@ -7,20 +7,44 @@ import "./globals.css";
 const pretendard = localFont({
   src: "../../public/fonts/PretendardVariable.woff2",
   display: "swap",
+  preload: false,
   variable: "--font-pretendard",
   weight: "45 920",
 });
 
+const DESCRIPTION = "역할마다 다른 입장을 회의 전에 모아, 이미 맞는 것, 정보 공유로 풀리는 것, 회의에서 누가 정해야 하는 것을 미리 가려 줍니다.";
+
+function resolveMetadataBase(): URL {
+  const raw = process.env.BM_URL?.trim();
+  if (raw) {
+    try {
+      return new URL(raw);
+    } catch {
+      // 잘못된 환경 변수면 기본 로컬 URL로 폴백한다.
+    }
+  }
+  return new URL("http://127.0.0.1:3010");
+}
+
 export const metadata: Metadata = {
+  metadataBase: resolveMetadataBase(),
   title: "beforeMeet — 회의 전에 입장을 맞추는 곳",
-  description: "역할마다 다른 입장을 회의 전에 모아, 이미 맞는 것, 정보 공유로 풀리는 것, 회의에서 누가 정해야 하는 것을 미리 가려 줍니다.",
+  description: DESCRIPTION,
   icons: { icon: "/brand/favicon.svg" },
+  openGraph: {
+    type: "website",
+    locale: "ko_KR",
+    siteName: "beforeMeet",
+    title: "beforeMeet — 회의 전 사전 조율",
+    description: DESCRIPTION,
+  },
 };
 
 // 밝은 화면만 둔다(다크 모드 없음). 주소창 색은 페이지 바탕(--bg)과 같게.
 export const viewport: Viewport = {
   themeColor: "#ffffff",
   colorScheme: "light",
+  viewportFit: "cover",
 };
 
 // 셸(맨 위 줄·테스트 모드 띠)은 각 페이지가 src/ui/kit/AppShell로 감싼다. 오른쪽 속성 열 내용이 페이지마다 달라서다.

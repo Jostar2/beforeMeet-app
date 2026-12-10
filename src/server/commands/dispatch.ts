@@ -11,6 +11,18 @@ import { decisionHandlers } from "./decisions";
 import { responseHandlers } from "./response";
 import { guardDemoCommand } from "../demo/marker";
 import { plannedSyntheticAnswers } from "../demo/answers";
+import { cancelRun } from "@/ai/jobs";
+
+/**
+ * AI 실행 취소. 행은 이 트랜잭션에서 실패(취소 문장)로 닫고 ai.failed를 남긴다(src/ai/jobs.ts cancelRun).
+ * 진행 중인 호출(Claude CLI 자식 프로세스 등)은 커밋 뒤에 끊는다. 커밋이 실패하면 호출은 그대로 둔다.
+ */
+const runHandlers: HandlerMap = {
+  "cancel-run": (ctx, actor, command) => {
+    cancelRun(ctx, actor, command.runId);
+    return { result: { runId: command.runId }, afterCommit: [() => { ctx.ai.cancel?.(command.runId); }] };
+  },
+};
 
 export const HANDLERS: HandlerMap = {
   ...meetingHandlers,
@@ -18,6 +30,7 @@ export const HANDLERS: HandlerMap = {
   ...caseHandlers,
   ...decisionHandlers,
   ...responseHandlers,
+  ...runHandlers,
 };
 
 const organizerOnly = new Set<CommandType>(ORGANIZER_COMMANDS);

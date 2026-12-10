@@ -204,7 +204,7 @@ test("cases 흐름: 사례 draft(answerTargets [], missingAtReveal [], outcome n
   assert.deepEqual(input.participants.map((p) => p.id), ["par_org", "par_be"]);
   const ev = list(ctx.db, "events", { targetId: runId, type: "ai.succeeded" })[0];
   assert.equal(ev.privateTo, null);
-  assert.equal(ev.payload.promptVersion, "cases-v3");
+  assert.equal(ev.payload.promptVersion, "cases-v4");
 });
 
 test("compare 흐름: Divergence candidate, evidenceChanged false, Ref는 현재 revision", async () => {

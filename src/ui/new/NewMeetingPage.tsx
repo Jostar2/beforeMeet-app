@@ -4,8 +4,8 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Check, Circle, Link2, Plus } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowLeft, ArrowRight, Check, Circle, CircleAlert, Link2, Plus } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { LIMITS, type CreateMeetingInput } from "@/domain/commands";
 import type { Reversibility } from "@/domain/types";
 import type { MeetingDraft } from "@/domain/meeting-draft";
@@ -19,10 +19,12 @@ import { Alert } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Section } from "../kit/Card";
 import { Collapsible } from "../kit/Collapsible";
+import { ComboBoxControl } from "../kit/ComboBoxControl";
 import { Dialog } from "../kit/Dialog";
 import { DateTimeField } from "../kit/DateTimeField";
 import { FailureNote } from "../kit/FailureNote";
 import { Select, TextArea, TextField } from "../kit/Field";
+import fieldStyles from "../kit/Field.module.css";
 import { Overflow, type OverflowItem } from "../kit/Overflow";
 import { PageHeader } from "../kit/PageHeader";
 import { RoleCategoryBar } from "../kit/RoleCategoryBar";
@@ -36,6 +38,81 @@ type Errors = Record<string, string>;
 
 const REVERSIBILITY_OPTIONS = (["one-way", "two-way", "unknown"] as const).map((v) => ({ value: v, label: REVERSIBILITY_LABEL[v] }));
 const MAX_OTHERS = LIMITS.participants - 1;
+const NEW_MEETING_DRAFT_KEY = "beforemeet.newMeetingDraft.v1";
+const BACK_DESTINATION = "__back__";
+
+interface StoredNewMeetingDraft {
+  v: 1;
+  title: string;
+  when: string;
+  collectionOpens: string;
+  collectionCloses: string;
+  goal: string;
+  nonGoals: string;
+  success: string;
+  me: PersonRow;
+  others: PersonRow[];
+  agenda: AgendaRow[];
+  nextSeq: number;
+}
+
+function readNewMeetingDraft(): StoredNewMeetingDraft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(NEW_MEETING_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+    const o = parsed as Record<string, unknown>;
+    if (o.v !== 1 || typeof o.title !== "string" || typeof o.when !== "string") return null;
+    if (typeof o.collectionOpens !== "string" || typeof o.collectionCloses !== "string") return null;
+    if (typeof o.goal !== "string" || typeof o.nonGoals !== "string" || typeof o.success !== "string") return null;
+    const isPerson = (p: unknown): p is PersonRow =>
+      typeof p === "object" && p !== null && typeof (p as PersonRow).key === "string"
+      && typeof (p as PersonRow).name === "string" && typeof (p as PersonRow).roleLabel === "string";
+    const isRev = (r: unknown): r is Reversibility => r === "one-way" || r === "two-way" || r === "unknown";
+    const isAgenda = (a: unknown): a is AgendaRow =>
+      typeof a === "object" && a !== null && typeof (a as AgendaRow).key === "string"
+      && typeof (a as AgendaRow).question === "string" && typeof (a as AgendaRow).context === "string"
+      && typeof (a as AgendaRow).ownerKey === "string" && isRev((a as AgendaRow).reversibility);
+    if (!isPerson(o.me) || !Array.isArray(o.others) || !o.others.every(isPerson) || o.others.length === 0) return null;
+    if (!Array.isArray(o.agenda) || !o.agenda.every(isAgenda) || o.agenda.length === 0) return null;
+    return {
+      v: 1,
+      title: o.title,
+      when: o.when,
+      collectionOpens: o.collectionOpens,
+      collectionCloses: o.collectionCloses,
+      goal: o.goal,
+      nonGoals: o.nonGoals,
+      success: o.success,
+      me: o.me,
+      others: o.others.slice(0, MAX_OTHERS),
+      agenda: o.agenda.slice(0, LIMITS.agenda),
+      nextSeq: typeof o.nextSeq === "number" && Number.isFinite(o.nextSeq) ? Math.max(1, o.nextSeq) : 20,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeNewMeetingDraft(draft: StoredNewMeetingDraft): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(NEW_MEETING_DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // sessionStorage 용량 초과·접근 제한 시 현재 화면 상태만 유지한다.
+  }
+}
+
+function clearNewMeetingDraft(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(NEW_MEETING_DRAFT_KEY);
+  } catch {
+    // 무시
+  }
+}
 
 interface TeamPreset {
   readonly id: string;
@@ -85,6 +162,21 @@ export function NewMeetingPage({ testMode }: { testMode?: boolean } = {}) {
   const [retry, setRetry] = useState(0);
   const [hasChanges, setHasChanges] = useState(false);
   const [destination, setDestination] = useState<string | null>(null);
+  const hasChangesRef = useRef(false);
+  const guardActiveRef = useRef(false);
+  const leavingRef = useRef(false);
+
+  const updateHasChanges = useCallback((dirty: boolean) => {
+    hasChangesRef.current = dirty;
+    setHasChanges(dirty);
+  }, []);
+
+  const allowProgrammaticLeave = useCallback(() => {
+    leavingRef.current = true;
+    hasChangesRef.current = false;
+    setHasChanges(false);
+  }, []);
+
   useEffect(() => {
     const ac = new AbortController();
     getSettings(ac.signal).then(
@@ -101,8 +193,31 @@ export function NewMeetingPage({ testMode }: { testMode?: boolean } = {}) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [hasChanges]);
 
+  useEffect(() => {
+    if (!hasChanges || guardActiveRef.current || leavingRef.current) return;
+    const baseState = typeof window.history.state === "object" && window.history.state !== null ? window.history.state : {};
+    window.history.pushState({ ...baseState, bmNewGuard: true }, "", window.location.href);
+    guardActiveRef.current = true;
+  }, [hasChanges]);
+
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      if (!hasChangesRef.current || leavingRef.current) {
+        guardActiveRef.current = false;
+        return;
+      }
+      event.stopImmediatePropagation();
+      const baseState = typeof window.history.state === "object" && window.history.state !== null ? window.history.state : {};
+      window.history.pushState({ ...baseState, bmNewGuard: true }, "", window.location.href);
+      guardActiveRef.current = true;
+      setDestination(BACK_DESTINATION);
+    };
+    window.addEventListener("popstate", onPopState, true);
+    return () => window.removeEventListener("popstate", onPopState, true);
+  }, []);
+
   function onNavigate(href: string, event: { preventDefault: () => void }) {
-    if (!hasChanges) return;
+    if (!hasChangesRef.current) return;
     // 같은 작성 화면의 링크로 상태를 새로 시작하지 않는다.
     event.preventDefault();
     if (href !== "/new") setDestination(href);
@@ -134,7 +249,7 @@ export function NewMeetingPage({ testMode }: { testMode?: boolean } = {}) {
             <AdminTokenForm title="관리자 토큰이 필요합니다" reason={access.reason} autoFocus={access.formKept} onAdmin={() => setAccess({ state: "admin" })} />
           ) : null}
           {access.state === "admin" || (access.state === "need-token" && access.formKept) ? (
-            <NewMeetingForm onDirtyChange={setHasChanges} onForbidden={(message) => setAccess({ state: "need-token", reason: `${message} 입력한 내용은 그대로 있습니다. 토큰을 확인한 뒤 회의 만들기를 다시 누르세요.`, formKept: true })} />
+            <NewMeetingForm onDirtyChange={updateHasChanges} onBeforeCreated={allowProgrammaticLeave} onForbidden={(message) => setAccess({ state: "need-token", reason: `${message} 입력한 내용은 그대로 있습니다. 토큰을 확인한 뒤 회의 만들기를 다시 누르세요.`, formKept: true })} />
           ) : null}
         </div>
       </div>
@@ -143,30 +258,44 @@ export function NewMeetingPage({ testMode }: { testMode?: boolean } = {}) {
         tone="danger" cancelLabel="계속 작성" confirmLabel="내용 버리고 이동"
         onCancel={() => setDestination(null)} onConfirm={() => {
           if (!destination) return;
-          setHasChanges(false); setDestination(null); router.push(destination);
+          const target = destination;
+          clearNewMeetingDraft();
+          allowProgrammaticLeave();
+          setDestination(null);
+          if (target === BACK_DESTINATION) {
+            const steps = guardActiveRef.current ? -2 : -1;
+            guardActiveRef.current = false;
+            if (window.history.length > Math.abs(steps)) window.history.go(steps);
+            else router.push("/");
+          } else {
+            guardActiveRef.current = false;
+            router.push(target);
+          }
         }} />
     </AppShell>
   );
 }
 
-function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message: string) => void; onDirtyChange: (dirty: boolean) => void }) {
+function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onForbidden: (message: string) => void; onDirtyChange: (dirty: boolean) => void; onBeforeCreated: () => void }) {
   const router = useRouter();
-  const seq = useRef(1);
+  const [initialDraft] = useState(() => readNewMeetingDraft());
+  const seq = useRef(Math.max(1, initialDraft?.nextSeq ?? 1));
+  const submittingRef = useRef(false);
   const newKey = (p: string) => `${p}${seq.current++}`;
 
-  const [title, setTitle] = useState("");
-  const [when, setWhen] = useState("");
-  const [collectionOpens, setCollectionOpens] = useState("");
-  const [collectionCloses, setCollectionCloses] = useState("");
-  const [collectionWindowOpen, setCollectionWindowOpen] = useState(false);
+  const [title, setTitle] = useState(() => initialDraft?.title ?? "");
+  const [when, setWhen] = useState(() => initialDraft?.when ?? "");
+  const [collectionOpens, setCollectionOpens] = useState(() => initialDraft?.collectionOpens ?? "");
+  const [collectionCloses, setCollectionCloses] = useState(() => initialDraft?.collectionCloses ?? "");
+  const [collectionWindowOpen, setCollectionWindowOpen] = useState(() => Boolean(initialDraft?.collectionOpens || initialDraft?.collectionCloses));
   // 목표·비목표·성공 기준 접힘(제어): AI 초안을 적용해 값이 채워지면 펼친다(#50 검토 중간 3, 처음 한 번만 보는 defaultOpen이 아니라).
-  const [goalsOpen, setGoalsOpen] = useState(false);
-  const [goal, setGoal] = useState("");
-  const [nonGoals, setNonGoals] = useState("");
-  const [success, setSuccess] = useState("");
-  const [me, setMe] = useState<PersonRow>({ key: "me", name: "", roleLabel: "" });
-  const [others, setOthers] = useState<PersonRow[]>([{ key: "p0", name: "", roleLabel: "" }]);
-  const [agenda, setAgenda] = useState<AgendaRow[]>([{ key: "a0", question: "", context: "", ownerKey: "", reversibility: "unknown" }]);
+  const [goalsOpen, setGoalsOpen] = useState(() => Boolean(initialDraft?.goal || initialDraft?.nonGoals || initialDraft?.success));
+  const [goal, setGoal] = useState(() => initialDraft?.goal ?? "");
+  const [nonGoals, setNonGoals] = useState(() => initialDraft?.nonGoals ?? "");
+  const [success, setSuccess] = useState(() => initialDraft?.success ?? "");
+  const [me, setMe] = useState<PersonRow>(() => initialDraft?.me ?? { key: "me", name: "", roleLabel: "" });
+  const [others, setOthers] = useState<PersonRow[]>(() => initialDraft?.others ?? [{ key: "p0", name: "", roleLabel: "" }]);
+  const [agenda, setAgenda] = useState<AgendaRow[]>(() => initialDraft?.agenda ?? [{ key: "a0", question: "", context: "", ownerKey: "", reversibility: "unknown" }]);
   const roleSuggestions = useAllRoleSuggestions();
   const [focusedRoleTarget, setFocusedRoleTarget] = useState<"me" | number | null>(null);
   const [activePreset, setActivePreset] = useState<string | null>(null);
@@ -182,6 +311,27 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
     || others.length !== 1 || others.some(p => p.name || p.roleLabel)
     || agenda.length !== 1 || agenda.some(a => a.question || a.context || a.ownerKey || a.reversibility !== "unknown");
   useEffect(() => { onDirtyChange(manualDirty || sourceDirty || pending); }, [manualDirty, sourceDirty, pending, onDirtyChange]);
+
+  useEffect(() => {
+    if (!manualDirty) {
+      clearNewMeetingDraft();
+      return;
+    }
+    writeNewMeetingDraft({
+      v: 1,
+      title,
+      when,
+      collectionOpens,
+      collectionCloses,
+      goal,
+      nonGoals,
+      success,
+      me,
+      others,
+      agenda,
+      nextSeq: seq.current,
+    });
+  }, [manualDirty, title, when, collectionOpens, collectionCloses, goal, nonGoals, success, me, others, agenda]);
 
   function openForm() {
     setEditing(true);
@@ -359,8 +509,8 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
     return e;
   }
 
-  async function onSubmit(ev: FormEvent) {
-    ev.preventDefault();
+  async function submitMeeting() {
+    if (submittingRef.current || pending) return;
     setServerError(null);
     const found = validate();
     setErrors(found);
@@ -391,6 +541,7 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
       })),
     };
 
+    submittingRef.current = true;
     setPending(true);
     try {
       const created = await createMeeting(input);
@@ -399,9 +550,11 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
       saveLink({ token, meetingId: created.meetingId, title: input.title, roleLabel: input.organizer.roleLabel });
       // 링크는 이 응답에서 한 번만 온다. 개요의 링크 복사 표가 읽도록 이 탭에 둔다.
       saveIssuedLinks(created.meetingId, Object.fromEntries(created.participants.map((p) => [p.participantId, p.token])));
-      onDirtyChange(false);
+      clearNewMeetingDraft();
+      onBeforeCreated();
       router.push(`${meetingPath(token)}?tab=overview`);
     } catch (e) {
+      submittingRef.current = false;
       if (isApiError(e) && e.code === "forbidden") {
         // 양식은 그대로 두고 위에 관리자 토큰 입력을 연다.
         setPending(false);
@@ -411,6 +564,11 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
       setServerError(e instanceof Error && !("code" in e) ? e.message : errorMessage(e));
       setPending(false);
     }
+  }
+
+  function onSubmit(ev: FormEvent) {
+    ev.preventDefault();
+    void submitMeeting();
   }
 
   const errorCount = Object.keys(errors).length;
@@ -550,7 +708,15 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
 
       <div className={styles.submit}>
         {errorCount > 0 ? <Alert tone="error">고칠 곳이 {errorCount}군데 있습니다. 빨간 글자가 붙은 칸을 확인하세요.</Alert> : null}
-        {serverError ? <FailureNote title="회의를 만들지 못했습니다" cause={serverError} retryable={false} /> : null}
+        {serverError ? (
+          <FailureNote
+            title="회의를 만들지 못했습니다"
+            cause={serverError}
+            retryable={!pending}
+            retryLabel="다시 시도"
+            onRetry={() => void submitMeeting()}
+          />
+        ) : null}
         <div className={styles.submitRow}>
           <Button type="submit" variant="primary" loading={pending} loadingLabel="만드는 중…">{draftApplied ? "확인하고 회의 만들기" : "회의 만들기"}<ArrowRight size={17} aria-hidden="true" /></Button>
           <span className={styles.note}>만든 뒤 개인 링크로 참석자를 초대할 수 있습니다.</span>
@@ -613,14 +779,35 @@ function PersonFields({ row, index, label, suggestions, errors, clearError, onRo
   const isMe = index === 0;
   const nameId = isMe ? "me-name" : `${id}-name`;
   const roleId = isMe ? "me-role" : `${id}-role`;
+  const roleError = errors[roleId];
+  const roleErrorId = roleError ? `${roleId}-error` : undefined;
   return (
     <li className={[styles.row, styles.person].join(" ")} aria-label={label}>
       <TextField id={nameId} label={isMe ? "내 이름" : "이름"} className={styles.bare} required maxLength={60} value={row.name} autoComplete={isMe ? "name" : "off"}
-        onChange={(e) => { onChange({ name: e.target.value }); clearError(nameId); }} error={errors[nameId]} />
-      <TextField id={roleId} label={isMe ? "내 역할" : "역할"} className={styles.bare} required maxLength={40} value={row.roleLabel} autoComplete="off" suggestions={suggestions}
-        placeholder="예: 기획, 운영, 재무, 마케팅, 연구, 디자인"
         onFocus={onRoleFocus}
-        onValueChange={(roleLabel) => { onChange({ roleLabel }); clearError(roleId); }} error={errors[roleId]} />
+        onChange={(e) => { onChange({ name: e.target.value }); clearError(nameId); }} error={errors[nameId]} />
+      <div className={[fieldStyles.field, styles.bare].join(" ")}>
+        <label id={`${roleId}-label`} htmlFor={roleId} className={fieldStyles.label}>
+          {isMe ? "내 역할" : "역할"}
+          <span className={fieldStyles.required} aria-hidden="true">*</span>
+        </label>
+        <ComboBoxControl
+          id={roleId}
+          className={fieldStyles.control}
+          required
+          maxLength={40}
+          value={row.roleLabel}
+          suggestions={suggestions}
+          allowCustomRole
+          placeholder="예: 기획, 운영, 재무, 마케팅, 연구, 디자인"
+          aria-labelledby={`${roleId}-label`}
+          aria-invalid={roleError ? true : undefined}
+          aria-describedby={roleErrorId}
+          onFocus={onRoleFocus}
+          onValueChange={(roleLabel) => { onChange({ roleLabel }); clearError(roleId); }}
+        />
+        {roleError ? <p id={roleErrorId} className={fieldStyles.error}><CircleAlert size={13} aria-hidden="true" />{roleError}</p> : null}
+      </div>
       <span className={styles.personMenu}>
         {isMe ? <span className={styles.meTag}>나</span> : <Overflow label={`${label} 동작`} items={rowMenu(controls)} size="md" />}
       </span>

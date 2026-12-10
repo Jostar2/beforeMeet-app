@@ -73,7 +73,7 @@ export function BentoGallery() {
               <p className={styles.cardEyebrow}>02 · 동시 공개</p>
               <h3 className={styles.cardTitle}>먼저 말한 의견에 쏠리지 않습니다</h3>
               <p className={styles.cardBody}>
-                전원이 제출하기 전에는 여는 사람도 남의 답을 볼 수 없어 눈치 없는 진짜 입장이 모입니다.
+                전원이 제출하기 전에는 여는 사람도 남의 답을 볼 수 없어 먼저 말한 의견에 쏠리지 않는 진짜 입장이 모입니다.
               </p>
             </div>
           </article>
@@ -88,7 +88,7 @@ export function BentoGallery() {
               <p className={styles.cardEyebrow}>03 · 사람 확정</p>
               <h3 className={styles.cardTitle}>AI는 비교 초안만, 결정은 사람이 찍습니다</h3>
               <p className={styles.cardBody}>
-                같은 생각은 미리 걷어내고 기준이 갈린 쟁점만 회의에 올려 사람이 직접 승인합니다.
+                같은 생각은 미리 걷어내고 기준이 갈린 지점만 회의에 올려 사람이 직접 승인합니다.
               </p>
             </div>
           </article>
@@ -110,7 +110,7 @@ export function BentoGallery() {
               </div>
             </div>
             <div className={styles.cardCopy}>
-              <p className={styles.cardEyebrow}>결정 노트 아카이브</p>
+              <p className={styles.cardEyebrow}>결정 노트 기록</p>
               <h3 className={styles.cardTitle}>어떤 조직이든 결정의 이유가 다음 기준으로 남습니다</h3>
               <p className={styles.cardBody}>
                 예산·행사 운영, 고객 약관, 연구·학사, 제품 정책까지 합의의 근거가 결정 노트로 쌓입니다.

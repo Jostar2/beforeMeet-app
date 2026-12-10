@@ -1,0 +1,89 @@
+/* 화면 가이드(다크 스포트라이트 코치마크). 닫혀 있으면 그리지 않는다.
+   덮개: 깊은 남색 반투명(rgba(10, 14, 24, 0.72)) + SVG mask 둥근 구멍(rx 16) + 흰 2px 발광 링.
+   카드: 순백 20px 반경, --shadow-dialog, 최대 360px, 화면 안으로 자른 자리(placeCard).
+   움직임: 단계 전환 220ms cubic-bezier(.25, .1, .25, 1) 한 번. 무한 반복 없음. 움직임 줄이기면 전환 없음. */
+
+.layer { position: fixed; inset: 0; z-index: 300; }
+
+.shade { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: auto; }
+
+/* 구멍 사각형: x·y·width·height를 CSS 속성으로도 써서(지원하는 브라우저) 단계 사이를 부드럽게 옮긴다. */
+.hole[data-placed="true"] {
+  transition: x 220ms var(--ease-out), y 220ms var(--ease-out), width 220ms var(--ease-out), height 220ms var(--ease-out);
+}
+
+.ring {
+  position: fixed; top: 0; left: 0; width: 0; height: 0;
+  border-radius: 16px; pointer-events: none; opacity: 0;
+  box-shadow:
+    0 0 0 2px rgb(255 255 255 / 90%),
+    0 0 0 6px rgb(255 255 255 / 12%),
+    0 0 28px 6px rgb(255 255 255 / 18%);
+}
+.ring[data-placed="true"] {
+  transition: transform 220ms var(--ease-out), width 220ms var(--ease-out), height 220ms var(--ease-out), opacity 180ms var(--ease-out);
+}
+
+.card {
+  position: fixed; top: 0; left: 0;
+  width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto;
+  display: grid; gap: 14px; padding: 18px 20px 16px;
+  background: #ffffff; color: var(--ink); border-radius: 20px; box-shadow: var(--shadow-dialog);
+  opacity: 0; outline: none;
+}
+.card[data-placed="true"] {
+  opacity: 1;
+  transition: transform 220ms var(--ease-out), opacity 180ms var(--ease-out);
+}
+.card:focus-visible { outline: var(--focus); outline-offset: 3px; }
+
+.head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.stepMeta {
+  margin: 0; color: var(--cta-text); font-size: 13px; line-height: 18px; font-weight: 600;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.dots { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; }
+.dot, .dotOn { display: block; height: 6px; border-radius: 3px; }
+.dot { width: 6px; background: var(--line-hover); }
+.dotOn { width: 16px; background: var(--cta); }
+.dots span { transition: width 220ms var(--ease-out), background-color 220ms var(--ease-out); }
+
+.close {
+  display: inline-grid; place-items: center; flex: none;
+  width: 32px; height: 32px; margin: -6px -8px -6px 0; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer;
+  transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+}
+.close:hover { background: var(--seg-track); color: var(--ink); }
+
+.copy { display: grid; gap: 8px; min-width: 0; }
+.title { margin: 0; font-size: 17px; line-height: 24px; font-weight: 700; letter-spacing: -0.01em; word-break: keep-all; }
+.body { margin: 0; color: #424245; font-size: 14px; line-height: 21px; font-weight: 400; word-break: keep-all; overflow-wrap: anywhere; }
+.tip {
+  display: flex; align-items: flex-start; gap: 8px; margin: 2px 0 0; padding: 9px 12px;
+  border-radius: 12px; background: var(--cta-wash); color: var(--ink);
+  font-size: 13px; line-height: 19px; font-weight: 400; word-break: keep-all; overflow-wrap: anywhere;
+}
+.tip strong { color: var(--cta-text); font-weight: 600; margin-right: 2px; }
+.tipIcon { flex: none; margin-top: 2px; color: var(--cta-text); }
+
+.foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 2px; }
+.footSpacer { margin-right: auto; }
+.skip {
+  margin-right: auto; min-height: 36px; padding: 0 4px;
+  border: 0; background: transparent; color: var(--muted); cursor: pointer;
+  font: inherit; font-size: 14px; line-height: 20px;
+  text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px;
+  transition: color var(--duration-hover) var(--ease-out), text-decoration-color var(--duration-hover) var(--ease-out);
+}
+.skip:hover { color: var(--ink); text-decoration-color: currentColor; }
+
+@media (max-width: 540px) {
+  .card { padding: 16px 16px 14px; gap: 12px; border-radius: 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hole[data-placed="true"], .ring[data-placed="true"], .card[data-placed="true"], .dots span, .close, .skip { transition: none; }
+}
+
+@media print { .layer { display: none; } }

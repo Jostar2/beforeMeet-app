@@ -1,14 +1,36 @@
-/* /casebook/[code]: #F5F5F7(--band) 배경 위 Bear 스타일 순백(#FFFFFF) 28px 부상 읽기 시트 */
+/* /casebook/[code]: #F5F5F7(--band) 캔버스(100vw 음수 마진 제거) 위 Bear 스타일 순백(#FFFFFF) 28px 부상 읽기 시트 + ≥1260px 2열 sticky 속성 원장 */
+:global(#main):has(.surfaceWrap),
+:global(div):has(> div > #main .surfaceWrap) {
+  background: var(--band);
+}
 .surfaceWrap {
-  width: 100vw; max-width: 100vw; margin-left: calc(50% - 50vw);
-  margin-top: -40px; margin-bottom: -48px;
-  background: var(--band); padding: 28px 22px 56px;
+  width: 100%;
+  min-width: 0;
+  margin-top: -12px;
 }
 .readingSheet {
   max-width: 860px; margin: 0 auto;
   background: #ffffff; border: 0; border-radius: var(--r-window, 28px); box-shadow: var(--shadow-window);
   padding: 28px 32px; display: grid; gap: 20px; min-width: 0;
   --nested-bg: var(--tray); --field-bg: var(--band);
+}
+@media (min-width: 1260px) {
+  .readingSheet:has(.side) {
+    max-width: var(--page-w, 1040px);
+  }
+  .readingSheet > div:has(> .side) {
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 28px;
+    align-items: start;
+  }
+  .readingSheet > div:has(> .side) > .side {
+    position: sticky;
+    top: calc(var(--sticky-top, 52px) + 20px);
+  }
+  .readingSheet > div:has(> .side) .props.props {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .sheetHead { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; padding-bottom: 16px; border-bottom: 1px solid var(--hairline, var(--line-subtle)); }
 .sheetHead > header { flex: 1 1 auto; min-width: 0; }
@@ -93,7 +115,6 @@
 .list > li:first-child { padding-top: 4px; }
 .list > li + li { border-top: 1px solid var(--hairline, var(--line-subtle)); }
 @media (max-width: 640px) {
-  .surfaceWrap { padding: 20px 14px 40px; }
   .readingSheet { padding: 20px 18px; border-radius: var(--r-panel, 18px); gap: 16px; }
   .sheetHead { padding-bottom: 12px; align-items: flex-start; }
   .stampStage { width: 44px; height: 44px; border-radius: 12px; }
@@ -112,10 +133,12 @@
   .reason { margin-top: 6px; color: var(--muted); font-size: var(--text-meta); line-height: 1.6; }
 }
 @media (max-width: 540px) {
-  .surfaceWrap { margin-top: -28px; margin-bottom: -56px; padding: 16px 14px 40px; }
+  .surfaceWrap { margin-top: -8px; }
 }
 
 @media print {
+  :global(#main):has(.surfaceWrap),
+  :global(div):has(> div > #main .surfaceWrap) { background: #ffffff; }
   .surfaceWrap { width: auto; margin: 0; padding: 0; background: #ffffff; }
   .readingSheet { box-shadow: none; padding: 0; border-radius: 0; }
   .folds, .side { background: #ffffff; padding: 16px 0; border-radius: 0; }

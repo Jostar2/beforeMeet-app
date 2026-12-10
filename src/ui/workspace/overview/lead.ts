@@ -76,6 +76,27 @@ function stateText(view: Pick<MeetingView, "readiness" | "me">): string {
   }
 }
 
+/** 개요의 참석자 접기 줄 id(ParticipantsSection). 여기로 옮기면 접기 줄이 펼쳐지고 링크 보내기·독촉 문구가 보인다. */
+export const OVERVIEW_PEOPLE_ID = "overview-people";
+
+/**
+ * 여는 사람이 낼 것을 다 냈고 입장 수집 단계에서 아직 안 낸 참석자가 있으면: 기다리는 사람 수와 참석자 영역으로 가는 버튼.
+ * "다른 사람의 입장을 기다리는 중"만 두면 여는 사람이 할 수 있는 일(이미 보낸 링크 독촉, 잃어버린 링크 재발급)이 보이지 않는다.
+ * 체험 회의는 합성 참석자라 독촉할 사람이 없어 두지 않는다.
+ */
+function waitingLead(view: MeetingView): OverviewLead | null {
+  const phase = view.readiness.phase;
+  if (!view.me.isOrganizer || !view.me.submitted || view.demo || (phase !== "setup" && phase !== "collecting")) return null;
+  const waiting = view.participants.filter((p) => !p.isOrganizer && !p.submittedAt).length;
+  if (waiting === 0) return null;
+  return {
+    todo: null,
+    title: `${waiting}명이 아직 입장을 내지 않았습니다`,
+    description: "참석자에서 이미 보낸 링크를 다시 알리는 독촉 문구를 복사하세요. 링크를 잃어버린 사람만 재발급합니다.",
+    action: { text: "참석자 보기", tab: "overview", targetId: OVERVIEW_PEOPLE_ID },
+  };
+}
+
 export function overviewLead(view: MeetingView): OverviewLead {
   const first = currentNextTodo(view) ?? null;
   if (first) {
@@ -88,6 +109,8 @@ export function overviewLead(view: MeetingView): OverviewLead {
       action: { text, ariaLabel: target ? `${text}: ${target}` : undefined, tab: first.tab, targetId: first.targetId },
     };
   }
+  const waiting = waitingLead(view);
+  if (waiting) return waiting;
   const title = stateText(view);
   // 여는 사람이 만든 초안을 아직 열지 않았으면 서버 할 일은 없지만 할 일은 있다: 사례 탭으로 가는 버튼 하나(설명 줄은 두지 않는다)
   if (title === COMPARING_TEXT.openDrafts) {

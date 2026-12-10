@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, FileText, LockKeyhole, Upload, X } from "lucide-react";
+import { ArrowRight, Check, Copy, FileArchive, FileText, LockKeyhole, MessageSquareText, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MEETING_DRAFT_LIMITS } from "@/domain/meeting-draft";
 import type { MeetingDraft, MeetingDraftInput, MeetingDraftEstimate } from "@/domain/meeting-draft";
@@ -12,7 +12,9 @@ import { Collapsible } from "../kit/Collapsible";
 import { Dialog } from "../kit/Dialog";
 import { FailureNote } from "../kit/FailureNote";
 import { TextArea } from "../kit/Field";
-import { intake, type IntakeItem } from "../workspace/stance/intake";
+import { UPLOAD_LIMITS } from "@/domain/plan";
+import { intake, type IntakeEntry, type IntakeItem } from "../workspace/stance/intake";
+import { SAMPLE_AI_CHAT_MEETING, copySampleText, fetchSampleZipFile } from "../samples/sample-kits";
 import styles from "./MeetingDraftPanel.module.css";
 
 type Evidence = MeetingDraft["evidence"][number];
@@ -46,13 +48,25 @@ function EvidenceList({ evidence, files }: { evidence: Evidence[]; files: Meetin
   </details>;
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+
+/** DOCX·PDF·대화 JSON을 서버에서 텍스트로 바꾼다. 응답이 JSON이 아니어도(프록시 오류 페이지 등) 오류 문장으로 바꾼다. */
 async function parseFile(name: string, bytes: Uint8Array): Promise<string> {
   const body = new FormData();
-  body.append("file", new File([bytes as BlobPart], name));
+  body.append("file", new File([bytes as BlobPart], name.split("/").pop() ?? name));
   const token = getAdminToken();
-  const response = await fetch("/api/parse", { method: "POST", body, headers: token ? { [ADMIN_TOKEN_HEADER]: token } : {} });
-  const data = await response.json();
-  if (!response.ok || !data.ok || typeof data.text !== "string") throw new Error(data.error?.message || "파일에서 텍스트를 읽지 못했습니다.");
+  let response: Response;
+  try {
+    response = await fetch("/api/parse", { method: "POST", body, headers: token ? { [ADMIN_TOKEN_HEADER]: token } : {} });
+  } catch {
+    throw new ApiError("network", "서버에 연결하지 못했습니다. 네트워크 연결을 확인하고 다시 시도하세요.", 0);
+  }
+  const data: unknown = await response.json().catch(() => null);
+  const message = isRecord(data) && isRecord(data.error) && typeof data.error.message === "string" && data.error.message ? data.error.message : null;
+  if (response.status === 403) throw new ApiError("forbidden", message ?? "관리자만 할 수 있습니다. 관리자 토큰을 확인하세요.", 403);
+  if (!response.ok || !isRecord(data) || data.ok !== true || typeof data.text !== "string") {
+    throw new Error(message ?? `파일에서 텍스트를 읽지 못했습니다(HTTP ${response.status}).`);
+  }
   return data.text;
 }
 
@@ -99,6 +113,8 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
   const lock = useRef(false);
   const draftAbort = useRef<AbortController | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<{ input: MeetingDraftInput; estimate: MeetingDraftEstimate } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -136,6 +152,11 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
   }, [busy]);
 
   useEffect(() => () => draftAbort.current?.abort(), []);
+  useEffect(() => {
+    if (!copied) return;
+    const id = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(id);
+  }, [copied]);
 
   const hasWork = files.length > 0 || !!paste.trim() || !!instruction.trim() || !!result || !!busy;
   useEffect(() => { onDirtyChange?.(hasWork); }, [hasWork, onDirtyChange]);
@@ -149,17 +170,59 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
   const stale = !!result && (result.input.instruction !== input.instruction || result.input.files.length !== sourceCount ||
     result.input.files.some((f, i) => f.name !== input.files[i]?.name || f.content !== input.files[i]?.content));
 
+  /** 고른 파일을 읽는다. ZIP은 안의 문서를 꺼내 같은 길(거르기 → 읽기)로 넣는다. */
   async function readFiles(selected: File[]) {
     if (lock.current || !settings) return;
     lock.current = true; setBusy("read"); setError(null);
     try {
       const available = Math.max(0, MEETING_DRAFT_LIMITS.files - sourceCount);
-      const read = await intake(selected.map(f => ({ path: f.name, size: f.size, read: async () => new Uint8Array(await f.arrayBuffer()) })), settings.plan,
-        new Set(files.map(f => f.sha256)), async e => parseFile(e.path, await e.read()), { maxAccepted: available });
+      const zipExcluded: { path: string; reason: string }[] = [];
+      const entries: IntakeEntry[] = [];
+      for (const f of selected) {
+        if (/\.zip$/i.test(f.name)) {
+          if (f.size > UPLOAD_LIMITS.zipMaxBytes) { zipExcluded.push({ path: f.name, reason: `ZIP은 ${UPLOAD_LIMITS.zipMaxBytes / 1024 / 1024}MB까지입니다.` }); continue; }
+          try {
+            const { extractZipBytes } = await import("../workspace/stance/zip");
+            entries.push(...extractZipBytes(new Uint8Array(await f.arrayBuffer()), settings.plan, zipExcluded));
+          } catch (e) { zipExcluded.push({ path: f.name, reason: e instanceof Error ? e.message : "ZIP을 풀지 못했습니다." }); }
+        } else {
+          entries.push({ path: f.name, size: f.size, read: async () => new Uint8Array(await f.arrayBuffer()) });
+        }
+      }
+      const denied: { message: string | null } = { message: null };
+      const read = await intake(entries, settings.plan, new Set(files.map(f => f.sha256)), async e => {
+        try { return await parseFile(e.path, await e.read()); } catch (err) {
+          if (isApiError(err) && err.code === "forbidden") denied.message = err.message;
+          throw err;
+        }
+      }, { maxAccepted: available });
       setFiles(previous => [...previous, ...read.accepted]);
-      setExcluded(read.excluded);
+      setExcluded([...zipExcluded, ...read.excluded]);
+      if (denied.message) onForbidden(denied.message);
     } catch (e) { setError(e instanceof Error ? e.message : "자료를 읽지 못했습니다."); }
     finally { lock.current = false; setBusy(null); }
+  }
+
+  /** 샘플 ZIP(public/samples)을 받아 직접 고른 ZIP과 같은 길로 넣는다. */
+  async function addSampleZip() {
+    if (lock.current || !settings) return;
+    setError(null);
+    let file: File;
+    try { file = await fetchSampleZipFile("meeting"); }
+    catch (e) { setError(e instanceof Error ? e.message : "샘플을 불러오지 못했습니다."); return; }
+    await readFiles([file]);
+  }
+
+  function fillSampleChat() {
+    setPaste(SAMPLE_AI_CHAT_MEETING);
+    setPasteOpen(true);
+    setError(null);
+  }
+
+  async function copySampleChat() {
+    const ok = await copySampleText(SAMPLE_AI_CHAT_MEETING);
+    setCopied(ok);
+    if (!ok) setError("클립보드에 복사하지 못했습니다. 「AI 대화 예시 채우기」를 눌러 칸에서 직접 복사하세요.");
   }
 
   function fail(e: unknown) {
@@ -236,11 +299,19 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
             onRetry={() => { setSettingsError(null); setSettingsLoading(true); setSettingsAttempt(n => n + 1); }}
           />
         ) : null}
-        <div className={styles.drop} data-dragging={dragging} onDragOver={e => { e.preventDefault(); if (!busy) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); void readFiles(Array.from(e.dataTransfer.files)); }}>
+        <div className={styles.drop} data-dragging={dragging} onDragOver={e => { e.preventDefault(); if (!busy) setDragging(true); }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }} onDrop={e => { e.preventDefault(); setDragging(false); void readFiles(Array.from(e.dataTransfer.files)); }}>
           <span className={styles.uploadIcon}><Upload size={24} aria-hidden="true" /></span><p className={styles.dropTitle}>파일을 놓거나 선택하세요.</p>
           <Button onClick={() => fileInput.current?.click()} disabled={!!busy || !settings}>파일 선택</Button>
           <input ref={fileInput} type="file" multiple hidden aria-label="회의 준비 자료" onChange={e => { const selected = Array.from(e.target.files ?? []); e.target.value = ""; void readFiles(selected); }} />
-          <p className={styles.fileFormats}>문서(TXT · MD{settings?.plan.formats.includes("pdf") ? " · DOCX · 텍스트 PDF" : ""}) · 회의록 · 표/설정(JSON) · 실무 자료</p>
+          <p className={styles.fileFormats}>문서(TXT · MD{settings?.plan.formats.includes("pdf") ? " · DOCX · 텍스트 PDF" : ""}) · ZIP · 회의록 · 표/설정(JSON) · 실무 자료</p>
+        </div>
+        <div className={styles.sampleBar} role="group" aria-label="샘플로 바로 시험하기">
+          <span className={styles.sampleLabel}>샘플로 바로 시험하기</span>
+          <Button size="sm" variant="ghost" icon={<FileArchive size={14} aria-hidden="true" />} disabled={!!busy || !settings} onClick={() => void addSampleZip()}>샘플 ZIP 바로 올리기</Button>
+          <Button size="sm" variant="ghost" icon={<MessageSquareText size={14} aria-hidden="true" />} disabled={!!busy} onClick={fillSampleChat}>AI 대화 예시 채우기</Button>
+          <Button size="sm" variant="ghost" icon={copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />} onClick={() => void copySampleChat()}>{copied ? "복사됨" : "AI 대화 복사"}</Button>
+          <span className={styles.sampleNote}>합성 예시 자료입니다. 실제 AI가 읽고 초안을 만듭니다.</span>
+          <span className="sr-only" role="status">{copied ? "AI 대화 예시를 복사했습니다." : ""}</span>
         </div>
         <p id="draft-source-count" className={styles.sourceLimit} role="status" aria-atomic="true">{sourceCount ? `자료 ${sourceCount}/${MEETING_DRAFT_LIMITS.files}개 · 메모 포함` : `메모 포함 자료 ${MEETING_DRAFT_LIMITS.files}개까지`} · 스캔 PDF·이미지는 지원하지 않습니다.</p>
         {overLimit ? <Alert tone="warn" title="자료 수를 줄여 주세요">붙여넣은 메모도 자료 1개로 셉니다. 파일을 {sourceCount - MEETING_DRAFT_LIMITS.files}개 제외하거나 메모를 비우면 다시 초안을 만들 수 있습니다. 입력한 내용은 유지됩니다.</Alert> : null}
@@ -251,7 +322,7 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
           <Button variant="ghost" size="sm" aria-label={`${f.name} 제외`} disabled={!!busy} onClick={() => { setFiles(list => list.filter(x => x.key !== f.key)); setError(null); }}><X size={16} aria-hidden="true" /></Button>
         </li>)}</ul> : null}
         {excluded.length ? <Alert tone="warn" title={`자료 ${excluded.length}개를 가져오지 못했습니다`}><ul>{excluded.map((f, i) => <li key={i}>{f.path}: {f.reason}</li>)}</ul></Alert> : null}
-        <Collapsible title="텍스트 붙여넣기" summary={paste.trim() ? `${paste.trim().length.toLocaleString("ko-KR")}자` : "회의 메모·대화 내용"}>
+        <Collapsible title="텍스트 붙여넣기" open={pasteOpen} onOpenChange={setPasteOpen} summary={paste.trim() ? `${paste.trim().length.toLocaleString("ko-KR")}자` : "회의 메모·대화 내용"}>
           <div className={styles.sampleRow}>
             {SAMPLE_MEMOS.map((sample) => (
               <Button key={sample.label} size="sm" variant="secondary" disabled={!!busy} onClick={() => { setPaste(sample.content); setError(null); }}>

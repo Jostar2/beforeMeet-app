@@ -42,6 +42,9 @@ export function Overflow({ label, items, align = "end", children, size = "sm", i
   const menuId = useId();
   const autoId = useId();
   const triggerId = id ?? autoId;
+  const allDisabled = items.length === 0 || items.every((item) => item.disabled);
+  if (allDisabled && open) setOpen(false);
+  const isOpen = open && !allDisabled;
 
   const enabled = useCallback(() => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? []), []);
 
@@ -51,20 +54,22 @@ export function Overflow({ label, items, align = "end", children, size = "sm", i
   }, []);
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!isOpen) return;
     const frame = requestAnimationFrame(() => {
       const list = enabled();
       (firstFocus.current === "last" ? list[list.length - 1] : list[0])?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [open, enabled]);
+  }, [isOpen, enabled]);
 
   function openMenu(focus: "first" | "last") {
+    if (allDisabled) return;
     firstFocus.current = focus;
     setOpen(true);
   }
 
   function onTriggerKey(e: KeyboardEvent<HTMLButtonElement>) {
+    if (allDisabled) return;
     // Enter·Space는 버튼의 click으로 연다(키보드 click과 겹쳐 두 번 토글되지 않게).
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -72,22 +77,23 @@ export function Overflow({ label, items, align = "end", children, size = "sm", i
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       openMenu("last");
-    } else if (e.key === "Escape" && open) {
+    } else if (e.key === "Escape" && isOpen) {
       e.preventDefault();
       close(true);
     }
   }
 
   function onMenuKey(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); return; }
+    if (e.key === "Tab") { close(true); return; } // 트리거 다음의 문서 순서로 이동
     const list = enabled();
+    if (list.length === 0) return;
     const i = list.indexOf(document.activeElement as HTMLButtonElement);
     let next: HTMLButtonElement | undefined;
     if (e.key === "ArrowDown") next = list[(i + 1) % list.length];
     else if (e.key === "ArrowUp") next = list[(i - 1 + list.length) % list.length];
     else if (e.key === "Home") next = list[0];
     else if (e.key === "End") next = list[list.length - 1];
-    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); return; }
-    else if (e.key === "Tab") { close(true); return; } // 트리거 다음의 문서 순서로 이동
     if (next) { e.preventDefault(); next.focus(); }
   }
 
@@ -106,17 +112,19 @@ export function Overflow({ label, items, align = "end", children, size = "sm", i
         id={triggerId}
         className={[styles.trigger, size === "md" ? styles.md : "", children ? styles.withText : ""].filter(Boolean).join(" ")}
         aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? menuId : undefined}
+        aria-disabled={allDisabled || undefined}
         aria-label={children ? undefined : label}
-        onClick={() => (open ? close(true) : openMenu("first"))}
+        style={allDisabled ? { opacity: 0.45, cursor: "not-allowed" } : undefined}
+        onClick={() => { if (allDisabled) return; if (isOpen) close(true); else openMenu("first"); }}
         onKeyDown={onTriggerKey}
       >
         {children ?? <Ellipsis size={16} aria-hidden="true" />}
         {children ? <span className="sr-only">{` (${label})`}</span> : null}
       </button>
       <AnchoredLayer
-          open={open}
+          open={isOpen}
           anchorRef={triggerRef}
           contentRef={menuRef}
           onClose={(restore = true) => close(restore)}

@@ -3,7 +3,7 @@ import type { CompareInput } from "../stages/compare";
 import { OUTPUT_LIMITS } from "../schemas";
 import { dataBlock, purposeLines, systemPrompt } from "./common";
 
-export const COMPARE_PROMPT_VERSION = "compare-v4";
+export const COMPARE_PROMPT_VERSION = "compare-v5";
 
 const COMMON = [
   "이번 단계: 갈린 지점 후보 찾기.",
@@ -21,7 +21,7 @@ const AGENDA = [
   "- 답이 같아도 이유가 다르면 찾는다(term 후보).",
   "- 한 역할만 다른 답을 냈으면, 그 역할의 제약 때문인지 본다(constraint).",
   "- 정보를 다 알아도 갈리면 priority.",
-  "- 속도 대 정확성이 가장 흔한 priority 갈림이다. 두 역할이 서로의 사정을 이미 알고도(카드에 그 사정이 적혀 있어도) 한쪽은 빨리 진행·먼저 행동을, 다른 쪽은 확정·정확성을 앞에 두면 priority 후보다. 어느 카드가 priority 종류가 아니어도, 두 카드가 각각 다른 것을 먼저 하자고 하면 만든다. 예: 한쪽은 '사용자가 10초 안에 다음 행동을 하게 한다', 다른 쪽은 '결제 상태가 확정될 때까지 기다린다'.",
+  "- 속도 대 정확성이 가장 흔한 priority 갈림이다. 두 역할이 서로의 사정을 이미 알고도(카드에 그 사정이 적혀 있어도) 한쪽은 빨리 진행·먼저 행동을, 다른 쪽은 확정·정확성을 앞에 두면 priority 후보다. 어느 카드가 priority 종류가 아니어도, 두 카드가 각각 다른 것을 먼저 하자고 하면 만든다. 예: 고객 응대는 '환불을 먼저 처리하고 사유는 나중에 확인한다', 재무는 '사유를 확인한 뒤에 환불한다'. 행사 기획은 '신청을 오늘 마감해 바로 공지한다', 안전 담당은 '인력 배치가 확정될 때까지 공지를 미룬다'. 병동은 '교대 직후 바로 투약한다', 약제부는 '처방 확인 서명 뒤에 투약한다'.",
   "- '내 소관 아님'(not-mine) 답이 결정권 공백을 드러내면 owner를 검토한다.",
   "- 거절된 바꿔 말하기는 카드의 뜻이 서로 다르게 이해된다는 신호다(term 후보).",
 ].join("\n");

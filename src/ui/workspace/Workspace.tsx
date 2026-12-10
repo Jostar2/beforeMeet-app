@@ -6,7 +6,7 @@ import { RotateCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import type { FrameHint, MeetingView } from "@/domain/view-types";
 import type { ApiError } from "../api";
-import type { WorkspaceTab } from "../format";
+import { headPhase, type WorkspaceTab } from "../format";
 import { DEMO_TEXT, FRAME_TEXT, TAB_LABEL, TAB_ORDER } from "../labels";
 import { AppShell } from "../kit/AppShell";
 import { Alert } from "../kit/Alert";
@@ -27,7 +27,7 @@ import { AlignTab } from "./AlignTab";
 import { StanceTab } from "./StanceTab";
 import { TriageTab } from "./TriageTab";
 import { WorkspaceHeader } from "./WorkspaceHeader";
-import { WorkspaceInspector } from "./WorkspaceInspector";
+import { INSPECTOR_TOGGLE_ID, InspectorMobileToggle, useWideInspector, WorkspaceInspector } from "./WorkspaceInspector";
 import { useAiEstimateGate } from "./AiEstimateGate";
 import { resolveFocusId } from "./lock";
 import { searchWithTab, shouldFollowUrlTab, tabOfSearch, targetScroll, useFallbackFocus } from "./navFocus";
@@ -129,12 +129,18 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
     const live = typeof window === "undefined" ? fromUrl : tabOfSearch(window.location.search, allowed);
     if (shouldFollowUrlTab(fromUrl, live)) setTab(fromUrl);
   }
-  const [focus, setFocus] = useState<{ id: string | null; seq: number; sameTab: boolean }>({ id: null, seq: 0, sameTab: false });
+  // 홈 "다음 할 일" 등에서 `?tab=…&target=<id>`로 들어오면 처음 그림에서 그 안건·사례·결정으로 포커스한다(탭의 useNavigationFocus가 받는다).
+  const [focus, setFocus] = useState<{ id: string | null; seq: number; sameTab: boolean }>(() => {
+    const raw = searchParams.get("target");
+    const id = raw ? resolveFocusId({ decisions: view.decisions }, fromUrl, raw) : null;
+    return { id, seq: id ? 1 : 0, sameTab: false };
+  });
   const [navSeq, setNavSeq] = useState(0);
   const decisions = view.decisions;
 
   // 탭은 누른 이벤트의 렌더에서 바로 바꾸고, 주소는 history.replaceState로 그 자리에서 맞춘다(서버 왕복 없음, Next가 useSearchParams와 맞춘다).
   // 주소 값은 지금 주소창에서 만든다(연달아 바꾸면 useSearchParams는 아직 옛 값일 수 있다). 허용되지 않은 탭으로는 옮기지 않는다.
+  // 처음 들어올 때 쓴 target은 한 번만 쓴다: 탭을 옮기면 주소에서 지운다(새로 고침해도 옛 대상으로 끌려가지 않게).
   const changeTab = useCallback((next: WorkspaceTab, rawTarget: string | null = null) => {
     if (!allowed.includes(next)) return;
     const targetId = resolveFocusId({ decisions }, next, rawTarget);
@@ -142,7 +148,9 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
     setTab(next);
     setNavSeq((n) => n + 1);
     setFocus((f) => ({ id: targetId, seq: targetId ? f.seq + 1 : f.seq, sameTab: sameTab && !!targetId }));
-    window.history.replaceState(null, "", `${pathname}${searchWithTab(window.location.search, next)}`);
+    const params = new URLSearchParams(window.location.search);
+    params.delete("target");
+    window.history.replaceState(null, "", `${pathname}${searchWithTab(params.toString(), next)}`);
   }, [allowed, pathname, decisions, tab]);
 
   const navigate = useCallback<TabProps["navigate"]>((next, targetId) => changeTab(next, targetId ?? null), [changeTab]);
@@ -179,6 +187,14 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
   const tabsRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  // 1259px 이하에서 사용자가 연 인스펙터 시트. 1260px 이상이 되면(창을 넓히면) 닫힌 것으로 본다(세 번째 단으로 보인다).
+  const wideInspector = useWideInspector();
+  const [inspectorSheet, setInspectorSheet] = useState(false);
+  const inspectorMobileOpen = inspectorSheet && !wideInspector;
+  const closeInspectorSheet = useCallback(() => {
+    setInspectorSheet(false);
+    window.requestAnimationFrame(() => document.getElementById(INSPECTOR_TOGGLE_ID)?.focus({ preventScroll: true }));
+  }, [setInspectorSheet]);
   const countsKey = items.map((x) => x.count).join(",");
   useEffect(() => {
     const list = tabsRef.current?.querySelector<HTMLElement>('[role="tablist"]');
@@ -202,7 +218,7 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
   return (
     <div className={styles.workspaceBand}>
       <div className={styles.appFrame} data-inspector={inspectorCollapsed ? "collapsed" : "open"}>
-        <WorkspaceSidebar view={view} tab={tab} />
+        <WorkspaceSidebar view={view} />
         <div ref={mainRef} className={styles.wsMain}>
           <WorkspaceHeader view={view} token={token} send={send} navigate={navigate} loadedAt={loadedAt} onReload={() => void reload()} />
           <OwnLinkRotated view={view} token={token} />
@@ -225,14 +241,22 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
               </StageArtProvider>
             </Tabs>
           </div>
+          {/* 1259px 이하에서만 보이는 시트 열기 줄(1260px 이상은 CSS로 숨김: 첫 화면 버튼 수에 들지 않는다) */}
+          <InspectorMobileToggle open={inspectorMobileOpen} onToggle={() => (inspectorMobileOpen ? closeInspectorSheet() : setInspectorSheet(true))} />
         </div>
         <WorkspaceInspector
           view={view}
           tab={tab}
           send={send}
+          navigate={(next, targetId) => {
+            if (inspectorMobileOpen) setInspectorSheet(false);
+            navigate(next, targetId);
+          }}
           mainRef={mainRef}
           collapsed={inspectorCollapsed}
           onToggleCollapsed={() => setInspectorCollapsed((v) => !v)}
+          mobileOpen={inspectorMobileOpen}
+          onCloseMobile={closeInspectorSheet}
         />
       </div>
       {estimateDialog}
@@ -247,7 +271,10 @@ function stageArtFor(tab: WorkspaceTab, view: MeetingView): StageArtSpec {
     case "stance":
       return { src: "/images/3d/document.webp" };
     case "cases":
-      return { src: view.cases.some((c) => c.status === "open") ? "/images/3d/lock_closed.webp" : "/images/3d/lock_open.webp" };
+      // 잠긴(열린) 사례가 있으면 닫힌 자물쇠, 공개된 사례만 있으면 열린 자물쇠, 사례가 없으면(초안만 포함) 문서
+      if (view.cases.some((c) => c.status === "open")) return { src: "/images/3d/lock_closed.webp" };
+      if (view.cases.some((c) => c.status === "revealed")) return { src: "/images/3d/lock_open.webp" };
+      return { src: "/images/3d/document.webp" };
     case "triage":
     case "align":
       return { src: "/images/3d/split_bridge.webp" };
@@ -259,7 +286,9 @@ function stageArtFor(tab: WorkspaceTab, view: MeetingView): StageArtSpec {
 }
 
 /** 1100px 이상 와이드 데스크톱 전용 좌측 요약·참석자 스티키 도크. 버튼·상태 칩(Label) 없이 정적 지표와 제출 점만 그린다. */
-function WorkspaceSidebar({ view, tab }: { view: MeetingView; tab: WorkspaceTab }) {
+function WorkspaceSidebar({ view }: { view: MeetingView }) {
+  // 현재 단계는 보고 있는 탭이 아니라 회의 단계(머리 상태 칩과 같은 format.headPhase)
+  const phase = headPhase(view.readiness, !!view.brief.published, view.alignments).label;
   const preResolved =
     view.divergences.filter((d) => d.status === "accepted" && d.route !== "decide").length
     + view.alignments.filter((a) => a.status === "accepted" && a.bucket === "agreed").length;
@@ -277,14 +306,14 @@ function WorkspaceSidebar({ view, tab }: { view: MeetingView; tab: WorkspaceTab 
           <div className={styles.dietRows}>
             <div className={styles.dietRow}>
               <p className={styles.dietKey}>현재 단계</p>
-              <strong className={styles.dietVal}>{TAB_LABEL[tab]}</strong>
+              <strong className={styles.dietVal}>{phase}</strong>
             </div>
             <div className={styles.dietRow}>
-              <p className={styles.dietKey}>사전 정리</p>
+              <p className={styles.dietKey}>사전 공유</p>
               <strong className={styles.dietVal}>{preResolved}건</strong>
             </div>
             <div className={styles.dietRow}>
-              <p className={styles.dietKey}>회의 집중</p>
+              <p className={styles.dietKey}>회의에서 정할 것</p>
               <strong className={styles.dietVal}>{decideCount > 0 ? `${decideCount}건` : `안건 ${agendaCount}개`}</strong>
             </div>
           </div>
@@ -304,7 +333,10 @@ function WorkspaceSidebar({ view, tab }: { view: MeetingView; tab: WorkspaceTab 
               return (
                 <div key={p.id} className={styles.rosterRow}>
                   <RoleToken tone={who.tone} initial={who.initial} size="sm" hollow={!p.submittedAt} />
-                  <p className={styles.rosterPerson}>{p.name}{p.roleLabel ? ` · ${p.roleLabel}` : ""}</p>
+                  <p className={styles.rosterPerson}>
+                    {p.name}{p.roleLabel ? ` · ${p.roleLabel}` : ""}
+                    <span className="sr-only">{p.submittedAt ? " (제출 완료)" : " (미제출)"}</span>
+                  </p>
                   <i aria-hidden="true" className={p.submittedAt ? styles.dotDone : styles.dotWait} />
                 </div>
               );

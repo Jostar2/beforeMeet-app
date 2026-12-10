@@ -11,7 +11,7 @@ import type { Effort } from "@/domain/types";
 import type { ClaudeAuthStatus } from "@/domain/view-types";
 import { isTestMode, resolveClaudeBin } from "@/server/settings";
 import { estimateCostUsd } from "./models";
-import { isTransientHttp, providerErrorCode } from "./failure";
+import { classifyCliFailure, failureLogTag, isTransientHttp, providerErrorCode } from "./failure";
 
 export type { ClaudeAuthStatus };
 
@@ -326,13 +326,14 @@ export class ClaudeCliTransport implements AiTransport {
         const cleanErr = stripAnsi(Buffer.concat(errChunks).toString("utf8")).trim();
 
         if (!cleanOut) {
-          if (/not logged in|auth login|unauthorized|authentication/i.test(cleanErr)) {
+          const cls = classifyCliFailure(cleanErr);
+          if (cls.kind === "config") {
             finishReject(aiFailed(`Claude 구독 로그인이 필요합니다. 터미널에서 'claude auth login'을 실행하세요.`, "config"));
             return;
           }
           if (code !== 0) {
             const detail = redact(cleanErr).replace(/\s+/g, " ").trim().slice(0, 240);
-            finishReject(aiFailed(`Claude CLI가 종료 코드 ${String(code)}로 실패했습니다${detail ? `: ${detail}` : "."}`, "model"));
+            finishReject(new AiCallError(`Claude CLI가 종료 코드 ${String(code)}로 실패했습니다${detail ? `: ${detail}` : "."}`, cls.kind, cls.status, null, cls.providerCode));
             return;
           }
           finishReject(new AiOutputError("모델이 빈 응답을 보냈습니다.", null));
@@ -350,7 +351,8 @@ export class ClaudeCliTransport implements AiTransport {
         } catch {
           if (code !== 0) {
             const detail = redact(cleanErr || cleanOut).replace(/\s+/g, " ").trim().slice(0, 240);
-            finishReject(aiFailed(`Claude CLI가 종료 코드 ${String(code)}로 실패했습니다${detail ? `: ${detail}` : "."}`, "model"));
+            const cls = classifyCliFailure(cleanErr || cleanOut);
+            finishReject(new AiCallError(`Claude CLI가 종료 코드 ${String(code)}로 실패했습니다${detail ? `: ${detail}` : "."}`, cls.kind, cls.status, null, cls.providerCode));
             return;
           }
           finishReject(new AiOutputError(`Claude CLI 응답이 JSON이 아닙니다: ${redact(cleanOut).slice(0, 120)}`));
@@ -365,20 +367,18 @@ export class ClaudeCliTransport implements AiTransport {
         }
 
         if (parsed.is_error === true) {
-          const rawMsg = typeof parsed.result === "string" && parsed.result.trim()
-            ? parsed.result
-            : typeof parsed.error === "string" && parsed.error.trim()
-              ? parsed.error
-              : cleanErr;
-          const detail = redact(rawMsg).replace(/\s+/g, " ").trim().slice(0, 240);
-          const kind: AiFailureKind = /not logged in|auth login|unauthorized|authentication/i.test(detail) ? "config" : "model";
-          finishReject(aiFailed(`Claude CLI 호출이 실패했습니다${detail ? `: ${detail}` : "."}`, kind));
+          // CLI의 오류 문장(result·error·stderr)은 분류에만 쓰고 오류 객체·로그에 남기지 않는다.
+          // 남기는 것은 분류(종류·상태·코드)뿐이다(src/ai/failure.ts classifyCliFailure, failureLogTag).
+          const rawMsg = [parsed.result, parsed.error, cleanErr].filter((v): v is string => typeof v === "string" && v.trim() !== "").join("\n");
+          const cls = classifyCliFailure(rawMsg);
+          finishReject(new AiCallError(`Claude CLI 호출이 실패했습니다(${failureLogTag(cls)}).`, cls.kind, cls.status, usage, cls.providerCode));
           return;
         }
 
         if (code !== 0 && parsed.structured_output === undefined && parsed.result === undefined) {
           const detail = redact(cleanErr).replace(/\s+/g, " ").trim().slice(0, 240);
-          finishReject(aiFailed(`Claude CLI가 종료 코드 ${String(code)}로 실패했습니다${detail ? `: ${detail}` : "."}`, "model"));
+          const cls = classifyCliFailure(cleanErr);
+          finishReject(new AiCallError(`Claude CLI가 종료 코드 ${String(code)}로 실패했습니다${detail ? `: ${detail}` : "."}`, cls.kind, cls.status, usage, cls.providerCode));
           return;
         }
 

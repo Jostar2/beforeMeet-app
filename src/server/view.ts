@@ -3,6 +3,7 @@
 import type { Actor, Ctx } from "./context";
 import { get, query, type BriefRow, type CaseRow, type EventRow, type ParticipantRow } from "./repo";
 import { computeDraftBrief } from "./brief-input";
+import { AI_LIMITS } from "./limits";
 import { planView } from "./usage";
 import { demoView } from "./demo/marker";
 import { forbidden, notFound } from "@/domain/errors";
@@ -18,8 +19,14 @@ import type {
 
 const RECENT_RUNS = 20;
 const TIMELINE_MAX = 100;
+const STALE_RUN_ERROR = "실행 시간이 초과되어 중단되었습니다. 다시 시도하세요.";
 
-export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
+export interface GetMeetingViewOptions {
+  /** 홈 목록 등 요약 조회: 작업물 원문(content)을 DB에서 읽지 않고 빈 문자열로 생략한다. */
+  summary?: boolean;
+}
+
+export function getMeetingView(ctx: Ctx, actor: Actor, options: GetMeetingViewOptions = {}): MeetingView {
   const db = ctx.db;
   const meRow = get(db, "participants", { id: actor.participantId });
   if (!meRow || meRow.removedAt || meRow.meetingId !== actor.meetingId) throw forbidden("이 링크는 더 이상 유효하지 않습니다.");
@@ -29,6 +36,7 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
   const meId = meRow.id;
   const isOrganizer = meRow.isOrganizer; // 토큰 해석 뒤 바뀌었을 수 있으니 DB 값을 쓴다
   const mid = meeting.id;
+  const nowIso = ctx.now();
 
   // ---- 원자료 (이 블록 밖으로 걸러지지 않은 값이 나가지 않게 한다) ----
   const allParticipants = query(db, "participants", "meetingId = ?", [mid], "ORDER BY rowid");
@@ -41,25 +49,51 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
   const isSubmitted = (pid: Id) => Boolean(submittedAt.get(pid));
   const iSubmitted = isSubmitted(meId);
 
+  // ---- 제출 전 차단 (domain.md "제출 전 열람 금지") ----
+  // 남의 입장을 바탕으로 만든 것(사례, 갈린 지점, 브리프, 결정, 공유 실행·이벤트)은 내가 제출한 뒤에만 본다.
+  // 여는 사람도 예외가 아니다. 미제출(!gate)이면 공유 테이블 풀 조회 자체를 건너뛴다.
+  const gate = iSubmitted;
+
   const agenda = query(db, "agenda", "meetingId = ?", [mid], "ORDER BY position, rowid");
-  const allCards = query(db, "cards", "meetingId = ?", [mid], "ORDER BY rowid");
-  const allCases = query(db, "cases", "meetingId = ?", [mid], "ORDER BY rowid");
-  const allAnswers = query(db, "answers", "caseId IN (SELECT id FROM cases WHERE meetingId = ?)", [mid], "ORDER BY rowid");
-  const allParaphrases = query(db, "paraphrases", "meetingId = ?", [mid], "ORDER BY rowid");
-  const allPastes = query(db, "pastes", "meetingId = ?", [mid], "ORDER BY rowid");
-  const allDivergences = query(db, "divergences", "meetingId = ?", [mid], "ORDER BY rowid");
-  const allConcerns = query(db, "concerns", "meetingId = ?", [mid], "ORDER BY rowid");
-  const decisions = query(db, "decisions", "meetingId = ?", [mid], "ORDER BY rowid");
-  const actions = query(db, "actions", "meetingId = ?", [mid], "ORDER BY rowid");
-  const latestBrief = query(db, "briefs", "meetingId = ?", [mid], "ORDER BY version DESC LIMIT 1")[0] ?? null;
+  const allCards = gate
+    ? query(db, "cards", "meetingId = ?", [mid], "ORDER BY rowid")
+    : query(db, "cards", "meetingId = ? AND participantId = ?", [mid, meId], "ORDER BY rowid");
+  const allCases = gate ? query(db, "cases", "meetingId = ?", [mid], "ORDER BY rowid") : [];
+  const allAnswers = gate ? query(db, "answers", "caseId IN (SELECT id FROM cases WHERE meetingId = ?)", [mid], "ORDER BY rowid") : [];
+  const allParaphrases = gate
+    ? query(db, "paraphrases", "meetingId = ?", [mid], "ORDER BY rowid")
+    : query(
+      db,
+      "paraphrases",
+      "meetingId = ? AND (authorId = ? OR cardId IN (SELECT id FROM cards WHERE meetingId = ? AND participantId = ?))",
+      [mid, meId, mid, meId],
+      "ORDER BY rowid",
+    );
+  const allDivergences = gate ? query(db, "divergences", "meetingId = ?", [mid], "ORDER BY rowid") : [];
+  const allConcerns = gate
+    ? query(db, "concerns", "meetingId = ?", [mid], "ORDER BY rowid")
+    : query(db, "concerns", "meetingId = ? AND raiserId = ?", [mid, meId], "ORDER BY rowid");
+  const decisions = gate ? query(db, "decisions", "meetingId = ?", [mid], "ORDER BY rowid") : [];
+  const actions = gate ? query(db, "actions", "meetingId = ?", [mid], "ORDER BY rowid") : [];
+  const latestBrief = gate ? (query(db, "briefs", "meetingId = ?", [mid], "ORDER BY version DESC LIMIT 1")[0] ?? null) : null;
   const allResponses = query(db, "responses", "meetingId = ?", [mid], "ORDER BY rowid");
-  const allSummaries = query(db, "summaries", "responseId IN (SELECT id FROM responses WHERE meetingId = ?)", [mid], "ORDER BY rowid");
-  const allAlignments = query(db, "alignments", "meetingId = ?", [mid], "ORDER BY rowid");
+  const mySummaries = query(
+    db,
+    "summaries",
+    "responseId IN (SELECT id FROM responses WHERE meetingId = ? AND participantId = ?)",
+    [mid, meId],
+    "ORDER BY rowid",
+  );
+  const allAlignments = gate ? query(db, "alignments", "meetingId = ?", [mid], "ORDER BY rowid") : [];
 
   // ---- 본인만 ----
-  const artifacts = query(db, "artifacts", "participantId = ?", [meId], "ORDER BY rowid");
+  const artifacts = options.summary
+    ? (db.prepare(
+      "SELECT id, participantId, kind, name, '' AS content, sha256, lineCount, createdAt, purgedAt FROM artifacts WHERE participantId = ? ORDER BY rowid",
+    ).all(meId) as unknown as MeetingView["artifacts"])
+    : query(db, "artifacts", "participantId = ?", [meId], "ORDER BY rowid");
   const candidates = query(db, "candidates", "participantId = ?", [meId], "ORDER BY rowid");
-  const myCards = allCards.filter((c) => c.participantId === meId);
+  const myCards = gate ? allCards.filter((c) => c.participantId === meId) : allCards;
 
   // ---- 남의 카드: 내가 제출한 뒤에만, shared만 ----
   const sharedCards = iSubmitted ? allCards.filter((c) => c.participantId !== meId && c.status === "shared") : [];
@@ -70,11 +104,6 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
   const paraphrases: Paraphrase[] = allParaphrases
     .filter((p) => iSubmitted || p.authorId === meId)
     .map(toParaphrase);
-
-  // ---- 제출 전 차단 (domain.md "제출 전 열람 금지") ----
-  // 남의 입장을 바탕으로 만든 것(사례, 갈린 지점, 브리프, 결정, 공유 실행·이벤트)은 내가 제출한 뒤에만 본다.
-  // 여는 사람도 예외가 아니다. 사례를 만들려면 남의 카드를 봐야 하므로 여는 사람도 먼저 제출한다.
-  const gate = iSubmitted;
 
   // ---- 수집 현황(게이트 밖, 항상 노출) ----
   // 참여율과 미제출자 이름만 내보낸다. 응답 내용·붙여넣은 자료 원문은 절대 넣지 않는다(domain.md "제출 전 열람 금지").
@@ -101,7 +130,7 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
 
   // ---- 내 답변·압축문(본인만) ----
   const latestSummaryByResponse = new Map<Id, Summary>();
-  for (const s of allSummaries) {
+  for (const s of mySummaries) {
     const prev = latestSummaryByResponse.get(s.responseId);
     if (!prev || s.revision > prev.revision) latestSummaryByResponse.set(s.responseId, s);
   }
@@ -119,16 +148,18 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
     };
   });
 
-  // ---- 내 붙여넣은 자료 목록(본인만, 원문 제외) ----
-  const myPastes: MyPasteView[] = allPastes
-    .filter((p) => p.participantId === meId)
-    .map((p) => ({
-      pasteId: p.id,
-      agendaId: p.agendaId,
-      label: p.label,
-      charCount: p.charCount,
-      purged: p.content === null,
-    }));
+  // ---- 내 붙여넣은 자료 목록(본인만, 원문 본문을 DB에서 읽지 않음) ----
+  const myPastes: MyPasteView[] = (
+    db.prepare(
+      "SELECT id, agendaId, label, charCount, content IS NULL AS purged FROM pastes WHERE meetingId = ? AND participantId = ? ORDER BY rowid",
+    ).all(mid, meId) as { id: string; agendaId: string; label: string; charCount: number; purged: number }[]
+  ).map((p) => ({
+    pasteId: p.id,
+    agendaId: p.agendaId,
+    label: p.label,
+    charCount: p.charCount,
+    purged: p.purged === 1,
+  }));
 
   // ---- 정렬 결과(게이트 안) ----
   const agendaQuestionById = new Map(agenda.map((a) => [a.id, a.question]));
@@ -182,21 +213,39 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
     sharedCardCount: gate ? allCards.filter((c) => c.participantId === p.id && c.status === "shared").length : 0,
     answeredCaseCount: gate ? allAnswers.filter((a) => a.participantId === p.id && visibleCaseIds.has(a.caseId)).length : 0,
   }));
-  // ---- 판례 연결 ----
-  const precedentLinks = (gate ? query(db, "precedentLinks", "meetingId = ?", [mid], "ORDER BY linkedAt, rowid") : []).flatMap((link) => {
-    const p = get(db, "precedents", { id: link.precedentId });
+  // ---- 판례 연결·결정 판례 코드(일괄 조회로 N+1 제거) ----
+  const rawPrecedentLinks = gate ? query(db, "precedentLinks", "meetingId = ?", [mid], "ORDER BY linkedAt, rowid") : [];
+  const neededPrecedentIds = [...new Set([
+    ...rawPrecedentLinks.map((l) => l.precedentId),
+    ...(gate ? decisions.map((d) => d.precedentId).filter((id): id is Id => id !== null) : []),
+  ])];
+  const precedentById = new Map(
+    neededPrecedentIds.length === 0
+      ? []
+      : query(db, "precedents", `id IN (${neededPrecedentIds.map(() => "?").join(", ")})`, neededPrecedentIds).map((p) => [p.id, p] as const),
+  );
+  const precedentLinks = rawPrecedentLinks.flatMap((link) => {
+    const p = precedentById.get(link.precedentId);
     return p ? [{ precedentId: p.id, code: p.code, statement: p.snapshot.decision.statement, status: p.status }] : [];
   });
 
   // ---- AI 실행·타임라인: privateTo가 없거나 나인 것만 ----
+  // 20분(AI_LIMITS.activeRunMaxAgeMs)을 넘긴 고아 queued/running 행은 active로 내리지 않고 failed로 정규화한다.
   const runScope = gate ? "(privateTo IS NULL OR privateTo = ?)" : "privateTo = ?";
+  const activeCutoff = new Date(Date.parse(nowIso) - AI_LIMITS.activeRunMaxAgeMs).toISOString();
   const recentRuns = query(db, "aiRuns", `meetingId = ? AND ${runScope}`, [mid, meId], `ORDER BY startedAt DESC, rowid DESC LIMIT ${RECENT_RUNS}`);
-  const activeRuns = query(db, "aiRuns", `meetingId = ? AND ${runScope} AND status IN ('queued', 'running')`, [mid, meId], "ORDER BY startedAt DESC, rowid DESC");
+  const activeRuns = query(db, "aiRuns", `meetingId = ? AND ${runScope} AND status IN ('queued', 'running') AND startedAt > ?`, [mid, meId, activeCutoff], "ORDER BY startedAt DESC, rowid DESC");
   const runIds = new Set(recentRuns.map((r) => r.id));
   // request(실행기 내부용 요청 기록)는 내보내지 않는다.
   const visibleRuns: AiRun[] = [...recentRuns, ...activeRuns.filter((r) => !runIds.has(r.id))]
     .sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0))
-    .map(({ request: _request, ...run }) => { void _request; return run; });
+    .map(({ request: _request, ...run }) => {
+      void _request;
+      if ((run.status === "queued" || run.status === "running") && run.startedAt <= activeCutoff) {
+        return { ...run, status: "failed", error: run.error ?? STALE_RUN_ERROR, finishedAt: run.finishedAt ?? nowIso };
+      }
+      return run;
+    });
   // 다시 시도 가능 여부는 그 실행의 ai.failed 이벤트(실행과 같은 privateTo)에 남는다. 이미 보이는 실행만 찾는다.
   // 기록이 없는 과거 실패 행, 이벤트 없이 닫힌 행(서버 재시작 등)은 다시 시도 가능으로 본다.
   const failedIds = visibleRuns.filter((r) => r.status === "failed").map((r) => r.id);
@@ -297,7 +346,7 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
     divergences,
     concerns,
     decisions: gate
-      ? decisions.map((d) => ({ ...d, precedentCode: d.precedentId ? get(db, "precedents", { id: d.precedentId })?.code ?? null : null }))
+      ? decisions.map((d) => ({ ...d, precedentCode: d.precedentId ? precedentById.get(d.precedentId)?.code ?? null : null }))
       : [],
     actions: gate ? actions.map(toAction) : [],
     brief: { published, draft, draftDiffersFromPublished },
@@ -313,7 +362,7 @@ export function getMeetingView(ctx: Ctx, actor: Actor): MeetingView {
     alignments,
     testMode: ctx.testMode,
     demo: demoView(db, mid),
-    plan: planView(db, mid, ctx.now()),
+    plan: planView(db, mid, nowIso),
   };
 }
 
@@ -523,7 +572,8 @@ function computeTodos(t: TodoInput): Todo[] {
     if (c.status !== "open") continue;
     const canDismiss = c.targetType === "decision" ? decisionOwner.get(c.targetId) === t.meId : t.isOrganizer;
     if (c.raiserId !== t.meId && !canDismiss) continue;
-    const tab = c.targetType === "decision" ? "decisions" : c.targetType === "divergence" ? (t.isOrganizer ? "triage" : "brief") : "brief";
+    // 갈린 지점 이의 스레드(ConcernThread)는 브리프 탭에만 있으므로 여는 사람도 brief로 보낸다.
+    const tab = c.targetType === "decision" ? "decisions" : "brief";
     todos.push({ kind: "resolve-concern", label: c.raiserId === t.meId ? "내가 건 이의" : "처리할 이의", tab, targetId: c.id });
   }
 

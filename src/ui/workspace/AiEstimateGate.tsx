@@ -98,7 +98,12 @@ export function useAiEstimateGate(token: string, send: TabProps["send"], options
 
   const dialog = (
     <Dialog open={state !== null} title="AI 실행 전 확인" confirmLabel="실행" onConfirm={() => close(true)} onCancel={() => close(false)}>
-      {state ? <EstimateBody estimate={state.estimate} /> : null}
+      {state ? (
+        <>
+          <EstimateBody estimate={state.estimate} />
+          <p className={styles.estimateNote}>자료의 텍스트가 설정된 AI 서비스로 전송되어 초안을 작성합니다.</p>
+        </>
+      ) : null}
     </Dialog>
   );
   return { send: gated, dialog };

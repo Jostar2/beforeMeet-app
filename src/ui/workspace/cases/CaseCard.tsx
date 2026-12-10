@@ -261,7 +261,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const needsMe = needsMyAnswer(c, me);
   const right = needsMe ? <span aria-hidden="true"><Label>{CASES_LEAD_TEXT.needsAnswer}</Label></span>
     : showStatus ? <CaseStatusBadge c={c} />
-    : c.outcome ? <Label tone={c.outcome === "aligned" ? "success" : "accent"}>{CASE_OUTCOME_LABEL[c.outcome]}</Label> : null;
+    : c.outcome ? <Label tone={c.outcome === "aligned" ? "success" : "coral"}>{CASE_OUTCOME_LABEL[c.outcome]}</Label> : null;
 
   const tools: OverflowItem[] = [];
   if (org && c.status === "draft") {

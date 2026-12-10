@@ -9,7 +9,7 @@ import { Button } from "../kit/Button";
 import { TextField } from "../kit/Field";
 import styles from "./AdminToken.module.css";
 
-export const ADMIN_TOKEN_HINT = "서버 데이터 폴더(Docker: docker exec beforemeet cat /app/.data/admin-token)의 admin-token 파일 값";
+export const ADMIN_TOKEN_HINT = "관리자에게 토큰을 받아 입력해 주세요.";
 
 /**
  * 토큰을 저장하고 GET /api/settings로 관리자인지 다시 확인한다. 맞으면 onAdmin(settings).
@@ -39,7 +39,7 @@ export function AdminTokenForm({ title, reason, onAdmin, autoFocus }: { title: s
         onAdmin(s);
       } else {
         setAdminToken(null);
-        setError("관리자 토큰이 맞지 않습니다. admin-token 파일 값을 그대로 붙여 넣으세요.");
+        setError("관리자 토큰이 맞지 않습니다. 관리자에게 받은 토큰을 그대로 붙여 넣으세요.");
       }
     } catch (err) {
       setAdminToken(null);
@@ -56,7 +56,11 @@ export function AdminTokenForm({ title, reason, onAdmin, autoFocus }: { title: s
       <form className={styles.form} onSubmit={submit} noValidate aria-labelledby={`${id}-title`}>
         <TextField id={`${id}-token`} label="관리자 토큰" type="password" autoComplete="off" spellCheck={false} value={value} autoFocus={autoFocus}
           onChange={(e) => { setValue(e.target.value); setError(null); }} error={error}
-          hint={`${ADMIN_TOKEN_HINT}. 이 탭을 닫으면 잊습니다.`} />
+          hint={`${ADMIN_TOKEN_HINT} 이 탭을 닫으면 잊습니다.`} />
+        <details>
+          <summary>서버 운영자 확인 방법</summary>
+          <p>서버 데이터 폴더의 admin-token 파일 값이 관리자 토큰입니다. Docker로 실행했다면 docker exec beforemeet cat /app/.data/admin-token 으로 확인합니다.</p>
+        </details>
         <div>
           <Button type="submit" variant="primary" loading={pending} loadingLabel="확인 중">확인하고 다시 시도</Button>
         </div>

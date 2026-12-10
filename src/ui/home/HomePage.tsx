@@ -5,7 +5,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarDays, Link2, LockKeyhole, ShieldCheck, Upload, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Compass, Link2, LockKeyhole, ShieldCheck, Upload, Users } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from "react";
 import type { MeetingView } from "@/domain/view-types";
 import { errorMessage, getView, importMeetingJson, isApiError } from "../api";
@@ -19,9 +19,10 @@ import { Dialog } from "../kit/Dialog";
 import { TextField } from "../kit/Field";
 import { Label } from "../kit/Label";
 import { Overflow } from "../kit/Overflow";
-import { refreshLinkMeta, removeLink, saveLink, useDemoAvailability, useSavedLinks, useServerSettings, type SavedLink } from "../store";
+import { getViewSummary, refreshLinkMeta, removeLink, saveLink, useDemoAvailability, useSavedLinks, useServerSettings, type SavedLink } from "../store";
 import { BACKUP_TEXT, DEMO_TEXT } from "../labels";
 import { savedDemoState } from "../demo/model";
+import { openScreenGuide } from "../guide/SpotlightTour";
 import buttonStyles from "../kit/Button.module.css";
 import { BentoGallery } from "./BentoGallery";
 import { DemoActions, useDemoEntry, type DemoEntryState } from "./DemoEntry";
@@ -118,6 +119,11 @@ export function HomePage({ testMode }: { testMode?: boolean } = {}) {
           <OpenByLink folded={hydrated && links.length > 0} />
           {/* 비공개 안내 한 줄(E4 6차: 사이드바에서 옮김). AI 안내는 화면 맨 아래 한 줄(AppShell 바닥)이 늘 말한다. */}
           <p className={styles.privacyNote}><LockKeyhole size={14} aria-hidden="true" />공유는 내 손으로. 내 자료는 비공개로 보관해요.</p>
+          {/* 처음 온 사람을 위한 화면 가이드 입구(위 막대 "화면 가이드"와 같은 일). 버튼이 아닌 링크라 첫 화면 버튼 수에 들지 않는다. */}
+          <p className={styles.privacyNote}>
+            <Compass size={14} aria-hidden="true" />
+            <a href="#screen-guide" aria-haspopup="dialog" onClick={(e) => { e.preventDefault(); openScreenGuide(); }} onKeyDown={(e) => { if (e.key === " ") { e.preventDefault(); openScreenGuide(); } }}>처음이라면 화면 가이드로 둘러보기</a>
+          </p>
           {/* 관리자 여부는 설정 응답 뒤에 알아, 백업 복원은 맨 끝에 붙인다(먼저 그린 안내 줄을 밀지 않게). */}
           {admin ? <RestoreMeetingJson /> : null}
         </div>
@@ -171,7 +177,7 @@ function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, headingRef }
   }
   return (
     <section className={styles.welcome} aria-labelledby="welcome-heading">
-      <div className={styles.welcomeMain}>
+      <div className={styles.welcomeMain} data-tour="home-hero">
         <div className={styles.welcomeMessage}>
           <p className={styles.welcomeEyebrow}>{DEMO_TEXT.homeEyebrow}</p>
           <h1 id="welcome-heading" ref={headingRef}>{DEMO_TEXT.homeHeading[0]}<br />{headingSecond}</h1>
@@ -197,7 +203,7 @@ function SavedRow({ link, index, onRemove, titleElement }: { link: SavedLink; in
 
   useEffect(() => {
     const ac = new AbortController();
-    getView(link.token, ac.signal).then(
+    getViewSummary(link.token, ac.signal).then(
       (view) => {
         if (ac.signal.aborted) return;
         setState({ status: "ok", view });
@@ -228,7 +234,8 @@ function SavedRow({ link, index, onRemove, titleElement }: { link: SavedLink; in
     : <span>{readinessLabel(view.readiness, view.brief.published, view.alignments)}</span>;
 
   const next = view?.todos[0];
-  const nextHref = `${meetingPath(link.token)}${next ? `?tab=${next.tab}` : "?tab=overview"}`;
+  // 다음 할 일의 대상(안건·사례·결정 카드)이 있으면 작업공간이 그 자리로 바로 옮기도록 target을 함께 넘긴다.
+  const nextHref = `${meetingPath(link.token)}${next ? `?tab=${next.tab}${next.targetId ? `&target=${encodeURIComponent(next.targetId)}` : ""}` : "?tab=overview"}`;
 
   return (
     <li className={styles.meetingCard}>

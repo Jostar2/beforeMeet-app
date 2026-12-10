@@ -6,7 +6,7 @@
 // 링크는 뷰에 없다. 발급 응답(회의 생성·추가·재발급)을 이 탭에 저장한 것만 복사할 수 있다(SendLinks와 같은 저장소).
 // 참석자 추가는 머리 ⋯ 메뉴("회의 동작")에서 연다.
 import { Check, Copy } from "lucide-react";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import type { MeetingView, ParticipantView } from "@/domain/view-types";
 import type { TabProps } from "../types";
 import { formatDateTime, meetingPath } from "../../format";
@@ -29,7 +29,8 @@ import { absoluteUrl, useAction, useCopy } from "./hooks";
 import { useFocusAfterAction } from "../navFocus";
 import { INTENT_ADD_PERSON } from "./intents";
 import { RotateLinkDialog } from "./RotateLink";
-import { LINK_ONCE_NOTICE, useIssuedUrl } from "./SendLinks";
+import { buildNudgeMessage, inviteContext, LINK_ONCE_NOTICE, useIssuedUrl } from "./SendLinks";
+import { OVERVIEW_PEOPLE_ID } from "./lead";
 import { formatKRW } from "@/domain/plan";
 import styles from "./Overview.module.css";
 import { isSynthetic } from "../../demo/model";
@@ -78,6 +79,16 @@ export function ParticipantsSection({ view, send, adding, onAddingChange, links 
   const editingPerson = view.participants.find((p) => p.id === editing) ?? null;
   const submittedCount = view.participants.filter((p) => p.submittedAt).length;
 
+  // 개요 탭 머리 "참석자 보기"(lead.ts)가 이 접기 줄로 포커스를 옮기면 펼쳐서 링크 보내기·독촉 문구가 바로 보이게 한다.
+  // 접기 줄 안의 버튼을 누른 것(대상이 안쪽 요소)은 펼침 토글이 맡으므로 여기서는 묶음 자체로 온 포커스만 본다.
+  useEffect(() => {
+    const el = document.getElementById(OVERVIEW_PEOPLE_ID);
+    if (!el) return;
+    const onFocus = (e: FocusEvent) => { if (e.target === el) setPeopleOpen(true); };
+    el.addEventListener("focusin", onFocus);
+    return () => el.removeEventListener("focusin", onFocus);
+  }, []);
+
   function menu(p: ParticipantView): OverflowItem[] {
     const isMe = p.id === view.me.participantId;
     const url = isMe ? null : urlOf(p);
@@ -89,6 +100,13 @@ export function ParticipantsSection({ view, send, adding, onAddingChange, links 
         hint: url ? undefined : LINK_ONCE_NOTICE,
         onSelect: () => { if (url) { setCopiedName(p.name); void copy(p.id, url); } },
       });
+      // 아직 안 낸 사람: 링크를 새로 만들지 않고 이미 받은 링크로 내 달라고 알리는 문구(재발급과 따로)
+      if (!p.submittedAt && !p.isOrganizer) {
+        items.push({
+          label: "독촉 문구 복사",
+          onSelect: () => { setCopiedName(p.name); void copy(`nudge:${p.id}`, buildNudgeMessage(view.meeting.title, p, url, inviteContext(view))); },
+        });
+      }
       items.push({ label: "링크 재발급", onSelect: () => setRotating(p) });
     }
     items.push({ label: "이름·역할 고치기", onSelect: () => { onAddingChange(false); setEditing(p.id); } });
@@ -98,7 +116,7 @@ export function ParticipantsSection({ view, send, adding, onAddingChange, links 
 
   return (
     <Collapsible
-      id="overview-people"
+      id={OVERVIEW_PEOPLE_ID}
       level={2}
       title="참석자"
       summary={`${view.participants.length}명 · 입장 제출 ${submittedCount}`}
@@ -157,7 +175,7 @@ export function ParticipantsSection({ view, send, adding, onAddingChange, links 
       </List>
       {isOrganizer && !view.demo ? <p className={styles.muted}>{participantPlanLine(view.plan)}</p> : null}
       <LiveRegion>
-        {copied && copied !== "all" && !copied.startsWith("fresh-") ? <p className={styles.muted}>{copiedName ?? "참석자"} 링크를 복사했습니다.</p> : null}
+        {copied && copied !== "all" && !copied.startsWith("fresh-") ? <p className={styles.muted}>{copiedName ?? "참석자"} {copied.startsWith("nudge:") ? "독촉 문구를" : "링크를"} 복사했습니다.</p> : null}
         {copied?.startsWith("fresh-") ? <span className="sr-only">링크를 복사했습니다.</span> : null}
         {failed ? <Alert tone="warn" announce={false}>링크를 복사하지 못했습니다. 브라우저가 클립보드 쓰기를 막았습니다.</Alert> : null}
       </LiveRegion>

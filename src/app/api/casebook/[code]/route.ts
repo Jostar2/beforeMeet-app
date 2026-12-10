@@ -25,7 +25,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       const actor = requireActor(ctx, request);
       scope = casebookScope(ctx.db, actor, { isAdmin: via !== null });
     }
-    if (!CODE.test(code)) throw notFound("판례");
+    if (!CODE.test(code)) throw notFound("결정 노트");
     const format = new URL(request.url).searchParams.get("format") ?? "json";
     const detail = getPrecedent(ctx.db, code, scope);
     if (format === "md") return textResponse(precedentToMarkdown(detail), "text/markdown; charset=utf-8");

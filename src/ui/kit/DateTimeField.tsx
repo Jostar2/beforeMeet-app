@@ -184,7 +184,7 @@ export function DateTimeField({ label, hint, error, optional, id, className, val
         <input ref={inputRef} id={controlId} className={`${field.control} ${styles.input}`} type="text" value={value.replace("T", " ")}
           placeholder={withTime ? "YYYY-MM-DD HH:mm" : "YYYY-MM-DD"} disabled={disabled} autoComplete="off" spellCheck={false}
           aria-invalid={visibleError ? true : undefined} aria-describedby={[hintId, errorId].filter(Boolean).join(" ") || undefined}
-          onChange={(event) => onValueChange(withTime ? event.target.value.replace(" ", "T") : event.target.value)} onBlur={() => setTouched(true)}
+          onChange={(event) => { const raw = event.target.value.trimStart(); onValueChange(withTime ? raw.replace(/\s+/, "T") : raw); }} onBlur={() => setTouched(true)}
           onInvalid={(event) => { event.preventDefault(); setTouched(true); }} onKeyDown={(event) => { if (event.altKey && event.key === "ArrowDown") { event.preventDefault(); showCalendar(); } }} />
         <button ref={triggerRef} type="button" className={styles.calendarButton} aria-label={`${label} 달력 열기`} aria-haspopup="dialog"
           aria-expanded={open} aria-controls={open ? layerId : undefined} disabled={disabled} onClick={() => open ? close() : showCalendar()}>
@@ -218,6 +218,7 @@ export function DateTimeField({ label, hint, error, optional, id, className, val
             <label htmlFor={`${controlId}-time`}>시간 <span>24시간</span></label>
             <input id={`${controlId}-time`} aria-label="시간 (24시간)" type="text" inputMode="numeric" placeholder="HH:mm" value={time} maxLength={5}
               aria-invalid={timeInvalid || undefined} aria-describedby={timeInvalid ? `${controlId}-time-error` : undefined}
+              onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); apply(); } }}
               onChange={(event) => { const raw = event.target.value.replace(/[^\d:]/g, ""); setTime(!raw.includes(":") && raw.length > 2 ? `${raw.slice(0, 2)}:${raw.slice(2, 4)}` : raw); }} />
             {timeInvalid ? <p id={`${controlId}-time-error`} className={styles.timeError}>00:00~23:59로 입력하세요.</p> : null}
           </div> : null}

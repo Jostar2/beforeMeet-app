@@ -39,6 +39,28 @@ export function assertNoExtractionInFlight(ctx: Ctx, participantId: Id, now: str
   }
 }
 
+/**
+ * 원문이 사라질 때 제외(excluded)한 후보의 근거 인용(evidence[].quote)도 비운다. 위치(artifactId·startLine·endLine)는 남긴다.
+ * 제외한 후보는 카드가 되지 않고 다시 포함할 수도 없어(resolve-candidate는 pending·deferred만) 인용을 쓸 곳이 없다.
+ * 포함·보류·확인 전 후보의 인용은 카드 근거로 소유자에게 남긴다(docs/spec/domain.md "제출과 원문 파기").
+ * artifactIds를 주면 그 작업물을 가리키는 근거만 비운다. 인용을 비운 후보 수를 돌려준다. 같은 트랜잭션에서 부른다.
+ */
+export function clearExcludedQuotes(ctx: Ctx, participantId: Id, artifactIds?: ReadonlySet<Id>): number {
+  let changed = 0;
+  for (const c of list(ctx.db, "candidates", { participantId, status: "excluded" })) {
+    let touched = false;
+    const evidence = c.evidence.map((e) => {
+      if (e.quote === "" || (artifactIds && !artifactIds.has(e.artifactId))) return e;
+      touched = true;
+      return { ...e, quote: "" };
+    });
+    if (!touched) continue;
+    update(ctx.db, "candidates", { id: c.id }, { evidence });
+    changed++;
+  }
+  return changed;
+}
+
 /** 본인 카드. 남의 카드면 forbidden, 고칠 수 없는 상태면 invalid. */
 function requireOwnEditableCard(ctx: Ctx, actor: Actor, cardId: Id): StanceCard {
   const card = get(ctx.db, "cards", { id: cardId });
@@ -172,8 +194,9 @@ export const stanceHandlers: HandlerMap = {
     const artifact = get(ctx.db, "artifacts", { id: cmd.artifactId });
     // 남의 작업물은 있는지조차 알리지 않는다.
     if (!artifact || artifact.participantId !== actor.participantId) throw notFound("작업물");
-    // 후보의 evidence에는 quote 사본이 남으므로 후보는 그대로 둔다.
+    // 확인 전·포함·보류 후보의 evidence에는 quote 사본이 남는다(소유자만 본다). 제외한 후보의 인용은 원문과 함께 비운다.
     remove(ctx.db, "artifacts", { id: artifact.id });
+    clearExcludedQuotes(ctx, actor.participantId, new Set([artifact.id]));
     emit(ctx, {
       meetingId: actor.meetingId, actorId: actor.participantId, type: "artifact.removed", targetType: "artifact", targetId: artifact.id,
       payload: { name: artifact.name }, privateTo: actor.participantId,
@@ -324,22 +347,32 @@ export const stanceHandlers: HandlerMap = {
     assertNoExtractionInFlight(ctx, actor.participantId, now);
     const drafts = cards.filter((c) => c.status === "draft");
     for (const c of drafts) update(ctx.db, "cards", { id: c.id }, { status: "shared", updatedAt: now });
-    // 원칙: 제출하면 작업물·붙여넣기 원문은 서버에 두지 않는다(docs/spec/domain.md Artifact). 후보의 evidence.quote는 남는다.
+    // 원칙: 제출하면 작업물·붙여넣기 원문은 서버에 두지 않는다(docs/spec/domain.md Artifact).
+    // 카드 근거인 후보의 evidence.quote는 남고, 제외한 후보의 인용은 비운다(clearExcludedQuotes).
+    let purged = 0;
     for (const a of list(ctx.db, "artifacts", { participantId: actor.participantId })) {
-      if (a.purgedAt === null && a.content !== "") update(ctx.db, "artifacts", { id: a.id }, { content: "", purgedAt: now });
+      if (a.purgedAt === null && a.content !== "") {
+        update(ctx.db, "artifacts", { id: a.id }, { content: "", purgedAt: now });
+        purged++;
+      }
     }
     for (const p of list(ctx.db, "pastes", { participantId: actor.participantId })) {
-      if (p.content !== null) update(ctx.db, "pastes", { id: p.id }, { content: null, purgedAt: now });
+      if (p.content !== null) {
+        update(ctx.db, "pastes", { id: p.id }, { content: null, purgedAt: now });
+        purged++;
+      }
     }
+    purged += clearExcludedQuotes(ctx, actor.participantId);
     if (submission) update(ctx.db, "submissions", { participantId: actor.participantId }, { submittedAt: now });
     else insert(ctx.db, "submissions", { participantId: actor.participantId, submittedAt: now });
     emit(ctx, {
       meetingId: actor.meetingId, actorId: actor.participantId, type: "stance.submitted", targetType: "participant", targetId: actor.participantId,
       payload: { sharedCards: cards.length },
     });
+    // 실제로 지운 행이 있을 때만 VACUUM(동기, DB 전체 재작성)한다. 지울 것이 없으면 제출 응답을 늦추지 않는다.
     return {
       result: { submittedAt: now, sharedCards: cards.length },
-      afterCommit: [() => purgeVacuum(ctx.db)],
+      ...(purged > 0 ? { afterCommit: [() => purgeVacuum(ctx.db)] } : {}),
     };
   },
 

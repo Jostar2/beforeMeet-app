@@ -4,13 +4,13 @@
      오른쪽 30%가 텅 빈 채 하단 회색 상자만 어색하게 잘리는 현상을 없앤다.
    - 동심원 반경: 바깥 Private Vault(18px) → 안쪽 부상 카드(14px). */
 
-/* 본문 + 속성 열. 제출 전 작성 중에는 넓은 화면(≥1200px)에서 진행률 사이드바를 옆에 두고,
+/* 본문 + 속성 열. 제출 전 작성 중에는 본문 컨테이너(ws-main ≥960px)가 충분히 넓을 때만 진행률 사이드바를 옆에 두고(1280px 4열 압착 방지),
    제출이 끝난 뒤(:has([id="stance-private"]), :has([id="stance-others"]))에는 상단 역할 카드 줄과 똑같은 전폭 1열로 정렬한다. */
 .layout { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); align-items: start; min-width: 0; }
 .main { display: grid; gap: 14px; min-width: 0; width: 100%; }
 .mainCol { display: grid; gap: var(--space-5); min-width: 0; }
 .aside { min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--hairline); }
-@media (min-width: 1200px) {
+@container ws-main (min-width: 960px) {
   .layout:not(:has([id="stance-private"])):not(:has([id="stance-others"])) {
     grid-template-columns: minmax(0, 1fr) 280px;
     gap: var(--space-6);
@@ -20,6 +20,27 @@
     top: calc(var(--sticky-top, 0px) + var(--space-4));
     padding: 0 0 0 var(--space-5);
     border-top: 0;
+  }
+}
+@container ws-main (max-width: 959.98px) {
+  @media (min-width: 640px) {
+    .layout:not(:has([id="stance-private"])):not(:has([id="stance-others"])) .preparationAside {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 20px;
+      padding: 2px 0;
+    }
+    .layout:not(:has([id="stance-private"])):not(:has([id="stance-others"])) .completionTrack {
+      flex: 0 0 88px;
+    }
+    .layout:not(:has([id="stance-private"])):not(:has([id="stance-others"])) .privacyNote {
+      flex: 1 1 320px;
+      align-items: center;
+      border-top: 0;
+      padding-top: 0;
+    }
   }
 }
 /* 제출 완료 후 하단 요약 바: 전폭 한 줄로 간결하게 정돈 */
@@ -159,7 +180,7 @@
 
 /* 목록 행 공용 */
 .kind { display: inline-block; width: 4.5em; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-body); white-space: nowrap; }
-.sentence { font-weight: var(--weight-regular); white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.sentence { font-weight: var(--weight-regular); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .withdrawnRow .sentence { color: var(--muted); text-decoration: line-through; }
 /* 카드 행 아래 펼친 한 줄(받은 바꿔 말하기, 수정 폼): 동심원 순백 부상 카드(14px, 상자 깊이 최대 2) */
 .subRow {
@@ -250,7 +271,7 @@
 .quoteBox { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--nested-bg, var(--sunken)); white-space: pre-wrap; overflow-wrap: anywhere; }
 .privateHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); min-width: 0; padding-bottom: 8px; border-bottom: 1px solid var(--hairline); }
 .privateHead .lockMark { margin-left: 0; }
-.sentenceOpen { font-weight: var(--weight-regular); white-space: pre-wrap; }
+.sentenceOpen { font-weight: var(--weight-regular); white-space: pre-wrap; overflow-wrap: anywhere; }
 .oneLine { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 @media (max-width: 420px) {
   .cardRow.cardRow { flex-wrap: wrap; row-gap: 0; }
@@ -314,7 +335,7 @@
 .responseHead .subTitle { font-size: var(--text-section); line-height: 1.42; margin-bottom: 4px; }
 .responseHead .stepNum { color: var(--ink); }
 .responseActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--hairline); padding-top: 14px; }
-.agendaContext { font-size: var(--text-body); line-height: 1.65; color: var(--muted); white-space: pre-wrap; }
+.agendaContext { font-size: var(--text-body); line-height: 1.65; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .submittedAnswer { display: grid; gap: 12px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .submittedAnswer strong { display: block; font-size: var(--text-meta); color: var(--muted); margin-bottom: 4px; }
 @media (max-width: 600px) { .responseCard { padding: 14px 16px; } .methodChoices > button { min-height: 44px; padding: 8px; gap: 8px; } .methodChoices small { display: none; } }
@@ -345,12 +366,27 @@
 .writeHead h2 { font-size: var(--text-section); line-height: var(--lh-section); }
 .roles.roles:focus { outline: none; }
 
-/* 540px 이하 아래 고정 주 버튼(E4 5차 3-3) */
+/* 540px 이하 아래 고정 주 버튼(E4 5차 3-3) + 가상 키보드 입력 포커스 시 sticky 자동 완화 */
 @media (max-width: 540px) {
   .submitBar:has(> div > button[class*="__primary"]) {
     position: sticky; bottom: 0; z-index: 6; justify-items: stretch;
     padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); border-top: 0;
-    background: var(--band); border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--band) 1px) fill 0 / 0 / 0 14px;
+    background: var(--band); box-shadow: none;
+    border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--band) 1px) fill 0 / 0 / 0 14px;
   }
-  .submitBar:has(> div > button[class*="__primary"]) > div > button { width: 100%; min-height: var(--control-h-sticky); }
+  .submitBar:has(> div > button[class*="__primary"]) > div > button { width: 100%; min-height: var(--control-h-sticky); box-shadow: none; }
+  .responseActions:has(> button[class*="__primary"]:not(:disabled)) {
+    position: sticky; bottom: 0; z-index: 6;
+    padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); border-top: 0;
+    background: var(--band); box-shadow: none;
+    border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--band) 1px) fill 0 / 0 / 0 16px;
+  }
+  .responseActions:has(> button[class*="__primary"]:not(:disabled)) > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); box-shadow: none; }
+  form:has(textarea:focus, input:focus) .submitBar:has(> div > button[class*="__primary"]),
+  .stepBody:has(form textarea:focus, form input:focus) .submitBar:has(> div > button[class*="__primary"]),
+  .responseCard:has(textarea:focus, input:focus) .responseActions:has(> button[class*="__primary"]:not(:disabled)) {
+    position: static;
+    border-image: none;
+    border-top: 1px solid var(--hairline);
+  }
 }

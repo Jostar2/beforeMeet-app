@@ -29,7 +29,19 @@
 }
 .navPills::-webkit-scrollbar { display: none; }
 .navList { display: flex; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.navSpacer { display: none; }
+/* 위 막대 오른쪽: "화면 가이드" 링크(버튼 부품이 아닌 글자 링크라 첫 화면 버튼 수에 들지 않는다). 메뉴 알약과 같은 높이·글자 14. */
+.navEnd { display: flex; align-items: center; justify-content: flex-end; flex: none; min-width: 0; }
+.guideLink {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 36px; padding: 0 14px; border-radius: var(--radius-pill);
+  background: transparent; color: var(--seg-ink); font-size: var(--text-sub); line-height: var(--lh-sub);
+  text-decoration: none; white-space: nowrap;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  transition: color var(--duration-hover) var(--ease-out), background-color var(--duration-hover) var(--ease-out);
+}
+.guideLink svg { flex: none; color: var(--cta-text); }
+.guideLink:hover { background: var(--seg-track); color: var(--ink); text-decoration: none; }
+.guideText { display: inline; }
 /* 메뉴 알약: 비활성 --seg-ink(5.82:1 대비), 활성 순백 캡슐 + 그림자 */
 .navLink {
   display: inline-flex; align-items: center; justify-content: center;
@@ -46,7 +58,7 @@
   .sidebar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
   .brand { justify-self: start; }
   .navPills { justify-self: center; }
-  .navSpacer { display: block; justify-self: end; }
+  .navEnd { justify-self: end; }
 }
 
 /* 본문: 가운데 모은 한 열(최대 980). 읽는 글(브리프·결정·판례)은 각 화면이 692로 좁힌다. */
@@ -65,6 +77,8 @@
   .brand .wordmark { display: none; }
   .brand .symbol { display: block; }
   .navLink { min-height: 34px; padding: 0 10px; }
+  .guideLink { min-height: 34px; width: 34px; padding: 0; justify-content: center; }
+  .guideText { display: none; }
   .main { padding: 24px 16px 48px; }
   .mainInner { gap: 24px; }
   .aside { padding-inline: 16px; }
@@ -79,7 +93,7 @@
   .hasAside .aside > * { max-width: none; }
 }
 
-@media (prefers-reduced-motion: reduce) { .navLink { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .navLink, .guideLink { transition: none; } }
 
 @media print {
   .banners, .sidebar, .skip { display: none !important; }

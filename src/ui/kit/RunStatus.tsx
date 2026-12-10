@@ -1,5 +1,6 @@
 "use client";
 // 쓰임새: AI 실행 상태 한 줄(실행 중·완료는 상자 없이, 실패만 옅은 빨간 상자와 다시 시도. 운영자 조치 실패는 닫기만).
+// 실행 중이 1분을 넘으면 자동 중단 안내를 한 줄 더하고, onCancel을 넘기면 실행 중에 작은 "취소" 보조 버튼을 둔다.
 import { CircleCheck, CircleX, Clock, LoaderCircle, RotateCw, TriangleAlert, X } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import type { AiRunView } from "@/domain/view-types";
@@ -28,6 +29,9 @@ function subscribeClock(fn: () => void) {
 const useNow = (enabled: boolean) => useSyncExternalStore(enabled ? subscribeClock : noopSubscribe, () => (enabled ? clockNow || Date.now() : 0), () => null);
 const noopSubscribe = () => () => {};
 
+/** 실행 중 이만큼 지나면 "길어지고 있다" 안내를 보인다. 호출 제한 시간(9분)은 서버(src/ai/stages/shared.ts CALL_TIMEOUT_MS)가 정한다. */
+const SLOW_NOTICE_MS = 60_000;
+
 export interface RunStatusProps {
   run: AiRunView | null | undefined;
   /** 실패했을 때 "다시 시도". 넘기지 않거나 run.retryable이 false(운영자 조치)면 버튼이 없다. */
@@ -35,10 +39,16 @@ export interface RunStatusProps {
   retrying?: boolean;
   /** 실패 한 줄 닫기. 넘기지 않으면 닫기 버튼이 없다. 단 run.retryable이 false면 이 자리에서만 닫는 버튼을 둔다. */
   onDismiss?: () => void;
+  /** 대기·실행 중일 때 "취소"(cancel-run 명령). 넘기지 않으면 버튼이 없다. */
+  onCancel?: () => void;
+  cancelling?: boolean;
 }
 
-/** AI 실행 상태(screens.md): 대기·실행 중(모델명, 경과 초), 실패(오류 문장 그대로, 다시 시도 또는 닫기), 성공(만든 수, 버린 근거 수, 건너뛴 수). */
-export function RunStatus({ run, onRetry, retrying, onDismiss }: RunStatusProps) {
+/**
+ * AI 실행 상태(screens.md): 대기·실행 중(모델명, 경과 초, 1분이 넘으면 자동 중단 안내, 선택적 취소),
+ * 실패(오류 문장 그대로, 다시 시도 또는 닫기), 성공(만든 수, 버린 근거 수, 건너뛴 수).
+ */
+export function RunStatus({ run, onRetry, retrying, onDismiss, onCancel, cancelling }: RunStatusProps) {
   const active = !!run && (run.status === "queued" || run.status === "running");
   const now = useNow(active);
   const [closedId, setClosedId] = useState<string | null>(null);
@@ -71,7 +81,9 @@ export function RunStatus({ run, onRetry, retrying, onDismiss }: RunStatusProps)
   }
 
   if (active) {
-    const elapsed = now === null ? null : formatElapsed(elapsedBetween(run.startedAt, null, now));
+    const elapsedMs = now === null ? null : elapsedBetween(run.startedAt, null, now);
+    const elapsed = elapsedMs === null ? null : formatElapsed(elapsedMs);
+    const slow = run.status === "running" && elapsedMs !== null && elapsedMs >= SLOW_NOTICE_MS;
     return (
       <div className={styles.run}>
         <div className={styles.row}>
@@ -81,7 +93,16 @@ export function RunStatus({ run, onRetry, retrying, onDismiss }: RunStatusProps)
           </span>
           <TooltipText className={styles.meta} title={modelTitle}>{model}</TooltipText>
           {elapsed ? <span className={styles.meta} aria-hidden="true">{elapsed} 지남</span> : null}
+          {onCancel ? (
+            <>
+              <span className={styles.spacer} />
+              <Button size="sm" variant="ghost" icon={<X size={13} aria-hidden="true" />} onClick={onCancel} loading={cancelling}>취소<span className="sr-only">: {stage} 실행</span></Button>
+            </>
+          ) : null}
         </div>
+        {slow ? (
+          <p className={styles.warn}><Clock size={14} aria-hidden="true" />AI 응답이 길어지고 있습니다 · 최대 9분 뒤 자동 중단됩니다.</p>
+        ) : null}
       </div>
     );
   }

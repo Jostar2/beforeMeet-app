@@ -46,7 +46,12 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
   const ex = useExtraction(view, send);
   const [justSubmitted, setJustSubmitted] = useState(0);
   const [hidden, setHidden] = useHidePrivate();
-  const hasLegacyWork = view.artifacts.length > 0 || view.candidates.length > 0 || (view.myCards.length > 0 && view.myResponses.length === 0);
+  // 자료에서 뽑는 길(작업물·후보·AI가 만든 카드)이 이미 시작됐을 때만 그 길로 연다. 직접 쓴 카드·보완 의견(origin "manual") 하나로는 방법이 바뀌지 않는다.
+  const hasLegacyWork = view.artifacts.length > 0 || view.candidates.length > 0
+    || (view.myResponses.length === 0 && view.myCards.some((c) => c.status !== "withdrawn" && (c.origin !== "manual" || c.candidateId !== null)));
+  // 공유한 카드는 status "shared"만 센다(초안·철회 카드는 공유되지 않았다).
+  const sharedCardCount = view.myCards.filter((c) => c.status === "shared").length;
+  const draftCardCount = view.myCards.filter((c) => c.status === "draft").length;
   // 체험 회의: 미리 채운 입장 카드로만 진행한다(자료 올리기·붙여넣기·추출·압축은 서버가 거부한다). 직접 작성·자료 단계는 두지 않는다.
   const demo = !!view.demo;
   const [method, setMethod] = useState<"response" | "artifacts">(demo || hasLegacyWork ? "artifacts" : "response");
@@ -142,7 +147,7 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
         {view.me.submitted ? (
           <>
             <OthersCards view={view} send={send} expandSignal={justSubmitted} expand={expandOthers} />
-            {view.myCards.length > 0 ? <Collapsible title="공유한 입장 카드" summary={`${view.myCards.length}개`}><SharedStance view={view} send={send} onSubmitted={onSubmitted} /></Collapsible> : null}
+            {sharedCardCount + draftCardCount > 0 ? <Collapsible title="공유한 입장 카드" summary={sharedCardCount > 0 ? `${sharedCardCount}개${draftCardCount > 0 ? ` · 공유 안 한 초안 ${draftCardCount}개` : ""}` : `공유한 카드 없음 · 초안 ${draftCardCount}개`}><SharedStance view={view} send={send} onSubmitted={onSubmitted} /></Collapsible> : null}
             {demo ? null : <PrivateWork view={view} token={token} send={send} ex={ex} />}
           </>
         ) : null}
@@ -150,7 +155,7 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
       <aside className={styles.aside} aria-label="내 준비 현황">
         <div className={styles.preparationAside}>
           {/* 이름·역할은 맨 위 역할 카드 줄의 내 카드("나")가 말한다. 이 열은 진행 수와 비공개 안내만(E4 6차 덜어내기). */}
-          {legacyComplete ? <div className={styles.completionCount}><strong>제출 완료</strong><span>공유 카드 {view.myCards.filter((c) => c.status === "shared").length}개</span></div>
+          {legacyComplete ? <div className={styles.completionCount}><strong>제출 완료</strong><span>공유 카드 {sharedCardCount}개</span></div>
             : demo && !view.me.submitted ? <div className={styles.completionCount}><strong>{DEMO_TEXT.stanceDraftCount(view.myCards.filter((c) => c.status === "draft").length)}</strong><span>{DEMO_TEXT.stanceDraftCards}</span></div>
             : <div className={styles.completionCount}><strong>{done}</strong><span>/ {view.agenda.length} 안건 제출</span></div>}
           <div className={styles.completionTrack} aria-hidden="true" data-full={view.me.submitted || (view.agenda.length > 0 && done >= view.agenda.length) ? "" : undefined}><span style={{ width: `${view.me.submitted ? 100 : view.agenda.length ? done / view.agenda.length * 100 : 0}%` }} /></div>

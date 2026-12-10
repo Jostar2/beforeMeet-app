@@ -77,6 +77,9 @@ function Align({ view, send, navigate }: TabProps) {
   const showBrief = view.alignments.some((a) => a.status === "accepted") && (isOrganizer || view.brief.published);
   // 입장 카드로만 진행해 직접 답변이 없는 회의: 머리 한 문장과 "사례 진행 보기"만 둔다(아래 NextAction과 겹치지 않게. #47 검토 낮음 4).
   const cardsOnly = cardComparison && visibleAgendas.length === 0;
+  const totalCases = view.cases.length;
+  const revealedCases = view.cases.filter((c) => c.status === "revealed").length;
+  const splitCount = view.divergences.filter((d) => d.status === "accepted" || d.status === "candidate" || d.status === "snoozed").length;
   // 머리 큰 문장은 상태, 설명은 그 상태에서 할 일(E4 4차, #47 검토 낮음 4). 역할마다 사실인 문장만.
   const lead = cardsOnly ? { title: ALIGN_LEAD_TEXT.cardsOnly, description: undefined }
     : view.alignments.length > 0 ? { title: ALIGN_LEAD_TEXT.found(view.alignments.length), description: isOrganizer ? ALIGN_LEAD_TEXT.afterOrganizer : ALIGN_LEAD_TEXT.afterParticipant }
@@ -107,6 +110,32 @@ function Align({ view, send, navigate }: TabProps) {
       <StageLead id="align-lead" title={lead.title} description={lead.description} action={leadAction} />
 
       {view.collection.agendas.length === 0 && <EmptyState message="아직 안건이 없습니다." />}
+      {cardsOnly && view.collection.agendas.length > 0 ? (
+        <section className={styles.cardsSummary} aria-labelledby="align-cards-summary-title">
+          <div className={styles.cardsSummaryHead}>
+            <h3 id="align-cards-summary-title">사례 비교 진행 현황</h3>
+            <p className={styles.cardsSummaryDesc}>이 회의는 입장 카드와 사례 답변으로 관점 차이를 확인하고 있습니다. 안건에 직접 답변을 제출한 경우에만 이 탭에서 정렬을 실행합니다.</p>
+          </div>
+          <dl className={styles.summaryStats}>
+            <div className={styles.summaryStat}>
+              <dt>사례</dt>
+              <dd className="num">{totalCases}개</dd>
+            </div>
+            <div className={styles.summaryStat}>
+              <dt>답변 공개</dt>
+              <dd className="num">{revealedCases}개</dd>
+            </div>
+            <div className={styles.summaryStat}>
+              <dt>갈린 지점</dt>
+              <dd className="num">{splitCount}개</dd>
+            </div>
+          </dl>
+          <Meta items={[
+            `안건 ${view.agenda.length}개`,
+            `입장 제출 ${view.readiness.submitted} / ${view.participants.length}명`,
+          ]} />
+        </section>
+      ) : null}
       {cardComparison && !cardsOnly ? <NextAction
         status={ALIGN_LEAD_TEXT.cardsOnly}
         detail="아래 숫자는 직접 답변만 집계하며, 카드 제출은 포함하지 않습니다."

@@ -1,5 +1,5 @@
 // 사례·분류함 탭 공용 훅: 명령 실행 상태, navigate로 들어온 항목 보이기.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, isAbortError } from "../../api";
 import { useSeqNavigationFocus } from "../overview/hooks";
 
@@ -15,7 +15,10 @@ export interface ActionState {
 export function useAction(): ActionState {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
   const run = useCallback(async (fn: () => Promise<unknown>) => {
+    if (inFlight.current) return false;
+    inFlight.current = true;
     setPending(true);
     setError(null);
     try {
@@ -25,6 +28,7 @@ export function useAction(): ActionState {
       if (!isAbortError(e)) setError(errorMessage(e));
       return false;
     } finally {
+      inFlight.current = false;
       setPending(false);
     }
   }, []);

@@ -110,9 +110,12 @@ CREATE TABLE IF NOT EXISTS responses (id TEXT PRIMARY KEY, meetingId TEXT NOT NU
 CREATE INDEX IF NOT EXISTS responses_meeting ON responses(meetingId);
 CREATE TABLE IF NOT EXISTS pastes (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL REFERENCES meetings(id), agendaId TEXT NOT NULL REFERENCES agenda(id), participantId TEXT NOT NULL REFERENCES participants(id), label TEXT NOT NULL, content TEXT, purgedAt TEXT, charCount INTEGER NOT NULL, createdAt TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS pastes_agenda ON pastes(agendaId, participantId);
+CREATE INDEX IF NOT EXISTS pastes_meeting ON pastes(meetingId);
 CREATE TABLE IF NOT EXISTS summaries (id TEXT PRIMARY KEY, responseId TEXT NOT NULL REFERENCES responses(id), text TEXT NOT NULL, origin TEXT NOT NULL, confirmedAt TEXT, revision INTEGER NOT NULL, aiRunId TEXT, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS summaries_response ON summaries(responseId);
 CREATE TABLE IF NOT EXISTS alignments (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL REFERENCES meetings(id), agendaId TEXT NOT NULL REFERENCES agenda(id), bucket TEXT NOT NULL, category TEXT NOT NULL, summary TEXT NOT NULL, participantIds TEXT NOT NULL, citations TEXT NOT NULL, route TEXT, inform TEXT, origin TEXT NOT NULL, aiRunId TEXT, status TEXT NOT NULL, confidence TEXT NOT NULL, note TEXT, declineReason TEXT, evidenceChanged INTEGER NOT NULL, createdAt TEXT NOT NULL, acceptedBy TEXT, acceptedAt TEXT);
 CREATE INDEX IF NOT EXISTS alignments_agenda ON alignments(agendaId);
+CREATE INDEX IF NOT EXISTS alignments_meeting ON alignments(meetingId);
 `;
 
 const SCHEMA = `
@@ -141,6 +144,7 @@ CREATE TABLE briefs (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL, version INTEG
 CREATE TABLE decisions (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL, agendaId TEXT NOT NULL, divergenceIds TEXT NOT NULL, ownerId TEXT NOT NULL, statement TEXT NOT NULL, rationale TEXT NOT NULL, dissent TEXT, consequences TEXT, confirmation TEXT, reviewAt TEXT, appliesWhen TEXT, supersedes TEXT, origin TEXT NOT NULL, aiRunId TEXT, revision INTEGER NOT NULL, status TEXT NOT NULL, evidenceChanged INTEGER NOT NULL, approvedRevision INTEGER, approvedAt TEXT, precedentId TEXT, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL);
 CREATE INDEX decisions_meeting ON decisions(meetingId);
 CREATE TABLE actions (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL, decisionId TEXT NOT NULL REFERENCES decisions(id), assigneeId TEXT NOT NULL, text TEXT NOT NULL, status TEXT NOT NULL, link TEXT, updatedAt TEXT NOT NULL);
+CREATE INDEX actions_meeting ON actions(meetingId);
 CREATE TABLE precedents (id TEXT PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, code TEXT NOT NULL UNIQUE, decisionId TEXT NOT NULL UNIQUE, meetingId TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL, supersededBy TEXT, supersedes TEXT, evidenceChanged INTEGER NOT NULL, createdAt TEXT NOT NULL);
 CREATE TABLE precedentLinks (meetingId TEXT NOT NULL, precedentId TEXT NOT NULL, linkedBy TEXT NOT NULL, linkedAt TEXT NOT NULL, PRIMARY KEY(meetingId, precedentId));
 CREATE TABLE aiRuns (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL, stage TEXT NOT NULL, targetId TEXT, model TEXT NOT NULL, effort TEXT NOT NULL, status TEXT NOT NULL, error TEXT, actorId TEXT NOT NULL, privateTo TEXT, inputHash TEXT NOT NULL, request TEXT NOT NULL, staleInput INTEGER NOT NULL, created INTEGER NOT NULL, dropped INTEGER NOT NULL, skipped INTEGER NOT NULL DEFAULT 0, inputChars INTEGER NOT NULL DEFAULT 0, usage TEXT, startedAt TEXT NOT NULL, finishedAt TEXT);
@@ -164,8 +168,20 @@ export function secureDbPermissions(path: string): void {
   }
 }
 
-/** 파기 트랜잭션 커밋 직후 SQLite free page와 WAL의 원문 바이트를 덮어쓴다. */
-export function purgeVacuum(db: Db): void {
+const VACUUM_COOLDOWN_MS = 30_000;
+const vacuumState = new WeakMap<Db, { lastVacuumAt: number; timer: ReturnType<typeof setTimeout> | null }>();
+
+function getVacuumState(db: Db) {
+  let state = vacuumState.get(db);
+  if (!state) {
+    state = { lastVacuumAt: 0, timer: null };
+    vacuumState.set(db, state);
+  }
+  return state;
+}
+
+function runFullVacuum(db: Db, state: { lastVacuumAt: number; timer: ReturnType<typeof setTimeout> | null }): void {
+  state.lastVacuumAt = Date.now();
   try {
     db.exec("VACUUM;");
   } catch (error) {
@@ -178,12 +194,68 @@ export function purgeVacuum(db: Db): void {
   }
 }
 
+/**
+ * 파기 트랜잭션 커밋 직후 SQLite free page와 WAL의 원문 바이트를 덮어쓴다.
+ * - `PRAGMA secure_delete = ON`이 UPDATE/DELETE 시 본문 페이지를 이미 0으로 덮어쓴다.
+ * - 짧은 쿨다운(30초) 내 연쇄 제출에서는 논블로킹 `wal_checkpoint(PASSIVE)`만 수행하고
+ *   유휴 타이머로 풀 `VACUUM`을 1회로 병합해 동시 접속 이벤트 루프 정지를 방지한다.
+ * - 마이그레이션 등 즉시 전체 정리가 필요할 때는 `{ force: true }`를 넘긴다.
+ */
+export function purgeVacuum(db: Db, options: { force?: boolean } = {}): void {
+  const state = getVacuumState(db);
+  const now = Date.now();
+  const elapsed = now - state.lastVacuumAt;
+  if (options.force || state.lastVacuumAt === 0 || elapsed >= VACUUM_COOLDOWN_MS) {
+    if (state.timer) {
+      clearTimeout(state.timer);
+      state.timer = null;
+    }
+    runFullVacuum(db, state);
+    return;
+  }
+
+  try {
+    db.exec("PRAGMA wal_checkpoint(PASSIVE);");
+  } catch (error) {
+    console.error("[db] wal_checkpoint(PASSIVE) 실패:", error instanceof Error ? error.message : String(error));
+  }
+
+  if (!state.timer) {
+    const delay = Math.max(100, VACUUM_COOLDOWN_MS - elapsed);
+    state.timer = setTimeout(() => {
+      state.timer = null;
+      try {
+        db.prepare("SELECT 1").get();
+      } catch {
+        return; // 이미 닫힌 DB는 건너뛴다
+      }
+      runFullVacuum(db, state);
+    }, delay);
+    state.timer.unref?.();
+  }
+}
+
+/** 기존 v10 DB를 포함한 모든 DB에 누락 인덱스를 안전하게 보강한다(부분 테이블 테스트 DB에서는 존재하는 테이블만 생성). */
+function ensureIndexes(db: Db): void {
+  const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name));
+  const specs: readonly [string, string][] = [
+    ["actions", "CREATE INDEX IF NOT EXISTS actions_meeting ON actions(meetingId);"],
+    ["pastes", "CREATE INDEX IF NOT EXISTS pastes_meeting ON pastes(meetingId);"],
+    ["alignments", "CREATE INDEX IF NOT EXISTS alignments_meeting ON alignments(meetingId);"],
+    ["summaries", "CREATE INDEX IF NOT EXISTS summaries_response ON summaries(responseId);"],
+  ];
+  for (const [table, sql] of specs) {
+    if (tables.has(table)) db.exec(sql);
+  }
+}
+
 /** path가 ":memory:"면 테스트용 메모리 DB. */
 export function openDb(path: string): Db {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
-  db.exec("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 2000; PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON;");
+  db.exec("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 2000; PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY;");
   migrate(db);
+  ensureIndexes(db);
   secureDbPermissions(path);
   return db;
 }
@@ -220,7 +292,7 @@ function migrate(db: Db) {
     } catch { /* 이미 닫힘 */ }
     throw error;
   }
-  if (from > 0) purgeVacuum(db);
+  if (from > 0) purgeVacuum(db, { force: true });
 }
 
 /** 동기 트랜잭션. fn 안에서 await를 쓰지 않는다(AI 호출은 커밋 뒤에). */

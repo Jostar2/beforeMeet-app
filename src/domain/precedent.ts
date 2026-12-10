@@ -94,13 +94,16 @@ export function precedentToMarkdown(detail: PrecedentDetail): string {
 
   out.push("## 대체 관계", "");
   if (!detail.supersedesCode && !detail.supersededByCode) out.push("_없음_");
-  if (detail.supersedesCode) out.push(`- 이 판례가 대체한 판례: ${inline(detail.supersedesCode)}`);
+  if (detail.supersedesCode) out.push(`- 이 결정 노트가 대체한 결정 노트: ${inline(detail.supersedesCode)}`);
   if (detail.supersededByCode) out.push(`- 이 판례를 대체한 판례: ${inline(detail.supersededByCode)}`);
   out.push("");
 
   if (detail.evidenceChanged) {
-    out.push("## 근거 변경됨", "", "승인 뒤 이 판례가 인용한 입장 카드가 바뀌었습니다. 판례 내용은 승인 시점 그대로입니다.", "");
+    out.push("## 근거 변경됨", "", "승인 뒤 이 결정 노트가 인용한 입장 카드가 바뀌었습니다. 결정 노트 내용은 승인 시점 그대로입니다.", "");
   }
+
+  // AI 기본법 제31조 고지
+  out.push("> 생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.");
 
   return `${out.join("\n").trimEnd()}\n`;
 }

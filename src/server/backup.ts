@@ -704,12 +704,12 @@ export function importPrecedents(ctx: Ctx, raw: unknown, actor: Actor | null): I
   // 체험 회의 참석자는 가져오지 못한다(가져온 판례·보관 회의 행에는 체험 표식이 없어 정리되지 않는다).
   rejectDemoActor(ctx.db, actor);
   if (actor && !actor.isOrganizer) {
-    throw forbidden("회의를 연 사람이나 관리자만 판례 JSON을 가져올 수 있습니다.");
+    throw forbidden("회의를 연 사람이나 관리자만 결정 노트 JSON을 가져올 수 있습니다.");
   }
   const parsed = PrecedentImportSchema.safeParse(raw);
   if (!parsed.success) {
     const first = parsed.error.issues[0];
-    throw invalid(`판례 JSON 형식이 올바르지 않습니다(${first ? `${first.path.join(".")}: ${first.message}` : "스키마 불일치"}).`);
+    throw invalid(`결정 노트 JSON 형식이 올바르지 않습니다(${first ? `${first.path.join(".")}: ${first.message}` : "스키마 불일치"}).`);
   }
 
   return transaction(ctx.db, () => {

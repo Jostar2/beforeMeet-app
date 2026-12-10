@@ -6,7 +6,7 @@
 .rowWrap { container: role-row / inline-size; width: 100%; min-width: 0; }
 .row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 @container role-row (width >= 420px) { .row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container role-row (width >= 720px) { .row { grid-template-columns: repeat(var(--role-cols, 4), minmax(0, 1fr)); } }
+@container role-row (width >= 660px) { .row { grid-template-columns: repeat(var(--role-cols, 4), minmax(0, 1fr)); } }
 .wide { grid-column: 1 / -1; }
 
 .card {
@@ -33,7 +33,7 @@
 }
 
 .card[data-state="mine"] {
-  box-shadow: var(--shadow-tile), 0 0 0 1.5px var(--tone-soft);
+  box-shadow: var(--shadow-tile), 0 0 0 1.5px var(--tone);
 }
 
 .head { display: flex; align-items: center; gap: 10px; min-width: 0; }

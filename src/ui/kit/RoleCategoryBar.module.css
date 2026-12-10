@@ -11,20 +11,17 @@
   padding: 12px 14px;
   gap: 10px;
 }
-.domains {
+.domains,
+.bar.bar > .domains.domains {
   display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--radius-pill);
+  flex-wrap: wrap;
+  overflow-x: visible;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 14px;
   background: var(--seg-track, #eeeef2);
   width: fit-content;
   max-width: 100%;
-}
-.domains::-webkit-scrollbar {
-  display: none;
 }
 .domainTab {
   min-height: 30px;
@@ -114,10 +111,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
 }
 .customInput {
   min-height: 34px !important;
   width: 210px;
+  min-width: 0;
   max-width: 100%;
   padding: 4px 12px;
   border-radius: var(--radius-pill);
@@ -144,4 +143,41 @@
 .cancelBtn {
   background: var(--surface);
   color: var(--ink);
+}
+
+@media (max-width: 767px) {
+  .customInput {
+    min-height: 44px !important;
+    font-size: 16px;
+    line-height: 22px;
+    padding: 8px 14px;
+  }
+  .saveBtn,
+  .cancelBtn,
+  .addTrigger,
+  .chip,
+  .domainTab {
+    min-height: 44px;
+  }
+  .removeChip {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+@media (pointer: coarse) {
+  .customInput {
+    min-height: 44px !important;
+  }
+  .saveBtn,
+  .cancelBtn,
+  .addTrigger,
+  .chip,
+  .domainTab {
+    min-height: 44px;
+  }
+  .removeChip {
+    width: 36px;
+    height: 36px;
+  }
 }

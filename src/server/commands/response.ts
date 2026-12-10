@@ -5,7 +5,7 @@ import type { AlignmentStatus, Paste, Response, StanceCard, Summary } from "@/do
 import { get, insert, list, remove, update } from "../repo";
 import { emit, type Ctx, type HandlerMap } from "../context";
 import { purgeVacuum } from "../db";
-import { assertNoExtractionInFlight } from "./stance";
+import { assertNoExtractionInFlight, clearExcludedQuotes } from "./stance";
 
 function requireAgenda(ctx: Ctx, meetingId: string, agendaId: string) {
   const agenda = get(ctx.db, "agenda", { id: agendaId });
@@ -123,6 +123,8 @@ export const responseHandlers: HandlerMap = {
           purgedArtifacts = true;
         }
       }
+      // submit-stance와 같다: 카드 근거가 아닌 제외 후보의 인용은 원문과 함께 비운다.
+      if (clearExcludedQuotes(ctx, actor.participantId) > 0) purgedArtifacts = true;
     }
 
     // 해당 안건의 이 참석자 paste 파기 (content NULL, purgedAt 기록)
@@ -140,6 +142,7 @@ export const responseHandlers: HandlerMap = {
       targetType: "response", targetId: existing.id,
       payload: { agendaId: cmd.agendaId, purged: pastes.length }, privateTo: actor.participantId,
     });
+    // 실제로 지운 행이 있을 때만 VACUUM한다(안건마다 제출하므로 지울 것이 없는 제출이 많다).
     return {
       result: { responseId: existing.id, submittedAt: now },
       ...(purgedPastes > 0 || purgedArtifacts ? { afterCommit: [() => purgeVacuum(ctx.db)] } : {}),

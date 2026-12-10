@@ -3,9 +3,10 @@
 // 화면 규칙: docs/spec/ui-rules.md 8절. 본문 한 열 문서(머리 경고 → 회의에서 정할 것 → 정보 공유로 풀림 → 아직 안 됨 → 이미 맞음 → 관련 판례)
 // → 문서 끝에 여는 사람의 게시(주 버튼 하나 + 문장 하나) → 접힌 "브리프 정보"(게시 판·시각, 준비도 숫자, 여는 사람 메모). E4 6차: 오른쪽 속성 열을 없앴다.
 // 내용은 서버가 조립한 BriefContent 그대로다. 화면은 순서만 바꿀 수 있다("나와 관련된 것 먼저", 첫 섹션 제목 줄 오른쪽).
-import { ArrowDown, CircleCheck, Send } from "lucide-react";
+import { ArrowDown, CircleCheck, Copy, MessageSquare, Printer, Send } from "lucide-react";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { briefToMarkdown, briefToSlackText, type BriefView } from "@/domain/brief-export";
 import type { BriefContent, BriefItem, BriefSection, MeetingView } from "@/domain/view-types";
 import type { DivergenceCategory } from "@/domain/types";
 import { errorMessage, isApiError } from "../api";
@@ -16,6 +17,7 @@ import { Collapsible } from "../kit/Collapsible";
 import { Counter } from "../kit/Counter";
 import { DocColumn } from "../kit/DocColumn";
 import { EmptyState } from "../kit/EmptyState";
+import { Overflow, type OverflowItem } from "../kit/Overflow";
 import { StageLead } from "../kit/StageLead";
 import { Checkbox, TextArea } from "../kit/Field";
 import { Meta } from "../kit/Meta";
@@ -29,6 +31,7 @@ import { TabLink } from "./brief/TabLink";
 import { guideMoveTarget } from "../demo/DemoGuide";
 import { liveOpenConcerns } from "./lock";
 import { useFocusAfterAction } from "./navFocus";
+import { copyText } from "./overview/hooks";
 import { noticeStage, useStageNotice } from "./stageNotice";
 import { SubmitLock } from "./SubmitLock";
 import type { TabProps } from "./types";
@@ -48,6 +51,11 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   const [mineFirst, setMineFirst] = useState(false);
   // 게시 성공 알림: 탭 머리 설명 줄 자리에 한 줄(본문을 밀지 않는다). 게시로 바뀐 단계(체험 5/5, 회의 단계 "브리프 게시")가 다시 바뀌면 그리지 않는다.
   const [publishedNotice, setPublishedNotice] = useStageNotice(noticeStage(view));
+  const [shareNotice, setShareNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const shareTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (shareTimerRef.current) clearTimeout(shareTimerRef.current);
+  }, []);
   useFocusTarget(focusId);
   // 게시하면 양식(누른 "게시")이 사라진다: 양식이 있던 자리의 "새 판 게시"로 포커스를 옮긴다(스크롤하지 않는다. 읽던 자리를 당기지 않게).
   // 게시 결과 문장은 탭 머리 설명 자리의 role="status"가 읽는다. 포커스를 잃었을 때만(기다리는 동안 다른 칸으로 옮겼으면 빼앗지 않는다).
@@ -76,10 +84,54 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   const publishArea = isOrganizer && draft ? (
     <PublishField view={view} token={token} send={send} navigate={navigate}
       onPublished={(version) => {
-        setMode("published"); setPublishedNotice(BRIEF_TEXT.published(version));
+        setMode("published");
+        setShareNotice(null);
+        setPublishedNotice(BRIEF_TEXT.published(version));
         focusAfter(PUBLISH_OPEN_ID);
-      }} onStart={() => setPublishedNotice(null)} />
+      }} onStart={() => { setPublishedNotice(null); setShareNotice(null); }} />
   ) : null;
+  const announceShare = (ok: boolean, text: string) => {
+    if (shareTimerRef.current) clearTimeout(shareTimerRef.current);
+    setPublishedNotice(null);
+    setShareNotice({ ok, text });
+    shareTimerRef.current = setTimeout(() => {
+      shareTimerRef.current = null;
+      setShareNotice(null);
+    }, 3000);
+  };
+  const exportBrief: BriefView = showing === "draft"
+    ? { published: null, draft: view.brief.draft, draftDiffersFromPublished: false }
+    : view.brief;
+  const shareItems: OverflowItem[] = content ? [
+    {
+      label: "인쇄 / PDF 저장",
+      icon: <Printer size={16} aria-hidden="true" />,
+      onSelect: () => {
+        if (typeof window === "undefined") return;
+        setTimeout(() => window.print(), 0);
+      },
+    },
+    {
+      label: "Markdown 복사",
+      icon: <Copy size={16} aria-hidden="true" />,
+      onSelect: () => {
+        const md = briefToMarkdown(exportBrief, view.meeting.title, view.meeting.scheduledAt);
+        void copyText(md).then((ok) => {
+          announceShare(ok, ok ? "브리프 Markdown을 복사했습니다." : "복사하지 못했습니다. 브라우저 클립보드 권한을 확인하세요.");
+        });
+      },
+    },
+    {
+      label: "Slack 요약 복사",
+      icon: <MessageSquare size={16} aria-hidden="true" />,
+      onSelect: () => {
+        const slack = briefToSlackText(exportBrief, view.meeting.title, view.meeting.scheduledAt);
+        void copyText(slack).then((ok) => {
+          announceShare(ok, ok ? "Slack 요약을 복사했습니다." : "복사하지 못했습니다. 브라우저 클립보드 권한을 확인하세요.");
+        });
+      },
+    },
+  ] : [];
   // 접힌 한 줄(메타 2개까지, E4 6차): 보는 판 · 열린 이의(있을 때, 없으면 입장 제출). 게시 시각은 펼친 안
   const openNow = liveOpenConcerns(view.concerns);
   const panelSummary = [
@@ -90,10 +142,13 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   return (
     <div className={styles.tab}>
       {content ? (
-        <BriefLead content={content} showing={showing!} notice={publishedNotice} hasPublished={!!published}
+        <BriefLead content={content} showing={showing!}
+          notice={publishedNotice ? { ok: true, text: publishedNotice } : shareNotice}
+          hasPublished={!!published}
           // 게시 자리는 문서 끝(E4 6차): 게시할 것이 있으면 머리에서 그 자리로 옮기는 조용한 버튼(주 버튼이 아니다. 체험은 안내가 같은 이동을 든다)
           publishTarget={isOrganizer && draft && (!published || draftDiffersFromPublished) && !view.demo
-            ? (published ? PUBLISH_OPEN_ID : PUBLISH_SUBMIT_ID) : null} />
+            ? (published ? PUBLISH_OPEN_ID : PUBLISH_SUBMIT_ID) : null}
+          shareMenu={<Overflow label="브리프 공유 및 인쇄" size="sm" items={shareItems} />} />
       ) : null}
       <DocColumn className={styles.doc} as="div">
         {canSwitch && showing ? <VersionSwitch view={view} showing={showing} onMode={setMode} /> : null}
@@ -123,8 +178,13 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
  * 수는 보고 있는 판(초안·게시본)의 내용 그대로다. 게시는 속성 열의 양식에서 한다(머리에 같은 버튼을 두지 않는다).
  * 게시 성공 알림은 한 줄 설명 자리에 바뀌어 든다(성공색·600, role="status"). 본문을 밀지 않고, 단계가 바뀌어 사라질 때도 당기지 않는다.
  */
-function BriefLead({ content, showing, notice, hasPublished, publishTarget }: {
-  content: BriefContent; showing: "draft" | "published"; notice: string | null; hasPublished: boolean; publishTarget: string | null;
+function BriefLead({ content, showing, notice, hasPublished, publishTarget, shareMenu }: {
+  content: BriefContent;
+  showing: "draft" | "published";
+  notice: { ok: boolean; text: string } | null;
+  hasPublished: boolean;
+  publishTarget: string | null;
+  shareMenu?: ReactNode;
 }) {
   const { decide, settled } = leadCounts(content);
   const goPublish = () => {
@@ -143,10 +203,21 @@ function BriefLead({ content, showing, notice, hasPublished, publishTarget }: {
       // 없으면 초안을 보는 여는 사람에게 "게시 전 초안", 게시본이 있으면 "게시 뒤 바뀐 초안"(참석자는 게시본만 본다). 낭독 자리(role="status")는 늘 둔다.
       description={(
         <span role="status" className={styles.leadStatus}>
-          {notice ? <><CircleCheck size={14} className={styles.noticeIcon} aria-hidden="true" /><span className={styles.noticeText}>{notice}</span></> : showing === "draft" ? (hasPublished ? "게시 뒤 바뀐 초안" : "게시 전 초안") : null}
+          {notice ? (
+            notice.ok ? (
+              <><CircleCheck size={14} className={styles.noticeIcon} aria-hidden="true" /><span className={styles.noticeText}>{notice.text}</span></>
+            ) : (
+              <span>{notice.text}</span>
+            )
+          ) : showing === "draft" ? (hasPublished ? "게시 뒤 바뀐 초안" : "게시 전 초안") : null}
         </span>
       )}
-      action={publishTarget ? <Button size="sm" variant="ghost" icon={<ArrowDown size={14} aria-hidden="true" />} onClick={goPublish}>게시하러 가기</Button> : undefined}
+      action={publishTarget || shareMenu ? (
+        <>
+          {publishTarget ? <Button size="sm" variant="ghost" icon={<ArrowDown size={14} aria-hidden="true" />} onClick={goPublish}>게시하러 가기</Button> : null}
+          {shareMenu}
+        </>
+      ) : undefined}
     />
   );
 }

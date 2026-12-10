@@ -1,7 +1,7 @@
 "use client";
 // 1단계 작업물: 붙여넣기(add-artifact), 파일 고르기, 목록·지우기(remove-artifact, ⋯), 입장 후보 뽑기(run-extraction).
-import { FileArchive, FileSearch, FileUp, FolderUp, X } from "lucide-react";
-import { useCallback, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { FileArchive, FileSearch, FileUp, FolderUp, MessageSquareText, X, Check, Copy } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import type { Artifact, ArtifactKind } from "@/domain/types";
 import type { TabProps } from "../types";
 import { ADMIN_TOKEN_HEADER, getAdminToken } from "../../api";
@@ -20,6 +20,7 @@ import { UPLOAD_LIMITS } from "@/domain/plan";
 import type { PlanView } from "@/domain/view-types";
 import { ACCEPT_ATTR, TEXT_ACCEPT_ATTR, byteLength, formatBytes, lineLabel } from "./stance";
 import { TEXT_MAX_BYTES, batches, intake, type IntakeEntry, type IntakeItem } from "./intake";
+import { SAMPLE_AI_CHAT_STANCE, copySampleText, fetchSampleZipFile } from "../../samples/sample-kits";
 import styles from "./Stance.module.css";
 
 const KIND_OPTIONS = (Object.keys(ARTIFACT_KIND_LABEL) as ArtifactKind[]).map((k) => ({ value: k, label: ARTIFACT_KIND_LABEL[k] }));
@@ -87,7 +88,7 @@ export function ArtifactPanel({ view, token, send, ex, runStatus }: Pick<TabProp
         </>
       ) : null}
 
-      {submitted ? null : <PasteForm send={send} compact={artifacts.length > 0} primary={artifacts.length === 0} extra={picker.trigger} />}
+      {submitted ? null : <PasteForm send={send} compact={artifacts.length > 0} primary={artifacts.length === 0} extra={picker.trigger} onSampleZip={picker.addSampleZip} sampleBusy={picker.reading} />}
       {submitted ? null : picker.list}
 
       <Dialog
@@ -110,14 +111,38 @@ export function ArtifactPanel({ view, token, send, ex, runStatus }: Pick<TabProp
   );
 }
 
-function PasteForm({ send, compact, primary, extra }: Pick<TabProps, "send"> & { compact: boolean; primary: boolean; /** 올리기 옆의 다른 입력 방식(파일 고르기) */ extra?: ReactNode }) {
+function PasteForm({ send, compact, primary, extra, onSampleZip, sampleBusy }: Pick<TabProps, "send"> & {
+  compact: boolean; primary: boolean; /** 올리기 옆의 다른 입력 방식(파일 고르기) */ extra?: ReactNode;
+  /** "샘플 ZIP 바로 첨부": 올릴 파일 목록에 실제 샘플 ZIP을 넣는다 */ onSampleZip: () => void; sampleBusy: boolean;
+}) {
   const id = useId();
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ArtifactKind>("doc");
   const [content, setContent] = useState("");
   const [errors, setErrors] = useState<{ name?: string; content?: string }>({});
   const [done, setDone] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const action = useAction();
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  function fillSample() {
+    setName("샘플 AI 대화(예시).txt");
+    setKind("ai-chat");
+    setContent(SAMPLE_AI_CHAT_STANCE);
+    setErrors({});
+    setDone(null);
+  }
+
+  async function copySample() {
+    const ok = await copySampleText(SAMPLE_AI_CHAT_STANCE);
+    setCopied(ok);
+    setCopyFailed(!ok);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -141,6 +166,15 @@ function PasteForm({ send, compact, primary, extra }: Pick<TabProps, "send"> & {
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-label="붙여넣기로 올리기">
+      {/* 샘플로 바로 시험하기: 자료가 없어도 실제 ZIP·대화로 입장 후보 뽑기까지 해 본다(합성 예시). */}
+      <div className={styles.actionsRow} role="group" aria-label="샘플로 바로 시험하기">
+        <span className={styles.help}>샘플로 바로 시험하기</span>
+        <Button size="sm" variant="ghost" icon={<FileArchive size={14} aria-hidden="true" />} loading={sampleBusy} loadingLabel="읽는 중…" onClick={onSampleZip}>샘플 ZIP 바로 첨부</Button>
+        <Button size="sm" variant="ghost" icon={<MessageSquareText size={14} aria-hidden="true" />} onClick={fillSample}>AI 대화 예시 채우기</Button>
+        <Button size="sm" variant="ghost" icon={copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />} onClick={() => void copySample()}>{copied ? "복사됨" : "AI 대화 복사"}</Button>
+      </div>
+      {copyFailed ? <Alert tone="warn" onDismiss={() => setCopyFailed(false)}>클립보드에 복사하지 못했습니다. 「AI 대화 예시 채우기」를 눌러 칸에서 직접 복사하세요.</Alert> : null}
+      <span className="sr-only" role="status">{copied ? "AI 대화 예시를 복사했습니다." : ""}</span>
       {/* 붙여 넣을 내용이 먼저, 이름·종류는 그 아래 보조 칸 */}
       <TextArea id={`${id}-content`} label="내용" required rows={compact ? 3 : 5} value={content} spellCheck={false} className={styles.mono}
         onChange={(e) => { setContent(e.target.value); setErrors((x) => ({ ...x, content: undefined })); }} error={errors.content} />
@@ -203,6 +237,15 @@ function useFilePicker(send: TabProps["send"], view: TabProps["view"], token: st
   const [reading, setReading] = useState(false);
   const [results, setResults] = useState<{ ok: number; skipped: number; failed: string | null } | null>(null);
   const action = useAction();
+
+  /** 샘플 ZIP(public/samples)을 받아 직접 고른 ZIP과 같은 길로 올릴 파일 목록에 넣는다. */
+  async function addSampleZip() {
+    if (reading) return;
+    let zip: File;
+    try { zip = await fetchSampleZipFile("stance"); }
+    catch (e) { setExcluded([{ path: "sample-stance-pack.zip", reason: e instanceof Error ? e.message : "샘플을 받지 못했습니다." }]); return; }
+    await take((out) => zipEntries(zip, plan, out));
+  }
 
   async function take(get: (excluded: Excluded[]) => Promise<IntakeEntry[]>) {
     setResults(null);
@@ -322,5 +365,5 @@ function useFilePicker(send: TabProps["send"], view: TabProps["view"], token: st
       {results?.failed ? <Alert tone="error" title="올리지 못한 묶음이 있습니다">{results.failed} 남은 파일은 목록에 있습니다.</Alert> : null}
     </div>
   );
-  return { trigger, list };
+  return { trigger, list, addSampleZip: () => void addSampleZip(), reading };
 }

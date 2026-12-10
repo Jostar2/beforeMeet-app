@@ -1,8 +1,12 @@
-/* /casebook: 전체 폭 #F5F5F7(--band) 배경 + 통합 2-Zone 에디토리얼 쇼케이스(.archiveWindow) + 함몰형 #FAFAFD Spotlight 명령 덱(.commandDeck) */
+/* /casebook: 전체 폭 #F5F5F7(--band) 캔버스(100vw 음수 마진 없이 AppShell 캔버스에 밀착) + 통합 2-Zone 에디토리얼 쇼케이스(.archiveWindow) + 함몰형 #FAFAFD Spotlight 명령 덱(.commandDeck) */
+:global(#main):has(.surfaceWrap),
+:global(div):has(> div > #main .surfaceWrap) {
+  background: var(--band);
+}
 .surfaceWrap {
-  width: 100vw; max-width: 100vw; margin-left: calc(50% - 50vw);
-  margin-top: -40px; margin-bottom: -48px;
-  background: var(--band); padding: 24px 22px 56px;
+  width: 100%;
+  min-width: 0;
+  margin-top: -12px;
 }
 .surfaceInner { max-width: var(--page-w, 1040px); margin: 0 auto; display: grid; gap: 20px; min-width: 0; }
 
@@ -49,7 +53,7 @@
 .heroImg { width: 64px; height: 64px; object-fit: contain; filter: var(--shadow-obj); flex-shrink: 0; }
 .heroCaption { display: grid; gap: 3px; min-width: 0; }
 .heroCaptionTitle { color: var(--ink); font-size: var(--text-sub); line-height: var(--lh-sub); font-weight: var(--weight-bold); }
-.heroCaptionSub { margin: 0; color: var(--muted); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: var(--weight-regular); }
+.heroCaptionSub { margin: 0; color: var(--seg-ink); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: var(--weight-regular); }
 
 /* Zone B — 함몰형 #FAFAFD Spotlight 검색·필터 명령 덱 (border-top-radius 0 으로 상자 중첩 깊이 억제) */
 .commandDeck {
@@ -174,7 +178,6 @@
   .filter > input, .search > input { font-size: 16px; }
 }
 @media (max-width: 640px) {
-  .surfaceWrap { padding: 20px 16px 40px; }
   .archiveWindow { --r-win: var(--r-card, 24px); }
   .body { gap: 16px; }
   .precedentRow.precedentRow { padding: 18px 16px !important; border-radius: var(--r-stage, 16px); }
@@ -182,13 +185,15 @@
   .code { display: block; margin: 0 0 2px; }
 }
 @media (max-width: 540px) {
-  .surfaceWrap { margin-top: -28px; margin-bottom: -56px; padding-inline: 16px; }
+  .surfaceWrap { margin-top: -8px; }
   .archiveWindow { --r-win: var(--r-panel, 18px); }
   .heroStage { padding: 12px 14px; border-radius: var(--r-stage, 16px); }
   .heroImg { width: 52px; height: 52px; }
 }
 
 @media print {
+  :global(#main):has(.surfaceWrap),
+  :global(div):has(> div > #main .surfaceWrap) { background: #ffffff; }
   .surfaceWrap { width: auto; margin: 0; padding: 0; background: #ffffff; }
   .archiveWindow { box-shadow: none; border-radius: 0; }
   .heroBanner { grid-template-columns: minmax(0, 1fr); padding: 0 0 12px; }

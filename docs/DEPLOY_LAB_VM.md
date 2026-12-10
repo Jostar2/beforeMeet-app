@@ -76,9 +76,105 @@ BM_AI_PROVIDER=openai
 OPENAI_API_KEY=sk-...
 ```
 
-### 12/11 과제 종료 전 데이터 로컬 회수
-자원 회수 전 로컬 Mac에서 아래 명령 한 줄로 원격 SQLite 데이터를 안전하게 내려받습니다. 일일 백업과 같은 스크립트를 쓰므로 작업물·붙여넣기 원문 본문은 비운 사본입니다. 아직 제출하지 않은 참석자가 있으면 회수 전에 제출을 받거나, 그 참석자가 새 서버에서 자료를 다시 올려야 합니다.
+### 12/11 제출용 Claude API(`BM_AI_PROVIDER=anthropic`) 연결 검증 체크리스트
+범위: 이 모드는 **배포 VM 컨테이너에만** 쓴다(컨테이너에 Claude CLI가 없다). 로컬 개발·테스트의 AI 호출은 계속 구독 CLI(`ClaudeCliTransport`)이고, 실험실 게이트웨이는 어떤 경우에도 쓰지 않는다. 위 "Anthropic API 연결" 1~5번을 끝낸 뒤 제출 전에 아래를 모두 확인하고 체크한다. 값을 화면·기록에 찍는 명령은 쓰지 않는다.
 
+1. **배포 시각**: 2단계 배포를 `AnthropicApiTransport`가 든 최신 커밋으로 다시 실행했다(`git log -1`의 커밋이 배포한 것과 같다).
+2. **`.env.vm` 형식**: 아래가 모두 맞다.
+   ```bash
+   cd /opt/beforemeet/app/deploy/vm
+   grep -c '^BM_AI_PROVIDER=anthropic$' .env.vm      # 1
+   grep -c '^ANTHROPIC_API_KEY=sk-ant-' .env.vm      # 1 (키 값은 출력하지 않는다)
+   grep -c '^ANTHROPIC_API_KEY=' .env.vm             # 1 (같은 이름 줄이 둘이면 안 된다)
+   stat -c '%a' .env.vm                               # 600
+   ```
+3. **컨테이너 환경**: `.env.vm`을 고친 뒤 `--force-recreate`로 다시 만들었고, `sudo docker exec beforemeet node -e "console.log(process.env.BM_AI_PROVIDER, Boolean(process.env.ANTHROPIC_API_KEY))"`가 `anthropic true`다.
+4. **설정 화면 "연결 시험"**: 통과한다(키가 설정됐는지만 본다. 키가 유효하다는 증거가 아니다).
+5. **실제 호출 1회**: 실제 회의 자료가 아닌 샘플 자료(`샘플 예시` ZIP 또는 짧은 합성 메모)로 `/new`의 초안 만들기를 한 번 실행해 초안이 나온다. 사람·회사 정보가 든 자료로 시험하지 않는다.
+6. **로그**: `sudo docker logs --tail 100 beforemeet`에 `[ai] ... 실패(`가 없다. `sudo docker logs beforemeet 2>&1 | grep -c 'sk-ant'`가 0이다(키가 로그에 없다).
+7. **사용량 기록**: 5번 실행의 `aiRuns.usage`·`meetingDraftRuns.usage`에 입력·출력 토큰이 남았고, Claude Console 사용량과 같은 자릿수다.
+8. **지출 한도**: Claude Console에 월 지출 한도를 걸었다. 키는 제출 전용으로 새로 만든 것이다(다른 프로젝트와 공유하지 않는다).
+9. **fallback**: 안전 분류기 거절 시 다른 Claude 모델로 다시 돌리는 동작을 쓸지 정했다. 쓰지 않으면 `BM_ANTHROPIC_FALLBACK=0`을 넣고 컨테이너를 다시 만들었다.
+10. **체험 모드**: 혼자 체험은 미리 준비한 결과를 재생하므로 API를 부르지 않는다. 체험 한 번이 끝까지 가는지만 본다(호출량이 늘지 않는다).
+11. **제출 주소**: `https://<공인-IP-하이픈>.sslip.io`가 HTTPS로 열리고, 화면에 AI 기본법 안내(맨 아래 한 줄)와 브랜드 로고가 보인다.
+12. **되돌릴 방법 확인**: 문제가 생기면 `BM_AI_PROVIDER=claude-cli`로 바꾸고 컨테이너를 다시 만들 수 있다(단, CLI가 없어 AI 단계는 실패한다. 읽기 화면은 그대로 열린다).
+13. **종료 뒤**: 12/11 평가가 끝나면 이 키를 Claude Console에서 폐기한다(아래 회수 절차의 마지막 체크와 같이 한다).
+
+### 12/11 과제 종료 전 데이터 회수 및 복원 런북
+순서: ① 회수 전 점검 → ② 회수 → ③ 회수본 확인 → ④ (새 서버가 있을 때) 복원 → ⑤ 복원 검증 → ⑥ 자원 반납 전 최종 확인. 자원을 반납하기 전에 ③까지는 반드시 끝낸다.
+
+**무엇을 회수하나**
+| 대상 | VM 경로(컨테이너 `beforemeet`) | 왜 필요한가 | 권한 |
+|---|---|---|---|
+| SQLite 스냅샷 | `/app/.data/beforemeet.sqlite`(스냅샷은 `/backups/…`) | 회의·카드·결정·결정 노트 전부. 작업물·붙여넣기 원문은 비운 사본 | 600 |
+| 링크 서명 키 | `/app/.data/secret` | 참석자 링크를 검증하는 키. 없으면 새 서버가 새 키를 만들어 **이미 나눠 준 링크가 모두 무효**가 된다 | 600 |
+| 관리자 토큰 | `/app/.data/admin-token` | 회의 만들기·설정 쓰기. 없으면 새 서버에서 새 토큰을 받아야 한다 | 600 |
+- 일일 백업 크론(`/var/backups/beforemeet`)은 **SQLite만** 담는다. `secret`·`admin-token`은 크론 백업에 없으므로 이 회수 절차로만 얻는다.
+- `.env.vm`(API 키가 든다)은 회수물에 넣지 않는다. 새 서버에서 키를 새로 넣는다.
+- `secret`은 링크를 위조할 수 있는 값이다. 회수본은 이 Mac의 `.data/vm-backups/`(gitignore 대상)에만 두고 메신저·메일·클라우드 드라이브·저장소에 올리지 않는다.
+
+**① 회수 전 점검**
+- [ ] 입장을 아직 제출하지 않은 참석자에게 제출을 요청했다. 제출 전 원문은 백업에 없으므로 남은 참석자는 새 서버에서 자료를 다시 올려야 한다.
+- [ ] 회수 시각 이후 입력은 새 서버로 넘어가지 않는다는 점을 팀에 알렸다(필요하면 회수 직전 쓰기를 멈춘다).
+
+**② 회수 (로컬 Mac)**
 ```bash
+cd /Users/jostar2/Documents/Personal/Project/BeforeMeet/beforeMeet
 ./scripts/pull-vm-backup.sh ubuntu@<공인IP> ~/.ssh/<발급받은키.pem>
 ```
+- 정본 동작: SQLite 스냅샷과 `secret`·`admin-token`을 함께 받아 `.data/vm-backups/` 아래 같은 시각 이름으로 두고, 폴더는 700, 파일은 모두 600으로 만든다. 값은 화면에 출력하지 않는다.
+- **스크립트 확인**: 스크립트가 끝난 뒤 출력에 `secret`과 `admin-token`을 받았다는 줄이 없으면(이 문서를 쓴 시점의 스크립트는 SQLite만 받는다) 아래 수동 회수를 이어서 실행한다.
+  ```bash
+  cd /Users/jostar2/Documents/Personal/Project/BeforeMeet/beforeMeet
+  TS="$(date -u +%Y%m%d-%H%M%SZ)"
+  DEST=".data/vm-backups/secrets-${TS}"
+  umask 077
+  mkdir -p "${DEST}" && chmod 700 "${DEST}"
+  ssh -i ~/.ssh/<발급받은키.pem> ubuntu@<공인IP> "sudo docker exec beforemeet cat /app/.data/secret" > "${DEST}/secret"
+  ssh -i ~/.ssh/<발급받은키.pem> ubuntu@<공인IP> "sudo docker exec beforemeet cat /app/.data/admin-token" > "${DEST}/admin-token"
+  chmod 600 "${DEST}/secret" "${DEST}/admin-token"
+  ```
+  VM 로그인 계정이 `root`면 `sudo`를 뺀다.
+
+**③ 회수본 확인 (로컬 Mac, 값은 출력하지 않는다)**
+- [ ] SQLite 파일이 있고 크기가 0이 아니다: `ls -l .data/vm-backups/`
+- [ ] `secret` 파일 크기가 0이 아니다. `admin-token` 파일 크기가 0이 아니다.
+- [ ] 세 파일(과 폴더) 권한이 600(폴더 700)이다: `stat -f '%Lp %N' .data/vm-backups/*` (Mac)
+- [ ] SQLite가 열리고 무결성이 통과한다: `node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1],{readOnly:true});console.log(d.prepare('PRAGMA integrity_check').get(), d.prepare('SELECT COUNT(*) AS meetings FROM meetings').get())" .data/vm-backups/<스냅샷>.sqlite` — `ok`와 회의 수가 화면의 내 회의 수와 맞는다.
+- [ ] 위 해시를 적어 둔다(복원 뒤 비교용): `shasum -a 256 .data/vm-backups/secrets-*/secret .data/vm-backups/secrets-*/admin-token`
+
+**④ 새 서버에 복원** (새 VM 또는 다른 Docker 서버. 2단계 배포를 먼저 끝낸다)
+데이터 폴더에 새 `secret`·`admin-token`·빈 DB가 이미 만들어졌으므로, **앱을 멈춘 채** 볼륨에 덮어쓴다. 아래는 이 문서를 쓴 시점에 새 서버에서 실제로 돌려 보지 않은 절차이므로, 12/11 전에 한 번 리허설한다.
+```bash
+# 회수본을 새 서버 임시 폴더로 보낸다(로컬 Mac에서 실행).
+ssh -i ~/.ssh/<새서버키.pem> ubuntu@<새공인IP> "umask 077; mkdir -p /tmp/bm-restore"
+scp -i ~/.ssh/<새서버키.pem> .data/vm-backups/<스냅샷>.sqlite .data/vm-backups/secrets-*/secret .data/vm-backups/secrets-*/admin-token ubuntu@<새공인IP>:/tmp/bm-restore/
+# 새 서버에서:
+cd /opt/beforemeet/app/deploy/vm
+sudo docker compose -f docker-compose.vm.yml stop beforemeet
+for f in secret admin-token; do
+  sudo docker compose -f docker-compose.vm.yml run --rm -T --no-deps --entrypoint sh beforemeet -c "umask 077; cat > /app/.data/$f" < /tmp/bm-restore/$f
+done
+sudo docker compose -f docker-compose.vm.yml run --rm -T --no-deps --entrypoint sh beforemeet -c "umask 077; rm -f /app/.data/beforemeet.sqlite-wal /app/.data/beforemeet.sqlite-shm; cat > /app/.data/beforemeet.sqlite" < /tmp/bm-restore/<스냅샷>.sqlite
+sudo docker compose -f docker-compose.vm.yml up -d beforemeet
+sudo shred -u /tmp/bm-restore/* 2>/dev/null || sudo rm -f /tmp/bm-restore/*
+```
+- `.env.vm`은 새 서버에서 만든 것을 쓴다. `BM_URL`·`BM_PUBLIC_HOST`가 새 주소인지 확인하고, AI 키는 위 체크리스트로 새로 넣는다.
+- 복원한 스냅샷은 **원문이 빈 사본**이다. 제출하지 않은 참석자는 자료를 다시 올린다.
+
+**⑤ 복원 검증 체크리스트 (새 서버)**
+- [ ] 컨테이너가 떠 있고 헬스체크가 200이다: `sudo docker exec beforemeet node -e "fetch('http://127.0.0.1:3010/api/settings').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"` 종료 코드 0
+- [ ] 데이터 폴더 권한: `sudo docker exec beforemeet ls -l /app/.data`에서 `secret`·`admin-token`·`beforemeet.sqlite`가 `-rw-------`이다.
+- [ ] 키·토큰이 회수본과 같다(값 비교 없이 해시만): `sudo docker exec beforemeet sha256sum /app/.data/secret /app/.data/admin-token`이 ③의 해시와 같다.
+- [ ] SQLite 무결성이 `ok`이고 회의 수가 ③과 같다(③의 node 명령을 `docker exec`로 새 서버 파일에 실행).
+- [ ] 관리자 토큰(회수본 값)으로 `/settings`에 들어가진다.
+- [ ] 기존 참석자 링크 하나의 토큰 부분을 새 주소 `/p/<토큰>`에 붙여 열면 회의가 열린다(서명 키가 같다는 증거). 열리지 않으면 `secret`이 복원되지 않은 것이다.
+- [ ] 관리자 화면의 `/casebook`(결정 노트) 건수와 가장 큰 `BM-xxxx` 코드가 옛 서버와 같다.
+- [ ] 입장을 낸 참석자의 카드·사례·결정이 보이고, 제출하지 않은 참석자는 자료 재업로드 안내를 받는다.
+- [ ] `sudo docker logs --tail 50 beforemeet`에 오류가 없다. 일일 백업 크론(`/etc/cron.daily/beforemeet-backup`)이 새 서버에도 있다.
+
+**⑥ 자원 반납 전 최종 확인**
+- [ ] ③이 모두 통과했다(회수본이 열리고 해시를 적어 뒀다).
+- [ ] 회수본이 이 Mac의 `.data/vm-backups/`에만 있고 저장소·클라우드에 올라가지 않았다(`git status`가 깨끗하다).
+- [ ] Claude Console의 제출용 API 키를 폐기했다.
+- [ ] 위 확인이 끝난 뒤에만 `aitestbed.kr`에서 자원을 반납한다(2026년 1인 1회 신청이라 반납 뒤 다시 받을 수 없다).

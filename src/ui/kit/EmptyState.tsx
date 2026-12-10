@@ -21,11 +21,12 @@ export interface EmptyStateProps {
 /** 빈 상태: 다음에 할 일 한 문장 + 선택적 동작. 상자 없이 회색 글자와 아이콘 하나(기본은 3D 문서). */
 export function EmptyState({ message, title, titleLevel, action, icon, id }: EmptyStateProps) {
   // 기본 표시는 3D 문서 아이콘(장식, E4 6차). 파일이 없어도 자리만 비고 문장은 그대로 읽힌다.
-  const mark = icon === undefined ? <Image src="/images/3d/document.webp" alt="" width={56} height={56} unoptimized className={styles.art} /> : icon;
+  const isArt = icon === undefined;
+  const mark = isArt ? <Image src="/images/3d/document.webp" alt="" width={44} height={44} unoptimized className={styles.art} /> : icon;
   const T = titleLevel ? (`h${titleLevel}` as const) : "p";
   return (
     <div className={styles.empty} id={id}>
-      {mark ? <span className={styles.icon} aria-hidden="true">{mark}</span> : null}
+      {mark ? <span className={[styles.icon, isArt ? styles.stageArt : styles.stageIcon].join(" ")} aria-hidden="true">{mark}</span> : null}
       <div className={styles.text}>
         {title ? <T className={styles.title}>{title}</T> : null}
         <p className={styles.message}>{message}</p>

@@ -120,7 +120,7 @@ export function getPrecedent(
   scope: CasebookScope = { allMeetings: true, hiddenMeetingId: null },
 ): PrecedentDetail {
   const row = get(db, "precedents", { code });
-  if (!row || !isInScope(db, row, scope)) throw notFound(`판례 ${code}`);
+  if (!row || !isInScope(db, row, scope)) throw notFound(`결정 노트 ${code}`);
   const codes = codeLookup(db, scope);
   const item = toListItem(db, row, codes);
   const actions = query(db, "actions", "decisionId = ?", [row.decisionId], "ORDER BY rowid");

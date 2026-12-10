@@ -55,12 +55,40 @@ export const CUSTOM_ROLES_STORAGE_KEY = "beforemeet.customRoles";
 export const MAX_CUSTOM_ROLE_LENGTH = 40;
 const MAX_CUSTOM_ROLES = 30;
 
+let cachedWindow: Window | null = null;
 let cachedRaw: string | null = null;
 let cachedList: readonly string[] = [];
+let memoryFallback = false;
 const listeners = new Set<() => void>();
 
 function normalizeRole(raw: string): string {
   return raw.replace(/\s+/g, " ").trim().slice(0, MAX_CUSTOM_ROLE_LENGTH);
+}
+
+const DEFAULT_ROLE_KEYS: ReadonlySet<string> = new Set(
+  DEFAULT_ROLE_SUGGESTIONS.map((role) => normalizeRole(role).toLocaleLowerCase()),
+);
+
+/** 입력한 역할이 기본 제공 39종 직군에 대소문자 구분 없이 일치하면 해당 카테고리와 정본 이름을 돌려준다. */
+export function findDefaultRoleCategory(raw: string): { categoryId: RoleCategory["id"]; role: string } | null {
+  const cleaned = normalizeRole(raw);
+  if (!cleaned) return null;
+  const key = cleaned.toLocaleLowerCase();
+  for (const category of ROLE_CATEGORIES) {
+    const found = category.roles.find((role) => normalizeRole(role).toLocaleLowerCase() === key);
+    if (found) return { categoryId: category.id, role: found };
+  }
+  return null;
+}
+
+function syncWindowContext(): void {
+  if (typeof window === "undefined") return;
+  if (window !== cachedWindow) {
+    cachedWindow = window;
+    cachedRaw = null;
+    cachedList = [];
+    memoryFallback = false;
+  }
 }
 
 function parseCustomRoles(raw: string | null): readonly string[] {
@@ -75,7 +103,7 @@ function parseCustomRoles(raw: string | null): readonly string[] {
       const cleaned = normalizeRole(item);
       if (!cleaned) continue;
       const key = cleaned.toLocaleLowerCase();
-      if (seen.has(key)) continue;
+      if (DEFAULT_ROLE_KEYS.has(key) || seen.has(key)) continue;
       seen.add(key);
       out.push(cleaned);
       if (out.length >= MAX_CUSTOM_ROLES) break;
@@ -88,6 +116,8 @@ function parseCustomRoles(raw: string | null): readonly string[] {
 
 export function getCustomRoles(): readonly string[] {
   if (typeof window === "undefined") return [];
+  syncWindowContext();
+  if (memoryFallback) return cachedList;
   try {
     const raw = window.localStorage.getItem(CUSTOM_ROLES_STORAGE_KEY);
     if (raw === cachedRaw) return cachedList;
@@ -100,23 +130,28 @@ export function getCustomRoles(): readonly string[] {
 }
 
 function writeCustomRoles(next: readonly string[]): void {
+  syncWindowContext();
   const raw = JSON.stringify(next);
   cachedRaw = raw;
   cachedList = next;
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem(CUSTOM_ROLES_STORAGE_KEY, raw);
+      memoryFallback = false;
     } catch {
-      // 저장소 쓰기 제한 시 메모리 캐시만 유지한다.
+      // 저장소 쓰기 제한·용량 초과 시 memoryFallback으로 메모리 캐시를 보존한다.
+      memoryFallback = true;
     }
   }
   for (const listener of listeners) listener();
 }
 
-/** 사용자 정의 역할을 저장하고 정규화된 이름을 돌려준다. 빈 문자열이면 null. */
+/** 사용자 정의 역할을 저장하고 정규화된 이름을 돌려준다. 기본 역할과 중복이면 저장 없이 정본 이름을 돌려주고, 빈 문자열이면 null. */
 export function addCustomRole(raw: string): string | null {
   const cleaned = normalizeRole(raw);
   if (!cleaned) return null;
+  const builtIn = findDefaultRoleCategory(cleaned);
+  if (builtIn) return builtIn.role;
   const key = cleaned.toLocaleLowerCase();
   const current = getCustomRoles();
   const withoutDup = current.filter((item) => item.toLocaleLowerCase() !== key);
@@ -137,6 +172,7 @@ export function subscribeCustomRoles(onStoreChange: () => void): () => void {
   listeners.add(onStoreChange);
   const onStorage = (event: StorageEvent) => {
     if (event.key === null || event.key === CUSTOM_ROLES_STORAGE_KEY) {
+      memoryFallback = false;
       cachedRaw = null;
       onStoreChange();
     }

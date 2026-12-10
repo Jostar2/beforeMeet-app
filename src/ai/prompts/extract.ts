@@ -3,7 +3,7 @@ import type { ExtractInput } from "../stages/extract";
 import { OUTPUT_LIMITS } from "../schemas";
 import { dataBlock, purposeLines, systemPrompt } from "./common";
 
-export const EXTRACT_PROMPT_VERSION = "extract-v3";
+export const EXTRACT_PROMPT_VERSION = "extract-v4";
 
 const RULES = [
   "이번 단계: 입장 후보 추출.",
@@ -15,7 +15,7 @@ const RULES = [
   "- evidence: 그 입장을 뒷받침하는 원문 줄 범위 1~3개(artifactId, startLine, endLine). 한 범위는 20줄·2000자 이하. 줄 번호는 작업물 블록 왼쪽 숫자다.",
   "- needsConfirmation: 원문이 직접 말하지 않고 네가 추론한 입장이면 true.",
   "- 같은 뜻의 후보를 겹쳐 내지 않는다. 입장이 아닌 단순 현황 나열·배경 설명은 뽑지 않는다. 뽑을 것이 없으면 빈 배열.",
-  "- 다만 용어 정의는 입장이다. 작업물이 안건에 나오는 낱말을 정의하거나('재시도(서버): 같은 멱등 키로 PG에 결과를 다시 묻는 것'), 어떤 낱말을 특정 뜻으로만 쓰겠다고 밝히면 그것을 뽑는다. 정의문이라도 그 낱말의 뜻이 회의에서 갈릴 수 있으면 뽑는다. 입장 카드 문장으로는 '그 낱말을 무엇으로 정의하는지'를 한 문장으로 쓴다.",
+  "- 다만 용어 정의는 입장이다. 작업물이 안건에 나오는 낱말을 정의하거나('환불 유예 기간: 결제일이 아니라 상품 수령일부터 7일', '인수인계 완료: 다음 근무자가 기록에 서명한 때', '행사 정원: 안전 인력 배치 기준 인원'), 어떤 낱말을 특정 뜻으로만 쓰겠다고 밝히면 그것을 뽑는다. 정의문이라도 그 낱말의 뜻이 회의에서 갈릴 수 있으면 뽑는다. 입장 카드 문장으로는 '그 낱말을 무엇으로 정의하는지'를 한 문장으로 쓴다.",
 ].join("\n");
 
 function renderArtifact(a: ExtractInput["artifacts"][number]): string {

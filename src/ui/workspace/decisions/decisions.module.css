@@ -69,7 +69,10 @@
 .trailWho { color: var(--ink); font-weight: var(--weight-strong); }
 .trailMeta { color: var(--muted); }
 .readList { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; font-size: var(--text-sub); line-height: var(--lh-sub); }
-@media (min-width: 640px) { .readList { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 640px) {
+  .readList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .readList > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 .readList > div {
   display: grid; gap: var(--gap-micro, 4px); align-content: start;
   padding: 12px 14px; border-radius: var(--r-inner, 14px); background: var(--band);
@@ -114,28 +117,34 @@
 .addAction { display: grid; gap: var(--space-2); grid-template-columns: minmax(0, 1fr); align-items: end; }
 @media (min-width: 720px) { .addAction { grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto; } }
 .reflectForm { display: grid; gap: var(--space-2); max-width: 560px; }
-@media (max-width: 420px) { .actionItem { padding: var(--space-2) var(--space-3); } }
+@media (max-width: 420px) {
+  .agenda { --card-pad: 16px; padding: 16px; border-radius: var(--r-panel, 18px); }
+  .actionItem { padding: var(--space-2) var(--space-3); }
+}
 
 /* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 승인할 수 있을 때 승인 줄(승인·고쳐 쓰기·⋯ + 한 줄 안내)이 결정 카드 안에서 화면 아래에 붙는다.
-   CSS sticky만(DOM·id·포커스 순서 그대로). 흰 면 + 위쪽 머리카락 선(카드 폭까지), 안전 영역 여백. 내용이 짧으면 제자리. */
+   CSS sticky만(DOM·id·포커스 순서 그대로). 흰 면 + 위쪽 머리카락 선(카드 폭까지), 안전 영역 여백, 버튼 그림자 본문 누출 차단. 내용이 짧으면 제자리. */
 @media (max-width: 540px) {
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) {
     position: sticky; bottom: 0; z-index: 6; gap: var(--space-1);
     padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); border-top: 0;
-    background: #ffffff; border-image: linear-gradient(to bottom, var(--line-subtle) 1px, #ffffff 1px) fill 0 / 0 / 0 var(--card-pad, 20px);
+    background: #ffffff; box-shadow: none;
+    border-image: linear-gradient(to bottom, var(--line-subtle) 1px, #ffffff 1px) fill 0 / 0 / 0 var(--card-pad, 20px);
   }
-  /* 한 줄에 승인·고쳐 쓰기·⋯가 들게: 글자는 꺾지 않고, 보조 버튼은 아이콘 없이 좁은 여백(승인의 선형 체크는 둔다). 더 좁으면 줄을 바꾼다. */
+  /* 390px에서도 한 줄에 승인·고쳐 쓰기·⋯가 들게(⋯ 혼자 2행에 고립되지 않게): 간격 6px, 주·보조 버튼 가로 패딩을 정돈하고 그림자 번짐을 끈다. */
+  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow { gap: 6px; flex-wrap: nowrap; }
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > * { white-space: nowrap; }
-  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button:not([class*="__primary"]) { padding-inline: 14px; }
+  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button:not([class*="__primary"]) { padding-inline: 12px; }
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button:not([class*="__primary"]) > svg { display: none; }
-  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); }
+  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); padding-inline: 14px; gap: 6px; box-shadow: none; }
   /* 승인 줄의 안내 문장은 누르면 뜨는 확인 창이 같은 말(판례가 되고 고칠 수 없다)을 하므로 이 폭에서는 숨긴다(줄 높이 112 → 68, 검토 B2). */
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .muted { display: none; }
   /* 탭 머리의 건너뛰기 "초안 읽고 승인하기"는 고정 승인 줄이 이미 첫 화면에 있으므로 숨긴다(Tab 순서에서도 빠진다. 승인 버튼·고쳐 쓰기·⋯는 그대로 닿는다). */
   .tab:has(.approve > .actionsRow > button[class*="__primary"]:not(:disabled)) .leadReview { display: none; }
 }
-/* 359px 이하: 승인을 첫 줄 전폭에, "고쳐 쓰기"·⋯는 둘째 줄에 나란히(⋯ 혼자 둘째 줄에 남지 않게). */
-@media (max-width: 359px) {
+/* 374px 이하: 승인을 첫 줄 전폭에, "고쳐 쓰기"·⋯는 둘째 줄에 나란히(⋯ 혼자 둘째 줄에 남지 않게). */
+@media (max-width: 374px) {
+  .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow { flex-wrap: wrap; }
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button[class*="__primary"] { flex-basis: 100%; }
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button:not([class*="__primary"]) { flex: 1 1 auto; }
 }

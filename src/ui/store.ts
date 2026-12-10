@@ -23,19 +23,42 @@ function createSignal() {
 }
 
 const hasWindow = () => typeof window !== "undefined";
+const memoryFallback = new WeakMap<object, { local: Map<string, string>; session: Map<string, string> }>();
+
+function fallbackMap(kind: "local" | "session"): Map<string, string> | null {
+  if (!hasWindow()) return null;
+  let maps = memoryFallback.get(window);
+  if (!maps) {
+    maps = { local: new Map(), session: new Map() };
+    memoryFallback.set(window, maps);
+  }
+  return maps[kind];
+}
 
 function readStorage(kind: "local" | "session", key: string): string | null {
   if (!hasWindow()) return null;
-  try { return (kind === "local" ? window.localStorage : window.sessionStorage).getItem(key); } catch { return null; }
+  const fallback = fallbackMap(kind);
+  try {
+    const val = (kind === "local" ? window.localStorage : window.sessionStorage).getItem(key);
+    if (val !== null) return val;
+  } catch {
+    // 사생활 보호 모드 등에서 저장소 읽기가 막히면 메모리 폴백에서 읽는다.
+  }
+  return fallback?.get(key) ?? null;
 }
 
 function writeStorage(kind: "local" | "session", key: string, value: string | null): void {
   if (!hasWindow()) return;
+  const fallback = fallbackMap(kind);
   try {
     const s = kind === "local" ? window.localStorage : window.sessionStorage;
     if (value === null) s.removeItem(key); else s.setItem(key, value);
+    // 정상 저장됐으면 메모리 폴백의 옛 값은 비운다.
+    fallback?.delete(key);
   } catch {
-    // 사생활 보호 모드 등에서 저장이 막히면 이번 화면에서만 유지된다.
+    // 사생활 보호 모드·용량 초과 시에도 1회성 발급 링크 등이 증발하지 않게 이 탭 메모리에 보관한다.
+    if (!fallback) return;
+    if (value === null) fallback.delete(key); else fallback.set(key, value);
   }
 }
 
@@ -408,8 +431,14 @@ export function clearParticipantDrafts(participantId: string, targetIds?: readon
     for (const id of targetIds) writeStorage("session", draftKey(participantId, id), null);
     return;
   }
+  const prefix = `${DRAFT_PREFIX}${participantId}.`;
+  const mem = fallbackMap("session");
+  if (mem) {
+    for (const k of [...mem.keys()]) {
+      if (k.startsWith(prefix)) mem.delete(k);
+    }
+  }
   try {
-    const prefix = `${DRAFT_PREFIX}${participantId}.`;
     const keys: string[] = [];
     for (let i = 0; i < window.sessionStorage.length; i += 1) {
       const k = window.sessionStorage.key(i);
@@ -460,6 +489,43 @@ export function usePageVisible(): boolean {
 export const POLL_MS = 1500;
 /** AI 실행이 없어도 탭이 보이는 동안 다른 사람의 변경을 받으려고 다시 불러오는 간격. */
 export const IDLE_POLL_MS = 10_000;
+/** 폴링 연속 실패 시 최대 지수 백오프 간격(60초). */
+export const MAX_POLL_BACKOFF_MS = 60_000;
+/** 탭 복귀(visibilitychange) 직후 중복 즉시 폴링을 막는 최소 간격(3초). */
+export const VISIBILITY_COOLDOWN_MS = 3_000;
+
+/**
+ * 홈 목록 등 요약 조회용 경량 GET /api/view?summary=1.
+ * 서버가 브리프 열람 계측과 세션 쿠키 덮어쓰기를 생략하고 작업물 원문을 제외해 응답한다.
+ */
+export async function getViewSummary(token: string, signal?: AbortSignal): Promise<MeetingView> {
+  let res: Response;
+  try {
+    res = await fetch("/api/view", {
+      method: "GET",
+      headers: { Accept: "application/json", Authorization: `Bearer ${token}`, "x-bm-view-summary": "1" },
+      cache: "no-store",
+      credentials: "same-origin",
+      signal,
+    });
+  } catch (e) {
+    if (isAbortError(e)) throw e;
+    throw new ApiError("network", "서버에 연결하지 못했습니다. 네트워크 연결을 확인하고 다시 시도하세요.", 0);
+  }
+  const body: unknown = await res.json().catch(() => null);
+  const obj = typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+  if (!res.ok || obj?.ok === false) {
+    const err = obj && typeof obj.error === "object" && obj.error !== null ? (obj.error as Record<string, unknown>) : null;
+    const statusMap: Record<number, ApiError["code"]> = { 401: "unauthorized", 403: "forbidden", 404: "not_found", 409: "conflict", 422: "invalid", 429: "rate_limited", 502: "ai_failed" };
+    const code = typeof err?.code === "string" ? (err.code as ApiError["code"]) : (statusMap[res.status] ?? "internal");
+    const message = typeof err?.message === "string" && err.message ? err.message : `서버가 요청을 처리하지 못했습니다(HTTP ${res.status}). 잠시 뒤 다시 시도하세요.`;
+    throw new ApiError(code, message, res.status);
+  }
+  if (!obj || typeof obj.view !== "object" || obj.view === null) {
+    throw new ApiError("network", "서버 응답 형식이 맞지 않습니다.", res.status);
+  }
+  return obj.view as MeetingView;
+}
 
 /** AI 실행이 대기·실행 중인지. 이때 1.5초마다 뷰를 다시 불러온다. */
 export const hasActiveRun = (view: Pick<MeetingView, "runs"> | null): boolean =>
@@ -472,11 +538,22 @@ export const isFatalViewError = (e: ApiError | null): boolean =>
 /**
  * 다음 자동 불러오기까지 기다릴 ms. null이면 걸지 않는다. 순수 함수.
  * 탭이 보이고, 보내는 명령이 없고, 링크가 유효할 때만: AI 실행 중이면 1.5초, 아니면 10초.
+ * 연속 실패(pollFailures > 0) 시 min(60초, base * 2^n) 지수 백오프를 적용한다.
  */
-export function nextPollDelay(s: { hasToken: boolean; visible: boolean; sending: boolean; view: Pick<MeetingView, "runs"> | null; error: ApiError | null }): number | null {
+export function nextPollDelay(s: {
+  hasToken: boolean;
+  visible: boolean;
+  sending: boolean;
+  view: Pick<MeetingView, "runs"> | null;
+  error: ApiError | null;
+  pollFailures?: number;
+}): number | null {
   if (!s.hasToken || !s.visible || s.sending || isFatalViewError(s.error)) return null;
   if (!s.view && !s.error) return null; // 첫 불러오기 중
-  return hasActiveRun(s.view) ? POLL_MS : IDLE_POLL_MS;
+  const base = hasActiveRun(s.view) ? POLL_MS : IDLE_POLL_MS;
+  const failures = s.pollFailures ?? 0;
+  if (failures <= 0) return base;
+  return Math.min(MAX_POLL_BACKOFF_MS, base * (2 ** Math.min(failures, 6)));
 }
 
 function toApiError(e: unknown): ApiError {
@@ -514,12 +591,14 @@ interface ViewSlot {
 
 const emptySlot = (token: string | null): ViewSlot => ({ token, view: null, error: null, seq: 0, loadedAt: null, pollFailures: 0 });
 
-export function useMeetingView(token: string | null): MeetingViewState {
+export function useMeetingView(token: string | null, options: { summary?: boolean } = {}): MeetingViewState {
+  const summary = Boolean(options.summary);
   const [slot, setSlot] = useState<ViewSlot>(() => emptySlot(token));
   const [sending, setSending] = useState<{ count: number; last: CommandType | null }>({ count: 0, last: null });
   const nextSeq = useRef(0);
   const sendingCount = useRef(0);
   const loadAbort = useRef<AbortController | null>(null);
+  const loadedAtRef = useRef<number | null>(null);
   const visible = usePageVisible();
 
   // 토큰이 바뀌면 이전 회의의 뷰를 버린다(렌더 중 상태 조정).
@@ -530,9 +609,12 @@ export function useMeetingView(token: string | null): MeetingViewState {
   }
 
   const apply = useCallback((forToken: string, seq: number, view: MeetingView) => {
-    setSlot((s) => (s.token !== forToken || seq < s.seq
-      ? s
-      : { token: forToken, view, error: null, seq, loadedAt: Date.now(), pollFailures: 0 }));
+    const now = Date.now();
+    setSlot((s) => {
+      if (s.token !== forToken || seq < s.seq) return s;
+      loadedAtRef.current = now;
+      return { token: forToken, view, error: null, seq, loadedAt: now, pollFailures: 0 };
+    });
   }, []);
 
   const fail = useCallback((forToken: string, seq: number, e: unknown, manual = false) => {
@@ -546,9 +628,9 @@ export function useMeetingView(token: string | null): MeetingViewState {
     });
   }, []);
 
-  const load = useCallback(async (signal?: AbortSignal, options?: { manual?: boolean }) => {
+  const load = useCallback(async (signal?: AbortSignal, opts?: { manual?: boolean }) => {
     if (!token || signal?.aborted) return;
-    const manual = !!options?.manual;
+    const manual = !!opts?.manual;
     if (!manual && sendingCount.current > 0) return;
     loadAbort.current?.abort();
     const ac = new AbortController();
@@ -557,7 +639,7 @@ export function useMeetingView(token: string | null): MeetingViewState {
     signal?.addEventListener("abort", onAbort, { once: true });
     const seq = ++nextSeq.current;
     try {
-      const view = await getView(token, ac.signal);
+      const view = summary ? await getViewSummary(token, ac.signal) : await getView(token, ac.signal);
       if (ac.signal.aborted || (!manual && sendingCount.current > 0)) return;
       apply(token, seq, view);
     } catch (e) {
@@ -568,44 +650,64 @@ export function useMeetingView(token: string | null): MeetingViewState {
       signal?.removeEventListener("abort", onAbort);
       if (loadAbort.current === ac) loadAbort.current = null;
     }
-  }, [token, apply, fail]);
+  }, [token, summary, apply, fail]);
 
   // 처음 불러오기
   useEffect(() => {
+    loadedAtRef.current = null;
     if (!token) return;
     const ac = new AbortController();
     void load(ac.signal);
     return () => ac.abort();
   }, [token, load]);
 
-  // AI 실행 중이면 1.5초, 아니면 10초마다(다른 사람의 제출·답·게시를 기다리는 동안에도 화면이 따라오게).
+  // AI 실행 중이면 1.5초, 아니면 10초마다(연속 실패 시 지수 백오프 + ±20% 지터).
   // 응답(뷰나 오류, 또는 억제된 1회 백그라운드 실패)이 올 때마다 다음 타이머를 건다(요청이 겹치지 않음).
   // 명령을 보내는 동안은 멈춘다(명령 전 상태를 읽은 응답이 명령 응답을 덮지 않게). 탭이 숨겨지면 멈춘다.
-  const delay = nextPollDelay({ hasToken: !!token, visible, sending: sending.count > 0, view: current.view, error: current.error });
-  const shouldPoll = delay === POLL_MS;
+  const delay = nextPollDelay({
+    hasToken: !!token,
+    visible,
+    sending: sending.count > 0,
+    view: current.view,
+    error: current.error,
+    pollFailures: current.pollFailures,
+  });
+  const shouldPoll = delay !== null && hasActiveRun(current.view);
   useEffect(() => {
     if (delay === null) return;
     const ac = new AbortController();
-    const timer = setTimeout(() => { void load(ac.signal); }, delay);
+    const waitMs = current.pollFailures > 0
+      ? Math.min(MAX_POLL_BACKOFF_MS, Math.round(delay * (0.8 + Math.random() * 0.4)))
+      : delay;
+    const timer = setTimeout(() => { void load(ac.signal); }, waitMs);
     return () => { clearTimeout(timer); ac.abort(); };
   }, [delay, current.view, current.error, current.pollFailures, load]);
 
-  // 숨겨졌던 탭이 다시 보이면(명령 전송 중이 아닐 때만) 바로 한 번 불러온다.
+  // 숨겨졌던 탭이 다시 보이면(명령 전송 중이 아니고 3초 쿨다운이 지났을 때만) 바로 한 번 불러온다.
   const wasVisible = useRef(visible);
   useEffect(() => {
     const before = wasVisible.current;
     wasVisible.current = visible;
-    if (visible && !before && token && sendingCount.current === 0) void load();
+    if (!visible || before || !token || sendingCount.current > 0) return;
+    const last = loadedAtRef.current;
+    if (last !== null && Date.now() - last < VISIBILITY_COOLDOWN_MS) return;
+    const ac = new AbortController();
+    void load(ac.signal);
+    return () => ac.abort();
   }, [visible, token, load]);
 
   // 네트워크가 오프라인에서 온라인으로 복귀하면 즉시 최신 뷰를 다시 불러온다.
   useEffect(() => {
     if (!token) return;
+    const ac = new AbortController();
     const onOnline = () => {
-      if (sendingCount.current === 0) void load();
+      if (sendingCount.current === 0) void load(ac.signal);
     };
     window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
+    return () => {
+      ac.abort();
+      window.removeEventListener("online", onOnline);
+    };
   }, [token, load]);
 
   // 뷰에서 알게 된 것을 전역 저장소에 반영
@@ -618,17 +720,17 @@ export function useMeetingView(token: string | null): MeetingViewState {
 
   const send = useCallback(async <R,>(command: Command): Promise<R> => {
     if (!token) throw new ApiError("unauthorized", "회의 링크가 없습니다.", 0);
-    // 진행 중인 백그라운드 폴링을 즉시 취소하고 시퀀스를 올려, 앞서 출발한 옛 GET /api/view가 커밋 뷰를 덮어쓰지 못하게 한다.
+    // 진행 중인 백그라운드 폴링을 즉시 취소하고 호출 시작 시점에 시퀀스를 할당해
+    // 동시 명령 응답이 역전 도착해도 구버전 응답이 최신 뷰를 덮어쓰지 못하게 한다.
     loadAbort.current?.abort();
     loadAbort.current = null;
-    nextSeq.current += 1;
+    const mySeq = ++nextSeq.current;
     sendingCount.current += 1;
     setSending((s) => ({ count: s.count + 1, last: command.type }));
     let decremented = false;
     try {
       const res = await sendCommand<R>(token, command);
-      const seq = ++nextSeq.current;
-      apply(token, seq, res.view);
+      apply(token, mySeq, res.view);
       return res.result;
     } catch (e) {
       const error = toApiError(e);

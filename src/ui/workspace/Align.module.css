@@ -1,5 +1,24 @@
 .tab { display: grid; gap: 24px; min-width: 0; }
-.agenda { display: grid; gap: 16px; min-width: 0; padding: 24px; border: 0; --nested-bg: var(--surface); --field-bg: var(--surface); border-radius: var(--radius-panel); background: var(--card); }
+.cardsSummary {
+  display: grid; gap: 16px; min-width: 0; padding: 22px 24px;
+  border: 0; border-radius: var(--r-panel, 18px); background: var(--band);
+  --nested-bg: var(--surface); --field-bg: var(--surface);
+}
+.cardsSummaryHead { display: grid; gap: 6px; min-width: 0; }
+.cardsSummaryHead h3 { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); color: var(--ink); }
+.cardsSummaryDesc { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); max-width: 62ch; }
+.summaryStats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; }
+.summaryStat {
+  display: grid; gap: 4px; min-width: 0; padding: 14px 16px;
+  border: 0; border-radius: var(--r-inner, 14px); background: var(--card-elevated, #ffffff); box-shadow: var(--shadow-tile);
+}
+.summaryStat dt { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.summaryStat dd { margin: 0; color: var(--ink); font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
+.agenda {
+  display: grid; gap: 16px; min-width: 0; padding: 24px; border: 0;
+  border-radius: var(--r-card, 24px); background: var(--card-elevated, #ffffff); box-shadow: var(--shadow-card);
+  --nested-bg: var(--band); --field-bg: var(--band);
+}
 .agenda h3 { font-size: var(--text-section); line-height: var(--lh-section); letter-spacing: var(--tracking-title); }
 .bucket { display: grid; gap: 8px; padding-top: 8px; }
 .bucket > ul { border: 0; border-radius: 0; }
@@ -25,4 +44,10 @@
 .runPrompt > svg { color: var(--ink); }
 .detail { display: grid; gap: 12px; min-width: 0; padding: 4px 0 4px 16px; font-size: var(--text-body); }
 .citations { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (max-width: 600px) { .agenda { padding: 16px; } .detailsHint { display: none; } .detail { padding-left: 12px; } }
+@media (max-width: 600px) {
+  .cardsSummary { padding: 18px; }
+  .summaryStats { grid-template-columns: minmax(0, 1fr); }
+  .agenda { padding: 18px; border-radius: var(--r-panel, 18px); }
+  .detailsHint { display: none; }
+  .detail { padding-left: 12px; }
+}

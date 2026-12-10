@@ -201,7 +201,7 @@ const SECTION_LABELS = [
     ['inform', '정보 공유로 풀리는 것 (Inform)'],
     ['aligned', '이미 맞는 것 (Aligned)'],
     ['pending', '아직 남은 것 (Pending)'],
-    ['precedents', '관련 판례 (Precedents)'],
+    ['precedents', '관련 결정 노트 (Precedents)'],
 ];
 /** /api/participant/brief 응답의 brief.published.content.sections 구조를 Markdown으로 변환한다. */
 export function formatBriefMarkdown(brief, fullViewUrl) {

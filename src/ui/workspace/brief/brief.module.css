@@ -1,6 +1,6 @@
-/* 브리프: 본문 한 열(DocColumn). 섹션·머리 경고는 순백(#FFFFFF) 부상 시트(반경 24, --shadow-card), 속성 열은 문서 끝 접기 줄 "브리프 정보". */
-.tab { display: grid; gap: var(--gap-tight, 8px); min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; margin-top: -10px; }
-.doc { gap: 10px; }
+/* 브리프: 본문 한 열(DocColumn). 섹션·머리 경고는 순백(#FFFFFF) 부상 시트(반경 20, --shadow-card), 속성 열은 문서 끝 접기 줄 "브리프 정보". */
+.tab { display: grid; gap: 6px; min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.doc { gap: 8px; }
 
 /* 탭 머리 한 줄 설명 자리: 나머지 섹션 수, 게시 직후에는 그 자리에 게시 결과(성공색·600, 줄 높이 그대로) */
 .leadStatus { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; vertical-align: top; }
@@ -35,13 +35,14 @@
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .publishForm { display: grid; gap: var(--space-1); }
+.publishForm:has(> .publishOpen) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .publishForm textarea { min-height: 0; }
 .publishRow { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
-/* 머리 경고와 각 브리프 섹션: 순백(#FFFFFF) 부상 시트 (동심원 24px -> 내부 12px/14px) */
+/* 머리 경고와 각 브리프 섹션: 순백(#FFFFFF) 부상 시트 (동심원 20px -> 내부 12px/14px) */
 .warnings {
-  display: grid; gap: var(--gap-tight, 8px); padding: 12px 18px;
-  border: 0; border-radius: var(--r-card, 24px); background: #ffffff; box-shadow: var(--shadow-card);
+  display: grid; gap: var(--gap-tight, 8px); padding: 18px 22px;
+  border: 0; border-radius: 20px; background: #ffffff; box-shadow: var(--shadow-card);
   --nested-bg: var(--tray); --field-bg: var(--band);
 }
 .warn { padding-bottom: var(--gap-tight, 8px); border-bottom: 1px solid var(--hairline, var(--line-subtle)); }
@@ -49,8 +50,8 @@
 
 /* 섹션 */
 .section {
-  display: grid; gap: var(--gap-micro, 4px); min-width: 0; padding: 12px 18px;
-  border: 0; border-radius: var(--r-card, 24px); background: #ffffff; box-shadow: var(--shadow-card);
+  display: grid; gap: var(--gap-micro, 4px); min-width: 0; padding: 18px 22px;
+  border: 0; border-radius: 20px; background: #ffffff; box-shadow: var(--shadow-card);
   --nested-bg: var(--tray); --field-bg: var(--band);
 }
 .sectionTitle { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); }
@@ -102,8 +103,7 @@
 }
 
 @media (max-width: 540px) {
-  .tab { margin-top: 0; }
-  .warnings, .section { padding: 14px 16px; border-radius: var(--r-panel, 18px); }
+  .warnings, .section { padding: 16px 18px; border-radius: var(--r-panel, 18px); }
 }
 
 @media print {

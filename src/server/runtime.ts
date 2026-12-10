@@ -101,6 +101,12 @@ export function lazyAiRunner(create: () => AiRunner, getCtx: () => Ctx): AiRunne
     async drain() {
       if (runner) await runner.drain();
     },
+    cancel(runId) {
+      return runner?.cancel?.(runId) ?? false;
+    },
+    abortAll(reason) {
+      return runner?.abortAll?.(reason) ?? 0;
+    },
   };
 }
 
@@ -164,7 +170,9 @@ export function isRuntimeDraining(): boolean {
 }
 
 /**
- * 진행 중인 AI 호출을 최대 10초 기다린 뒤 WAL 체크포인트와 DB 닫기를 수행한다.
+ * 진행 중인 AI 호출을 모두 끊고(AbortController, 서버 종료 사유) 실행기가 실패를 기록하기를 최대 10초 기다린 뒤
+ * WAL 체크포인트와 DB 닫기를 수행한다. 호출은 길면 9분이라 종료 대기 안에 끝나기를 기대하지 않는다:
+ * 먼저 끊어야 Claude CLI 자식 프로세스가 고아로 남지 않고, 행도 재시작 문장으로 바로 닫힌다.
  * 중복 호출되면 같은 종료 Promise를 재사용한다.
  */
 export function drainRuntime(options: { timeoutMs?: number } = {}): Promise<void> {
@@ -176,6 +184,12 @@ export function drainRuntime(options: { timeoutMs?: number } = {}): Promise<void
   g[drainPromiseKey] = (async () => {
     const ctx = g[globalKey];
     if (!ctx) return;
+    try {
+      const aborted = ctx.ai.abortAll?.("shutdown") ?? 0;
+      if (aborted > 0) console.log(`[ai] 서버 종료: 진행 중인 AI 실행 ${aborted}개를 중단함`);
+    } catch {
+      // 끊지 못해도 종료를 막지 않는다. 남은 행은 다음 시작 때 closeInterruptedRuns가 닫는다.
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([

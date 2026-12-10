@@ -2,10 +2,11 @@
 // 공통 틀(E4 6차): 맨 위 줄(로고 + 내 회의·판례집·설정) + 가운데 본문 + 맨 아래 AI 안내 한 줄. 사이드바 없음.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Inbox, Plus, Settings } from "lucide-react";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { BookOpen, Compass, Inbox, Plus, Settings } from "lucide-react";
+import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { BrandSymbol } from "../brand/BrandSymbol";
 import { BrandWordmark } from "../brand/BrandWordmark";
+import { openScreenGuide, SpotlightTour } from "../guide/SpotlightTour";
 import { useServerSettings, useTestMode } from "../store";
 import { TestModeBanner } from "./TestModeBanner";
 import { FRAME_TEXT } from "../labels";
@@ -51,6 +52,23 @@ function NavLink({ href, active, icon, children, onNavigate }: { href: string; a
   );
 }
 
+/**
+ * 위 막대 오른쪽 "화면 가이드" 링크. 버튼이 아니라 링크라 ui:audit의 첫 화면 버튼 수(1280 최대 6)에 들지 않는다.
+ * Enter는 링크 기본 동작(click), Space도 같은 일을 한다. 좌은 화면은 아이콘만 보이고 이름은 aria-label로 남는다.
+ */
+function GuideLink() {
+  const onClick = (event: MouseEvent<HTMLAnchorElement>) => { event.preventDefault(); openScreenGuide(); };
+  const onKeyDown = (event: KeyboardEvent<HTMLAnchorElement>) => {
+    if (event.key === " ") { event.preventDefault(); openScreenGuide(); }
+  };
+  return (
+    <a href="#screen-guide" className={styles.guideLink} aria-haspopup="dialog" aria-label="화면 가이드" onClick={onClick} onKeyDown={onKeyDown}>
+      <Compass size={14} aria-hidden="true" />
+      <span className={styles.guideText} aria-hidden="true">화면 가이드</span>
+    </a>
+  );
+}
+
 export function AppShell({ children, aside, asideLabel = "보조 패널", testMode, demoBanner, canvas = "white", onNavigate }: AppShellProps) {
   const pathname = usePathname() ?? "/";
   const known = useTestMode();
@@ -59,6 +77,8 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
   const settings = useServerSettings();
   const showNewLink = settings?.admin === true && !demoBanner;
   const active = activeNav(pathname, showNewLink);
+  // 화면 가이드는 제품 화면용이다. 내부 부품 목록(/design-system)에는 두지 않는다(그 화면의 외관 기준 이미지를 바꾸지 않게).
+  const showGuide = !pathname.startsWith("/design-system");
   const banners = showBanner || !!demoBanner;
   const cls = [styles.shell, canvas === "band" ? styles.canvasBand : "", banners ? styles.withBanner : "", aside ? styles.hasAside : ""].filter(Boolean).join(" ");
 
@@ -105,7 +125,7 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
               <NavLink href="/settings" active={active === "settings"} icon={<Settings size={18} aria-hidden="true" />} onNavigate={onNavigate}>설정</NavLink>
             </ul>
           </div>
-          <div className={styles.navSpacer} aria-hidden="true" />
+          <div className={styles.navEnd}>{showGuide ? <GuideLink /> : null}</div>
         </nav>
         <main id="main" className={styles.main} tabIndex={-1}>
           <div className={styles.mainInner}>{children}</div>
@@ -114,6 +134,7 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
       </div>
       {/* AI 기본법 제31조 안내: 모든 화면 맨 아래 한 줄(E4 6차. 머리에서 옮김, 서버 렌더에도 있다) */}
       <footer className={styles.footer}><p>{`${FRAME_TEXT.aiLaw}.`}</p></footer>
+      <SpotlightTour />
     </div>
   );
 }

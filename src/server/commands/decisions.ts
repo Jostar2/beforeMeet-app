@@ -61,7 +61,7 @@ function requireNoBlockingApproved(ctx: Ctx, meetingId: Id, agendaId: Id, diverg
     const p = d.precedentId ? get(ctx.db, "precedents", { id: d.precedentId }) : null;
     return !(p && p.status === "superseded");
   });
-  if (blocking.length > 0) throw invalid("같은 갈린 지점에 이미 승인된 결정이 있습니다. 바꾸려면 그 결정의 판례를 대체하는 새 결정을 쓰세요.");
+  if (blocking.length > 0) throw invalid("같은 갈린 지점에 이미 승인된 결정이 있습니다. 바꾸려면 그 결정의 결정 노트를 대체하는 새 결정을 쓰세요.");
 }
 
 /**
@@ -146,14 +146,14 @@ export const decisionHandlers: HandlerMap = {
 
   "link-precedent": (ctx, actor, cmd) => {
     const p = get(ctx.db, "precedents", { id: cmd.precedentId });
-    if (!p) throw notFound("판례");
+    if (!p) throw notFound("결정 노트");
     const link = get(ctx.db, "precedentLinks", { meetingId: actor.meetingId, precedentId: p.id });
     if (cmd.linked) {
-      if (link) throw invalid("이미 이 회의에 연결된 판례입니다.");
-      if (p.status !== "active") throw invalid("대체된 판례는 연결할 수 없습니다. 대체한 판례를 연결하세요.");
+      if (link) throw invalid("이미 이 회의에 연결된 결정 노트입니다.");
+      if (p.status !== "active") throw invalid("대체된 판례는 연결할 수 없습니다. 대체한 결정 노트를 연결하세요.");
       insert(ctx.db, "precedentLinks", { meetingId: actor.meetingId, precedentId: p.id, linkedBy: actor.participantId, linkedAt: ctx.now() });
     } else {
-      if (!link) throw invalid("이 회의에 연결되지 않은 판례입니다.");
+      if (!link) throw invalid("이 회의에 연결되지 않은 결정 노트입니다.");
       remove(ctx.db, "precedentLinks", { meetingId: actor.meetingId, precedentId: p.id });
     }
     emit(ctx, { meetingId: actor.meetingId, actorId: actor.participantId, type: cmd.linked ? "precedent.linked" : "precedent.unlinked", targetType: "precedent", targetId: p.id, payload: { code: p.code } });
@@ -258,7 +258,7 @@ export const decisionHandlers: HandlerMap = {
 
     const d = loadDecision(ctx, actor, cmd.decisionId);
     if (d.agendaId !== cmd.agendaId) throw invalid("결정의 안건이 맞지 않습니다.");
-    if (d.status === "approved") throw invalid("승인된 결정은 고칠 수 없습니다. 새 결정으로 판례를 대체하세요.");
+    if (d.status === "approved") throw invalid("승인된 결정은 고칠 수 없습니다. 새 결정으로 결정 노트를 대체하세요.");
     if (cmd.expectedRevision === null || d.revision !== cmd.expectedRevision) throw conflict();
     if (d.status !== "draft") requireNoLiveDecision(ctx, actor.meetingId, cmd.agendaId, divergenceIds, d.id, cmd.supersedes);
     // draft를 고칠 때도 대체 대상을 빼면 승인된 결정과 겹치므로 막는다.
@@ -298,7 +298,7 @@ export const decisionHandlers: HandlerMap = {
     if (d.divergenceIds.some((id) => !accepted.has(id))) throw invalid("연결한 갈린 지점 중 수락 상태가 아닌 것이 있습니다. 결정을 다시 저장하세요.");
     // 저장 뒤 연결이 풀렸을 수 있으므로 승인할 때도 범위를 다시 본다.
     const old = d.supersedes ? loadSupersedable(ctx, d.meetingId, d.supersedes) : null;
-    if (old && old.status !== "active") throw invalid("대체할 판례가 이미 대체되었습니다. 결정을 다시 저장하세요.");
+    if (old && old.status !== "active") throw invalid("대체할 결정 노트가 이미 대체되었습니다. 결정을 다시 저장하세요.");
     requireNoBlockingApproved(ctx, d.meetingId, d.agendaId, d.divergenceIds, d.id, d.supersedes);
 
     const now = ctx.now();

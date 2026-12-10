@@ -16,4 +16,8 @@
 .info { background: var(--sunken); color: var(--ink); }
 .close { display: inline-flex; grid-column: 3; grid-row: 1; align-items: center; justify-content: center; width: 36px; min-height: 36px; padding: 6px; margin: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; transition: background var(--duration-hover) var(--ease-out); }
 .close:hover { background: rgb(0 0 0 / 6%); }
-.live:empty { display: none; }
+/* 비어 있어도 접근성 트리에 상주시켜 VoiceOver/NVDA 라이브 알림을 보장하되, 흐름에서 분리해 빈 gap과 높이를 남기지 않는다. */
+.live:empty {
+  position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; margin: 0;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; pointer-events: none;
+}

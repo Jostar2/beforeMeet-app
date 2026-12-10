@@ -56,6 +56,7 @@ export async function POST(request: Request): Promise<Response> {
     const { artifacts, goal, cards, responses } = parseWith(stanceSchema, body);
 
     const afterCommits: (() => void)[] = [];
+    let deferredPurgeVacuum: (() => void) | null = null;
 
     // 1. 작업물은 한 묶음 트랜잭션으로 올린다(하나라도 거부되면 전체 롤백, 이후 제출 실패 시에도 올린 작업물은 유지).
     if (artifacts.length > 0) {
@@ -125,7 +126,11 @@ export async function POST(request: Request): Promise<Response> {
             expectedRevision: saved.revision,
             expectedSummaryRevision: null,
           }));
-          afterCommits.push(...submitOut.afterCommit);
+          // 여러 안건을 한 번에 제출할 때 purgeVacuum 후처리가 안건 수만큼 반복되지 않도록 1회로 병합한다.
+          if (submitOut.afterCommit.length > 0) {
+            deferredPurgeVacuum = submitOut.afterCommit[0];
+            if (submitOut.afterCommit.length > 1) afterCommits.push(...submitOut.afterCommit.slice(1));
+          }
           submittedCount++;
         }
         const submittedAt = get(ctx.db, "submissions", { participantId: actor.participantId })?.submittedAt ?? null;
@@ -139,6 +144,7 @@ export async function POST(request: Request): Promise<Response> {
       return submitOut.result;
     });
 
+    if (deferredPurgeVacuum) afterCommits.push(deferredPurgeVacuum);
     for (const fn of afterCommits) fn();
     return ok({ result });
   });

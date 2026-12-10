@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 const limiter = createRateLimiter({
   limit: 60,
   windowMs: 60 * 60 * 1000,
-  message: "이 서버에서 한 시간에 가져올 수 있는 판례 요청 수(60회)를 넘었습니다. 잠시 뒤 다시 시도하세요.",
+  message: "이 서버에서 한 시간에 가져올 수 있는 결정 노트 요청 수(60회)를 넘었습니다. 잠시 뒤 다시 시도하세요.",
 });
 
 export async function POST(request: Request) {

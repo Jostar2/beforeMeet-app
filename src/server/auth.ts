@@ -62,8 +62,19 @@ function cookieToken(request: Request): string | null {
   return null;
 }
 
-export function sessionCookieHeader(token: string, requestUrl?: string): string {
-  const secure = requestUrl ? requestUrl.startsWith("https://") : process.env.NODE_ENV === "production" && process.env.BM_HTTPS === "1";
+/** HTTPS 직접 접속 또는 리버스 프록시(Caddy 등) TLS 종단 뒤 요청인지 판정한다. */
+export function isSecureRequest(request?: Pick<Request, "url" | "headers"> | null, requestUrl?: string): boolean {
+  if (process.env.BM_HTTPS === "1") return true;
+  const forwarded = request?.headers?.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  if (forwarded === "https") return true;
+  const url = request?.url ?? requestUrl;
+  return Boolean(url && url.startsWith("https://"));
+}
+
+export function sessionCookieHeader(token: string, requestOrUrl?: string | Pick<Request, "url" | "headers">): string {
+  const secure = typeof requestOrUrl === "string"
+    ? isSecureRequest(null, requestOrUrl)
+    : isSecureRequest(requestOrUrl);
   return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secure ? "; Secure" : ""}`;
 }
 

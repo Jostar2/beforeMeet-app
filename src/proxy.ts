@@ -20,12 +20,14 @@ export function proxy(request: NextRequest) {
   }
 
   if (token.length <= 256 && TOKEN_SHAPE.test(token)) {
+    const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+    const secure = process.env.BM_HTTPS === "1" || forwardedProto === "https" || request.nextUrl.protocol === "https:";
     response.cookies.set(SESSION_COOKIE, token, {
       httpOnly: true,
       sameSite: "lax",
       path: "/",
       maxAge: 60 * 60 * 24 * 30,
-      secure: request.nextUrl.protocol === "https:",
+      secure,
     });
   }
   return response;

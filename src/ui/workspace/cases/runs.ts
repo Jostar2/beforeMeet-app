@@ -1,6 +1,6 @@
 // 사례 탭의 AI 실행(사례 만들기·갈린 지점 찾기) 상태를 안건별로 한곳에서 든다.
 // 탭 맨 위 다음 행동과 안건의 ⋯ 메뉴가 같은 실행을 부르기 때문이다. 끝난 실행 기록은 이 화면에서 돌린 것만 보인다.
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { errorMessage, isAbortError } from "../../api";
 import type { TabProps } from "../types";
 
@@ -50,9 +50,12 @@ export function useAgendaRuns(send: TabProps["send"]): AgendaRuns {
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [watched, setWatched] = useState<Record<string, boolean>>({});
+  const inFlight = useRef<Set<string>>(new Set());
 
   const start = useCallback((stage: RunStage, agendaId: string) => {
     const k = key(stage, agendaId);
+    if (inFlight.current.has(k)) return;
+    inFlight.current.add(k);
     setPending((p) => ({ ...p, [k]: true }));
     setErrors((e) => ({ ...e, [k]: null }));
     const command = stage === "cases" ? { type: "generate-cases" as const, agendaId } : { type: "run-comparison" as const, agendaId };
@@ -61,7 +64,10 @@ export function useAgendaRuns(send: TabProps["send"]): AgendaRuns {
       .catch((e: unknown) => {
         if (!isAbortError(e)) setErrors((x) => ({ ...x, [k]: errorMessage(e) }));
       })
-      .finally(() => setPending((p) => ({ ...p, [k]: false })));
+      .finally(() => {
+        inFlight.current.delete(k);
+        setPending((p) => ({ ...p, [k]: false }));
+      });
   }, [send]);
 
   return {

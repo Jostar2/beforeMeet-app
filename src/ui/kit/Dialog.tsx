@@ -34,6 +34,7 @@ export function Dialog({ open, title, description, children, confirmLabel, cance
   const bodyRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const backdropDown = useRef(false);
   const titleId = useId();
   const descId = useId();
 
@@ -42,9 +43,17 @@ export function Dialog({ open, title, description, children, confirmLabel, cance
     if (!dlg) return;
     if (open && !dlg.open) {
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      backdropDown.current = false;
       dlg.showModal();
-      if (tone === "danger") cancelRef.current?.focus();
+      if (tone === "danger") {
+        cancelRef.current?.focus();
+      } else {
+        const auto = dlg.querySelector<HTMLElement>("[autofocus]");
+        const first = auto ?? Array.from(dlg.querySelectorAll<HTMLElement>(FOCUSABLE)).find((el) => el.getClientRects().length > 0) ?? cancelRef.current ?? dlg;
+        if (document.activeElement !== first) first.focus();
+      }
     } else if (!open && dlg.open) {
+      backdropDown.current = false;
       dlg.close();
       opener.current?.focus();
       opener.current = null;
@@ -90,7 +99,12 @@ export function Dialog({ open, title, description, children, confirmLabel, cance
       aria-describedby={description ? descId : undefined}
       onCancel={(e) => { e.preventDefault(); if (!loading) onCancel(); }}
       onKeyDown={onKeyDown}
-      onClick={(e) => { if (e.target === e.currentTarget && !loading) onCancel(); }}
+      onPointerDown={(e) => { backdropDown.current = e.target === e.currentTarget; }}
+      onClick={(e) => {
+        const isBackdrop = backdropDown.current && e.target === e.currentTarget;
+        backdropDown.current = false;
+        if (isBackdrop && !loading) onCancel();
+      }}
     >
       {open ? (
         <>

@@ -206,9 +206,17 @@ export const meetingHandlers: HandlerMap = {
     const participant = requireActiveParticipant(ctx, actor.meetingId, cmd.participantId);
     const tokenVersion = participant.tokenVersion + 1;
     update(ctx.db, "participants", { id: participant.id }, { tokenVersion });
+    // 새 링크는 여는 사람에게 돌아간다. 그 링크로 당사자의 비공개 자료(원문·후보 인용·초안)를 열지 못하도록 같은 트랜잭션에서 파기한다.
+    // 자기 링크를 이 명령으로 다시 받는 경우는 본인 자료이므로 두지만, 그 경우는 rotate-own-link를 쓴다.
+    const purged = participant.id === actor.participantId
+      ? 0
+      : purgePrivateDrafts(ctx, participant.id, ctx.now(), "링크가 재발급되어 중단되었습니다.");
     // 공유 이벤트로 남겨 당사자가 링크가 바뀐 것을 안다(제출 전에도 participant.* 이벤트는 보인다). 링크 값은 넣지 않는다.
     emit(ctx, { meetingId: actor.meetingId, actorId: actor.participantId, type: "participant.link-rotated", targetType: "participant", targetId: participant.id });
-    return { result: { participantId: participant.id, token: issueToken(ctx.secret, participant.id, tokenVersion) } };
+    return {
+      result: { participantId: participant.id, token: issueToken(ctx.secret, participant.id, tokenVersion) },
+      ...(purged > 0 ? { afterCommit: [() => purgeVacuum(ctx.db)] } : {}),
+    };
   },
 
   // 본인만: 여는 사람이 처음 받은 링크 사본을 무효로 만든다. 새 링크는 이 응답에서 한 번만 보인다.
@@ -220,6 +228,59 @@ export const meetingHandlers: HandlerMap = {
     return { result: { token: issueToken(ctx.secret, me.id, tokenVersion) } };
   },
 };
+
+/**
+ * 남이 재발급한 링크(rotate-link)로 당사자의 비공개 자료를 열람하지 못하도록 같은 트랜잭션에서 파기한다.
+ * - 작업물·붙여넣기 원문: 행은 "원문 지움"으로 남긴다(artifacts.content = "", pastes.content = NULL, purgedAt).
+ * - 입장 후보: 모두 지운다(후보와 근거 인용은 소유자만 보는 원문 조각이다. remove-participant와 같다).
+ * - 답변: 제출 전 초안과 그 요약을 지운다. 제출한 답변의 확인하지 않은 요약(공유되지 않음)도 지운다.
+ * - 카드: draft 카드와, 공유 전에 철회한 카드(card.withdrawn 이벤트가 본인 전용)를 지운다. 공유된 카드는 그대로 둔다.
+ * - 진행 중인 본인 전용 실행(extract·compress)은 실패로 닫는다. 결과 저장 때 입력을 다시 읽으며 원문이 없으면 저장하지 않는다.
+ * 지우거나 비운 행 수를 돌려준다. 0보다 크면 부르는 쪽이 커밋 뒤 purgeVacuum을 건다.
+ */
+function purgePrivateDrafts(ctx: Ctx, participantId: Id, now: string, reason: string): number {
+  let purged = 0;
+  for (const a of list(ctx.db, "artifacts", { participantId })) {
+    if (a.purgedAt === null || a.content !== "") {
+      update(ctx.db, "artifacts", { id: a.id }, { content: "", purgedAt: now });
+      purged++;
+    }
+  }
+  for (const p of list(ctx.db, "pastes", { participantId })) {
+    if (p.content !== null || p.purgedAt === null) {
+      update(ctx.db, "pastes", { id: p.id }, { content: null, purgedAt: now });
+      purged++;
+    }
+  }
+  for (const c of list(ctx.db, "candidates", { participantId })) {
+    remove(ctx.db, "candidates", { id: c.id });
+    purged++;
+  }
+  for (const r of list(ctx.db, "responses", { participantId })) {
+    const draft = r.state !== "submitted";
+    for (const s of list(ctx.db, "summaries", { responseId: r.id })) {
+      if (draft || s.confirmedAt === null) {
+        remove(ctx.db, "summaries", { id: s.id });
+        purged++;
+      }
+    }
+    if (draft) {
+      remove(ctx.db, "responses", { id: r.id });
+      purged++;
+    }
+  }
+  for (const card of query(ctx.db, "cards", "participantId = ? AND status IN ('draft', 'withdrawn')", [participantId])) {
+    const neverShared = card.status === "draft"
+      || query(ctx.db, "events", "type = 'card.withdrawn' AND targetId = ? AND privateTo IS NOT NULL LIMIT 1", [card.id]).length > 0;
+    if (!neverShared) continue;
+    remove(ctx.db, "cards", { id: card.id });
+    purged++;
+  }
+  for (const run of query(ctx.db, "aiRuns", "actorId = ? AND stage IN ('extract', 'compress') AND status IN ('queued', 'running')", [participantId])) {
+    update(ctx.db, "aiRuns", { id: run.id }, { status: "failed", error: reason, finishedAt: now });
+  }
+  return purged;
+}
 
 /**
  * 참석자를 뺀 뒤, 그 사람이 답 대상이던 open 사례 중 남은 대상이 모두 답한 것을 공개한다(같은 트랜잭션).

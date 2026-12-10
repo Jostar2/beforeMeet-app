@@ -198,6 +198,13 @@ export function DecisionRead({ decision, divergences, people, view, code, supers
           headingRef={headingRef}
           label={`${label} 결정 문장`}
         />
+        {approved ? (
+          <p className={styles.muted}>
+            <span className={styles.trailWho}>{people.short(d.ownerId)} 확정</span>
+            <span>{` · 판 ${d.approvedRevision ?? d.revision}`}</span>
+            {d.approvedAt ? <>{" · "}<time dateTime={d.approvedAt}>{formatDateTime(d.approvedAt)}</time></> : null}
+          </p>
+        ) : null}
       </div>
       {afterStatement}
       {d.rationale.trim() ? <Rationale text={d.rationale} clamp={approved} label={label} /> : null}

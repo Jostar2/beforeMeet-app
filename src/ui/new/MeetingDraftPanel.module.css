@@ -23,6 +23,10 @@
 .privacy { display: flex; align-items: flex-start; gap: 8px; padding-top: 4px; color: var(--muted); font-size: var(--text-meta); line-height: 1.65; }
 .privacy svg { margin-top: 3px; }
 .sampleRow { display: flex; flex-wrap: wrap; gap: 8px; }
+/* 샘플로 바로 시험하기: 드롭 영역 아래의 옅은 면 한 줄(상자 안 상자 없음, 한쪽 색 막대 없음). */
+.sampleBar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 12px; background: var(--band); border-radius: var(--radius-control); }
+.sampleLabel { color: var(--muted); font-size: var(--text-meta); font-weight: 600; margin-right: 4px; }
+.sampleNote { flex-basis: 100%; color: var(--muted); font-size: var(--text-meta); line-height: 1.5; }
 .generating { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 16px 20px; background: var(--band); border-radius: var(--radius-control); }
 .generatingText { display: grid; gap: 4px; min-width: 0; flex: 1 1 220px; }
 .generatingText strong { font-size: var(--text-body); font-weight: 600; color: var(--ink); }

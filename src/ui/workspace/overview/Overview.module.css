@@ -118,6 +118,13 @@
   line-height: var(--lh-meta) !important;
   color: #515154 !important;
 }
+@media (max-width: 767px) {
+  .linkInput {
+    min-height: var(--control-h) !important;
+    font-size: 16px !important;
+    line-height: 22px !important;
+  }
+}
 .linkActions {
   display: flex;
   flex-wrap: wrap;
@@ -170,6 +177,7 @@
   border-radius: var(--r-panel, 18px);
   --nested-bg: var(--surface);
   --field-bg: var(--surface);
+  --timeline-bg: var(--band);
 }
 .peopleFold button:hover { --muted: #515154; }
 .peopleFold > div:first-child h2 { font-size: var(--text-section); line-height: var(--lh-section); }

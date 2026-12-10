@@ -1,6 +1,6 @@
 "use client";
 // /settings 화면. 명세: docs/spec/screens.md "/settings", docs/spec/ai.md. 규칙: docs/spec/ui-rules.md 8절(칸 목록, 카드 없음).
-// 상용 API 키나 외부 게이트웨이 없이 공식 Claude 구독 CLI 연결 상태를 확인한다.
+// 서버에 설정된 AI 서비스(기본: 로컬 Claude 구독 CLI, 배포 서버: Anthropic/OpenAI API) 연결 상태를 확인한다.
 // 관리자가 아니면(BM_ADMIN=1 실행이 아님) 관리자 토큰을 넣고 다시 확인할 수 있다. 토큰은 api.ts가 x-admin-token으로 보낸다.
 import { CircleCheck, KeyRound, PlugZap, Save, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
@@ -129,97 +129,111 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
           <span className={styles.muted}>{directProvider ? `${PROVIDER_LABEL[directProvider]} 활성` : settings.cliPresent ? "Claude CLI 설치됨" : "Claude CLI 확인 필요"}</span>
         </div>
       </div>
-      <nav className={styles.sectionNav} aria-label="설정 항목">
-        <a href="#settings-plan">요금제와 사용량</a>
-        <a href="#settings-models">AI 모델</a>
-        <a href="#settings-connection">연결과 권한</a>
-        <a href="#settings-privacy">자료와 공유</a>
-      </nav>
-      {!settings.admin || askToken ? (
-        <AdminTokenForm
-          title={settings.admin ? "관리자 토큰을 다시 확인하세요" : "읽기 전용: 바꾸려면 관리자 토큰"}
-          reason={askToken ?? "설정은 관리자만 바꿉니다. 이 서버는 관리자 모드(npm run start)로 떠 있지 않습니다."}
-          onAdmin={(s) => { setAskToken(null); onSaved(s); }}
-        />
-      ) : null}
-
-      <PlanSection settings={settings} onSaved={onSaved} onForbidden={setAskToken} />
-      <StageForm settings={settings} models={settings.selectableModels} onSaved={onSaved} onForbidden={setAskToken} />
-
-      <Section id="settings-connection" className={styles.settingSection} title="연결과 권한">
-        <PropertyPanel label={directProvider ? `${PROVIDER_LABEL[directProvider]} 연결 상태` : "Claude 구독 CLI 연결 상태"} className={styles.panel}>
-          <PropertyField name="호출 방식">
-            <code className={styles.code}>
-              {directProvider === "anthropic" ? "Messages API (@anthropic-ai/sdk)" : directProvider === "openai" ? "Responses API (OpenAI)" : "claude -p --output-format json"}
-            </code>
-          </PropertyField>
-          <PropertyField name={directProvider ? "연결 상태" : "CLI 상태"}>
-            {directProvider ? (
-              <span className={styles.inlineStatus}><KeyRound size={16} aria-hidden="true" />{PROVIDER_LABEL[directProvider]} 직접 호출 모드 (<code className={styles.code}>{PROVIDER_KEY_ENV[directProvider]}</code> 사용)</span>
-            ) : settings.cliPresent ? (
-              <span className={styles.inlineStatus}><CircleCheck size={16} aria-hidden="true" />설치 확인됨 · 로컬 Claude 구독(claude.ai) 전용</span>
-            ) : (
-              <span className={styles.warn}><TriangleAlert size={16} aria-hidden="true" />Claude Code CLI를 찾지 못했습니다. 설치 뒤 <code className={styles.code}>claude auth login</code>으로 로그인하세요.</span>
-            )}
-          </PropertyField>
-          <PropertyField
-            name="권한"
-            action={settings.adminVia === "token" ? <ForgetAdminToken onForget={() => void reload()} /> : undefined}
-          >
-            {settings.adminVia ? ADMIN_VIA_LABEL[settings.adminVia] : settings.admin ? "관리자" : "읽기 전용"}
-          </PropertyField>
-          {settings.testMode ? <PropertyField name="모드"><span><Label tone="attention">테스트 모드</Label> 고정 AI 응답</span></PropertyField> : null}
-          {settings.admin ? (
-            <PropertyField name="연결 시험">
-              <span className={styles.testRow}>
-                <Button size="sm" icon={<PlugZap size={14} aria-hidden="true" />} onClick={runTest} loading={checkingAuth} loadingLabel="확인 중">
-                  {directProvider ? "API 키 설정 확인" : "구독 상태 확인"}
-                </Button>
-                <span className={styles.muted}>
-                  {directProvider ? (
-                    <>환경변수 <code className={styles.code}>{PROVIDER_KEY_ENV[directProvider]}</code>가 비어 있지 않은지 확인합니다.</>
-                  ) : (
-                    <>로컬 <code className={styles.code}>claude auth status</code>로 구독 로그인과 플랜을 확인합니다.</>
-                  )}
-                </span>
-              </span>
-              <LiveRegion>
-                {authError ? <Alert tone="error" announce={false} title={directProvider ? "API 키 확인을 실행하지 못했습니다" : "구독 상태 확인을 실행하지 못했습니다"}>{authError}</Alert> : null}
-                {authStatus && !authStatus.ok ? (
-                  <Alert tone="error" announce={false} title={authStatus.provider ? `${PROVIDER_LABEL[authStatus.provider]} 키가 설정되지 않았습니다` : "Claude 구독 연결을 확인하지 못했습니다"}>
-                    {authStatus.error ?? "로그인 상태를 확인해 주세요."}
-                    {authStatus.latencyMs !== null ? ` (${formatLatency(authStatus.latencyMs)} 걸림)` : ""}
-                  </Alert>
-                ) : null}
-                {authStatus?.ok && authStatus.provider ? (
-                  <DoneNote>
-                    {PROVIDER_LABEL[authStatus.provider]} 키 설정됨 · {authStatus.authMethod} 환경변수가 있습니다(실제 키 유효성은 AI 실행에서 확인됩니다).
-                  </DoneNote>
-                ) : null}
-                {authStatus?.ok && !authStatus.provider ? (
-                  <DoneNote>
-                    Claude 구독 연결됨 · 인증 {authStatus.authMethod ?? "claude.ai"}
-                    {authStatus.subscriptionType ? ` · 구독 ${authStatus.subscriptionType}` : ""}
-                    {authStatus.planTier ? ` (${authStatus.planTier})` : ""}
-                    {authStatus.email ? ` · ${authStatus.email}` : ""}
-                    {authStatus.latencyMs !== null ? ` · 지연 ${formatLatency(authStatus.latencyMs)}` : ""}
-                  </DoneNote>
-                ) : null}
-              </LiveRegion>
-            </PropertyField>
+      <div className={styles.layout}>
+        <nav className={styles.sectionNav} aria-label="설정 항목">
+          <a href="#settings-plan">요금제와 사용량</a>
+          <a href="#settings-models">AI 모델</a>
+          <a href="#settings-connection">연결과 권한</a>
+          <a href="#settings-privacy">자료와 공유</a>
+        </nav>
+        <div className={styles.sections}>
+          {!settings.admin || askToken ? (
+            <AdminTokenForm
+              title={settings.admin ? "관리자 토큰을 다시 확인하세요" : "읽기 전용: 바꾸려면 관리자 토큰"}
+              reason={askToken ?? "설정은 관리자만 바꿉니다. 이 서버는 관리자 모드(npm run start)로 떠 있지 않습니다."}
+              onAdmin={(s) => { setAskToken(null); onSaved(s); }}
+            />
           ) : null}
-        </PropertyPanel>
-      </Section>
 
-      <Section id="settings-privacy" className={styles.settingSection} title="자료와 공유">
-        <div className={styles.privacyRows}>
-          <div><ShieldCheck size={20} aria-hidden="true" /><div><h3>원문과 입장 후보는 본인만</h3><p className={styles.muted}>팀에 공유되는 것은 직접 제출한 입장입니다. AI가 만든 제안은 본인이 확인한 뒤 제출합니다.</p></div></div>
-          <div><KeyRound size={20} aria-hidden="true" /><div><h3>AI 처리 경로</h3><p className={styles.muted}>외부 중계 게이트웨이 없이, 서버에 설정된 Claude 구독 CLI 또는 Anthropic·OpenAI API로 직접 처리합니다. 비밀값이나 공유할 수 없는 자료는 입력하지 마세요.</p></div></div>
+          <PlanSection settings={settings} onSaved={onSaved} onForbidden={setAskToken} />
+          <StageForm settings={settings} models={settings.selectableModels} onSaved={onSaved} onForbidden={setAskToken} />
+
+          <Section id="settings-connection" className={styles.settingSection} title="연결과 권한">
+            <PropertyPanel label={directProvider ? `${PROVIDER_LABEL[directProvider]} 연결 상태` : "Claude 구독 CLI 연결 상태"} className={styles.panel}>
+              <PropertyField name="호출 방식">
+                <code className={styles.code}>
+                  {directProvider === "anthropic" ? "Messages API (@anthropic-ai/sdk)" : directProvider === "openai" ? "Responses API (OpenAI)" : "claude -p --output-format json"}
+                </code>
+              </PropertyField>
+              <PropertyField name={directProvider ? "연결 상태" : "CLI 상태"}>
+                {directProvider ? (
+                  <span className={styles.inlineStatus}><KeyRound size={16} aria-hidden="true" />{PROVIDER_LABEL[directProvider]} 직접 호출 모드 (<code className={styles.code}>{PROVIDER_KEY_ENV[directProvider]}</code> 사용)</span>
+                ) : settings.cliPresent ? (
+                  <span className={styles.inlineStatus}><CircleCheck size={16} aria-hidden="true" />설치 확인됨 · 로컬 Claude 구독(claude.ai) 전용</span>
+                ) : (
+                  <span className={styles.warn}><TriangleAlert size={16} aria-hidden="true" />Claude Code CLI를 찾지 못했습니다. 설치 뒤 <code className={styles.code}>claude auth login</code>으로 로그인하세요.</span>
+                )}
+              </PropertyField>
+              <PropertyField
+                name="권한"
+                action={settings.adminVia === "token" ? <ForgetAdminToken onForget={() => void reload()} /> : undefined}
+              >
+                {settings.adminVia ? ADMIN_VIA_LABEL[settings.adminVia] : settings.admin ? "관리자" : "읽기 전용"}
+              </PropertyField>
+              {settings.testMode ? <PropertyField name="모드"><span><Label tone="attention">테스트 모드</Label> 고정 AI 응답</span></PropertyField> : null}
+              {settings.admin ? (
+                <PropertyField name="연결 시험">
+                  <span className={styles.testRow}>
+                    <Button size="sm" icon={<PlugZap size={14} aria-hidden="true" />} onClick={runTest} loading={checkingAuth} loadingLabel="확인 중">
+                      {directProvider ? "API 키 설정 확인" : "구독 상태 확인"}
+                    </Button>
+                    <span className={styles.muted}>
+                      {directProvider ? (
+                        <>환경변수 <code className={styles.code}>{PROVIDER_KEY_ENV[directProvider]}</code>가 비어 있지 않은지 확인합니다.</>
+                      ) : (
+                        <>로컬 <code className={styles.code}>claude auth status</code>로 구독 로그인과 플랜을 확인합니다.</>
+                      )}
+                    </span>
+                  </span>
+                  <LiveRegion>
+                    {authError ? <Alert tone="error" announce={false} title={directProvider ? "API 키 확인을 실행하지 못했습니다" : "구독 상태 확인을 실행하지 못했습니다"}>{authError}</Alert> : null}
+                    {authStatus && !authStatus.ok ? (
+                      <Alert tone="error" announce={false} title={authStatus.provider ? `${PROVIDER_LABEL[authStatus.provider]} 키가 설정되지 않았습니다` : "Claude 구독 연결을 확인하지 못했습니다"}>
+                        {authStatus.error ?? "로그인 상태를 확인해 주세요."}
+                        {authStatus.latencyMs !== null ? ` (${formatLatency(authStatus.latencyMs)} 걸림)` : ""}
+                      </Alert>
+                    ) : null}
+                    {authStatus?.ok && authStatus.provider ? (
+                      <DoneNote>
+                        {PROVIDER_LABEL[authStatus.provider]} 키 설정됨 · {authStatus.authMethod} 환경변수가 있습니다(실제 키 유효성은 AI 실행에서 확인됩니다).
+                      </DoneNote>
+                    ) : null}
+                    {authStatus?.ok && !authStatus.provider ? (
+                      <DoneNote>
+                        Claude 구독 연결됨 · 인증 {authStatus.authMethod ?? "claude.ai"}
+                        {authStatus.subscriptionType ? ` · 구독 ${authStatus.subscriptionType}` : ""}
+                        {authStatus.planTier ? ` (${authStatus.planTier})` : ""}
+                        {authStatus.email ? ` · ${authStatus.email}` : ""}
+                        {authStatus.latencyMs !== null ? ` · 지연 ${formatLatency(authStatus.latencyMs)}` : ""}
+                      </DoneNote>
+                    ) : null}
+                  </LiveRegion>
+                </PropertyField>
+              ) : null}
+            </PropertyPanel>
+          </Section>
+
+          <Section id="settings-privacy" className={styles.settingSection} title="자료와 공유">
+            <div className={styles.privacyRows}>
+              <div><ShieldCheck size={20} aria-hidden="true" /><div><h3>원문과 입장 후보는 본인만</h3><p className={styles.muted}>팀에 공유되는 것은 직접 제출한 입장입니다. AI가 만든 제안은 본인이 확인한 뒤 제출합니다.</p></div></div>
+              <div>
+                <KeyRound size={20} aria-hidden="true" />
+                <div>
+                  <h3>AI 처리 경로</h3>
+                  <p className={styles.muted}>
+                    {directProvider
+                      ? `서버에 설정된 AI 서비스로 처리합니다. 현재 ${PROVIDER_LABEL[directProvider]} 직접 호출 모드(${PROVIDER_KEY_ENV[directProvider]})를 사용하며, 비밀값이나 공유할 수 없는 자료는 입력하지 마세요.`
+                      : "서버에 설정된 AI 서비스로 처리합니다. 기본 모드는 로컬 Claude 구독 CLI로 연결하며, 서버 환경에 따라 Anthropic API 또는 OpenAI API 직접 호출 모드로 전환해 운영할 수 있습니다. 비밀값이나 공유할 수 없는 자료는 입력하지 마세요."}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </Section>
+          <Collapsible title="Slack 연결" summary="알림 채널과 연결 정보" level={2} className={styles.advanced}>
+            <SlackSection admin={settings.admin} onForbidden={setAskToken} />
+          </Collapsible>
         </div>
-      </Section>
-      <Collapsible title="Slack 연결" summary="알림 채널과 연결 정보" level={2} className={styles.advanced}>
-        <SlackSection admin={settings.admin} onForbidden={setAskToken} />
-      </Collapsible>
+      </div>
     </div>
   );
 }

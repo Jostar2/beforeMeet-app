@@ -3,6 +3,7 @@ import { Plus, X } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   addCustomRole,
+  findDefaultRoleCategory,
   MAX_CUSTOM_ROLE_LENGTH,
   removeCustomRole,
   ROLE_CATEGORIES,
@@ -36,6 +37,8 @@ export function RoleCategoryBar({
   const [draft, setDraft] = useState("");
   const inputId = useId();
   const tabRefs = useRef<Partial<Record<ActiveDomain, HTMLButtonElement | null>>>({});
+  const chipRefs = useRef(new Map<string, HTMLButtonElement>());
+  const addTriggerRef = useRef<HTMLButtonElement>(null);
 
   const activeDomain: ActiveDomain = domain === "custom" && customRoles.length === 0 ? "general" : domain;
   const tabIds: ActiveDomain[] = customRoles.length > 0
@@ -44,6 +47,18 @@ export function RoleCategoryBar({
   const activeRoles = activeDomain === "custom"
     ? customRoles
     : (ROLE_CATEGORIES.find((cat) => cat.id === activeDomain)?.roles ?? ROLE_CATEGORIES[0].roles);
+
+  function restoreAddTriggerFocus() {
+    requestAnimationFrame(() => {
+      addTriggerRef.current?.focus();
+    });
+  }
+
+  function closeAdding() {
+    setAdding(false);
+    setDraft("");
+    restoreAddTriggerFocus();
+  }
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") return;
@@ -61,12 +76,32 @@ export function RoleCategoryBar({
   }
 
   function commitCustomRole() {
+    const builtIn = findDefaultRoleCategory(draft);
+    if (builtIn) {
+      setDraft("");
+      setAdding(false);
+      setDomain(builtIn.categoryId);
+      onSelectRole(builtIn.role);
+      restoreAddTriggerFocus();
+      return;
+    }
     const saved = addCustomRole(draft);
     if (!saved) return;
     setDraft("");
     setAdding(false);
     setDomain("custom");
     onSelectRole(saved);
+    restoreAddTriggerFocus();
+  }
+
+  function handleRemoveCustomRole(role: string, index: number) {
+    const remaining = customRoles.filter((item) => item !== role);
+    removeCustomRole(role);
+    requestAnimationFrame(() => {
+      const nextRole = remaining[index] ?? remaining[index - 1];
+      if (nextRole) chipRefs.current.get(nextRole)?.focus();
+      else (tabRefs.current.general ?? addTriggerRef.current)?.focus();
+    });
   }
 
   return (
@@ -102,12 +137,16 @@ export function RoleCategoryBar({
       </div>
 
       <div className={styles.chips}>
-        {activeRoles.map((role) => {
-          const isSelected = selectedRole?.trim() === role;
+        {activeRoles.map((role, index) => {
+          const isSelected = selectedRole?.trim().toLocaleLowerCase() === role.toLocaleLowerCase();
           const isCustom = activeDomain === "custom";
           return (
             <span key={role} className={styles.chipGroup}>
               <button
+                ref={(el) => {
+                  if (el) chipRefs.current.set(role, el);
+                  else chipRefs.current.delete(role);
+                }}
                 type="button"
                 className={[styles.chip, isSelected ? styles.chipSelected : ""].filter(Boolean).join(" ")}
                 aria-pressed={selectedRole !== undefined ? isSelected : undefined}
@@ -120,7 +159,7 @@ export function RoleCategoryBar({
                   type="button"
                   className={styles.removeChip}
                   aria-label={`${role} 역할 목록에서 지우기`}
-                  onClick={() => removeCustomRole(role)}
+                  onClick={() => handleRemoveCustomRole(role, index)}
                 >
                   <X size={12} aria-hidden="true" />
                 </button>
@@ -142,26 +181,26 @@ export function RoleCategoryBar({
               className={styles.customInput}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing) return;
                 if (event.key === "Enter") {
                   event.preventDefault();
+                  if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
                   commitCustomRole();
                 } else if (event.key === "Escape") {
                   event.preventDefault();
-                  setAdding(false);
-                  setDraft("");
+                  event.stopPropagation();
+                  closeAdding();
                 }
               }}
             />
             <button type="button" className={styles.saveBtn} onClick={commitCustomRole} disabled={!draft.trim()}>
               추가
             </button>
-            <button type="button" className={styles.cancelBtn} onClick={() => { setAdding(false); setDraft(""); }}>
+            <button type="button" className={styles.cancelBtn} onClick={closeAdding}>
               취소
             </button>
           </span>
         ) : (
-          <button type="button" className={styles.addTrigger} onClick={() => setAdding(true)}>
+          <button ref={addTriggerRef} type="button" className={styles.addTrigger} onClick={() => setAdding(true)}>
             <Plus size={14} aria-hidden="true" />
             새 역할 추가
           </button>
