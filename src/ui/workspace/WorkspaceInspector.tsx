@@ -21,6 +21,7 @@ import { RoleToken } from "../kit/RoleToken";
 import { roleAvatarSrc, rolePerson } from "../role";
 import { liveOpenConcerns } from "./lock";
 import type { TabProps } from "./types";
+import { WorkspaceAssistant } from "./WorkspaceAssistant";
 import styles from "./WorkspaceInspector.module.css";
 
 /** 인스펙터 도크가 본문 옆 세 번째 단으로 보이는 폭(Workspace.module.css의 3단 그리드와 같은 값). */
@@ -42,6 +43,7 @@ export function useWideInspector(): boolean {
 }
 
 export interface WorkspaceInspectorProps {
+  token?: string;
   view: MeetingView;
   tab: WorkspaceTab;
   send?: TabProps["send"];
@@ -277,6 +279,7 @@ export function InspectorMobileToggle({ open, onToggle }: { open: boolean; onTog
 }
 
 export function WorkspaceInspector({
+  token,
   view,
   tab,
   send,
@@ -293,6 +296,8 @@ export function WorkspaceInspector({
   const spyActive = wide ? !collapsed : mobileOpen;
   const spy = useInspectorSpy(mainRef, lookup, tab, !spyActive);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const draftSeqRef = useRef(0);
+  const [assistantDraft, setAssistantDraft] = useState<{ seq: number; text: string } | null>(null);
 
   // 시트를 열면 닫기 버튼으로 포커스(키보드 사용자가 시트 안에서 시작한다).
   useEffect(() => {
@@ -430,7 +435,22 @@ export function WorkspaceInspector({
           />
         </div>
 
-        {/* 섹션 ② — 보완 의견·이의(제출 뒤) 또는 내 입장 메모(제출 전) 빠른 작성 */}
+        {/* 섹션 ② — 우측 AI 회의 도우미 챗봇(현재 탭·안건 기반 조언 및 1-클릭 초안 채우기) */}
+        {token ? (
+          <WorkspaceAssistant
+            className={styles.railCard}
+            token={token}
+            view={view}
+            tab={tab}
+            activeAgendaId={activeAgenda?.id ?? null}
+            onApplyDraft={send && !composeOff ? (nextText) => {
+              draftSeqRef.current += 1;
+              setAssistantDraft({ seq: draftSeqRef.current, text: nextText });
+            } : undefined}
+          />
+        ) : null}
+
+        {/* 섹션 ③ — 보완 의견·이의(제출 뒤) 또는 내 입장 메모(제출 전) 빠른 작성 */}
         {send && !composeOff ? (
           <InspectorComposeCard
             view={view}
@@ -440,6 +460,7 @@ export function WorkspaceInspector({
             activeAgenda={activeAgenda}
             activeDivergence={matchedDivergence}
             activeDecision={activeDecision}
+            externalDraft={assistantDraft}
           />
         ) : null}
       </div>
@@ -691,6 +712,7 @@ function InspectorComposeCard({
   activeAgenda,
   activeDivergence,
   activeDecision,
+  externalDraft,
 }: {
   view: MeetingView;
   tab: WorkspaceTab;
@@ -699,6 +721,7 @@ function InspectorComposeCard({
   activeAgenda: AgendaItem | null;
   activeDivergence: Divergence | null;
   activeDecision: Decision | null;
+  externalDraft?: { seq: number; text: string } | null;
 }): ReactElement {
   const inputId = useId();
   const targetLineId = `${inputId}-target`;
@@ -733,6 +756,28 @@ function InspectorComposeCard({
     const border = el.offsetHeight - el.clientHeight;
     el.style.height = `${Math.min(Math.max(el.scrollHeight + border, 100), 260)}px`;
   }
+
+  // AI 회의 도우미에서 "아래 메모·의견칸에 채우기"를 누르면 초안을 채우고 포커스를 옮긴다(저장은 사람이 직접 확정).
+  const [seenDraftSeq, setSeenDraftSeq] = useState(0);
+  if (externalDraft && externalDraft.seq !== seenDraftSeq) {
+    setSeenDraftSeq(externalDraft.seq);
+    const next = externalDraft.text.slice(0, 1000);
+    setText(next);
+    if (next.trim() && !pinned) setPinned(live);
+    setConfirmShare(false);
+    setFeedback(null);
+  }
+  useEffect(() => {
+    if (!seenDraftSeq) return;
+    const id = window.requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      syncHeight(el);
+      el.focus({ preventScroll: false });
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [seenDraftSeq]);
 
   async function submitNote(raw?: string) {
     const value = (raw ?? inputRef.current?.value ?? text).trim();
@@ -828,7 +873,7 @@ function InspectorComposeCard({
   const jump = feedback?.tone === "ok" ? feedback.jump : null;
 
   return (
-    <form className={styles.railCard} onSubmit={onSubmit}>
+    <form id="ws-compose" className={styles.railCard} onSubmit={onSubmit}>
       <label htmlFor={inputId} className={styles.composeLabel}>
         {title}
       </label>

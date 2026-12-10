@@ -1,0 +1,328 @@
+/* 우측 패널 AI 회의 도우미 챗봇(Wave E):
+   - 탈박스 스튜디오 레일(WorkspaceInspector) 안에 .railCard 헤어라인 섹션으로 통합한다.
+   - ui:audit 준수: 허용 크기(12, 13px)·굵기(400, 600)만 사용, :hover transform 0, 무한 애니메이션은 aria-busy 안 .spinner만,
+     추천·후속·채우기·초기화는 <a> 링크로 구현해 첫 화면 버튼 예산(buttonsInFold <= 6) 증가 0. */
+
+.assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.headIcon {
+  flex: 0 0 auto;
+  color: var(--cta-text);
+}
+
+.title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-meta, 13px);
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.meta {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.reset {
+  flex: 0 0 auto;
+  color: var(--cta-text);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.reset:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.suggestList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.suggestList > li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.suggest {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: var(--band);
+  color: var(--ink);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+}
+
+.suggest:hover {
+  background: var(--selected);
+  color: var(--cta-text);
+  text-decoration: none;
+}
+
+.thread {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 380px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 2px;
+  min-width: 0;
+}
+
+.msgUser {
+  align-self: flex-end;
+  max-width: 90%;
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: 12px 12px 4px 12px;
+  background: var(--cta-wash);
+  color: var(--ink);
+  font-size: var(--text-meta, 13px);
+  line-height: 19px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.msgAi {
+  align-self: flex-start;
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 12px 12px 12px 4px;
+  background: var(--band);
+  color: var(--ink);
+  min-width: 0;
+}
+
+.msgText {
+  margin: 0;
+  font-size: var(--text-meta, 13px);
+  line-height: 19px;
+  font-weight: 400;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.draft {
+  display: grid;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  min-width: 0;
+}
+
+.draftLabel {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+}
+
+.draftText {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-meta, 13px);
+  line-height: 19px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.apply {
+  justify-self: start;
+  color: var(--cta-text);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.apply:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.sourceNote {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 400;
+}
+
+.loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 2px;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 400;
+}
+
+@keyframes assistantSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinner {
+  flex: 0 0 auto;
+  color: var(--cta-text);
+  animation: assistantSpin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
+.error {
+  margin: 0;
+  color: var(--danger-text);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.retry {
+  color: var(--cta-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.chatForm {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 8px 11px;
+  border: 1px solid rgb(15 23 42 / 10%);
+  border-radius: 10px;
+  background: var(--band);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--text-meta, 13px);
+  line-height: 18px;
+  font-weight: 400;
+  transition: background-color var(--duration-hover) var(--ease-out), border-color var(--duration-hover) var(--ease-out), box-shadow var(--duration-hover) var(--ease-out);
+}
+
+.input:focus,
+.input:focus-visible {
+  background: #ffffff;
+  border-color: var(--cta);
+  box-shadow: 0 0 0 3px rgb(0 113 227 / 16%);
+  outline: none;
+}
+
+.input::placeholder {
+  color: #6e6e73;
+  opacity: 1;
+}
+
+.formFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.footNote {
+  margin: 0;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 400;
+}
+
+.enterHint {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.send {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--cta);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration-hover) var(--ease-out);
+}
+
+.send:hover:not(:disabled) {
+  background: var(--cta-hover);
+}
+
+.send:disabled {
+  background: var(--band);
+  color: var(--muted);
+  cursor: default;
+}

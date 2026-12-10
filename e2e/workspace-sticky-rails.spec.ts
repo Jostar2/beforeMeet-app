@@ -65,15 +65,31 @@ test.describe("작업공간 3단 스티키 스플릿 레일", () => {
     await expandBtn.click();
     await expect(rightRail.getByRole("button", { name: "맥락 패널 접기" })).toHaveAttribute("aria-expanded", "true");
 
-    // 4. 우측 인스펙터 하단 빠른 비동기 작성칸('보완 의견 · 이의 남기기')이 실제 백엔드에 저장된다
+    // 4. 우측 AI 회의 도우미 챗봇 질문 → 응답 → 1-클릭 초안 채우기 → 단일 포커스 링(이중 검은 윤곽선 없음) 확인
+    const assistant = rightRail.locator('section[aria-labelledby="ws-assistant-title"]');
+    await expect(assistant).toBeVisible();
+    await assistant.getByRole("link", { name: "갈린 지점 핵심 요약" }).click();
+    await expect(assistant.getByText("초안 제안", { exact: true })).toBeVisible();
+    await assistant.getByRole("link", { name: /아래 메모·의견칸에 채우기/ }).click();
+
     const composeInput = rightRail.getByLabel(/보완 의견/);
     await expect(composeInput).toBeVisible();
+    await expect(composeInput).toBeFocused();
+    await expect(composeInput).not.toHaveValue("");
+    const focusStyle = await composeInput.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { outlineStyle: s.outlineStyle, boxShadow: s.boxShadow };
+    });
+    expect(focusStyle.outlineStyle).toBe("none");
+    expect(focusStyle.boxShadow).not.toBe("none");
+
+    // 5. 우측 인스펙터 하단 빠른 비동기 작성칸('보완 의견 · 이의 남기기')이 실제 백엔드에 저장된다
     await composeInput.fill("예외 케이스 재시도 상한 3회 조건을 명시합시다");
     await rightRail.getByRole("button", { name: "남기기" }).click();
     await expect(rightRail.getByText(/의견을 등록했습니다|입장 카드에 추가했습니다/)).toBeVisible();
     await expect(composeInput).toHaveValue("");
 
-    // 5. 가로 넘침 0
+    // 6. 가로 넘침 0
     await expectNoHorizontalOverflow(page, "1440px 3단 스티키 작업공간");
   });
 });

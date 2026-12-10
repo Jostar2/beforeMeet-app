@@ -1,5 +1,6 @@
 // 브라우저에서 서버 API를 부르는 fetch 래퍼. 경로·응답 형태: docs/spec/architecture.md "API".
 // 토큰은 Authorization: Bearer 헤더로만 보낸다(쿼리에 넣지 않는다).
+import type { AssistantReply, AssistantRequest } from "@/domain/assistant";
 import type { Command, CreateMeetingInput } from "@/domain/commands";
 import type { ErrorCode } from "@/domain/errors";
 import type { DivergenceCategory, PrecedentStatus } from "@/domain/types";
@@ -216,6 +217,11 @@ export async function sendCommand<R = unknown>(token: string, command: Command, 
 /** AI 명령을 실행하지 않고 처리량 예상을 받는다(POST /api/estimate). 한도에 막히면 blocked에 이유가 온다. */
 export async function estimateCommand(token: string, command: Command, signal?: AbortSignal): Promise<UsageEstimate> {
   return unwrap<UsageEstimate>(await request("/api/estimate", { method: "POST", token, body: command, signal }), "estimate");
+}
+
+/** 우측 패널 AI 회의 도우미 챗봇에 질문한다(POST /api/assistant). */
+export async function askAssistant(token: string, input: AssistantRequest, signal?: AbortSignal): Promise<AssistantReply> {
+  return unwrap<AssistantReply>(await request("/api/assistant", { method: "POST", token, body: input, signal }), "reply");
 }
 
 // ── 판례집 ──────────────────────────────────────────────

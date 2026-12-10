@@ -1,0 +1,236 @@
+"use client";
+// 우측 패널 "AI 회의 도우미"(Wave E). 지금 탭·안건을 맥락으로 질문하면 AI가 짧은 조언과(필요하면) 1~2문장 초안을 준다.
+// AI는 초안만 돕는다: 초안은 "아래 메모·의견칸에 채우기"로 바로 아래 작성칸에 넣을 뿐, 저장·제출·확정은 사람이 그 칸에서 직접 한다.
+// 첫 화면 버튼 예산(ui:audit buttonsInFold ≤ 6)을 늘리지 않게 추천 질문·후속 질문·채우기·초기화·다시 시도는 모두 링크(<a>)이고,
+// 전송 버튼은 입력칸에 글자가 있을 때만 그린다. 서버는 호출자 권한으로 걸러진 뷰만 참조한다(src/app/api/assistant).
+import { Loader2, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
+import type { AssistantReply, AssistantTab, AssistantTurn } from "@/domain/assistant";
+import type { MeetingView } from "@/domain/view-types";
+import { askAssistant, errorMessage } from "../api";
+import styles from "./WorkspaceAssistant.module.css";
+
+export const ASSISTANT_INPUT_ID = "ws-assistant-input";
+
+/** 서버가 받는 대화 기록 최대 수(domain/assistant.ts history max 8)와 한 턴 최대 글자 수(1500). */
+const HISTORY_MAX = 8;
+const TURN_MAX = 1500;
+
+type Turn =
+  | { id: number; role: "user"; content: string }
+  | { id: number; role: "assistant"; content: string; reply: AssistantReply };
+
+/** 대화가 비었을 때의 상황별 추천 질문(최대 3개). */
+export function assistantSuggestions(tab: AssistantTab): readonly string[] {
+  if (tab === "overview" || tab === "stance") return ["이 안건 핵심 쟁점 정리", "내 입장 문장 다듬기", "놓친 리스크 점검"];
+  if (tab === "cases") return ["답변 포인트 제안", "놓친 리스크 점검", "이 안건 핵심 쟁점 정리"];
+  return ["갈린 지점 핵심 요약", "절충안·예외 조건 제안", "승인 전 확인할 점"];
+}
+
+/** 화면의 대화를 서버에 보낼 기록으로(최근 8개, 한 턴 1500자까지). 순수 함수. */
+export function assistantHistory(turns: readonly { role: "user" | "assistant"; content: string }[]): AssistantTurn[] {
+  return turns
+    .map((t) => ({ role: t.role, content: t.content.trim().slice(0, TURN_MAX) }))
+    .filter((t) => t.content.length > 0)
+    .slice(-HISTORY_MAX);
+}
+
+const SOURCE_NOTE: Record<AssistantReply["source"], string | null> = {
+  ai: null,
+  demo: "체험 예시 응답",
+  fixture: "테스트 모드 고정 응답",
+};
+
+export interface WorkspaceAssistantProps {
+  className?: string;
+  token: string;
+  view: MeetingView;
+  tab: AssistantTab;
+  activeAgendaId: string | null;
+  /** 초안을 바로 아래 작성칸에 채운다. 작성칸이 없으면(완료 회의) 비워 두고, 그때는 채우기 링크를 그리지 않는다. */
+  onApplyDraft?: (text: string) => void;
+}
+
+export function WorkspaceAssistant({ className, token, view, tab, activeAgendaId, onApplyDraft }: WorkspaceAssistantProps) {
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<{ message: string; retry: string } | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const seqRef = useRef(0);
+  const threadRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // 화면을 떠나면 돌던 요청을 끊는다.
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  // 새 말이 붙으면 읽을 위치로 스크롤한다(긴 AI 답은 맨 윗줄이 잘리지 않게 말풍선 시작점에 맞춘다).
+  useEffect(() => {
+    const el = threadRef.current;
+    if (!el) return;
+    const last = el.lastElementChild as HTMLElement | null;
+    if (last && !pending && last.offsetHeight > el.clientHeight) {
+      el.scrollTop = Math.max(0, last.offsetTop - 2);
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [turns.length, pending]);
+
+  async function ask(raw: string, opts: { appendUser: boolean } = { appendUser: true }) {
+    const message = raw.trim().slice(0, 1000);
+    if (!message || pending) return;
+    const history = assistantHistory(turns);
+    if (opts.appendUser) {
+      seqRef.current += 1;
+      const id = seqRef.current;
+      setTurns((list) => [...list, { id, role: "user", content: message }]);
+    }
+    setDraft("");
+    setError(null);
+    setPending(true);
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    try {
+      const reply = await askAssistant(token, { message, tab, agendaId: activeAgendaId, history }, ac.signal);
+      if (ac.signal.aborted) return;
+      seqRef.current += 1;
+      const id = seqRef.current;
+      setTurns((list) => [...list, { id, role: "assistant", content: reply.reply, reply }]);
+    } catch (e) {
+      if (ac.signal.aborted) return;
+      setError({ message: errorMessage(e), retry: message });
+    } finally {
+      if (abortRef.current === ac) {
+        abortRef.current = null;
+        setPending(false);
+      }
+    }
+  }
+
+  function reset(e: MouseEvent<HTMLAnchorElement>) {
+    e.preventDefault();
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setTurns([]);
+    setError(null);
+    setPending(false);
+    inputRef.current?.focus();
+  }
+
+  /** 링크 동작(추천·후속 질문): 기본 이동을 막고 바로 묻는다. */
+  const askLink = (q: string) => (e: MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    void ask(q);
+  };
+
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    void ask(draft);
+  }
+
+  // 한글 조합 중 Enter는 글자 확정이라 보내지 않는다.
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter" && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault();
+  }
+
+  const lastAi = [...turns].reverse().find((t): t is Extract<Turn, { role: "assistant" }> => t.role === "assistant") ?? null;
+  const suggestions = turns.length === 0 && !pending ? assistantSuggestions(tab) : [];
+  const followUps = !pending && !error && lastAi && turns[turns.length - 1]?.id === lastAi.id ? lastAi.reply.followUps.slice(0, 2) : [];
+  const hasText = draft.trim().length > 0;
+
+  return (
+    <section className={[styles.assistant, className].filter(Boolean).join(" ")} aria-labelledby="ws-assistant-title">
+      <div className={styles.head}>
+        <Sparkles size={14} aria-hidden="true" className={styles.headIcon} />
+        <h3 id="ws-assistant-title" className={styles.title}>AI 회의 도우미</h3>
+        <span className={styles.meta}>{view.demo ? "체험 예시" : "초안 보조"}</span>
+        {turns.length > 0 ? (
+          <a href={`#${ASSISTANT_INPUT_ID}`} className={styles.reset} onClick={reset}>초기화</a>
+        ) : null}
+      </div>
+
+      {suggestions.length > 0 ? (
+        <ul className={styles.suggestList} aria-label="추천 질문">
+          {suggestions.map((q) => (
+            <li key={q}><a href={`#${ASSISTANT_INPUT_ID}`} className={styles.suggest} onClick={askLink(q)}>{q}</a></li>
+          ))}
+        </ul>
+      ) : null}
+
+      {turns.length > 0 || pending ? (
+        <div ref={threadRef} className={styles.thread} aria-live="polite" aria-busy={pending ? "true" : undefined}>
+          {turns.map((t) => t.role === "user" ? (
+            <p key={t.id} className={styles.msgUser}><span className="sr-only">나: </span>{t.content}</p>
+          ) : (
+            <div key={t.id} className={styles.msgAi}>
+              <p className={styles.msgText}><span className="sr-only">AI 도우미: </span>{t.content}</p>
+              {t.reply.draftSuggestion ? (
+                <div className={styles.draft}>
+                  <p className={styles.draftLabel}>초안 제안</p>
+                  <p className={styles.draftText}>{t.reply.draftSuggestion}</p>
+                  {onApplyDraft ? (
+                    <a
+                      href="#ws-compose"
+                      className={styles.apply}
+                      onClick={(e) => { e.preventDefault(); onApplyDraft(t.reply.draftSuggestion ?? ""); }}
+                    >
+                      아래 메모·의견칸에 채우기 ↓
+                    </a>
+                  ) : null}
+                </div>
+              ) : null}
+              {SOURCE_NOTE[t.reply.source] ? <p className={styles.sourceNote}>{SOURCE_NOTE[t.reply.source]}</p> : null}
+            </div>
+          ))}
+          {pending ? (
+            <p className={styles.loading} role="status">
+              <Loader2 size={13} aria-hidden="true" className={styles.spinner} />
+              답을 정리하는 중…
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {followUps.length > 0 ? (
+        <ul className={styles.suggestList} aria-label="이어서 물어보기">
+          {followUps.map((q) => (
+            <li key={q}><a href={`#${ASSISTANT_INPUT_ID}`} className={styles.suggest} onClick={askLink(q)}>{q}</a></li>
+          ))}
+        </ul>
+      ) : null}
+
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error.message}{" "}
+          <a href={`#${ASSISTANT_INPUT_ID}`} className={styles.retry} onClick={(e) => { e.preventDefault(); void ask(error.retry, { appendUser: false }); }}>다시 시도</a>
+        </p>
+      ) : null}
+
+      <form className={styles.chatForm} onSubmit={onSubmit}>
+        <label htmlFor={ASSISTANT_INPUT_ID} className="sr-only">AI 회의 도우미에게 질문</label>
+        <input
+          ref={inputRef}
+          id={ASSISTANT_INPUT_ID}
+          type="text"
+          className={styles.input}
+          value={draft}
+          maxLength={1000}
+          placeholder="이 안건에 대해 AI에게 물어보세요…"
+          autoComplete="off"
+          enterKeyHint="send"
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <div className={styles.formFoot}>
+          <p className={styles.footNote}>AI 초안 보조 · 최종 판단과 확정은 사람이 합니다.</p>
+          {hasText ? (
+            <button type="submit" className={styles.send} disabled={pending}>{pending ? "전송 중" : "전송"}</button>
+          ) : (
+            <span className={styles.enterHint}>Enter로 질문</span>
+          )}
+        </div>
+      </form>
+    </section>
+  );
+}

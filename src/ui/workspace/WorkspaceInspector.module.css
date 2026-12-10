@@ -12,7 +12,8 @@
   .inspector {
     display: block;
     min-width: 0;
-    padding: 22px 18px;
+    /* 좌우 14 + 도크 안쪽 4 = 18: 입력칸 3px 포커스 글로우가 도크 스크롤 영역에 잘리지 않는다(Wave E). */
+    padding: 22px 14px;
     background: #ffffff;
     border-left: 1px solid rgb(15 23 42 / 7%);
     border-radius: 0 var(--r-window, 28px) var(--r-window, 28px) 0;
@@ -35,6 +36,8 @@
   flex-direction: column;
   gap: 18px;
   min-width: 0;
+  /* overflow-y: auto는 가로도 자르므로 안쪽 여유 4px를 둬 포커스 글로우(3px)가 네 변 어디서도 잘리지 않게 한다. */
+  padding: 4px;
 }
 
 .dock::-webkit-scrollbar {
@@ -448,12 +451,13 @@
 
 /* 높이는 글에 맞춰 스크립트가 정한다(100~260px). 손잡이로 늘이지 않는다. */
 .composeTextarea {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
   min-height: 100px;
   max-height: 260px;
   padding: 10px 12px;
-  border: 1px solid rgb(15 23 42 / 8%);
+  border: 1px solid rgb(15 23 42 / 10%);
   border-radius: 12px;
   background: var(--band);
   color: var(--ink);
@@ -463,23 +467,21 @@
   font-weight: 400;
   resize: none;
   overflow-y: auto;
-  transition: background-color var(--duration-hover) var(--ease-out), border-color var(--duration-hover) var(--ease-out);
+  transition: background-color var(--duration-hover) var(--ease-out), border-color var(--duration-hover) var(--ease-out), box-shadow var(--duration-hover) var(--ease-out);
 }
 
-.composeTextarea:focus {
+/* 포커스: Apple Blue 단일 링 하나(테두리색 + 3px 글로우). 검은 바깥 윤곽선은 두지 않는다(이중 테두리 제거, Wave E). */
+.composeTextarea:focus,
+.composeTextarea:focus-visible {
   background: #ffffff;
-  border-color: rgb(15 23 42 / 22%);
+  border-color: var(--cta);
+  box-shadow: 0 0 0 3px rgb(0 113 227 / 16%);
+  outline: none;
 }
 
 .composeTextarea::placeholder {
   color: #6e6e73;
   opacity: 1;
-}
-
-/* 포커스는 전역 입력칸 규칙(--focus-field)과 같게 */
-.composeTextarea:focus-visible {
-  outline: var(--focus-field);
-  outline-offset: 2px;
 }
 
 .composeTextarea[readonly] {

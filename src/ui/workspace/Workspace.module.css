@@ -181,6 +181,9 @@
   list-style: none;
   min-width: 0;
 }
+.navList > li {
+  min-width: 0;
+}
 .navLink,
 .agendaLink {
   display: flex;

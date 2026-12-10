@@ -223,10 +223,18 @@ input, select, textarea {
   transition: border-color var(--duration-hover) var(--ease-out), background-color var(--duration-hover) var(--ease-out);
 }
 input:not([type="checkbox"]):not([type="radio"]), select { min-height: var(--control-h); }
-/* 입력 칸 포커스는 바깥 2px 먹색 윤곽선(E4 5차: 코랄은 오류처럼 보인다. 테두리는 그대로). 오류(aria-invalid)는 테두리까지 위험색이라 포커스와 구별된다. */
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline: var(--focus-field); outline-offset: 2px; }
+/* 입력 칸 포커스(Apple HIG): 이중 테두리·잘림 없이 단일 Apple Blue 테두리 + 3px 소프트 글로우. 오류(aria-invalid)는 위험색 글로우. */
+input:not([type="checkbox"]):not([type="radio"]):focus-visible, select:focus-visible, textarea:focus-visible {
+  border-color: var(--cta);
+  box-shadow: 0 0 0 3px rgb(0 113 227 / 16%);
+  outline: none;
+}
 input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--danger); }
-input[aria-invalid="true"]:focus-visible, select[aria-invalid="true"]:focus-visible, textarea[aria-invalid="true"]:focus-visible { outline-color: var(--danger); }
+input[aria-invalid="true"]:not([type="checkbox"]):not([type="radio"]):focus-visible, select[aria-invalid="true"]:focus-visible, textarea[aria-invalid="true"]:focus-visible {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgb(217 48 37 / 16%);
+  outline: none;
+}
 input:disabled, select:disabled, textarea:disabled { background: var(--sunken); color: var(--muted); border-color: var(--line); }
 textarea { resize: vertical; min-height: 112px; }
 textarea[rows="1"] { min-height: var(--control-h); }

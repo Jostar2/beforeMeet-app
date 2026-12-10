@@ -245,6 +245,7 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
           <InspectorMobileToggle open={inspectorMobileOpen} onToggle={() => (inspectorMobileOpen ? closeInspectorSheet() : setInspectorSheet(true))} />
         </div>
         <WorkspaceInspector
+          token={token}
           view={view}
           tab={tab}
           send={send}
