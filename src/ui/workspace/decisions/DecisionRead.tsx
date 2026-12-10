@@ -131,8 +131,8 @@ export function RecordRows({ decision, supersedesCode, facts = [] }: { decision:
       ))}
       {hasSupersedes ? (
         <div>
-          <dt>대체할 판례</dt>
-          <dd>{supersedesCode ? <Link href={casebookPath(supersedesCode)} className={styles.code}>{supersedesCode}</Link> : "판례 1건"}</dd>
+          <dt>대체할 결정 노트</dt>
+          <dd>{supersedesCode ? <Link href={casebookPath(supersedesCode)} className={styles.code}>{supersedesCode}</Link> : "결정 노트 1건"}</dd>
         </div>
       ) : null}
     </dl>
@@ -149,7 +149,7 @@ export function recordSummary(decision: Decision, supersedesCode: string | null,
     ...(decision.divergenceIds.length > 0 ? [DECISION_TEXT.basisTitle] : []),
     ...facts.map(([k]) => k),
     ...recordRows(decision).map(([k]) => k),
-    ...(supersedesCode || decision.supersedes ? ["대체할 판례"] : []),
+    ...(supersedesCode || decision.supersedes ? ["대체할 결정 노트"] : []),
   ];
   return `판 ${decision.approvedRevision ?? decision.revision} · ${names[0]}${names.length > 1 ? ` 외 ${names.length - 1}` : ""}`;
 }

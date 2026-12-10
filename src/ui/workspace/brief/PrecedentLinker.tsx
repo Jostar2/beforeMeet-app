@@ -60,7 +60,7 @@ export function PrecedentLinker({ view, token, send }: Pick<TabProps, "view" | "
   return (
     <div className={styles.linker}>
       {view.precedentLinks.length > 0 ? (
-        <ul className={styles.linkedList} aria-label="연결된 판례">
+        <ul className={styles.linkedList} aria-label="연결된 결정 노트">
           {view.precedentLinks.map((l) => (
             <li key={l.precedentId}>
               <Link href={casebookPath(l.code)} className={styles.code}>{l.code}</Link>
@@ -76,19 +76,19 @@ export function PrecedentLinker({ view, token, send }: Pick<TabProps, "view" | "
         <p className={styles.muted}>비슷한 결정이 있었다면 연결해 회의 전에 함께 읽게 하세요.</p>
       )}
       {view.precedentLinks.some((l) => l.status === "superseded") ? (
-        <p className={styles.muted}>대체된 판례는 브리프에 나오지 않습니다. 대체한 판례를 연결하세요.</p>
+        <p className={styles.muted}>대체된 결정 노트는 브리프에 나오지 않습니다. 대체한 결정 노트를 연결하세요.</p>
       ) : null}
 
       {list === null ? (
-        <div><Button size="sm" onClick={() => void load()} loading={loading} loadingLabel="불러오는 중">판례집에서 고르기</Button></div>
+        <div><Button size="sm" onClick={() => void load()} loading={loading} loadingLabel="불러오는 중">결정 노트에서 고르기</Button></div>
       ) : choices.length === 0 ? (
-        <p className={styles.muted}>더 연결할 유효 판례가 없습니다.</p>
+        <p className={styles.muted}>더 연결할 유효 결정 노트가 없습니다.</p>
       ) : (
         <form className={styles.linkForm} onSubmit={(e) => { e.preventDefault(); if (pickedItem) void toggle(pickedItem.id, true, pickedItem.code); }}>
           <Select
-            label="연결할 판례"
+            label="연결할 결정 노트"
             value={picked}
-            placeholder="판례를 고르세요"
+            placeholder="결정 노트를 고르세요"
             onValueChange={(nextValue) => setPicked(nextValue)}
             options={choices.map((p) => ({ value: p.id, label: `${p.code} · ${p.statement.slice(0, 60)}${p.statement.length > 60 ? "…" : ""}` }))}
           />
