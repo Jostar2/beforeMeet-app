@@ -1,15 +1,16 @@
-/* Consumer Apple Craft v4.2 캡슐 세그먼트 트랙: #eeeef2 트랙 위 순백(#ffffff) 선택 썸 + 다층 그림자(밑줄 가짜 요소 없음) */
+/* Consumer Apple Craft v4.4 2계층 둥근 사각(Squircle) 세그먼트 바:
+   최상단 전역 네비게이션(AppShell 999px 알약)과 명확히 위계를 구분하는 동심원 12px 트랙 → 9px 선택 썸, 전체 폭 균등 배분(flex: 1 0 auto). */
 .list {
   position: relative;
   display: flex;
   align-items: center;
-  width: fit-content;
+  width: 100%;
   max-width: 100%;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
   padding: 3px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: 12px;
   background: var(--seg-track);
   overflow-x: auto;
   scrollbar-width: none;
@@ -24,11 +25,11 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  flex: 0 0 auto;
+  flex: 1 0 auto;
   min-height: 32px;
   padding: 0 14px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: 9px;
   background-color: transparent;
   color: var(--seg-ink);
   --counter-bg: transparent;

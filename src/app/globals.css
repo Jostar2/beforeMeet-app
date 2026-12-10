@@ -164,7 +164,7 @@
   --page-w: 1040px;
   --showcase-w: 1040px;
   --bento-w: 1120px;
-  --ws-frame-w: 1408px;
+  --ws-frame-w: 1760px;
   --read-w: 692px;
   --sidebar-w: 0px;
   --aside-w: 320px;
@@ -188,6 +188,14 @@
   --ai-line: var(--line);
   --human-line: var(--line);
   color-scheme: light;
+}
+
+@media (min-width: 1560px) {
+  :root {
+    --page-w: 1180px;
+    --showcase-w: 1140px;
+    --bento-w: 1240px;
+  }
 }
 
 * { box-sizing: border-box; }

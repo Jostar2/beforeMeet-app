@@ -31,30 +31,71 @@
   --nested-bg: var(--band); --field-bg: var(--surface);
 }
 
-/* Row 1: 단일 행 윈도우 타이틀바(절대 여러 줄로 꺾이지 않음) */
+/* Row 1: 단일 행 macOS 윈도우 타이틀바(알루미늄·슬레이트 크롬 톤 + 실제 신호등 버튼 + 상태별 의미 컬러 캡슐) */
 .winTitlebar {
   display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 12px 20px; background: var(--titlebar); border-bottom: 1px solid var(--hairline);
+  padding: 11px 20px;
+  background: linear-gradient(180deg, #f1f3f8 0%, #e7eaf1 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 92%);
+  border-bottom: 1px solid rgb(15 23 42 / 10%);
 }
 .winTitleLeft { display: flex; align-items: center; gap: 12px; min-width: 0; overflow: hidden; }
-.winDots { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
-.winDots > span { width: 10px; height: 10px; border-radius: 50%; background: #e5e5ea; }
+.winDots { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.winDots > span { width: 12px; height: 12px; border-radius: 50%; }
+.winDots > span:nth-child(1) {
+  background: #ff5f57;
+  box-shadow: inset 0 0 0 0.5px rgb(214 58 50 / 90%);
+}
+.winDots > span:nth-child(2) {
+  background: #febc2e;
+  box-shadow: inset 0 0 0 0.5px rgb(209 150 22 / 90%);
+}
+.winDots > span:nth-child(3) {
+  background: #28c840;
+  box-shadow: inset 0 0 0 0.5px rgb(26 168 48 / 90%);
+}
 .caption {
-  color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta);
+  color: var(--seg-ink); font-size: var(--text-meta); line-height: var(--lh-meta);
   min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .caption strong { color: var(--ink); font-weight: var(--weight-strong); }
 .winStatus {
-  flex: 0 0 auto; margin: 0; padding: 2px 10px; border-radius: var(--r-pill);
-  background: var(--seg-track); color: var(--seg-ink);
+  display: inline-flex; align-items: center; gap: 6px;
+  flex: 0 0 auto; margin: 0; padding: 3px 11px; border-radius: var(--r-pill);
+  background: #fff1ed; color: var(--coral-text);
+  box-shadow: inset 0 0 0 1px rgb(231 87 70 / 24%), 0 1px 2px rgb(180 59 44 / 6%);
   font-size: var(--text-meta); line-height: var(--lh-meta);
   font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+.winStatus::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand-coral);
+  flex: none;
+}
+.winStatus[data-status-tone="reveal"] {
+  background: #eaf3ff;
+  color: #005bb5;
+  box-shadow: inset 0 0 0 1px rgb(0 113 227 / 22%), 0 1px 2px rgb(0 91 181 / 6%);
+}
+.winStatus[data-status-tone="reveal"]::before {
+  background: var(--cta);
+}
+.winStatus[data-status-tone="split"] {
+  background: #e9f5ee;
+  color: #1f613d;
+  box-shadow: inset 0 0 0 1px rgb(50 117 82 / 22%), 0 1px 2px rgb(31 97 61 / 6%);
+}
+.winStatus[data-status-tone="split"]::before {
+  background: var(--success);
+}
 
-/* Row 2: 도메인 예시 서브바(단일 행 스크롤) */
+/* Row 2: 도메인 예시 툴바 서브바(크롬 타이틀바와 순백 캔버스 사이의 맑은 중간 계층) */
 .domainSubbar {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 8px 20px; background: #fafafd; border-bottom: 1px solid var(--hairline); min-width: 0;
+  padding: 8px 20px; background: #f8f9fc; border-bottom: 1px solid rgb(15 23 42 / 7%); min-width: 0;
 }
 .domainLabel {
   flex: 0 0 auto; margin: 0; color: var(--muted);
@@ -81,7 +122,7 @@
 /* 동심원 윈도우 바디(외곽 28px − 패딩 20px × 0.6 ≈ 내부 16px) */
 .winBody {
   display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px;
-  padding: 20px; align-items: stretch; min-width: 0;
+  padding: 20px; align-items: stretch; min-width: 0; background: #ffffff;
 }
 
 .studio3dBox {
@@ -136,13 +177,17 @@
 .lockRoleGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; }
 .lockRoleCard {
   display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
-  min-height: 92px; padding: 14px 16px; border-radius: 14px; background: var(--band); min-width: 0;
+  min-height: 92px; padding: 14px 16px; border-radius: 14px; background: #f6f7fb; min-width: 0;
 }
 .lockRolePending { background: var(--surface); border: 1.5px dashed var(--line-dashed); }
 .lockRoleHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .lockRoleWho {
-  display: inline-flex; align-items: center; gap: 8px; margin: 0;
+  display: inline-flex; align-items: center; gap: 9px; margin: 0;
   color: var(--muted); font-size: var(--text-sub); line-height: var(--lh-sub);
+}
+.personAvatar.personAvatar {
+  width: 30px;
+  height: 30px;
 }
 .lockRoleWho strong { color: var(--ink); font-weight: var(--weight-strong); }
 .lockRoleState { margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }

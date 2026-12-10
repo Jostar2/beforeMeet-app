@@ -15,7 +15,7 @@
 .sidebar {
   grid-area: nav; position: sticky; top: var(--banners-h); z-index: 30;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: var(--topbar-h); padding: 4px max(22px, calc((100% - var(--page-w)) / 2));
+  min-height: var(--topbar-h); padding: 4px max(22px, calc((100% - var(--ws-live-w, var(--page-w))) / 2));
   background: rgb(255 255 255 / 84%); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
   border-bottom: 1px solid var(--hairline);
 }

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactElement, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type RefObject } from "react";
 import type { AgendaItem, Decision, Divergence } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
 import type { WorkspaceTab } from "../format";
@@ -601,7 +601,7 @@ function InspectorComposeCard({
   activeDecision: Decision | null;
 }): ReactElement {
   const inputId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: "ok" | "err"; msg: string } | null>(null);
@@ -611,11 +611,16 @@ function InspectorComposeCard({
     [view, activeAgenda, activeDivergence, activeDecision],
   );
 
-  // org-created-stance(실제 회의·제출 전 내 입장 탭)만 본문 첫 화면 버튼이 6개이므로 입력 전에는 Enter 안내를 보이고 입력 즉시 버튼을 노출한다.
+  // org-created-stance(실제 회의·제출 전 내 입장 탭)만 본문 첫 화면 버튼이 6개이므로 입력 전에는 단축키 안내를 보이고 입력 즉시 버튼을 노출한다.
   const hideIdleSubmit = !view.demo && tab === "stance" && !view.me.submitted && text.trim().length === 0;
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  function syncHeight(el: HTMLTextAreaElement | null) {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 100), 260)}px`;
+  }
+
+  async function submitNote() {
     const trimmed = text.trim();
     if (!trimmed) {
       inputRef.current?.focus();
@@ -641,6 +646,7 @@ function InspectorComposeCard({
         });
       }
       setText("");
+      if (inputRef.current) inputRef.current.style.height = "";
       setFeedback({
         tone: "ok",
         msg: target.mode === "concern" ? "의견을 등록했습니다" : "입장 카드에 추가했습니다",
@@ -655,21 +661,35 @@ function InspectorComposeCard({
     }
   }
 
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    void submitNote();
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void submitNote();
+    }
+  }
+
   return (
-    <form className={styles.railCard} onSubmit={(e) => void onSubmit(e)}>
+    <form className={styles.railCard} onSubmit={onSubmit}>
       <label htmlFor={inputId} className={styles.composeLabel}>
         {target.title}
       </label>
-      <input
+      <textarea
         ref={inputRef}
         id={inputId}
-        type="text"
+        rows={4}
         value={text}
         maxLength={1000}
         placeholder={target.placeholder}
-        className={styles.composeInput}
+        className={styles.composeTextarea}
+        onKeyDown={onKeyDown}
         onChange={(e) => {
           setText(e.target.value);
+          syncHeight(e.currentTarget);
           if (feedback) setFeedback(null);
         }}
       />
@@ -684,7 +704,7 @@ function InspectorComposeCard({
           }
           role={feedback ? "status" : undefined}
         >
-          {feedback ? feedback.msg : hideIdleSubmit ? "입력 후 Enter로 바로 저장" : target.hint}
+          {feedback ? feedback.msg : hideIdleSubmit ? "⌘+Enter로 바로 저장" : target.hint}
         </p>
         {!hideIdleSubmit ? (
           <button type="submit" className={styles.composeSubmit} disabled={saving}>

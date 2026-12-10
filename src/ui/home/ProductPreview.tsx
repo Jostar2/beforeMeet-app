@@ -21,8 +21,16 @@ const PREVIEW_TABS: readonly { id: PreviewTab; label: string }[] = [
   { id: "split", label: "3. 갈린 지점만 회의" },
 ];
 
+const PERSON_AVATAR: Record<string, string> = {
+  서진: "/images/avatars/seojin.webp",
+  하람: "/images/avatars/haram.webp",
+  도윤: "/images/avatars/doyoon.webp",
+  나: "/images/avatars/me.webp",
+};
+
 const STAGE_META: Record<PreviewTab, {
   status: string;
+  statusTone: "lock" | "reveal" | "split";
   art: string;
   title: string;
   sub: string;
@@ -31,6 +39,7 @@ const STAGE_META: Record<PreviewTab, {
 }> = {
   lock: {
     status: "잠김 · 3/4 제출",
+    statusTone: "lock",
     art: "/images/3d/lock_closed.webp",
     title: "전원 제출 전까지 잠김",
     sub: "여는 사람도 미리 볼 수 없음",
@@ -39,6 +48,7 @@ const STAGE_META: Record<PreviewTab, {
   },
   reveal: {
     status: "동시 공개 · 4/4",
+    statusTone: "reveal",
     art: "/images/3d/lock_open.webp",
     title: "4명의 답이 동시에 열림",
     sub: "눈치 보지 않은 진짜 입장",
@@ -47,6 +57,7 @@ const STAGE_META: Record<PreviewTab, {
   },
   split: {
     status: "핵심 쟁점 1건",
+    statusTone: "split",
     art: "/images/3d/split_bridge.webp",
     title: "갈린 지점만 회의에",
     sub: "이미 같은 뜻은 미리 정리",
@@ -70,6 +81,7 @@ function RevealedAnswerRow({
           state="revealed"
           tone={roleTone(order, p.id)}
           initial={roleInitial(p.roleLabel, p.name)}
+          avatarSrc={PERSON_AVATAR[p.name]}
           roleLabel={p.roleLabel}
           name={p.name}
           className={styles.previewCard}
@@ -165,7 +177,7 @@ export function ProductPreview() {
               사례 미리 보기
             </figcaption>
           </div>
-          <p className={styles.winStatus}>{stage.status}</p>
+          <p className={styles.winStatus} data-status-tone={stage.statusTone}>{stage.status}</p>
         </div>
 
         <div className={styles.domainSubbar}>
@@ -229,7 +241,13 @@ export function ProductPreview() {
                     <div key={p.id} className={styles.lockRoleCard}>
                       <div className={styles.lockRoleHead}>
                         <p className={styles.lockRoleWho}>
-                          <RoleToken tone={roleTone(order, p.id)} initial={roleInitial(p.roleLabel, p.name)} size="sm" />
+                          <RoleToken
+                            tone={roleTone(order, p.id)}
+                            initial={roleInitial(p.roleLabel, p.name)}
+                            avatarSrc={PERSON_AVATAR[p.name]}
+                            size="sm"
+                            className={styles.personAvatar}
+                          />
                           <span><strong>{p.roleLabel}</strong> {p.name}</span>
                         </p>
                         <p className={styles.lockRoleState}>비공개로 냈음</p>
@@ -246,8 +264,10 @@ export function ProductPreview() {
                         <RoleToken
                           tone={roleTone(order, scenario.me.id)}
                           initial={roleInitial(scenario.me.roleLabel, scenario.me.name)}
+                          avatarSrc={PERSON_AVATAR[scenario.me.name]}
                           size="sm"
                           hollow
+                          className={styles.personAvatar}
                         />
                         <span><strong>{scenario.me.roleLabel}</strong> · {scenario.me.name}</span>
                       </p>
@@ -293,7 +313,9 @@ export function ProductPreview() {
                       <RoleToken
                         tone={roleTone(order, splitPair[0].id)}
                         initial={roleInitial(splitPair[0].roleLabel, splitPair[0].name)}
+                        avatarSrc={PERSON_AVATAR[splitPair[0].name]}
                         size="sm"
+                        className={styles.personAvatar}
                       />
                       <span><strong>{splitPair[0].roleLabel}</strong> {splitPair[0].name}</span>
                     </p>
@@ -306,7 +328,9 @@ export function ProductPreview() {
                       <RoleToken
                         tone={roleTone(order, splitPair[1].id)}
                         initial={roleInitial(splitPair[1].roleLabel, splitPair[1].name)}
+                        avatarSrc={PERSON_AVATAR[splitPair[1].name]}
                         size="sm"
+                        className={styles.personAvatar}
                       />
                       <span><strong>{splitPair[1].roleLabel}</strong> {splitPair[1].name}</span>
                     </p>

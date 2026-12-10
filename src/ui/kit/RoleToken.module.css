@@ -1,4 +1,4 @@
-/* 역할 토큰: 역할 톤 바탕 원 + 흰 머리글자(600). 상자·그림자 없음. Label이 아니다(상태 Label 수에 들지 않는다). */
+/* 역할 토큰: 역할 톤 바탕 원 + 흰 머리글자(600) 또는 원형 사용자 프로필 사진. 상자·그림자 없음. Label이 아니다(상태 Label 수에 들지 않는다). */
 .token {
   display: inline-grid; place-items: center; flex: 0 0 auto; border-radius: 50%;
   background: var(--tone, var(--role-6)); color: #fff; font-weight: var(--weight-strong); user-select: none;
@@ -7,3 +7,20 @@
 .sm { width: 24px; height: 24px; font-size: var(--text-meta); line-height: var(--lh-meta); }
 /* 속이 빈 원: 흰 바탕 + 역할 톤 1px 테두리 + 톤 글자(4.5:1 이상) */
 .hollow { border: 1px solid var(--tone, var(--role-6)); background: var(--surface); color: var(--tone-text, var(--role-6-text)); }
+.hasAvatar {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-soft);
+  box-shadow: inset 0 0 0 1px rgb(15 23 42 / 10%), 0 1px 2px rgb(15 23 42 / 8%);
+}
+.hasAvatar.hollow {
+  border: 0;
+  box-shadow: 0 0 0 1.5px var(--tone, var(--cta)), inset 0 0 0 1.5px #ffffff;
+}
+.avatarImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}

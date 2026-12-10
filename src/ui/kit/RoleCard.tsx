@@ -24,6 +24,8 @@ export interface RoleCardProps {
   tone: RoleTone;
   /** 머리글자(role.ts roleInitial) */
   initial: string;
+  /** 프로필 이미지 경로(선택) */
+  avatarSrc?: string;
   roleLabel: string;
   name: string;
   /** 체험 회의의 합성 참석자 */
@@ -54,13 +56,13 @@ function defaultFooter(state: RoleCardState): ReactNode {
   return null;
 }
 
-export function RoleCard({ state, tone, initial, roleLabel, name, synthetic = false, mark, children, footer, as: Tag = "li", wide = false, unveil = false, id, className }: RoleCardProps) {
+export function RoleCard({ state, tone, initial, avatarSrc, roleLabel, name, synthetic = false, mark, children, footer, as: Tag = "li", wide = false, unveil = false, id, className }: RoleCardProps) {
   const showsContent = state === "revealed" || state === "mine";
   const foot = footer ?? defaultFooter(state);
   return (
     <Tag id={id} className={[styles.card, wide ? styles.wide : "", className ?? ""].filter(Boolean).join(" ")} data-state={state} data-role-tone={tone}>
       <div className={styles.head}>
-        <RoleToken tone={tone} initial={initial} />
+        <RoleToken tone={tone} initial={initial} avatarSrc={avatarSrc} />
         <p className={styles.who}>
           <span className={styles.role}>{roleLabel || name}</span>
           <span className={styles.name}>

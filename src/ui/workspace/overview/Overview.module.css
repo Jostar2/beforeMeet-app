@@ -22,8 +22,7 @@
 
 /* 주 안건 목록 카드(Primary Agenda Hierarchy): 선명한 순백 부상 카드(#ffffff + 서브픽셀 링 --shadow-card, 동심원 반경 24px, 내부 패딩 6px 20px)로
    아래의 보조 접힘 트레이(#f5f5f7, 반경 18px)보다 시각적 위계가 분명하게 앞선다. */
-.overview [id="overview-agenda"] > ul,
-.overview [id="overview-agenda"] > div {
+.overview [id="overview-agenda"] > ul {
   padding: 6px 20px;
   background: #ffffff;
   border: 0;
@@ -40,8 +39,7 @@
   background: var(--hairline);
 }
 @media (max-width: 420px) {
-  .overview [id="overview-agenda"] > ul,
-  .overview [id="overview-agenda"] > div {
+  .overview [id="overview-agenda"] > ul {
     padding: 4px 14px;
   }
 }

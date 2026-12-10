@@ -1,5 +1,15 @@
-/* Consumer Apple Craft v4.3 3-Pane Floating Sticky Split-Rail: #F5F5F7(--band) 배경 위 순백 부상 .appFrame(최대 1380px, 반경 28px) + 좌우 스티키 도크 */
+/* Consumer Apple Craft v4.4 3-Pane Split-Rail: #F5F5F7(--band) 배경 위 순백 부상 .appFrame(반응형 최대 1760px, 반경 28px) + 좌우 #F6F7FA 영역 분리·1px 헤어라인·스티키 도크 */
 :global(main):has(.workspaceBand) { background: var(--band); }
+@media (min-width: 1088px) {
+  :global(body):has(.workspaceBand) {
+    --ws-live-w: min(var(--ws-frame-w, 1760px), calc(100vw - 32px));
+  }
+}
+@media (min-width: 1440px) {
+  :global(body):has(.workspaceBand) {
+    --ws-live-w: min(var(--ws-frame-w, 1760px), calc(100vw - 44px));
+  }
+}
 
 .workspaceBand {
   margin-top: -28px;
@@ -8,8 +18,8 @@
 }
 @media (min-width: 1088px) {
   .workspaceBand {
-    width: min(var(--ws-frame-w, 1408px), calc(100vw - 24px));
-    margin-inline: calc(50% - min(var(--ws-frame-w, 1408px), calc(100vw - 24px)) / 2);
+    width: var(--ws-live-w, min(var(--ws-frame-w, 1760px), calc(100vw - 32px)));
+    margin-inline: calc(50% - var(--ws-live-w, min(var(--ws-frame-w, 1760px), calc(100vw - 32px))) / 2);
   }
 }
 @media (max-width: 540px) {
@@ -20,7 +30,7 @@
 .appFrame {
   position: relative;
   z-index: 0;
-  max-width: var(--ws-frame-w, 1408px);
+  max-width: var(--ws-frame-w, 1760px);
   margin: 0 auto;
   border-radius: var(--r-window, 28px);
   overflow: visible;
@@ -46,11 +56,18 @@
 }
 
 .wsMain {
+  --doc-w: 100%;
+  --ws-body-w: 100%;
   display: grid;
-  gap: 6px;
+  gap: 8px;
   align-content: start;
   min-width: 0;
-  padding: 8px 16px 28px;
+  padding: 12px 22px 28px;
+}
+@media (min-width: 1560px) {
+  .wsMain {
+    padding: 16px 34px 36px;
+  }
 }
 @media (max-width: 640px) {
   .wsMain { padding: 10px 16px 24px; }
@@ -59,56 +76,66 @@
 @media (min-width: 1100px) {
   .appFrame {
     display: grid;
-    grid-template-columns: 198px minmax(0, 1fr);
+    grid-template-columns: 202px minmax(0, 1fr);
     align-items: stretch;
   }
   .wsSidebar {
     display: block;
     min-width: 0;
-    padding: 12px 0 12px 12px;
-    background: transparent;
-    border: 0;
+    padding: 16px 14px;
+    background: #f6f7fa;
+    border-right: 1px solid rgb(15 23 42 / 7.5%);
+    border-radius: var(--r-window, 28px) 0 0 var(--r-window, 28px);
   }
   .wsSidebarStub {
     display: block;
     min-width: 0;
     min-height: 360px;
-    margin: 12px 0 12px 12px;
-    border-radius: 20px;
-    background: var(--sidebar-bg);
+    background: #f6f7fa;
+    border-right: 1px solid rgb(15 23 42 / 7.5%);
+    border-radius: var(--r-window, 28px) 0 0 var(--r-window, 28px);
   }
 }
 
 @media (min-width: 1260px) {
-  .appFrame {
-    grid-template-columns: 198px minmax(0, 1fr) 238px;
-  }
-  .appFrame[data-inspector="collapsed"] {
-    grid-template-columns: 198px minmax(0, 1fr) 44px;
-  }
-  .wsInspectorStub {
-    display: block;
-    min-width: 0;
-    min-height: 360px;
-    margin: 12px 12px 12px 0;
-    border-radius: 20px;
-    background: var(--sidebar-bg);
-  }
-}
-
-@media (min-width: 1380px) {
   .appFrame {
     grid-template-columns: 200px minmax(0, 1fr) 244px;
   }
   .appFrame[data-inspector="collapsed"] {
     grid-template-columns: 200px minmax(0, 1fr) 44px;
   }
+  .wsInspectorStub {
+    display: block;
+    min-width: 0;
+    min-height: 360px;
+    background: #f6f7fa;
+    border-left: 1px solid rgb(15 23 42 / 7.5%);
+    border-radius: 0 var(--r-window, 28px) var(--r-window, 28px) 0;
+  }
+}
+
+@media (min-width: 1380px) {
+  .appFrame {
+    grid-template-columns: 208px minmax(0, 1fr) 256px;
+  }
+  .appFrame[data-inspector="collapsed"] {
+    grid-template-columns: 208px minmax(0, 1fr) 44px;
+  }
+}
+
+@media (min-width: 1560px) {
+  .appFrame {
+    grid-template-columns: clamp(232px, 14.5vw, 268px) minmax(0, 1fr) clamp(296px, 18.5vw, 336px);
+  }
+  .appFrame[data-inspector="collapsed"] {
+    grid-template-columns: clamp(232px, 14.5vw, 268px) minmax(0, 1fr) 48px;
+  }
 }
 
 .railDock {
   position: sticky;
-  top: calc(var(--sticky-top, 52px) + 12px);
-  max-height: calc(100dvh - var(--sticky-top, 52px) - 24px);
+  top: calc(var(--sticky-top, 52px) + 16px);
+  max-height: calc(100dvh - var(--sticky-top, 52px) - 32px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -116,10 +143,6 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
-  padding: 14px;
-  border-radius: 20px;
-  background: var(--sidebar-bg);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 88%), 0 0 0 1px rgb(15 23 42 / 4.5%);
 }
 .railDock::-webkit-scrollbar { display: none; }
 
@@ -227,11 +250,11 @@
 .dotDone { background: var(--success); }
 .dotWait { background: var(--line-subtle); }
 
-/* 불러오는 중·실패: 받은 뒤 머리(gap 6px)와 탭 아래끝 위치가 1px 이내로 일치하게 맞춘다(e2e/demo.spec.ts). */
+/* 불러오는 중·실패: 받은 뒤 머리(gap 8px)와 탭 아래끝 위치가 1px 이내로 일치하게 맞춘다(e2e/demo.spec.ts). */
 .loading.loading { min-width: 0; margin-top: 0; }
 .loading.loading > div:first-child { min-height: 36px; }
-.loading.loading > div:nth-child(2) { margin-top: 6px; }
-.loading.loading > div:nth-child(2) > div { min-height: 38px; border-radius: var(--radius-pill); }
+.loading.loading > div:nth-child(2) { margin-top: 8px; }
+.loading.loading > div:nth-child(2) > div { min-height: 38px; border-radius: 12px; }
 .loading.loading > div:nth-child(3) { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hairline); }
 @media (max-width: 540px) {
   .loading.loading > div:first-child { min-height: 59px; }

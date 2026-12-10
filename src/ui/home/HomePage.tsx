@@ -50,7 +50,6 @@ export function HomePage({ testMode }: { testMode?: boolean } = {}) {
   // 새 회의는 관리자만 만든다(관리자 토큰 또는 이 컴퓨터 전용 관리자 실행). 관리자가 아니면 새 회의 버튼을 두지 않는다(관리자 토큰 화면으로 보내지 않는다).
   const admin = settings?.admin === true;
   const demo = useDemoEntry(availability, links);
-  const hasRealMeetings = hydrated && links.some((link) => !link.demoExpiresAt);
   const [removing, setRemoving] = useState<SavedLink | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const meetingLinks = useRef(new Map<string, HTMLAnchorElement>());
@@ -90,7 +89,6 @@ export function HomePage({ testMode }: { testMode?: boolean } = {}) {
           settingsKnown={settings !== null}
           ready={hydrated && availability !== "loading" && !demo.checking}
           joinOpen={links.length === 0}
-          savedJumpCount={hasRealMeetings ? links.length : 0}
           headingRef={headingRef}
         />
         {/* 서버 렌더는 첫 방문 배치를 온전히 그린다(소개 면 → 세 단계 벤토 → 초대 링크 → AI 안내. 처음 여는 사람이 가장 중요하고,
@@ -148,8 +146,8 @@ export function HomePage({ testMode }: { testMode?: boolean } = {}) {
  * 문장과 미리보기는 서버 렌더부터 그린다. 주 행동은 저장된 링크·체험 상태를 안 뒤에 채우고, 그 전에는 같은 높이의 자리만 잡아 둔다.
  * joinOpen: 아래 "초대 링크로 참여" 입력이 펼쳐져 있는지(그때만 이 면의 참여 버튼이 그 입력으로 옮긴다).
  */
-function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, savedJumpCount, headingRef }: {
-  demo: DemoEntryState; admin: boolean; settingsKnown: boolean; ready: boolean; joinOpen: boolean; savedJumpCount: number; headingRef: { current: HTMLHeadingElement | null };
+function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, headingRef }: {
+  demo: DemoEntryState; admin: boolean; settingsKnown: boolean; ready: boolean; joinOpen: boolean; headingRef: { current: HTMLHeadingElement | null };
 }) {
   const withDemo = demo.action !== null;
   const newMeeting = admin ? <Link href="/new" className={withDemo ? ghostLink : [primaryLink, styles.primaryAction].join(" ")}>새 회의 만들기{withDemo ? null : <ArrowRight size={18} aria-hidden="true" />}</Link> : null;
@@ -158,18 +156,15 @@ function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, savedJumpCou
   const join = joinOpen
     ? <Button variant={joinPrimary ? "primary" : "ghost"} className={joinPrimary ? styles.primaryAction : styles.textAction} icon={<Link2 size={17} aria-hidden="true" />} onClick={() => document.getElementById("join-link")?.focus()}>초대 링크로 참여</Button>
     : null;
-  const jump = savedJumpCount > 0
-    ? <a href="#saved-meetings-heading" className={[ghostLink, styles.jumpAction].join(" ")}>{`진행 중인 회의 (${savedJumpCount}) ↓`}</a>
-    : null;
   let actions;
   if (!ready || (!withDemo && !settingsKnown)) {
     actions = null;
   } else if (withDemo) {
-    actions = <DemoActions state={demo} secondary={<>{newMeeting}{join}{jump}</>} />;
+    actions = <DemoActions state={demo} secondary={<>{newMeeting}{join}</>} />;
   } else {
     actions = (
       <>
-        <div className={styles.welcomeActions}>{newMeeting}{join}{jump}</div>
+        <div className={styles.welcomeActions}>{newMeeting}{join}</div>
         <p className={styles.welcomeHint}><ShieldCheck size={14} aria-hidden="true" />{admin ? "내 자료는 비공개, 확인한 내용만 공유" : DEMO_TEXT.newMeetingAdminOnly}</p>
       </>
     );
@@ -238,7 +233,7 @@ function SavedRow({ link, index, onRemove, titleElement }: { link: SavedLink; in
   return (
     <li className={styles.meetingCard}>
       <div className={styles.meetingMain}>
-        <span className={styles.meetingIcon} aria-hidden="true"><CalendarDays size={21} strokeWidth={1.6} /></span>
+        <span className={styles.meetingIcon} aria-hidden="true"><CalendarDays size={18} strokeWidth={1.7} /></span>
         <div className={styles.meetingCopy}>
           <Link ref={(element) => { titleRef.current = element; titleElement(element); }} href={meetingPath(link.token)} className={styles.meetingTitle}>{title}</Link>
           <div className={styles.meetingMeta}>
