@@ -1,6 +1,6 @@
 "use client";
 // 첫 방문 홈의 제품 미리보기(합성 예시): Consumer Apple Craft v4.2 1040px 부상 쇼케이스 윈도우 + 좌측 3D 스튜디오 스테이지.
-// 기업·운영 / 공공·교육·행사 / 의료·연구·현장 / 서비스·IT 4개 범용 도메인 시나리오와 3단계 조율 흐름을 직접 전환해 볼 수 있다.
+// 기업·운영 / 공공·교육·행사 / 의료·연구·현장 / 서비스·IT 4개 범용 도메인 시나리오와 3단계 논리 흐름(비공개 제출 → 동시 공개 → 갈린 지점만 회의)을 전환해 본다.
 import Image from "next/image";
 import { ArrowRight, LockOpen } from "lucide-react";
 import { useId, useState, type KeyboardEvent } from "react";
@@ -11,14 +11,11 @@ import { Label } from "../kit/Label";
 import { RoleCard, RoleCardRow } from "../kit/RoleCard";
 import { RoleToken } from "../kit/RoleToken";
 import { roleInitial, roleTone } from "../role";
-import { LockBoard } from "../workspace/cases/LockBoard";
-import type { LockEntry } from "../workspace/cases/model";
 import styles from "./ProductPreview.module.css";
 
-type PreviewTab = "all" | "lock" | "reveal" | "split";
+type PreviewTab = "lock" | "reveal" | "split";
 
 const PREVIEW_TABS: readonly { id: PreviewTab; label: string }[] = [
-  { id: "all", label: "전체 흐름" },
   { id: "lock", label: "1. 비공개 제출" },
   { id: "reveal", label: "2. 한꺼번에 공개" },
   { id: "split", label: "3. 갈린 지점만 회의" },
@@ -32,14 +29,6 @@ const STAGE_META: Record<PreviewTab, {
   progress: string;
   barTone: "blue" | "emerald";
 }> = {
-  all: {
-    status: "비공개 제출 → 동시 공개",
-    art: "/images/3d/lock_open.webp",
-    title: "비공개 제출 뒤 동시 공개",
-    sub: "쏠림 없이 갈린 지점만 추림",
-    progress: "100%",
-    barTone: "blue",
-  },
   lock: {
     status: "잠김 · 3/4 제출",
     art: "/images/3d/lock_closed.webp",
@@ -94,17 +83,13 @@ function RevealedAnswerRow({
 }
 
 export function ProductPreview() {
-  const [tab, setTab] = useState<PreviewTab>("all");
+  const [tab, setTab] = useState<PreviewTab>("lock");
   const [domainId, setDomainId] = useState<PreviewScenario["id"]>("corp");
   const baseId = useId();
 
   const scenario = PREVIEW_SCENARIOS.find((item) => item.id === domainId) ?? PREVIEW_SCENARIOS[0];
   const people = scenario.people;
   const order = [...people.map((p) => ({ id: p.id })), { id: scenario.me.id }];
-  const lockEntries: LockEntry[] = [
-    ...people.map((p) => ({ id: p.id, name: p.name, roleLabel: p.roleLabel, done: true, tone: roleTone(order, p.id) })),
-    { ...scenario.me, done: false, tone: roleTone(order, scenario.me.id) },
-  ];
   const splitPair = [people[0], people[2]] as const;
 
   function onTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -177,33 +162,34 @@ export function ProductPreview() {
               <strong>{DEMO_TEXT.synthetic}</strong>
               <span aria-hidden="true"> · </span>
               <span className="sr-only">, </span>
-              {DEMO_TEXT.previewCaption}
+              사례 미리 보기
             </figcaption>
           </div>
+          <p className={styles.winStatus}>{stage.status}</p>
+        </div>
 
-          <div className={styles.winTitleRight}>
-            <div className={styles.domainTrack} role="tablist" aria-label="적용 분야 예시">
-              {PREVIEW_SCENARIOS.map((item, i) => {
-                const selected = scenario.id === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    id={`${baseId}-domain-${item.id}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    aria-controls={panelId}
-                    tabIndex={selected ? 0 : -1}
-                    className={styles.domainTab}
-                    onClick={() => setDomainId(item.id)}
-                    onKeyDown={(e) => onDomainKeyDown(e, i)}
-                  >
-                    {item.domainLabel}
-                  </button>
-                );
-              })}
-            </div>
-            <p className={styles.winStatus}>{stage.status}</p>
+        <div className={styles.domainSubbar}>
+          <p className={styles.domainLabel}>적용 분야 예시</p>
+          <div className={styles.domainTrack} role="tablist" aria-label="적용 분야 예시">
+            {PREVIEW_SCENARIOS.map((item, i) => {
+              const selected = scenario.id === item.id;
+              return (
+                <button
+                  key={item.id}
+                  id={`${baseId}-domain-${item.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={panelId}
+                  tabIndex={selected ? 0 : -1}
+                  className={styles.domainTab}
+                  onClick={() => setDomainId(item.id)}
+                  onKeyDown={(e) => onDomainKeyDown(e, i)}
+                >
+                  {item.domainLabel}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -231,24 +217,8 @@ export function ProductPreview() {
           </div>
 
           <div className={styles.winStage}>
-            {tab === "all" ? (
-              <div className={styles.allFlow}>
-                <div className={styles.lockBlock}>
-                  <p className={styles.kicker}>{DEMO_TEXT.previewLockTitle}</p>
-                  <p className={styles.question}>{scenario.question}</p>
-                  <LockBoard variant="row" entries={lockEntries} noun="답" />
-                  <p className={styles.note}>{LOCK_TEXT.peerNote}</p>
-                </div>
-                <div className={styles.revealBlock}>
-                  <p className={styles.kicker}><LockOpen size={14} aria-hidden="true" />{DEMO_TEXT.previewRevealTitle}</p>
-                  <p className={styles.split}><Label tone="coral">갈림</Label><span>{scenario.splitSummary}</span></p>
-                  <RevealedAnswerRow people={people} order={order} />
-                </div>
-              </div>
-            ) : null}
-
             {tab === "lock" ? (
-              <div className={styles.stagePanel}>
+              <div className={styles.lockStage}>
                 <div className={styles.stageLead}>
                   <p className={styles.kicker}>{DEMO_TEXT.previewLockTitle}</p>
                   <p className={styles.question}>{scenario.question}</p>
@@ -260,7 +230,7 @@ export function ProductPreview() {
                       <div className={styles.lockRoleHead}>
                         <p className={styles.lockRoleWho}>
                           <RoleToken tone={roleTone(order, p.id)} initial={roleInitial(p.roleLabel, p.name)} size="sm" />
-                          <strong>{p.roleLabel}</strong> {p.name}
+                          <span><strong>{p.roleLabel}</strong> {p.name}</span>
                         </p>
                         <p className={styles.lockRoleState}>비공개로 냈음</p>
                       </div>
@@ -279,7 +249,7 @@ export function ProductPreview() {
                           size="sm"
                           hollow
                         />
-                        <strong>{scenario.me.name}</strong>
+                        <span><strong>{scenario.me.roleLabel}</strong> · {scenario.me.name}</span>
                       </p>
                       <p className={styles.lockRoleWait}>작성 중</p>
                     </div>
@@ -294,9 +264,11 @@ export function ProductPreview() {
             ) : null}
 
             {tab === "reveal" ? (
-              <div className={styles.stagePanel}>
-                <p className={styles.kicker}><LockOpen size={14} aria-hidden="true" />{DEMO_TEXT.previewRevealTitle}</p>
-                <p className={styles.split}><Label tone="coral">갈림</Label><span>{scenario.splitSummary}</span></p>
+              <div className={styles.revealStage}>
+                <div className={styles.revealLead}>
+                  <p className={styles.kicker}><LockOpen size={14} aria-hidden="true" />{DEMO_TEXT.previewRevealTitle}</p>
+                  <p className={styles.split}><Label tone="coral">갈림</Label><span>{scenario.splitSummary}</span></p>
+                </div>
                 <RevealedAnswerRow people={people} order={order} />
                 <div className={styles.stageAction}>
                   <Button size="sm" variant="ghost" icon={<ArrowRight size={14} aria-hidden="true" />} onClick={() => setTab("split")}>

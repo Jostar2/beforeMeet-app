@@ -1,5 +1,6 @@
-/* 첫 방문 홈 Band 2: 전체 폭 #F5F5F7 벤토 밴드 + 1120px 12열 비대칭 4카드 3D 갤러리(Consumer Apple Craft v4.2).
-   hover 시 transform·그림자 변화를 두지 않고, 상자 중첩 깊이는 2 이하로 유지한다. */
+/* 첫 방문 홈 Band 2: 전체 폭 #F5F5F7 벤토 밴드 + 1120px 12열 비대칭 4카드 동심원 3D 갤러리(Consumer Apple Craft v4.2).
+   동심원 반경(외곽 28px − 패딩 24px × 0.5 → 비네트 16px → 내부 메모 행 10px)과
+   엄격한 Gestalt 근접성 계층(4px < 8px < 14px < 20px)을 유지한다. */
 .bentoBand {
   --bleed-pad: 22px;
   width: var(--bleed-w, calc(100% + var(--bleed-pad) * 2));
@@ -12,19 +13,15 @@
   width: 100%;
   max-width: var(--bento-w, 1120px);
   margin: 0 auto;
-  display: grid;
-  gap: 40px;
   min-width: 0;
 }
 .bentoHead {
   max-width: 680px;
-  margin: 0 auto;
+  margin: 0 auto 36px;
   text-align: center;
-  display: grid;
-  gap: 10px;
 }
 .bentoEyebrow {
-  margin: 0;
+  margin: 0 0 8px;
   color: var(--cta-text);
   font-size: var(--text-sub);
   line-height: var(--lh-sub);
@@ -33,8 +30,8 @@
 .bentoHeading {
   margin: 0;
   color: var(--ink);
-  font-size: var(--text-headline);
-  line-height: var(--lh-headline);
+  font-size: var(--text-title);
+  line-height: var(--lh-title);
   font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-title);
   text-wrap: balance;
@@ -53,26 +50,26 @@
 .bentoCard {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
   min-width: 0;
-  padding: 28px;
+  padding: 24px;
   border: 0;
   border-radius: var(--r-window, 28px);
   background: var(--card-elevated);
   box-shadow: var(--shadow-card);
 }
 
-/* 스튜디오 조명 비네트(radial-gradient 배경, box-shadow 없음 → 내부 타일이 깊이 2 안에 머문다) */
+/* 동심원 스튜디오 비네트(28px 외곽 − 12px = 16px, 패딩 20px) */
 .vignette {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 18px;
   width: 100%;
-  min-height: 168px;
-  padding: 22px 24px;
+  min-height: 164px;
+  padding: 20px;
   border: 0;
-  border-radius: var(--r-stage, 20px);
+  border-radius: 16px;
   background: var(--light-stage);
   min-width: 0;
 }
@@ -108,7 +105,7 @@
 .memoStrip {
   flex: 1 1 auto;
   display: grid;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 .memoRow {
@@ -118,7 +115,7 @@
   justify-content: space-between;
   gap: 6px 12px;
   padding: 10px 14px;
-  border-radius: var(--radius-control, 12px);
+  border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow-tile);
   min-width: 0;
@@ -148,26 +145,26 @@
   white-space: nowrap;
 }
 
+/* 엄격한 Gestalt 근접성 계층: 아이브로우(4px) → 제목(8px) → 본문 → 도메인 알약(14px) */
 .cardCopy {
-  display: grid;
-  align-content: start;
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 .cardEyebrow {
-  margin: 0;
+  margin: 0 0 4px;
   color: var(--cta-text);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   font-weight: var(--weight-strong);
 }
 .cardTitle {
-  margin: 0;
+  margin: 0 0 8px;
   color: var(--ink);
   font-size: var(--text-section);
   line-height: var(--lh-section);
   font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-title);
+  letter-spacing: var(--tracking-section);
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
@@ -185,12 +182,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 14px;
 }
 .domainItem {
   display: inline-flex;
   align-items: center;
-  min-height: 30px;
+  min-height: 28px;
   padding: 0 12px;
   border-radius: var(--radius-pill);
   background: var(--band);
@@ -205,15 +202,16 @@
   .span7, .span5 { grid-column: 1 / -1; }
 }
 @media (max-width: 640px) {
-  .vignette { flex-direction: column; justify-content: center; padding: 20px 16px; }
+  .vignette { flex-direction: column; justify-content: center; padding: 18px 16px; }
   .memoStrip { width: 100%; }
 }
 @media (max-width: 540px) {
   .bentoBand { --bleed-pad: 20px; padding: 56px 20px; }
-  .bentoInner { gap: 28px; }
-  .bentoCard { padding: 22px 20px; gap: 18px; }
+  .bentoHead { margin-bottom: 28px; }
+  .bentoGrid { gap: 16px; }
+  .bentoCard { padding: 20px; gap: 16px; }
 }
 @media (max-width: 359px) {
   .bentoBand { --bleed-pad: 16px; padding: 48px 16px; }
-  .bentoCard { padding: 20px 16px; }
+  .bentoCard { padding: 18px 16px; }
 }

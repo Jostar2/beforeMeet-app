@@ -186,10 +186,12 @@ function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, headingRef }
   return (
     <section className={styles.welcome} aria-labelledby="welcome-heading">
       <div className={styles.welcomeMain}>
-        <p className={styles.welcomeEyebrow}>{DEMO_TEXT.homeEyebrow}</p>
-        <h1 id="welcome-heading" ref={headingRef}>{DEMO_TEXT.homeHeading[0]}<br />{headingSecond}</h1>
-        <p className={styles.welcomeDescription}>{DEMO_TEXT.homeDescription}</p>
-        {/* 주 행동 자리는 채우기 전·후 같은 최소 높이(가장 긴 상태 기준)라, 채워져도 가운데 맞춤된 제목·미리보기가 움직이지 않는다. */}
+        <div className={styles.welcomeMessage}>
+          <p className={styles.welcomeEyebrow}>{DEMO_TEXT.homeEyebrow}</p>
+          <h1 id="welcome-heading" ref={headingRef}>{DEMO_TEXT.homeHeading[0]}<br />{headingSecond}</h1>
+          <p className={styles.welcomeDescription}>{DEMO_TEXT.homeDescription}</p>
+        </div>
+        {/* 주 행동 클러스터(메시지 묶음과 28px 분리, 아래 쇼케이스와 44px 분리): 채우기 전·후 같은 최소 높이로 위치를 고정한다. */}
         <div className={styles.actionArea}>{actions}</div>
       </div>
       <ProductPreview />
