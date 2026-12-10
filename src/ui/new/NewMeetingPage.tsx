@@ -421,12 +421,11 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
     {editing ? (
     <form className={styles.form} onSubmit={onSubmit} noValidate aria-describedby="new-required-note">
       <div className={styles.mainFields}>
-      <p id="new-required-note" className={styles.note}>
-        {draftApplied ? "자료에서 만든 초안입니다. 제목·목표·안건은 참석자에게 보이므로 내용을 확인해 주세요. " : null}
-        <span className={styles.req} aria-hidden="true">*</span> 표시는 필수입니다. 선택 항목은 나중에 정해도 됩니다.
-      </p>
-
       <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">01</span>어떤 회의인가요?</span>} className={styles.section}>
+        <p id="new-required-note" className={styles.requiredNote}>
+          {draftApplied ? "자료에서 만든 초안입니다. 제목·목표·안건은 참석자에게 보이므로 내용을 확인해 주세요. " : null}
+          <span className={styles.req} aria-hidden="true">*</span> 표시는 필수입니다. 선택 항목은 나중에 정해도 됩니다.
+        </p>
         <div className={styles.grid2}>
           <TextField id="title" label="제목" required maxLength={200} value={title}
             onChange={(e) => { setTitle(e.target.value); clearError("title"); }} error={errors.title} placeholder="예: 하반기 운영 기준 및 부서별 역할 조율" />
@@ -493,32 +492,35 @@ function NewMeetingForm({ onForbidden, onDirtyChange }: { onForbidden: (message:
       </Section>
 
       <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">03</span>누가 함께하나요?</span>} className={styles.section}>
-        <div className={styles.presetBlock}>
-          <p className={styles.presetLabel}>빠른 참석 구성</p>
-          <div className={styles.presets} role="tablist" aria-label="빠른 참석 구성 템플릿">
-            {TEAM_PRESETS.map((preset, index) => {
-              const selected = activePreset === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  id={`${presetBaseId}-${preset.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  tabIndex={selected || (activePreset === null && index === 0) ? 0 : -1}
-                  className={styles.presetTab}
-                  onClick={() => applyTeamPreset(preset)}
-                  onKeyDown={(event) => onPresetKeyDown(event, index)}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
+        <div className={styles.rolePickerTray}>
+          <div className={styles.presetBlock}>
+            <p className={styles.presetLabel}>빠른 참석 구성</p>
+            <div className={styles.presets} role="tablist" aria-label="빠른 참석 구성">
+              {TEAM_PRESETS.map((preset, index) => {
+                const selected = activePreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    id={`${presetBaseId}-${preset.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    tabIndex={selected || (activePreset === null && index === 0) ? 0 : -1}
+                    className={styles.presetTab}
+                    onClick={() => applyTeamPreset(preset)}
+                    onKeyDown={(event) => onPresetKeyDown(event, index)}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
-        <div className={styles.rolePicker}>
-          <p className={styles.rolePickerHelp}>분야별 추천 역할을 누르거나 &lsquo;+ 새 역할 추가&rsquo;로 우리 조직의 역할을 직접 만들어 저장할 수 있습니다.</p>
-          <RoleCategoryBar onSelectRole={applyPickedRole} selectedRole={selectedRole} />
+          <div className={styles.trayDivider} aria-hidden="true" />
+          <div className={styles.rolePicker}>
+            <p className={styles.rolePickerHelp}>직군별 역할 · 직접 추가 — 눌러서 채우거나 &lsquo;+ 새 역할 추가&rsquo;로 저장할 수 있습니다.</p>
+            <RoleCategoryBar compact onSelectRole={applyPickedRole} selectedRole={selectedRole} />
+          </div>
         </div>
         <ol className={[styles.rows, styles.people].join(" ")}>
           <PersonFields row={me} index={0} label="나 (여는 사람)" suggestions={roleSuggestions} errors={errors} clearError={clearError}
