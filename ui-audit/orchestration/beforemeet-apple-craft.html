@@ -1,0 +1,3021 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>beforeMeet — 회의 전에, 각자의 입장부터 맞춥니다</title>
+<style>
+  @font-face {
+    font-family: "Pretendard Variable";
+    src: url("./assets/PretendardVariable.woff2") format("woff2-variations");
+    font-weight: 45 920;
+    font-display: swap;
+  }
+
+  /* ==========================================================================
+     CONSUMER APPLE × SUPERLIST × THINGS 3 × iCLOUD+ DESIGN SYSTEM (v4)
+     Identity: Apple Blue (#0071E3) Actions × Warm Coral (#E75746) 3D Sculptures
+     ========================================================================== */
+  :root {
+    color-scheme: light;
+    --font: "Pretendard Variable", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+
+    --white: #FFFFFF;
+    --band: #F5F5F7;
+    --tray: #F3F4F8;
+    --sidebar-bg: #F6F6F9;
+    --drawer-bg: #FAFAFC;
+    --titlebar: #FBFBFD;
+    --seg-track: #EEEEF2;
+
+    /* Studio-Lit Concave Vignette Stage */
+    --stage-top: #F4F3F8;
+    --stage-bot: #ECEBF1;
+    --stage-edge: rgba(15, 23, 42, 0.05);
+    --light-stage:
+      radial-gradient(72% 88% at 50% 6%, #FFFFFF 0%, rgba(255, 255, 255, 0) 64%),
+      linear-gradient(180deg, var(--stage-top) 0%, var(--stage-bot) 100%);
+    --light-floor: radial-gradient(closest-side, rgba(90, 40, 28, 0.20), rgba(90, 40, 28, 0));
+
+    /* Ink & Lines */
+    --ink: #1D1D1F;
+    --ink-2: #6E6E73;
+    --ink-3: #86868B;
+    --hairline: rgba(15, 23, 42, 0.075);
+
+    /* Action Blue & Brand Coral */
+    --cta: #0071E3;
+    --cta-hover: #0066CC;
+    --cta-active: #005BB8;
+    --cta-text: #0066CC;
+    --cta-wash: #EAF3FF;
+    --cta-glow: rgba(0, 113, 227, 0.32);
+
+    --brand-coral: #E75746;
+    --coral-text: #C44535;
+    --coral-wash: #FFF1EE;
+
+    --emerald: #1E6B45;
+    --emerald-wash: #EAF6EF;
+    --amber: #8A5300;
+    --amber-wash: #FFF5E3;
+    --indigo: #5634B0;
+    --indigo-wash: #F2EEFF;
+
+    /* Role Avatar Pastels */
+    --av-dev-bg: #EAF1FF; --av-dev-fg: #2454B5;
+    --av-dsn-bg: #F3ECFF; --av-dsn-fg: #6336B5;
+    --av-pm-bg:  #E9F7F0; --av-pm-fg:  #1B6B46;
+    --av-cs-bg:  #FFF0EA; --av-cs-fg:  #B54224;
+
+    /* Concentric Radii */
+    --r-window: 28px;
+    --r-card: 26px;
+    --r-panel: 22px;
+    --r-stage: 20px;
+    --r-inner: 16px;
+    --r-pill: 999px;
+
+    /* Multi-Layer Diffuse Slate Shadows */
+    --shadow-window:
+      0 0 0 0.5px rgba(15, 23, 42, 0.07),
+      0 24px 64px rgba(15, 23, 42, 0.07),
+      0 48px 96px -24px rgba(15, 23, 42, 0.10);
+    --shadow-card:
+      0 0 0 0.5px rgba(15, 23, 42, 0.06),
+      0 12px 34px rgba(15, 23, 42, 0.048),
+      0 2px 6px rgba(15, 23, 42, 0.025);
+    --shadow-tile:
+      inset 0 1px 0 #FFFFFF,
+      0 0 0 0.5px rgba(15, 23, 42, 0.065),
+      0 3px 10px rgba(15, 23, 42, 0.038);
+    --shadow-thumb:
+      0 1px 2px rgba(15, 23, 42, 0.12),
+      0 4px 12px rgba(15, 23, 42, 0.07);
+    --shadow-cta:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      0 10px 24px -8px var(--cta-glow);
+    --shadow-obj: drop-shadow(0 12px 18px rgba(38, 26, 22, 0.14));
+
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --spring: cubic-bezier(0.32, 1.12, 0.62, 1);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  body {
+    font-family: var(--font);
+    font-size: 16px;
+    line-height: 1.6;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    background: var(--white);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  button, input, textarea { font-family: inherit; }
+  button { cursor: pointer; }
+  .num { font-variant-numeric: tabular-nums; }
+  [hidden] { display: none !important; }
+
+  /* ==========================================================================
+     GLOBAL TRANSLUCENT NAVIGATION (4 Real Product Surfaces, Zero Debug Chips)
+     ========================================================================== */
+  .global-nav {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    height: 60px;
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 0.5px solid var(--hairline);
+  }
+  .global-nav-inner {
+    max-width: 1220px;
+    height: 100%;
+    margin: 0 auto;
+    padding: 0 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand-lockup {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    padding: 4px 0;
+  }
+  .nav-switcher {
+    position: relative;
+    display: inline-grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 4px;
+    border-radius: var(--r-pill);
+    background: var(--seg-track);
+  }
+  .nav-switcher-thumb {
+    position: absolute;
+    z-index: 0;
+    top: 4px;
+    bottom: 4px;
+    left: 4px;
+    width: calc((100% - 8px) / 4);
+    border-radius: var(--r-pill);
+    background: var(--white);
+    box-shadow: var(--shadow-thumb);
+    transition: transform 320ms var(--spring);
+  }
+  .nav-switch-btn {
+    position: relative;
+    z-index: 1;
+    border: 0;
+    background: transparent;
+    height: 34px;
+    padding: 0 16px;
+    border-radius: var(--r-pill);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-2);
+    white-space: nowrap;
+    transition: color 180ms var(--ease);
+  }
+  .nav-switch-btn.is-active { color: var(--ink); }
+
+  /* Tactile Pill Buttons & Links */
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 50px;
+    padding: 0 28px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: linear-gradient(180deg, #1680EB 0%, var(--cta) 100%);
+    color: #FFFFFF;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    line-height: 1;
+    box-shadow: var(--shadow-cta);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: transform 160ms var(--spring), background 160ms var(--ease), box-shadow 160ms var(--ease);
+  }
+  .btn-primary:hover { background: linear-gradient(180deg, #0D74DF 0%, var(--cta-hover) 100%); }
+  .btn-primary:active { transform: scale(0.97); }
+  .btn-primary-sm { height: 38px; padding: 0 18px; font-size: 14px; }
+
+  .btn-soft {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 16px;
+    border-radius: var(--r-pill);
+    border: 0;
+    background: var(--band);
+    color: var(--ink);
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    transition: background 150ms ease, transform 150ms ease;
+  }
+  .btn-soft:hover { background: #E7E7EC; }
+  .btn-soft:active { transform: scale(0.98); }
+
+  .link-chevron {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 44px;
+    border: 0;
+    background: transparent;
+    color: var(--cta-text);
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    line-height: 1;
+    text-decoration: none;
+  }
+  .link-chevron span { display: inline-block; transition: transform 160ms var(--ease); }
+  .link-chevron:hover span { transform: translateX(3px); }
+
+  /* Semantic Pills & Avatars */
+  .pill-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 25px;
+    padding: 0 10px;
+    border-radius: var(--r-pill);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .pill-coral   { background: var(--coral-wash);   color: var(--coral-text); }
+  .pill-blue    { background: var(--cta-wash);     color: var(--cta-text); }
+  .pill-emerald { background: var(--emerald-wash); color: var(--emerald); }
+  .pill-amber   { background: var(--amber-wash);   color: var(--amber); }
+  .pill-indigo  { background: var(--indigo-wash);  color: var(--indigo); }
+  .pill-neutral { background: rgba(15, 23, 42, 0.06); color: var(--ink-2); }
+
+  .avatar-badge {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: inline-grid;
+    place-items: center;
+    font-size: 11.5px;
+    font-weight: 700;
+    flex-shrink: 0;
+    line-height: 1;
+  }
+  .av-dev { background: var(--av-dev-bg); color: var(--av-dev-fg); }
+  .av-dsn { background: var(--av-dsn-bg); color: var(--av-dsn-fg); }
+  .av-pm  { background: var(--av-pm-bg);  color: var(--av-pm-fg); }
+  .av-cs  { background: var(--av-cs-bg);  color: var(--av-cs-fg); }
+  .avatar-stack { display: inline-flex; align-items: center; }
+  .avatar-stack .avatar-badge + .avatar-badge {
+    margin-left: -6px;
+    box-shadow: 0 0 0 2px var(--white);
+  }
+
+  .surface-view { display: none; }
+  .surface-view.is-active { display: block; }
+
+  /* ==========================================================================
+     UNBIASED SYMMETRIC SPLIT COMPARISON SYSTEM (Replaces biased A vs B box!)
+     Used consistently in Hero Step 3, Workspace Triage, Brief, and Casebook Sheet
+     ========================================================================== */
+  .split-card-shell {
+    background: var(--white);
+    border-radius: var(--r-card);
+    padding: 28px 30px;
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .split-tray {
+    padding: 12px;
+    border-radius: 22px;
+    background: var(--tray);
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.035);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr);
+    gap: 8px;
+    align-items: stretch;
+  }
+  .split-tray--compact {
+    grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr);
+  }
+  .tray-compat-row {
+    grid-column: 1 / -1;
+    margin-top: 2px;
+    padding: 9px 14px;
+    border-radius: 13px;
+    background: rgba(255, 255, 255, 0.66);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  @media (max-width: 720px) {
+    .split-tray, .split-tray--compact { grid-template-columns: 1fr; }
+    .axis-bridge { height: 28px; flex-direction: row; }
+    .axis-bridge::before, .axis-bridge::after { width: auto; height: 1px; flex: 1; }
+  }
+
+  /* Equal-weight pure white perspective tile — zero pink/red favoritism! */
+  .stance-tile {
+    background: var(--white);
+    border-radius: var(--r-inner);
+    padding: 18px 20px;
+    border: 1.5px solid transparent;
+    box-shadow: var(--shadow-tile);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    text-align: left;
+    transition: transform 180ms var(--ease), border-color 180ms var(--ease), box-shadow 180ms var(--ease);
+  }
+  .stance-tile:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+  }
+  .stance-tile.is-selected {
+    border-color: var(--cta);
+    box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.11), 0 6px 18px rgba(15, 23, 42, 0.05);
+  }
+  .stance-tile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .stance-who {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+  .stance-who strong { color: var(--ink); font-weight: 700; }
+  .stance-claim {
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.26;
+    letter-spacing: -0.022em;
+    color: var(--ink);
+  }
+  .stance-why {
+    font-size: 13.5px;
+    line-height: 1.52;
+    color: var(--ink-2);
+    padding-top: 10px;
+    border-top: 0.5px solid var(--hairline);
+  }
+
+  /* Serene Non-Overlapping Hairline Bridge (Zero cramped micro-labels!) */
+  .axis-bridge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    user-select: none;
+  }
+  .axis-bridge::before,
+  .axis-bridge::after {
+    content: "";
+    width: 1px;
+    flex: 1;
+    max-height: 26px;
+    background: rgba(15, 23, 42, 0.09);
+  }
+  .axis-knob {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--white);
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08), 0 0 0 0.5px rgba(15, 23, 42, 0.09);
+    display: grid;
+    place-items: center;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    flex-shrink: 0;
+  }
+
+  /* ==========================================================================
+     SURFACE 1: FIRST SCREEN LANDING (/)
+     ========================================================================== */
+  .hero-band {
+    background: var(--white);
+    padding: 76px 24px 104px;
+    text-align: center;
+  }
+  .hero-eyebrow {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--cta-text);
+    margin-bottom: 16px;
+  }
+  .hero-h1 {
+    font-size: clamp(40px, 5.4vw, 62px);
+    font-weight: 700;
+    line-height: 1.17;
+    letter-spacing: -0.032em;
+    color: var(--ink);
+    max-width: 780px;
+    margin: 0 auto;
+  }
+  .hero-sub {
+    margin: 22px auto 0;
+    max-width: 520px;
+    font-size: 19px;
+    line-height: 1.58;
+    color: var(--ink-2);
+  }
+  .hero-actions {
+    margin-top: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .hero-fine { margin-top: 16px; font-size: 13px; color: var(--ink-3); }
+
+  .hero-seg-wrap { margin-top: 52px; display: flex; justify-content: center; }
+  .hero-seg {
+    position: relative;
+    display: inline-grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 5px;
+    border-radius: var(--r-pill);
+    background: var(--seg-track);
+  }
+  .hero-seg-thumb {
+    position: absolute;
+    z-index: 0;
+    top: 5px;
+    bottom: 5px;
+    left: 5px;
+    width: calc((100% - 10px) / 3);
+    border-radius: var(--r-pill);
+    background: var(--white);
+    box-shadow: var(--shadow-thumb);
+    transition: transform 340ms var(--spring);
+  }
+  .hero-seg-btn {
+    position: relative;
+    z-index: 1;
+    border: 0;
+    background: transparent;
+    height: 40px;
+    padding: 0 24px;
+    border-radius: var(--r-pill);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink-2);
+    white-space: nowrap;
+    transition: color 180ms var(--ease);
+  }
+  .hero-seg-btn.is-active { color: var(--ink); }
+
+  .showcase-win {
+    max-width: 1040px;
+    margin: 28px auto 0;
+    background: var(--white);
+    border-radius: var(--r-window);
+    box-shadow: var(--shadow-window);
+    text-align: left;
+    overflow: hidden;
+  }
+  .win-titlebar {
+    height: 52px;
+    padding: 0 26px;
+    background: var(--titlebar);
+    border-bottom: 0.5px solid var(--hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .win-caption { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .win-stage-grid {
+    display: grid;
+    grid-template-columns: 268px minmax(0, 1fr);
+    gap: 28px;
+    padding: 28px;
+    align-items: stretch;
+  }
+  @media (max-width: 860px) { .win-stage-grid { grid-template-columns: 1fr; } }
+
+  .studio-3d-box {
+    border-radius: var(--r-stage);
+    background: var(--light-stage);
+    box-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px var(--stage-edge);
+    padding: 32px 22px 26px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+  .obj-holder {
+    position: relative;
+    width: 124px;
+    height: 124px;
+    margin-bottom: 18px;
+    display: grid;
+    place-items: center;
+  }
+  .obj-holder::before {
+    content: "";
+    position: absolute;
+    left: 16%;
+    right: 16%;
+    bottom: -6px;
+    height: 16px;
+    background: var(--light-floor);
+    filter: blur(6px);
+  }
+  .obj-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: var(--shadow-obj);
+    opacity: 0;
+    transform: scale(0.86) translateY(8px);
+    transition: opacity 260ms var(--ease), transform 340ms var(--spring);
+    pointer-events: none;
+  }
+  .obj-art.is-active { opacity: 1; transform: scale(1) translateY(0); }
+  .studio-3d-title { font-size: 16px; font-weight: 700; color: var(--ink); letter-spacing: -0.015em; }
+  .studio-3d-sub { margin-top: 4px; font-size: 13px; color: var(--ink-2); }
+  .studio-bar-track {
+    width: 100%;
+    max-width: 188px;
+    height: 6px;
+    margin-top: 18px;
+    border-radius: var(--r-pill);
+    background: #DFDFE6;
+    overflow: hidden;
+  }
+  .studio-bar-fill {
+    display: block;
+    height: 100%;
+    width: 75%;
+    border-radius: inherit;
+    background: var(--cta);
+    transition: width 360ms var(--spring), background 240ms ease;
+  }
+
+  .stage-q-title { font-size: 22px; font-weight: 700; letter-spacing: -0.022em; line-height: 1.35; }
+  .stage-q-sub { margin-top: 6px; font-size: 15px; color: var(--ink-2); }
+
+  .micro-role-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 18px;
+  }
+  @media (max-width: 640px) { .micro-role-grid { grid-template-columns: 1fr; } }
+  .micro-role-card {
+    padding: 18px 20px;
+    border-radius: 18px;
+    background: var(--band);
+    border: 1.5px solid transparent;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 104px;
+    transition: background 200ms ease, border-color 200ms ease;
+  }
+  .micro-role-card.is-pending { background: var(--white); border: 1.5px dashed #CFCFD8; }
+  .micro-role-card.is-split   { background: var(--white); box-shadow: var(--shadow-tile); }
+  .mrc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+  .mrc-who { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); }
+  .mrc-who strong { color: var(--ink); font-weight: 700; }
+  .skel-lines { display: grid; gap: 8px; margin-top: 14px; }
+  .skel-bar { display: block; height: 8px; border-radius: var(--r-pill); background: rgba(15, 23, 42, 0.085); }
+  .mrc-answer { margin-top: 12px; font-size: 16px; font-weight: 600; color: var(--ink); }
+
+  .agreed-summary-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 18px;
+    border-radius: 16px;
+    background: var(--band);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 14px;
+  }
+
+  /* Bento Gallery */
+  .bento-band { background: var(--band); padding: 112px 24px 120px; }
+  .section-head { max-width: 660px; margin: 0 auto 60px; text-align: center; }
+  .section-h2 { font-size: clamp(32px, 4.2vw, 46px); font-weight: 700; line-height: 1.22; letter-spacing: -0.03em; }
+  .section-sub { margin-top: 18px; font-size: 18px; line-height: 1.6; color: var(--ink-2); }
+  .bento-grid {
+    max-width: 1080px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .bento-span-7 { grid-column: span 7; }
+  .bento-span-5 { grid-column: span 5; }
+  @media (max-width: 900px) { .bento-span-7, .bento-span-5 { grid-column: span 12; } }
+  .bento-card {
+    background: var(--white);
+    border-radius: var(--r-window);
+    padding: 24px;
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .vignette {
+    width: 100%;
+    min-height: 214px;
+    padding: 26px 30px;
+    border-radius: var(--r-stage);
+    border: 0;
+    background: var(--light-stage);
+    box-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px var(--stage-edge);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    text-align: left;
+  }
+  .vignette-col { flex-direction: column; justify-content: center; align-items: stretch; gap: 18px; }
+  .vignette-obj {
+    width: 96px;
+    height: 96px;
+    object-fit: contain;
+    flex-shrink: 0;
+    filter: var(--shadow-obj);
+    transition: transform 320ms var(--spring);
+  }
+  .vignette:hover .vignette-obj { transform: translateY(-4px) rotate(-2deg); }
+  .floating-pills { flex: 1; min-width: 0; display: grid; gap: 10px; }
+  .float-pill {
+    min-height: 46px;
+    padding: 10px 16px;
+    border-radius: 15px;
+    background: var(--white);
+    box-shadow: var(--shadow-tile);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    transition: opacity 240ms var(--ease), transform 240ms var(--spring);
+  }
+  .bento-card[data-purged="true"] .raw-memo-pill { opacity: 0.34; transform: scale(0.97); text-decoration: line-through; }
+  .bento-copy { padding: 0 6px 6px; }
+  .bento-h3 { font-size: 23px; font-weight: 700; letter-spacing: -0.022em; }
+  .bento-desc { margin-top: 8px; font-size: 16px; line-height: 1.58; color: var(--ink-2); }
+  .bento-link {
+    margin-top: 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    background: transparent;
+    color: var(--cta-text);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .closing-band { background: var(--white); padding: 104px 24px 96px; text-align: center; }
+
+  /* ==========================================================================
+     SURFACE 2: NEW MEETING SETUP (/new) — Material-First 30s Meeting Setup
+     ========================================================================== */
+  .new-wrap {
+    background: var(--band);
+    min-height: calc(100vh - 60px);
+    padding: 48px 24px 88px;
+  }
+  .new-container {
+    max-width: 880px;
+    margin: 0 auto;
+    display: grid;
+    gap: 20px;
+  }
+  .new-card {
+    background: var(--white);
+    border-radius: var(--r-window);
+    padding: 32px 36px;
+    box-shadow: var(--shadow-card);
+  }
+  .clean-textarea {
+    width: 100%;
+    min-height: 108px;
+    padding: 16px 18px;
+    border-radius: 18px;
+    border: 1px solid rgba(15, 23, 42, 0.10);
+    background: var(--band);
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--ink);
+    resize: vertical;
+    outline: none;
+    transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+  }
+  .clean-textarea:focus {
+    background: var(--white);
+    border-color: var(--cta);
+    box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.12);
+  }
+
+  /* ==========================================================================
+     SURFACE 3: ACTUAL APP WORKSPACE (/p/[token])
+     2026 Apple Tahoe / Linear Floating Sticky 3-Pane Split-Rail + Live Scroll-Spy
+     ========================================================================== */
+  .app-shell-wrap {
+    background: var(--band);
+    min-height: calc(100vh - 60px);
+    padding: 20px 24px 36px;
+  }
+  .app-frame {
+    max-width: 1320px;
+    min-height: 760px;
+    margin: 0 auto;
+    padding: 12px;
+    gap: 0;
+    align-items: start;
+    background: var(--white);
+    border-radius: var(--r-window);
+    box-shadow: var(--shadow-window);
+    display: grid;
+    grid-template-columns: 252px minmax(0, 1fr) 308px;
+    overflow: visible;
+    transition: grid-template-columns 240ms var(--ease);
+  }
+  .app-frame[data-inspector="collapsed"] {
+    grid-template-columns: 252px minmax(0, 1fr) 44px;
+  }
+
+  .ws-sidebar,
+  .ws-drawer {
+    position: sticky;
+    top: 72px; /* 60px frosted topbar + 12px breathing room */
+    max-height: calc(100dvh - 88px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    border-radius: 20px; /* Concentric inside 28px .app-frame with 12px inset */
+    border: 0;
+    background: var(--sidebar-bg);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(15, 23, 42, 0.048);
+  }
+  .ws-sidebar::-webkit-scrollbar,
+  .ws-drawer::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ws-sidebar {
+    padding: 20px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .persona-switcher {
+    padding: 10px 12px;
+    border-radius: 16px;
+    background: var(--white);
+    box-shadow: var(--shadow-tile);
+  }
+  .persona-seg {
+    margin-top: 7px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 3px;
+    border-radius: var(--r-pill);
+    background: var(--seg-track);
+    gap: 2px;
+  }
+  .persona-btn {
+    height: 28px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: transparent;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+  .persona-btn.is-active {
+    background: var(--white);
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10);
+  }
+
+  .diet-meter-box {
+    padding: 14px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.78);
+    border: 0.5px solid var(--hairline);
+  }
+
+  .ws-nav-list { display: grid; gap: 4px; }
+  .ws-nav-btn {
+    width: 100%;
+    height: 40px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink-2);
+    text-align: left;
+  }
+  .ws-nav-btn:hover { background: rgba(15, 23, 42, 0.045); color: var(--ink); }
+  .ws-nav-btn.is-active {
+    background: var(--white);
+    color: var(--ink);
+    font-weight: 700;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+  }
+  .ws-nav-count {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: var(--r-pill);
+    background: rgba(15, 23, 42, 0.06);
+    color: var(--ink-2);
+  }
+  .ws-nav-btn.is-active .ws-nav-count {
+    background: var(--cta-wash);
+    color: var(--cta-text);
+  }
+
+  .ws-people-sec {
+    margin-top: auto;
+    padding: 14px 12px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.72);
+  }
+  .ws-person-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4.5px 0;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+  .ws-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px; }
+  .ws-dot.done { background: #26A269; }
+  .ws-dot.wait { background: #E5A50A; }
+
+  .ws-main {
+    background: var(--white);
+    min-width: 0;
+    padding: 24px 36px 52px;
+    overflow: visible;
+  }
+  .ws-sheet { max-width: 710px; margin: 0 auto; }
+
+  /* Frosted Glass Sticky Action Sub-Bar inside .ws-main */
+  .ws-triage-sticky-bar {
+    position: sticky;
+    top: 60px;
+    z-index: 15;
+    padding: 10px 0;
+    margin-bottom: 18px;
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 0.5px solid var(--hairline);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .ws-triage-bar-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .ws-inspector-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--band);
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 600;
+    transition: background 160ms var(--ease), color 160ms var(--ease), box-shadow 160ms var(--ease);
+  }
+  .ws-inspector-toggle:hover { background: #E9E9EF; color: var(--ink); }
+  .ws-inspector-toggle[aria-pressed="true"] {
+    background: var(--cta-wash);
+    color: var(--cta-text);
+  }
+  .split-card-shell[data-spy-active="true"] {
+    box-shadow: 0 0 0 1.5px rgba(0, 113, 227, 0.20), var(--shadow-card);
+  }
+  .ws-stage-header { display: flex; align-items: center; gap: 18px; margin-bottom: 28px; }
+  .ws-stage-icon {
+    width: 68px;
+    height: 68px;
+    border-radius: 20px;
+    background: var(--light-stage);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    box-shadow: inset 0 0 0 1px var(--stage-edge);
+  }
+  .ws-stage-icon img { width: 50px; height: 50px; object-fit: contain; filter: var(--shadow-obj); }
+  .ws-stage-eyebrow { font-size: 13px; font-weight: 600; color: var(--cta-text); margin-bottom: 3px; }
+  .ws-stage-h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.024em; line-height: 1.28; }
+  .ws-stage-desc { margin-top: 4px; font-size: 14.5px; color: var(--ink-2); }
+
+  /* Sliding Sub-Segmented Pills (Triage Filter & Brief/Approve Switch) */
+  .sub-seg {
+    position: relative;
+    display: inline-grid;
+    padding: 4px;
+    border-radius: var(--r-pill);
+    background: var(--seg-track);
+  }
+  .sub-seg--3 { grid-template-columns: repeat(3, 1fr); }
+  .sub-seg--2 { grid-template-columns: repeat(2, 1fr); }
+  .sub-seg-thumb {
+    position: absolute;
+    z-index: 0;
+    top: 4px;
+    bottom: 4px;
+    left: 4px;
+    border-radius: var(--r-pill);
+    background: var(--white);
+    box-shadow: var(--shadow-thumb);
+    transition: transform 280ms var(--spring);
+  }
+  .sub-seg--3 .sub-seg-thumb { width: calc((100% - 8px) / 3); }
+  .sub-seg--2 .sub-seg-thumb { width: calc((100% - 8px) / 2); }
+  .sub-seg-btn {
+    position: relative;
+    z-index: 1;
+    height: 34px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: transparent;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .sub-seg-btn.is-active { color: var(--ink); }
+
+  /* Option Framing Cards inside Priority Split Card */
+  .option-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 720px) { .option-grid { grid-template-columns: 1fr; } }
+  .option-pill-card {
+    padding: 13px 14px;
+    border-radius: 15px;
+    border: 1.5px solid rgba(15, 23, 42, 0.08);
+    background: var(--white);
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    transition: border-color 160ms ease, background 160ms ease;
+  }
+  .option-pill-card:hover { border-color: rgba(0, 113, 227, 0.35); }
+  .option-pill-card.is-picked {
+    border-color: var(--cta);
+    background: #F7FBFF;
+  }
+
+  /* Type B: Visual 4-Stop Release Timeline Track (W1 Invention!) */
+  .term-track {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    list-style: none;
+    padding: 14px 12px 6px;
+    border-radius: 16px;
+    background: var(--band);
+    margin-top: 4px;
+  }
+  .term-stop {
+    position: relative;
+    padding-top: 16px;
+    text-align: center;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+  .term-stop::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: rgba(15, 23, 42, 0.10);
+  }
+  .term-stop::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    margin-left: -5px;
+    border-radius: 50%;
+    background: #D5D5DC;
+  }
+  .term-stop.at-dsn { color: var(--av-dsn-fg); }
+  .term-stop.at-dsn::after { background: var(--white); box-shadow: 0 0 0 3px var(--av-dsn-fg); }
+  .term-stop.at-dev { color: var(--av-dev-fg); }
+  .term-stop.at-dev::after { background: var(--white); box-shadow: 0 0 0 3px var(--av-dev-fg); }
+
+  /* Stance Checkable Pick Cards & Things 3 Checkboxes */
+  .check-card {
+    padding: 18px 20px;
+    border-radius: 20px;
+    background: var(--white);
+    box-shadow: var(--shadow-card);
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    cursor: pointer;
+    margin-bottom: 12px;
+    transition: opacity 180ms ease;
+  }
+  .check-card[data-checked="false"] { opacity: 0.48; }
+  .things-circle {
+    width: 22px;
+    height: 22px;
+    margin-top: 2px;
+    border-radius: 50%;
+    border: 1.8px solid #C6C6CE;
+    background: var(--white);
+    display: inline-grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: transparent;
+    flex-shrink: 0;
+    transition: background 150ms ease, border-color 150ms ease;
+  }
+  .check-card[data-checked="true"] .things-circle,
+  .things-row[data-done="true"] .things-circle {
+    background: var(--cta);
+    border-color: var(--cta);
+    color: #FFFFFF;
+  }
+  .things-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 0.5px solid var(--hairline);
+    cursor: pointer;
+    font-size: 14.5px;
+  }
+  .things-row[data-done="true"] .things-txt {
+    text-decoration: line-through;
+    color: var(--ink-3);
+  }
+
+  /* Invite Pass Grid */
+  .invite-pass-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 640px) { .invite-pass-grid { grid-template-columns: 1fr; } }
+  .invite-pass {
+    padding: 20px 22px;
+    border-radius: 20px;
+    background: var(--white);
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Right Context Inspector Dock (Sticky Concentric Floating Rail + Collapsible + Slide-Over) */
+  .ws-drawer {
+    padding: 20px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    transition: padding 220ms var(--ease), opacity 200ms var(--ease), transform 220ms var(--ease);
+  }
+  .ws-drawer-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+  .ws-drawer-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ws-drawer-badges {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+  }
+  .drawer-collapse-btn {
+    flex-shrink: 0;
+    height: 26px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: rgba(15, 23, 42, 0.055);
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background 150ms var(--ease), color 150ms var(--ease);
+  }
+  .drawer-collapse-btn:hover { background: rgba(15, 23, 42, 0.10); color: var(--ink); }
+
+  .ws-drawer-reopen {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 32px;
+    padding: 12px 0;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--white);
+    box-shadow: var(--shadow-tile);
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+  .ws-drawer-reopen:hover { color: var(--cta-text); }
+  .ws-drawer-reopen-txt {
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    letter-spacing: 0.04em;
+  }
+
+  @media (min-width: 1121px) {
+    .app-frame[data-inspector="collapsed"] .ws-drawer {
+      padding: 12px 6px;
+      align-items: center;
+      overflow: hidden;
+    }
+    .app-frame[data-inspector="collapsed"] .ws-drawer-body {
+      display: none;
+    }
+    .app-frame[data-inspector="collapsed"] .ws-drawer-reopen {
+      display: inline-flex;
+    }
+  }
+
+  .drawer-chip {
+    padding: 6px 12px;
+    border-radius: var(--r-pill);
+    background: var(--white);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+  .quote-bubble {
+    padding: 18px;
+    border-radius: 16px;
+    background: var(--white);
+    box-shadow: var(--shadow-card);
+    font-size: 14px;
+    line-height: 1.56;
+    transition: opacity 180ms var(--ease), transform 200ms var(--spring), box-shadow 200ms var(--ease);
+  }
+  .quote-bubble.is-fading {
+    opacity: 0.42;
+    transform: translateY(3px);
+  }
+  .quote-bubble.is-pulsing {
+    transform: translateY(-2px);
+    box-shadow: 0 0 0 2px rgba(0, 113, 227, 0.22), var(--shadow-card);
+  }
+
+  @media (max-width: 1120px) {
+    .app-frame,
+    .app-frame[data-inspector="collapsed"] {
+      grid-template-columns: 236px minmax(0, 1fr);
+    }
+    .ws-main {
+      padding: 22px 24px 44px;
+    }
+    .ws-drawer {
+      position: fixed;
+      right: 20px;
+      top: 76px;
+      width: 308px;
+      max-width: calc(100vw - 40px);
+      max-height: calc(100dvh - 96px);
+      z-index: 40;
+      background: rgba(246, 246, 249, 0.96);
+      backdrop-filter: saturate(180%) blur(22px);
+      -webkit-backdrop-filter: saturate(180%) blur(22px);
+      box-shadow: var(--shadow-window);
+      opacity: 0;
+      transform: translateX(18px);
+      pointer-events: none;
+    }
+    .app-frame[data-slide-inspector="open"] .ws-drawer {
+      opacity: 1;
+      transform: translateX(0);
+      pointer-events: auto;
+    }
+  }
+
+  @media (max-width: 780px) {
+    .app-shell-wrap {
+      padding: 14px 12px 28px;
+    }
+    .app-frame,
+    .app-frame[data-inspector="collapsed"] {
+      grid-template-columns: 1fr;
+      padding: 10px;
+      gap: 12px;
+    }
+    .ws-sidebar {
+      position: static;
+      max-height: none;
+    }
+    .ws-main {
+      padding: 16px 12px 36px;
+    }
+  }
+
+  /* ==========================================================================
+     SURFACE 4: PRECEDENT BOOK (/casebook) + FROSTED DETAIL READING SHEET
+     ========================================================================== */
+  .casebook-wrap { background: var(--band); min-height: calc(100vh - 60px); padding: 52px 24px 96px; }
+  .casebook-inner { max-width: 940px; margin: 0 auto; }
+  .cb-hero-card {
+    background: var(--white);
+    border-radius: var(--r-window);
+    padding: 32px 38px;
+    box-shadow: var(--shadow-card);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 32px;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 720px) { .cb-hero-card { flex-direction: column; align-items: flex-start; } }
+  .cb-hero-stage {
+    padding: 18px 26px;
+    border-radius: 20px;
+    background: var(--light-stage);
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-shrink: 0;
+  }
+  .cb-search {
+    flex: 1;
+    min-width: 240px;
+    height: 44px;
+    padding: 0 20px;
+    border-radius: var(--r-pill);
+    border: 0;
+    background: var(--white);
+    box-shadow: var(--shadow-card);
+    font-size: 14.5px;
+    color: var(--ink);
+    outline: none;
+  }
+  .role-filter-chip {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: var(--r-pill);
+    border: 0.5px solid var(--hairline);
+    background: var(--white);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+  .role-filter-chip.is-active { background: var(--ink); color: var(--white); border-color: var(--ink); }
+  .cb-list { display: grid; gap: 14px; }
+  .cb-item {
+    background: var(--white);
+    border-radius: 24px;
+    padding: 24px 28px;
+    box-shadow: var(--shadow-card);
+    cursor: pointer;
+    transition: transform 180ms var(--ease);
+  }
+  .cb-item:hover { transform: translateY(-2px); }
+
+  /* Frosted Precedent Reading Sheet Modal */
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 150;
+    background: rgba(240, 240, 245, 0.72);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    overflow-y: auto;
+  }
+  .cb-detail-sheet {
+    width: 100%;
+    max-width: 720px;
+    background: var(--white);
+    border-radius: 28px;
+    padding: 32px 36px;
+    box-shadow: var(--shadow-window);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .legal-footer {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 20px 28px 32px;
+    border-top: 0.5px solid var(--hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ==========================================================================
+     GLOBAL NAVIGATION: 4 REAL PRODUCT SURFACES
+     ========================================================================== -->
+<header class="global-nav">
+  <div class="global-nav-inner">
+    <button type="button" class="brand-lockup" onclick="switchSurface(0)" aria-label="beforeMeet 첫 화면">
+      <svg width="26" height="18" viewBox="0 0 290.47732 200.11792" fill="none" aria-hidden="true">
+        <g transform="translate(3.08381 0.50967)">
+          <path fill="#E75746" d="M83 6C35 17 1 65 3 109C5 153 38 183 76 188C102 191 122 180 132 163C143 144 135 122 115 113C96 105 82 112 76 108C63 100 65 83 75 68C82 57 94 49 104 42C115 35 117 24 110 16C104 8 94 4 83 6Z" />
+          <path fill="#1D1D1F" d="M197 193C243 184 277 139 281 97C285 58 258 23 223 13C198 6 175 14 161 33C147 52 153 75 173 85C191 94 205 88 211 92C224 100 222 118 212 132C204 143 192 152 182 159C172 166 169 176 176 185C181 192 189 195 197 193Z" />
+        </g>
+      </svg>
+      <strong style="font-size:17px;letter-spacing:-0.024em;">beforeMeet</strong>
+    </button>
+
+    <nav class="nav-switcher" aria-label="서비스 주요 화면 전환">
+      <span class="nav-switcher-thumb" id="nav-thumb" aria-hidden="true"></span>
+      <button type="button" class="nav-switch-btn is-active" onclick="switchSurface(0)">첫 화면 소개</button>
+      <button type="button" class="nav-switch-btn" onclick="switchSurface(1)">새 회의 열기</button>
+      <button type="button" class="nav-switch-btn" onclick="switchSurface(2)">회의 작업공간</button>
+      <button type="button" class="nav-switch-btn" onclick="switchSurface(3)">판례집</button>
+    </nav>
+
+    <button type="button" class="btn-primary btn-primary-sm" onclick="openWsStep('triage')">갈린 지점 조율 체험</button>
+  </div>
+</header>
+
+
+<!-- ==========================================================================
+     SURFACE 0: FIRST SCREEN LANDING (/)
+     ========================================================================== -->
+<div class="surface-view is-active" id="surface-0">
+
+  <section class="hero-band" aria-labelledby="hero-heading">
+    <p class="hero-eyebrow">회의 전 비공개 입장 조율</p>
+    <h1 id="hero-heading" class="hero-h1">
+      회의 전에,<br />각자의 입장부터 맞춥니다.
+    </h1>
+    <p class="hero-sub">
+      먼저 말한 의견에 쏠리지 않도록 비공개로 모아<br />
+      한꺼번에 열고, 갈린 지점만 회의에 올립니다.
+    </p>
+
+    <div class="hero-actions">
+      <button type="button" class="btn-primary" onclick="switchSurface(2)">혼자 체험해 보기</button>
+      <button type="button" class="link-chevron" onclick="switchSurface(1)">자료로 새 회의 열기 <span>›</span></button>
+    </div>
+    <p class="hero-fine">가입 없이 바로 시작 · 예시 동료 3명과 함께 · 약 3분</p>
+
+    <div class="hero-seg-wrap">
+      <div class="hero-seg" role="tablist" aria-label="사전 조율 3단계 미리 보기">
+        <span class="hero-seg-thumb" id="hero-seg-thumb" aria-hidden="true"></span>
+        <button type="button" role="tab" aria-selected="true" class="hero-seg-btn is-active" onclick="setHeroStep(0)">1. 비공개 제출</button>
+        <button type="button" role="tab" aria-selected="false" class="hero-seg-btn" onclick="setHeroStep(1)">2. 한꺼번에 공개</button>
+        <button type="button" role="tab" aria-selected="false" class="hero-seg-btn" onclick="setHeroStep(2)">3. 갈린 지점만 회의</button>
+      </div>
+    </div>
+
+    <!-- Showcase Stage Window (Clean titlebar, unbiased symmetric Step 3) -->
+    <div class="showcase-win">
+      <div class="win-titlebar">
+        <span class="win-caption">사례 미리 보기 · 합성 예시 회의</span>
+        <span class="pill-tag pill-neutral num" id="hero-win-badge">잠김 · 3/4 제출</span>
+      </div>
+
+      <div class="win-stage-grid">
+        <!-- Left 3D Studio Stage (Uses new split_bridge.png Blue×Coral sculpture on Step 3!) -->
+        <aside class="studio-3d-box" aria-live="polite">
+          <div class="obj-holder">
+            <img src="./assets/3d/lock_closed.webp" alt="" class="obj-art is-active" data-hero-art="0" />
+            <img src="./assets/3d/lock_open.webp" alt="" class="obj-art" data-hero-art="1" />
+            <img src="./assets/3d/split_bridge.png" alt="" class="obj-art" data-hero-art="2" />
+          </div>
+          <strong class="studio-3d-title" id="hero-3d-title">전원 제출 전까지 잠김</strong>
+          <span class="studio-3d-sub" id="hero-3d-sub">여는 사람도 미리 볼 수 없음</span>
+          <div class="studio-bar-track" aria-hidden="true">
+            <span class="studio-bar-fill" id="hero-3d-bar"></span>
+          </div>
+        </aside>
+
+        <!-- Panel 0: 1. 비공개 제출 -->
+        <div data-hero-panel="0">
+          <h2 class="stage-q-title">3년 전 버전의 앱으로 결제하려는 사용자를 어떻게 하나?</h2>
+          <p class="stage-q-sub">참석자 4명이 모두 제출하기 전에는 누구도 남의 답을 볼 수 없습니다.</p>
+
+          <div class="micro-role-grid">
+            <div class="micro-role-card">
+              <div class="mrc-top">
+                <span class="mrc-who"><span class="avatar-badge av-dev">개</span><strong>개발</strong> 서진</span>
+                <span style="font-size:12px;font-weight:600;color:var(--ink-2);">비공개로 냈음</span>
+              </div>
+              <div class="skel-lines"><span class="skel-bar" style="width:82%"></span><span class="skel-bar" style="width:54%"></span></div>
+            </div>
+            <div class="micro-role-card">
+              <div class="mrc-top">
+                <span class="mrc-who"><span class="avatar-badge av-dsn">디</span><strong>디자인</strong> 하람</span>
+                <span style="font-size:12px;font-weight:600;color:var(--ink-2);">비공개로 냈음</span>
+              </div>
+              <div class="skel-lines"><span class="skel-bar" style="width:76%"></span><span class="skel-bar" style="width:48%"></span></div>
+            </div>
+            <div class="micro-role-card">
+              <div class="mrc-top">
+                <span class="mrc-who"><span class="avatar-badge av-pm">기</span><strong>기획</strong> 지민</span>
+                <span style="font-size:12px;font-weight:600;color:var(--ink-2);">비공개로 냈음</span>
+              </div>
+              <div class="skel-lines"><span class="skel-bar" style="width:85%"></span><span class="skel-bar" style="width:60%"></span></div>
+            </div>
+            <div class="micro-role-card is-pending">
+              <div class="mrc-top">
+                <span class="mrc-who"><span class="avatar-badge av-cs">고</span><strong>고객지원</strong> 도윤</span>
+                <span class="pill-tag pill-amber">작성 중</span>
+              </div>
+              <button type="button" class="btn-primary btn-primary-sm" style="align-self:flex-start;margin-top:12px;height:34px;font-size:13px;" onclick="setHeroStep(1)">
+                마지막 1명 제출해 보기
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 1: 2. 한꺼번에 공개 -->
+        <div data-hero-panel="1" hidden>
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;">
+            <div>
+              <h2 class="stage-q-title">4명의 답이 한꺼번에 열렸습니다.</h2>
+              <p class="stage-q-sub">눈치 보지 않고 적은 각자의 진짜 기준이 동시에 드러납니다.</p>
+            </div>
+            <button type="button" class="link-chevron" style="height:auto;font-size:14px;" onclick="setHeroStep(2)">
+              갈린 지점만 추려 보기 <span>›</span>
+            </button>
+          </div>
+          <div class="micro-role-grid">
+            <div class="micro-role-card is-split">
+              <div class="mrc-top">
+                <span class="mrc-who"><span class="avatar-badge av-dev">개</span><strong>개발</strong> 서진</span>
+                <span class="pill-tag pill-coral">기준 다름</span>
+              </div>
+              <p class="mrc-answer">즉시 결제 막고 업데이트 강제</p>
+            </div>
+            <div class="micro-role-card">
+              <div class="mrc-top">
+                <span class="mrc-who"><span class="avatar-badge av-dsn">디</span><strong>디자인</strong> 하람</span>
+                <span class="pill-tag pill-neutral">안내 방식</span>
+              </div>
+              <p class="mrc-answer">결제 직전 원터치 업데이트 안내창</p>
+            </div>
+            <div class="micro-role-card">
+              <div class="mrc-top">
+                <span class="mrc-who"><span class="avatar-badge av-pm">기</span><strong>기획</strong> 지민</span>
+                <span class="pill-tag pill-coral">기준 다름</span>
+              </div>
+              <p class="mrc-answer">14일 유예 안내 후 단계적 차단</p>
+            </div>
+            <div class="micro-role-card is-split">
+              <div class="mrc-top">
+                <span class="mrc-who"><span class="avatar-badge av-cs">고</span><strong>고객지원</strong> 도윤</span>
+                <span class="pill-tag pill-coral">기준 다름</span>
+              </div>
+              <p class="mrc-answer">14일 유예 및 모바일 웹 결제 우회</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 2: 3. 갈린 지점만 회의 (100% Unbiased Equal-Weight White Cards!) -->
+        <div data-hero-panel="2" hidden>
+          <div class="agreed-summary-bar">
+            <span>✓ 용어 정의 1건과 기술 제약 공유 1건은 회의 전에 이미 정리되었습니다</span>
+            <span class="pill-tag pill-emerald">회의 생략 2건</span>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <div>
+              <span style="font-size:12.5px;font-weight:600;color:var(--cta-text);">오늘 회의실에서는 이 1건만 10분 만에 정합니다</span>
+              <h3 style="font-size:19px;font-weight:700;margin-top:2px;">구버전 앱 결제 차단 시점과 유예 기간</h3>
+            </div>
+            <span class="pill-tag pill-coral">기준이 갈렸어요</span>
+          </div>
+
+          <div class="split-tray split-tray--compact">
+            <div class="stance-tile">
+              <div class="stance-tile-head">
+                <span class="stance-who"><span class="avatar-badge av-dev">개</span><strong>개발</strong> 서진</span>
+              </div>
+              <strong class="stance-claim">즉시 차단</strong>
+              <p class="stance-why">만료된 보안 규격 예외를 두면 결제 사고 시 원인 추적이 어렵습니다.</p>
+            </div>
+
+            <div class="axis-bridge" aria-hidden="true">
+              <span class="axis-knob">⇄</span>
+            </div>
+
+            <div class="stance-tile">
+              <div class="stance-tile-head">
+                <span class="stance-who">
+                  <span class="avatar-stack">
+                    <span class="avatar-badge av-pm">기</span>
+                    <span class="avatar-badge av-cs">고</span>
+                  </span>
+                  <strong>기획 · 고객지원</strong>
+                </span>
+              </div>
+              <strong class="stance-claim">14일 유예 + 웹 결제</strong>
+              <p class="stance-why">구버전 결제가 매출의 4.2%라 바로 막으면 이탈과 문의가 급증합니다.</p>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:0 4px;">
+            <span style="font-size:13px;color:var(--ink-2);">✦ AI 조율 힌트: 만료 인증(1.1%)만 즉시 막고 일반 구버전은 14일 유예로 나눌 수 있어요</span>
+            <button type="button" class="link-chevron" style="height:auto;font-size:14px;" onclick="openWsStep('triage')">
+              작업공간에서 직접 조율하기 <span>›</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Band 2: 4-Card 3D Bento Gallery -->
+  <section class="bento-band" aria-labelledby="bento-heading">
+    <header class="section-head">
+      <h2 id="bento-heading" class="section-h2">
+        회의 시간은 절반으로 줄이고,<br />결정의 이유까지 남깁니다.
+      </h2>
+      <p class="section-sub">
+        말이 안 맞던 용어와 몰랐던 제약은 회의 전에 끝내고, 사람이 확정한 결정만 판례집에 쌓입니다.
+      </p>
+    </header>
+
+    <div class="bento-grid">
+      <article class="bento-card bento-span-7" data-purged="false">
+        <button type="button" class="vignette" onclick="this.closest('.bento-card').dataset.purged = this.closest('.bento-card').dataset.purged === 'true' ? 'false' : 'true'">
+          <img src="./assets/3d/document.webp" alt="" class="vignette-obj" />
+          <div class="floating-pills">
+            <div class="float-pill raw-memo-pill">
+              <span>내 원본 메모와 초안</span>
+              <span class="pill-tag pill-neutral">제출 시 자동 비움</span>
+            </div>
+            <div class="float-pill">
+              <span>내가 고른 입장 카드</span>
+              <span class="pill-tag pill-emerald">선택한 카드만 공유</span>
+            </div>
+          </div>
+        </button>
+        <div class="bento-copy">
+          <h3 class="bento-h3">내 메모는 끝까지 나만 봅니다</h3>
+          <p class="bento-desc">거친 메모와 파일은 내 화면에서만 다듬습니다. 제출하는 순간 원본은 비워지고 내가 체크한 입장만 동료에게 공유됩니다.</p>
+          <button type="button" class="bento-link" onclick="openWsStep('stance')">내 입장 화면 보기 ›</button>
+        </div>
+      </article>
+
+      <article class="bento-card bento-span-5">
+        <button type="button" class="vignette vignette-col" onclick="toggleBentoUnlock(this)">
+          <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+            <img src="./assets/3d/lock_closed.webp" alt="" class="vignette-obj" style="width:76px;height:76px;" data-bento-lock />
+            <span class="float-pill num" style="min-height:40px;padding:0 14px;" data-bento-lock-pill>
+              <span>전원 제출 대기</span>
+              <span class="pill-tag pill-blue" style="margin-left:8px;">3/4 잠김</span>
+            </span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;">
+            <div class="float-pill" style="justify-content:center;padding:8px;"><span class="avatar-badge av-dev">개</span></div>
+            <div class="float-pill" style="justify-content:center;padding:8px;"><span class="avatar-badge av-dsn">디</span></div>
+            <div class="float-pill" style="justify-content:center;padding:8px;"><span class="avatar-badge av-pm">기</span></div>
+            <div class="float-pill" style="justify-content:center;padding:8px;"><span class="avatar-badge av-cs">고</span></div>
+          </div>
+        </button>
+        <div class="bento-copy">
+          <h3 class="bento-h3">쏠림 없는 동시 개봉</h3>
+          <p class="bento-desc">모두 낼 때까지 여는 사람도 미리 볼 수 없어, 먼저 말한 목소리에 끌려가지 않습니다.</p>
+          <button type="button" class="bento-link" onclick="openWsStep('cases')">동시 공개 화면 보기 ›</button>
+        </div>
+      </article>
+
+      <article class="bento-card bento-span-5">
+        <button type="button" class="vignette" onclick="toggleBentoApprove(this)">
+          <img src="./assets/3d/stamp.webp" alt="" class="vignette-obj" />
+          <div class="floating-pills">
+            <div class="float-pill">
+              <span>AI 결정 초안</span>
+              <span class="pill-tag pill-coral" data-approve-tag>승인 대기</span>
+            </div>
+            <div class="float-pill">
+              <span style="white-space:nowrap;">정하는 사람 확정</span>
+              <span class="pill-tag pill-emerald">그대로 보관</span>
+            </div>
+          </div>
+        </button>
+        <div class="bento-copy">
+          <h3 class="bento-h3">AI 초안, 사람 최종 승인</h3>
+          <p class="bento-desc">AI는 모인 입장으로 선택지와 초안만 정리합니다. 최종 승인은 정하는 사람이 직접 확정해 남깁니다.</p>
+          <button type="button" class="bento-link" onclick="openWsStep('decisions')">결정 승인 화면 보기 ›</button>
+        </div>
+      </article>
+
+      <article class="bento-card bento-span-7">
+        <button type="button" class="vignette" onclick="switchSurface(3)">
+          <img src="./assets/3d/book.webp" alt="" class="vignette-obj" />
+          <div class="floating-pills">
+            <div class="float-pill">
+              <span>결제 지연 10초 규칙</span>
+              <span class="pill-tag pill-emerald">확정됨 · BM-0014</span>
+            </div>
+            <div class="float-pill">
+              <span>구버전 앱 결제 정책</span>
+              <span class="pill-tag pill-emerald">확정됨 · BM-0012</span>
+            </div>
+            <div class="float-pill">
+              <span>출시 완료 기준 통일</span>
+              <span class="pill-tag pill-neutral">판례 보관</span>
+            </div>
+          </div>
+        </button>
+        <div class="bento-copy">
+          <h3 class="bento-h3">다음 회의를 위한 판례집</h3>
+          <p class="bento-desc">확정된 결정은 이유와 당시 역할별 근거와 함께 남습니다. 비슷한 안건으로 새 회의를 열면 관련 판례를 먼저 알려줍니다.</p>
+          <button type="button" class="bento-link" onclick="switchSurface(3)">판례집 둘러보기 ›</button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Band 3: Closing CTA -->
+  <section class="closing-band">
+    <img src="./assets/3d/quotes_align.png" alt="" style="width:108px;height:108px;object-fit:contain;margin-bottom:20px;" />
+    <h2 class="section-h2">3분이면 전체 흐름을 경험합니다.</h2>
+    <p class="section-sub" style="max-width:520px;margin:16px auto 0;">
+      새 회의 준비부터 갈린 지점 조율, 한 장 요약과 판례 확정까지 직접 눌러 살펴보세요.
+    </p>
+    <div class="hero-actions">
+      <button type="button" class="btn-primary" onclick="openWsStep('triage')">갈린 지점 조율 체험하기</button>
+      <button type="button" class="link-chevron" onclick="switchSurface(1)">자료로 새 회의 열기 <span>›</span></button>
+    </div>
+  </section>
+
+  <footer class="legal-footer">
+    <span>생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</span>
+    <span>beforeMeet · 회의 전 역할 간 사전 조율</span>
+  </footer>
+</div>
+
+
+<!-- ==========================================================================
+     SURFACE 1: NEW MEETING SETUP (/new)
+     Zero-Blank-Page UX: Drop Slack/PRD Notes -> Extract Questions + Related Precedents
+     ========================================================================== -->
+<div class="surface-view" id="surface-1">
+  <div class="new-wrap">
+    <div class="new-container">
+      <header class="new-card" style="display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:18px;">
+          <div class="ws-stage-icon"><img src="./assets/3d/document.webp" alt="" /></div>
+          <div>
+            <p class="ws-stage-eyebrow">빈칸부터 쓰지 마세요</p>
+            <h1 style="font-size:28px;font-weight:700;letter-spacing:-0.025em;">가진 자료로 30초 만에 회의 구성을 잡습니다</h1>
+            <p class="ws-stage-desc">슬랙 대화나 기획 메모를 붙여 넣으면 함께 맞출 질문과 아직 안 정해진 점만 추려 줍니다.</p>
+          </div>
+        </div>
+        <span class="pill-tag pill-neutral">원문은 초안 생성 후 저장하지 않음</span>
+      </header>
+
+      <!-- Step 1: Material Input -->
+      <section class="new-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px;">
+          <strong style="font-size:16px;">1. 회의 배경 자료나 슬랙 메모 붙여넣기</strong>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-soft" style="height:30px;font-size:12px;" onclick="loadNewSample(0)">예시: 구버전 결제 논의</button>
+            <button type="button" class="btn-soft" style="height:30px;font-size:12px;" onclick="loadNewSample(1)">예시: 신규 기능 출시 일정</button>
+          </div>
+        </div>
+        <textarea class="clean-textarea" id="new-material-input">[#결제개편 슬랙 스레드 요약]
+- 보안팀 권고로 3년 이상 된 구버전 앱(v2.4 이하) TLS 규격 지원 종료 예정.
+- 개발팀은 금요일 배포 때 바로 구버전 결제를 막자고 하고, CS/기획은 매출 4.2%가 걸려 있으니 유예 기간이 필요하다는 입장.
+- 또 '금요일까지 준비 완료'가 시안 전달인지 테스트 배포인지도 서로 다르게 알고 있음. 누가 최종 결정할지도 아직 미정.</textarea>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;flex-wrap:wrap;gap:12px;">
+          <span style="font-size:13px;color:var(--ink-3);">한 사람의 자료를 팀 전체의 합의로 단정하지 않고 질문 초안만 뽑습니다.</span>
+          <button type="button" class="btn-primary btn-primary-sm" onclick="generateMeetingDraft(this)">자료에서 안건 초안 뽑기</button>
+        </div>
+      </section>
+
+      <!-- Step 2: Extracted Draft & Participant Invite Setup -->
+      <section class="new-card" id="new-draft-result">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="pill-tag pill-blue">AI 구성 초안</span>
+            <strong style="font-size:17px;" id="draft-title">구버전 앱 결제 정책 및 출시 준비 기준 조율</strong>
+          </div>
+          <button type="button" class="pill-tag pill-emerald" style="border:0;cursor:pointer;" onclick="openPrecedentSheet('BM-0014')">
+            관련 지난 판례 발견: BM-0014 결제 지연 10초 규칙 ›
+          </button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1.25fr 0.75fr;gap:14px;margin-bottom:18px;">
+          <div style="padding:18px;border-radius:18px;background:var(--band);">
+            <div style="font-size:12.5px;font-weight:700;color:var(--ink-2);margin-bottom:8px;">도출된 사전 조율 질문 (2개)</div>
+            <p style="font-size:14.5px;font-weight:600;margin-bottom:6px;" id="draft-q1">1. 보안 만료 구버전 앱 결제를 즉시 막을지, 유예 기간과 웹 우회로를 둘지?</p>
+            <p style="font-size:14.5px;font-weight:600;" id="draft-q2">2. ‘금요일 준비 완료’의 기준을 시안 확정과 테스트 배포 중 무엇으로 맞출지?</p>
+          </div>
+          <div style="padding:18px;border-radius:18px;background:var(--amber-wash);">
+            <div style="font-size:12.5px;font-weight:700;color:var(--amber);margin-bottom:6px;">확인할 점 (자료에 없음)</div>
+            <p style="font-size:13.5px;color:var(--ink);line-height:1.5;">최종 정하는 사람(결정권자)이 문서에 적혀 있지 않습니다. 아래에서 지정하거나 첫 안건으로 정할 수 있습니다.</p>
+          </div>
+        </div>
+
+        <div style="padding-top:16px;border-top:0.5px solid var(--hairline);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:13px;font-weight:600;color:var(--ink-2);margin-right:4px;">참석자 4명:</span>
+            <span class="pill-tag pill-neutral"><span class="avatar-badge av-pm" style="width:18px;height:18px;font-size:10px;">기</span>기획 지민 (여는 사람)</span>
+            <span class="pill-tag pill-neutral"><span class="avatar-badge av-dev" style="width:18px;height:18px;font-size:10px;">개</span>개발 서진</span>
+            <span class="pill-tag pill-neutral"><span class="avatar-badge av-dsn" style="width:18px;height:18px;font-size:10px;">디</span>디자인 하람</span>
+            <span class="pill-tag pill-neutral"><span class="avatar-badge av-cs" style="width:18px;height:18px;font-size:10px;">고</span>고객지원 도윤</span>
+          </div>
+          <button type="button" class="btn-primary btn-primary-sm" onclick="openWsStep('overview')">
+            회의 열고 1:1 초대장 만들기
+          </button>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+
+<!-- ==========================================================================
+     SURFACE 2: ACTUAL APP WORKSPACE (/p/[token])
+     Deep UX: 2-Persona View Switcher + Meeting Diet Meter + 3-Type Divergence Resolution
+     ========================================================================== -->
+<div class="surface-view" id="surface-2">
+  <div class="app-shell-wrap">
+    <div class="app-frame" id="ws-app-frame" data-inspector="open">
+
+      <!-- Left Sidebar -->
+      <aside class="ws-sidebar" aria-label="회의 단계 및 시점 전환">
+        <!-- UX Feature: Live Persona Switcher (Organizer vs Invited Teammate) -->
+        <div class="persona-switcher">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:700;color:var(--ink-3);">
+            <span>UX 시점 체험</span>
+            <span id="persona-role-tag" style="color:var(--cta-text);">여는 사람 권한</span>
+          </div>
+          <div class="persona-seg" role="group" aria-label="사용자 역할 시점 전환">
+            <button type="button" class="persona-btn is-active" data-persona="organizer" onclick="setPersona('organizer')">여는 사람 (지민)</button>
+            <button type="button" class="persona-btn" data-persona="participant" onclick="setPersona('participant')">참석자 (도윤)</button>
+          </div>
+        </div>
+
+        <div style="padding:0 6px;">
+          <h1 style="font-size:17px;font-weight:700;letter-spacing:-0.018em;">구버전 앱 결제 정책</h1>
+          <p style="font-size:12.5px;color:var(--ink-2);margin-top:2px;">목요일 오후 2:00 · 목표: 사고 0건·이탈 방어</p>
+        </div>
+
+        <!-- UX Feature: Quantified Meeting Diet Meter -->
+        <div class="diet-meter-box num">
+          <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
+            <span>회의 다이어트 현황</span>
+            <span style="color:var(--emerald);" id="diet-time-label">예상 15분</span>
+          </div>
+          <p style="font-size:12px;color:var(--ink-2);margin-top:4px;" id="diet-desc-label">
+            전체 4개 논점 중 2건 사전 해소됨
+          </p>
+        </div>
+
+        <nav class="ws-nav-list" aria-label="사전 조율 5단계">
+          <button type="button" class="ws-nav-btn" data-ws-nav="overview" onclick="openWsStep('overview')">
+            <span>1. 개요 · 초대장</span>
+            <span class="ws-nav-count num">4명</span>
+          </button>
+          <button type="button" class="ws-nav-btn" data-ws-nav="stance" onclick="openWsStep('stance')">
+            <span>2. 내 입장 메모</span>
+            <span class="ws-nav-count" id="nav-stance-badge">냈음</span>
+          </button>
+          <button type="button" class="ws-nav-btn" data-ws-nav="cases" onclick="openWsStep('cases')">
+            <span>3. 상황 질문 · 개봉</span>
+            <span class="ws-nav-count num" id="nav-case-badge">4/4</span>
+          </button>
+          <button type="button" class="ws-nav-btn is-active" data-ws-nav="triage" onclick="openWsStep('triage')">
+            <span>4. 갈린 지점 조율</span>
+            <span class="ws-nav-count num" id="nav-triage-badge">3건</span>
+          </button>
+          <button type="button" class="ws-nav-btn" data-ws-nav="decisions" onclick="openWsStep('decisions')">
+            <span>5. 한 장 요약 · 결정</span>
+            <span class="ws-nav-count" id="nav-dec-badge">요약</span>
+          </button>
+        </nav>
+
+        <div class="ws-people-sec">
+          <div style="font-size:12px;font-weight:600;color:var(--ink-3);margin-bottom:8px;">참석자 4명</div>
+          <div class="ws-person-row"><span><i class="ws-dot done"></i><strong style="color:var(--ink);">기획</strong> 지민</span><span>냈음</span></div>
+          <div class="ws-person-row"><span><i class="ws-dot done"></i><strong style="color:var(--ink);">개발</strong> 서진</span><span>냈음</span></div>
+          <div class="ws-person-row"><span><i class="ws-dot done"></i><strong style="color:var(--ink);">디자인</strong> 하람</span><span>냈음</span></div>
+          <div class="ws-person-row"><span><i class="ws-dot done" id="ws-doyun-dot"></i><strong style="color:var(--ink);">고객지원</strong> 도윤</span><span id="ws-doyun-txt">냈음</span></div>
+        </div>
+      </aside>
+
+      <!-- Center Spacious Main Sheet -->
+      <main class="ws-main">
+        <div class="ws-sheet">
+
+          <!-- Participant-Only First Visit Security Notice (Shown when persona === 'participant') -->
+          <div id="participant-lock-banner" hidden style="padding:14px 18px;border-radius:18px;background:var(--cta-wash);display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px;flex-wrap:wrap;">
+            <div style="font-size:13.5px;color:var(--ink);">
+              <strong style="color:var(--cta-text);">도윤님 전용 링크입니다.</strong> 새로 잠그면 회의를 연 지민님도 이 화면을 절대 열 수 없습니다.
+            </div>
+            <button type="button" class="btn-primary btn-primary-sm" style="height:32px;font-size:12.5px;" onclick="this.textContent='✓ 도윤님 단독 링크로 잠금 완료';this.style.background='#1E6B45';">내 단독 링크로 잠그기</button>
+          </div>
+
+          <!-- [STAGE 1] 개요 · 초대장 -->
+          <section data-ws-panel="overview" hidden>
+            <header class="ws-stage-header">
+              <div class="ws-stage-icon"><img src="./assets/3d/privacy_shield.png" alt="" /></div>
+              <div>
+                <p class="ws-stage-eyebrow">1:1 비공개 초대</p>
+                <h2 class="ws-stage-h2">각자의 자리에 개인 초대장을 건네주세요</h2>
+                <p class="ws-stage-desc">제출하기 전까지는 여는 사람도 다른 참석자의 메모와 초안을 볼 수 없습니다.</p>
+              </div>
+            </header>
+
+            <div class="invite-pass-grid">
+              <article class="invite-pass">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="mrc-who"><span class="avatar-badge av-dev">개</span><strong>개발</strong> 서진</span>
+                  <span class="pill-tag pill-emerald">제출 완료</span>
+                </div>
+                <p style="font-size:13.5px;color:var(--ink-2);">원본 메모는 비워지고 확인한 입장 카드 2장이 공유되었습니다.</p>
+              </article>
+              <article class="invite-pass">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="mrc-who"><span class="avatar-badge av-dsn">디</span><strong>디자인</strong> 하람</span>
+                  <span class="pill-tag pill-emerald">제출 완료</span>
+                </div>
+                <p style="font-size:13.5px;color:var(--ink-2);">단독 링크 잠금 완료 · 입장 카드 2장이 공유되었습니다.</p>
+              </article>
+              <article class="invite-pass">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="mrc-who"><span class="avatar-badge av-pm">기</span><strong>기획</strong> 지민</span>
+                  <span class="pill-tag pill-emerald">제출 완료</span>
+                </div>
+                <p style="font-size:13.5px;color:var(--ink-2);">여는 사람 · 입장 카드 2장과 상황 질문 답변을 마쳤습니다.</p>
+              </article>
+              <article class="invite-pass">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="mrc-who"><span class="avatar-badge av-cs">고</span><strong>고객지원</strong> 도윤</span>
+                  <span class="pill-tag pill-emerald">제출 완료</span>
+                </div>
+                <p style="font-size:13.5px;color:var(--ink-2);">4명 모두 제출하여 상황 질문과 갈린 지점이 열렸습니다.</p>
+                <button type="button" class="btn-soft" style="height:34px;font-size:12.5px;align-self:flex-start;" onclick="openWsStep('triage')">갈린 지점 조율로 이동 ›</button>
+              </article>
+            </div>
+          </section>
+
+          <!-- [STAGE 2] 내 입장 메모 (Live Private Vault -> Card Extraction -> Purge on Submit) -->
+          <section data-ws-panel="stance" hidden>
+            <header class="ws-stage-header">
+              <div class="ws-stage-icon"><img src="./assets/3d/document.webp" alt="" /></div>
+              <div>
+                <p class="ws-stage-eyebrow">제출 전까지 나만 보는 메모장</p>
+                <h2 class="ws-stage-h2">거친 메모에서 공유할 입장만 깔끔하게 고릅니다</h2>
+                <p class="ws-stage-desc">원본 메모는 제출하는 순간 비워지고, 아래에서 체크한 카드만 동료에게 전달됩니다.</p>
+              </div>
+            </header>
+
+            <div style="padding:22px 24px;border-radius:22px;background:var(--band);margin-bottom:20px;" id="ws-memo-box">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+                <strong style="font-size:14px;">나만 보는 개인 메모</strong>
+                <span class="pill-tag pill-neutral">여는 사람도 열람 불가 · 제출 시 자동 비움</span>
+              </div>
+              <div id="ws-memo-active">
+                <textarea id="ws-memo-textarea" class="clean-textarea" style="background:var(--white);min-height:84px;">구형 휴대폰 쓰는 고객들은 스토어 업데이트 자체가 막히는 경우가 많음. 그냥 막으면 CS 문의 폭주할 텐데 최소한 모바일 웹 결제 링크는 함께 열어줘야 함.</textarea>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;gap:8px;">
+                  <span style="font-size:12.5px;color:var(--ink-3);">편하게 적은 메모를 정돈된 한 문장 입장 카드로 바꿔 줍니다.</span>
+                  <button type="button" class="btn-soft" style="background:var(--white);box-shadow:var(--shadow-tile);" onclick="extractMemoCard()">입장 카드로 다듬어 추가</button>
+                </div>
+              </div>
+              <div id="ws-memo-purged" hidden style="padding:14px 16px;border-radius:15px;background:var(--white);display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                <span style="font-size:14px;font-weight:600;color:var(--emerald);">✓ 개인 원본 메모가 흔적 없이 비워졌고 선택한 입장 카드만 공유되었습니다.</span>
+                <button type="button" class="btn-soft" style="height:30px;font-size:12px;" onclick="restoreMemoDemo()">다시 써 보기</button>
+              </div>
+            </div>
+
+            <div id="ws-stance-cards">
+              <article class="check-card" data-checked="true" onclick="toggleCheckCard(this)">
+                <span class="things-circle">✓</span>
+                <div>
+                  <span class="pill-tag pill-emerald" style="margin-bottom:6px;">공유할 입장</span>
+                  <p style="font-size:17px;font-weight:700;line-height:1.42;">보안 규격이 만료된 버전만 즉시 막고, 일반 구버전은 14일 안내 후 단계적으로 전환합니다.</p>
+                </div>
+              </article>
+              <article class="check-card" data-checked="true" onclick="toggleCheckCard(this)">
+                <span class="things-circle">✓</span>
+                <div>
+                  <span class="pill-tag pill-emerald" style="margin-bottom:6px;">핵심 근거</span>
+                  <p style="font-size:17px;font-weight:700;line-height:1.42;">현재 구버전 앱 결제 비중은 전체 매출의 4.2%라 유예 없는 차단은 결제 이탈 위험이 큽니다.</p>
+                </div>
+              </article>
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;">
+              <button type="button" class="btn-primary btn-primary-sm" onclick="submitStanceVault()">선택한 입장 제출하고 원본 메모 비우기</button>
+            </div>
+          </section>
+
+          <!-- [STAGE 3] 상황 질문 · 동시 공개 -->
+          <section data-ws-panel="cases" hidden>
+            <header class="ws-stage-header">
+              <div class="ws-stage-icon"><img src="./assets/3d/lock_open.webp" alt="" id="ws-case-icon" /></div>
+              <div>
+                <p class="ws-stage-eyebrow" id="ws-case-eyebrow">4/4 전원 제출 · 동시 개봉됨</p>
+                <h2 class="ws-stage-h2" id="ws-case-h2">구체적인 상황 질문으로 숨은 기준 차이를 찾았습니다</h2>
+                <p class="ws-stage-desc">추상적인 원칙 대신 실제 경계 사례에 각자 비공개로 답하고 한꺼번에 열었습니다.</p>
+              </div>
+            </header>
+
+            <div style="padding:18px 22px;border-radius:20px;background:var(--band);display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:15px;">질문: “3년 전 구버전 앱으로 결제하려는 고객을 금요일 배포부터 어떻게 처리할까요?”</strong>
+                <p style="font-size:13px;color:var(--ink-2);margin-top:2px;">카드를 누르면 오른쪽 패널에서 각 역할의 상세 이유를 확인할 수 있습니다.</p>
+              </div>
+              <button type="button" class="btn-soft" style="background:var(--white);" onclick="toggleCaseLockReplay(this)">잠김 상태(3/4) 다시 보기</button>
+            </div>
+
+            <div class="micro-role-grid" id="ws-case-grid" style="margin-top:0;">
+              <div class="micro-role-card is-split" onclick="focusDrawer('개발 서진', '구버전 암호화 규격에 예외를 두면 결제 사고 시 원인 추적이 어렵습니다. 배포 즉시 업데이트를 강제해야 합니다.', '만료 인증 규격 사용 비중 1.1%')">
+                <div class="mrc-top"><span class="mrc-who"><span class="avatar-badge av-dev">개</span><strong>개발</strong> 서진</span><span class="pill-tag pill-coral" data-case-pill>기준 다름</span></div>
+                <div class="skel-lines" data-case-skel hidden><span class="skel-bar" style="width:80%"></span><span class="skel-bar" style="width:52%"></span></div>
+                <p class="mrc-answer" data-case-ans>즉시 결제 막고 업데이트 강제</p>
+              </div>
+              <div class="micro-role-card" onclick="focusDrawer('디자인 하람', '결제 직전 화면에서 바텀시트로 원터치 업데이트를 안내하면 전환 손실이 가장 적습니다.', '양쪽 시나리오 모두 적용 가능')">
+                <div class="mrc-top"><span class="mrc-who"><span class="avatar-badge av-dsn">디</span><strong>디자인</strong> 하람</span><span class="pill-tag pill-neutral" data-case-pill>안내 방식</span></div>
+                <div class="skel-lines" data-case-skel hidden><span class="skel-bar" style="width:74%"></span><span class="skel-bar" style="width:48%"></span></div>
+                <p class="mrc-answer" data-case-ans>결제 전 원터치 업데이트 시트 노출</p>
+              </div>
+              <div class="micro-role-card is-split" onclick="focusDrawer('기획 지민', '보안 만료 버전만 즉시 막고 일반 구버전은 14일 유예를 두어 매출 4.2% 이탈을 막아야 합니다.', '전체 매출 중 구버전 비중 4.2%')">
+                <div class="mrc-top"><span class="mrc-who"><span class="avatar-badge av-pm">기</span><strong>기획</strong> 지민</span><span class="pill-tag pill-coral" data-case-pill>기준 다름</span></div>
+                <p class="mrc-answer">보안 만료만 즉시 차단 · 14일 유예</p>
+              </div>
+              <div class="micro-role-card is-split" onclick="focusDrawer('고객지원 도윤', '구형 휴대폰 고객은 스토어 업데이트 자체가 막히는 경우가 많아 14일 유예와 모바일 웹 결제 링크가 꼭 필요합니다.', '지난 분기 업데이트 불가 문의 월 140건')">
+                <div class="mrc-top"><span class="mrc-who"><span class="avatar-badge av-cs">고</span><strong>고객지원</strong> 도윤</span><span class="pill-tag pill-coral" data-case-pill>기준 다름</span></div>
+                <div class="skel-lines" data-case-skel hidden><span class="skel-bar" style="width:78%"></span><span class="skel-bar" style="width:50%"></span></div>
+                <p class="mrc-answer" data-case-ans>14일 유예 및 모바일 웹 결제 우회</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- [STAGE 4 — DEFAULT ACTIVE] 갈린 지점 조율 (THE DEEP UX UPGRADE!) -->
+          <section data-ws-panel="triage">
+            <header class="ws-stage-header">
+              <div class="ws-stage-icon"><img src="./assets/3d/split_bridge.png" alt="" /></div>
+              <div>
+                <p class="ws-stage-eyebrow">원인별 맞춤 사전 조율</p>
+                <h2 class="ws-stage-h2" id="triage-main-h2">용어와 제약은 지금 끝내고, 진짜 쟁점 1건만 회의에 올립니다</h2>
+                <p class="ws-stage-desc">모든 차이를 회의로 끌고 가지 않습니다. 왜 갈렸는지에 따라 푸는 방법이 다릅니다.</p>
+              </div>
+            </header>
+
+            <!-- Frosted Glass Sticky Filter & Action Sub-Bar -->
+            <div class="ws-triage-sticky-bar">
+              <div class="sub-seg sub-seg--3" role="tablist" aria-label="갈린 지점 필터">
+                <span class="sub-seg-thumb" id="triage-filter-thumb" aria-hidden="true"></span>
+                <button type="button" class="sub-seg-btn is-active" onclick="filterTriage('all', 0)">전체 <span class="num" id="cnt-all">3</span></button>
+                <button type="button" class="sub-seg-btn" onclick="filterTriage('decide', 1)">회의에서 결정 <span class="num" id="cnt-decide">1</span></button>
+                <button type="button" class="sub-seg-btn" onclick="filterTriage('pre', 2)">회의 전 해소 <span class="num" id="cnt-pre">2</span></button>
+              </div>
+              <div class="ws-triage-bar-actions">
+                <button type="button" class="ws-inspector-toggle" id="triage-inspector-toggle" aria-pressed="true" onclick="toggleInspectorDrawer()">
+                  맥락 패널
+                </button>
+                <button type="button" class="link-chevron" style="height:auto;font-size:14px;" onclick="openWsStep('decisions')">
+                  회의 전 한 장 요약 보기 <span>›</span>
+                </button>
+              </div>
+            </div>
+
+            <div style="display:grid;gap:18px;">
+
+              <!-- CARD A: 진짜 우선순위·트레이드오프 갈림 (Spacious, Unbiased, Zero Clutter!) -->
+              <article
+                class="split-card-shell"
+                id="priority-split-card"
+                data-triage-card="decide"
+                data-spy-active="true"
+                data-spy-label="쟁점 1 · 기준이 갈렸어요"
+                data-spy-who="개발 서진"
+                data-spy-quote="구버전 암호화 규격(TLS 1.1)에 예외를 두면 결제 사고가 났을 때 로그 추적이 불가능합니다. 배포 즉시 업데이트를 강제해야 안전합니다."
+                data-spy-fact="만료 보안 규격 사용 비중 1.1% · 구버전 매출 비중 4.2%"
+              >
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                  <span class="pill-tag pill-coral">기준이 갈렸어요</span>
+                  <span class="pill-tag pill-blue num" id="card1-status-pill">회의 안건 · 10분</span>
+                </div>
+
+                <h3 style="font-size:21px;font-weight:700;line-height:1.36;letter-spacing:-0.02em;">
+                  구버전 앱 결제를 바로 막을지, 14일 유예와 웹 우회로를 둘지 다릅니다
+                </h3>
+
+                <!-- Recessed Studio Tray: 2 Equal Pure-White Cards + Clean Bridge + Single-Line 4th Role -->
+                <div class="split-tray">
+                  <button type="button" class="stance-tile is-selected" onclick="selectSplitTile(this, '개발 서진', '구버전 암호화 규격(TLS 1.1)에 예외를 두면 결제 사고가 났을 때 로그 추적이 불가능합니다. 배포 즉시 업데이트를 강제해야 안전합니다.', '만료 보안 규격 사용 비중 1.1%')">
+                    <div class="stance-tile-head">
+                      <span class="stance-who" style="white-space:nowrap;"><span class="avatar-badge av-dev">개</span><strong>개발</strong> 서진</span>
+                      <span style="font-size:11.5px;font-weight:600;color:var(--cta-text);white-space:nowrap;">근거 ›</span>
+                    </div>
+                    <strong class="stance-claim">즉시 차단</strong>
+                    <p class="stance-why">보안 사고 위험과 추적 불능 상태를 배포 즉시 제거해야 합니다.</p>
+                  </button>
+
+                  <div class="axis-bridge" aria-hidden="true">
+                    <span class="axis-knob">⇄</span>
+                  </div>
+
+                  <button type="button" class="stance-tile" onclick="selectSplitTile(this, '기획 지민 · 고객지원 도윤', '구버전 결제가 전체 매출의 4.2%이고 구형 기기 고객은 앱 업데이트 자체가 막혀 있어, 14일 유예 안내와 모바일 웹 결제 우회로가 꼭 필요합니다.', '구버전 매출 비중 4.2% · 월 문의 140건')">
+                    <div class="stance-tile-head">
+                      <span class="stance-who" style="white-space:nowrap;">
+                        <span class="avatar-stack">
+                          <span class="avatar-badge av-pm">기</span>
+                          <span class="avatar-badge av-cs">고</span>
+                        </span>
+                        <strong>기획 · 고객지원</strong>
+                      </span>
+                      <span style="font-size:11.5px;font-weight:600;color:var(--ink-3);white-space:nowrap;">근거 ›</span>
+                    </div>
+                    <strong class="stance-claim">14일 유예 · 웹 결제</strong>
+                    <p class="stance-why">매출 4.2% 이탈과 구형 기기 고객의 결제 차단 문의를 막아야 합니다.</p>
+                  </button>
+
+                  <!-- 4th Teammate Integrated Cleanly Inside Tray (Single horizontal line, zero orphan wrap!) -->
+                  <div class="tray-compat-row">
+                    <span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2);min-width:0;">
+                      <span class="avatar-badge av-dsn" style="width:22px;height:22px;font-size:10.5px;">디</span>
+                      <span><strong style="color:var(--ink);">디자인 하람</strong> · 결제 직전 원터치 안내 시트 제안</span>
+                    </span>
+                    <span style="font-size:12px;font-weight:600;color:var(--ink-3);white-space:nowrap;flex-shrink:0;">양쪽 기준 모두 호환</span>
+                  </div>
+                </div>
+
+                <!-- Calm 1-Line AI Synthesis Hint (Replaces dense 3-column option boxes!) -->
+                <p style="font-size:13.5px;color:var(--ink-2);padding:0 2px;">
+                  <strong style="color:var(--ink);font-weight:600;">조율 힌트</strong> · 만료 보안 규격(1.1%)만 즉시 막고 일반 구버전은 14일 유예로 나눌 수 있어요
+                  <span style="font-size:12px;color:var(--ink-3);margin-left:6px;white-space:nowrap;">AI 제안</span>
+                </p>
+
+                <!-- Clean, Spacious Footer Bar -->
+                <div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px;gap:12px;flex-wrap:wrap;">
+                  <span style="font-size:13px;color:var(--ink-3);">정하는 사람 · <strong style="color:var(--ink-2);font-weight:600;">기획 지민</strong></span>
+                  <div class="organizer-only-actions" style="display:flex;gap:8px;">
+                    <button type="button" class="btn-soft" onclick="this.textContent='✓ 사전 조율로 전환됨'">사전 조율로 해결</button>
+                    <button type="button" class="btn-primary btn-primary-sm" onclick="confirmDecisionAgenda(this)">회의 안건으로 확정</button>
+                  </div>
+                </div>
+              </article>
+
+              <!-- CARD B: 같은 말, 다른 뜻 (Visual 4-Stop Release Timeline + 1-Click Pre-Meeting Term Sync!) -->
+              <article
+                class="split-card-shell"
+                data-triage-card="pre"
+                id="term-split-card"
+                data-spy-label="쟁점 2 · 같은 말, 다른 뜻"
+                data-spy-who="디자인 하람 ↔ 개발 서진"
+                data-spy-quote="디자인 일정표의 ‘금요일 준비 완료’는 시안·문구 전달 시점이고, 개발 일정표에서는 테스트 서버 배포 및 우회 결제 검증 통과 시점을 뜻합니다."
+                data-spy-fact="시안 전달 목요일 가능 · 테스트 서버 검증 최소 이틀 필요"
+              >
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="pill-tag pill-indigo">같은 말, 다른 뜻</span>
+                    <span style="font-size:13px;color:var(--ink-2);">단어 뜻만 맞추면 회의하지 않아도 됩니다</span>
+                  </div>
+                  <span class="pill-tag pill-amber" id="term-status-pill">뜻 맞추기 대기</span>
+                </div>
+
+                <h3 style="font-size:20px;font-weight:700;line-height:1.36;letter-spacing:-0.02em;">
+                  ‘금요일 준비 완료’를 서로 다른 단계로 부르고 있습니다
+                </h3>
+
+                <div class="split-tray split-tray--compact">
+                  <button type="button" class="stance-tile" onclick="selectSplitTile(this, '디자인 하람', '디자인 일정표에서 금요일 준비 완료는 업데이트 안내 시트 시안과 문구 검수를 마치고 개발에 넘기는 시점을 뜻합니다.', '목요일 회의 직후 시안 전달 가능')">
+                    <div class="stance-who"><span class="avatar-badge av-dsn">디</span><strong>디자인</strong> 하람</div>
+                    <strong class="stance-claim">시안 · 문구 확정</strong>
+                    <p class="stance-why">고객에게 보일 화면 설계가 끝난 시점</p>
+                  </button>
+
+                  <div class="axis-bridge" aria-hidden="true">
+                    <span class="axis-knob">⇄</span>
+                  </div>
+
+                  <button type="button" class="stance-tile" onclick="selectSplitTile(this, '개발 서진', '출시 사흘 전에는 테스트 서버에 배포해 구버전 차단과 웹 우회 결제가 실제로 동작하는지 검증까지 끝나야 준비 완료입니다.', '테스트 검증에 최소 이틀 필요')">
+                    <div class="stance-who"><span class="avatar-badge av-dev">개</span><strong>개발</strong> 서진</div>
+                    <strong class="stance-claim">테스트 서버 배포</strong>
+                    <p class="stance-why">우회 결제 실제 동작 검증까지 마친 시점</p>
+                  </button>
+                </div>
+
+                <!-- Visual 4-Stop Release Timeline showing WHERE each role placed the word -->
+                <ol class="term-track" aria-label="출시 진행 단계 위 각자의 위치">
+                  <li class="term-stop at-dsn">① 시안 확정 (디자인)</li>
+                  <li class="term-stop">② 개발 구현</li>
+                  <li class="term-stop at-dev">③ 테스트 배포 (개발)</li>
+                  <li class="term-stop">④ 실서버 출시</li>
+                </ol>
+
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;" id="term-action-bar">
+                  <span style="font-size:13px;color:var(--ink-2);">공통 용어를 하나로 정하면 회의 안건에서 바로 제외됩니다.</span>
+                  <div style="display:flex;gap:8px;">
+                    <button type="button" class="btn-soft" onclick="resolveTermCard('시안 전달은 목요일, 준비 완료는 금요일 테스트 서버 배포 통과로 통일')">‘테스트 서버 배포’로 뜻 맞추기</button>
+                  </div>
+                </div>
+              </article>
+
+              <!-- CARD C: 서로 몰랐던 제약 (Lightweight Info-Delivery -> Zero Meeting Time!) -->
+              <article
+                class="split-card-shell"
+                style="padding:22px 26px;"
+                data-triage-card="pre"
+                id="constraint-split-card"
+                data-spy-label="쟁점 3 · 미리 알면 풀려요"
+                data-spy-who="개발 서진 → 디자인 하람 · 고객지원 도윤"
+                data-spy-quote="모바일 웹 우회 결제를 쓰면 외부 PG 웹훅 경유로 앱 결과 알림이 최대 15초 늦게 도착합니다. 대기 안내 문구만 반영하면 따로 회의하지 않아도 됩니다."
+                data-spy-fact="PG 웹훅 알림 지연 최대 15초 · 안내 시트 반영 확인됨"
+              >
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="pill-tag pill-emerald">미리 알면 풀려요</span>
+                    <span style="font-size:13px;color:var(--ink-2);">기술 제약 공유 · 회의 생략됨</span>
+                  </div>
+                  <span class="pill-tag pill-emerald">✓ 사전 공유 완료</span>
+                </div>
+
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+                  <div style="display:flex;align-items:center;gap:12px;">
+                    <span class="avatar-badge av-dev">개</span>
+                    <div>
+                      <strong style="font-size:17px;display:block;">모바일 웹 우회 결제 시 앱으로 결과 알림이 최대 15초 늦게 옵니다</strong>
+                      <span style="font-size:13.5px;color:var(--ink-2);">개발 서진 공유 → 디자인 하람 · 고객지원 도윤 확인 완료 (“결제 확인 중 안내 문구 반영”)</span>
+                    </div>
+                  </div>
+                  <span style="display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;color:var(--ink-3);">
+                    전달됨 → <span class="avatar-badge av-dsn" style="width:22px;height:22px;font-size:10px;">디</span><span class="avatar-badge av-cs" style="width:22px;height:22px;font-size:10px;">고</span>
+                  </span>
+                </div>
+              </article>
+
+            </div>
+          </section>
+
+          <!-- [STAGE 5] 한 장 요약 · 결정 승인 (brief_sheet.png 3D Icon + Brief <-> Approval Switcher) -->
+          <section data-ws-panel="decisions" hidden>
+            <header class="ws-stage-header">
+              <div class="ws-stage-icon"><img src="./assets/3d/brief_sheet.png" alt="" /></div>
+              <div>
+                <p class="ws-stage-eyebrow">회의 직전 1페이지 브리프 &amp; 최종 확정</p>
+                <h2 class="ws-stage-h2">10분만 회의하고, 결정과 할 일을 판례로 남깁니다</h2>
+                <p class="ws-stage-desc">생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>
+              </div>
+            </header>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:22px;flex-wrap:wrap;gap:12px;">
+              <div class="sub-seg sub-seg--2" role="tablist">
+                <span class="sub-seg-thumb" id="dec-seg-thumb" aria-hidden="true"></span>
+                <button type="button" class="sub-seg-btn is-active" onclick="switchDecSub(0)">회의 전 한 장 요약</button>
+                <button type="button" class="sub-seg-btn" onclick="switchDecSub(1)">결정 확정 · 할 일</button>
+              </div>
+              <span class="pill-tag pill-emerald num">50분 회의 → 10분으로 단축됨</span>
+            </div>
+
+            <!-- Sub-panel 0: 1-Page Pre-Meeting Brief -->
+            <div id="dec-sub-0">
+              <div class="split-card-shell" style="gap:18px;">
+                <div style="padding:14px 18px;border-radius:16px;background:var(--band);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                  <div>
+                    <span style="font-size:12px;font-weight:700;color:var(--ink-3);">공동 목표와 성공 기준</span>
+                    <p style="font-size:15px;font-weight:700;margin-top:2px;">결제 보안 사고 0건 유지 + 구버전 고객 결제 이탈률 5% 미만 방어</p>
+                  </div>
+                  <span class="pill-tag pill-neutral">4명 전원 확인</span>
+                </div>
+
+                <div>
+                  <div style="font-size:13px;font-weight:700;color:var(--emerald);margin-bottom:8px;">✓ 회의실에서 다시 논의하지 않아도 되는 3건 (사전 해소)</div>
+                  <div style="display:grid;gap:8px;">
+                    <div style="padding:12px 16px;border-radius:14px;background:var(--band);font-size:14px;display:flex;justify-content:space-between;">
+                      <span>결제 직전 원터치 업데이트 바텀시트 노출</span><span style="color:var(--ink-3);">전원 뜻 같음</span>
+                    </div>
+                    <div style="padding:12px 16px;border-radius:14px;background:var(--band);font-size:14px;display:flex;justify-content:space-between;">
+                      <span>모바일 웹 결제 후 15초 ‘결제 확인 중’ 안내 화면 표시</span><span style="color:var(--ink-3);">제약 공유로 해결</span>
+                    </div>
+                    <div style="padding:12px 16px;border-radius:14px;background:var(--band);font-size:14px;display:flex;justify-content:space-between;">
+                      <span id="brief-term-line">‘준비 완료’의 뜻 = 금요일 테스트 서버 배포 및 우회 결제 검증 통과</span><span style="color:var(--ink-3);">용어 통일됨</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="padding-top:12px;border-top:0.5px solid var(--hairline);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+                  <div>
+                    <span style="font-size:12.5px;font-weight:700;color:var(--coral-text);">오늘 회의 10분 집중 결정 안건 (1건)</span>
+                    <p style="font-size:16px;font-weight:700;margin-top:2px;">구버전 앱 결제 차단 시점 — 정하는 사람: 기획 지민</p>
+                  </div>
+                  <button type="button" class="btn-primary btn-primary-sm" onclick="switchDecSub(1)">결정 승인 화면으로 ›</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sub-panel 1: Decision Approval + Trade-off + Things 3 Follow-up Tasks -->
+            <div id="dec-sub-1" hidden>
+              <article class="split-card-shell">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                  <span class="pill-tag pill-coral" id="final-dec-pill">승인 대기 · 초안</span>
+                  <span class="pill-tag pill-emerald">정하는 사람 · 기획 지민</span>
+                </div>
+
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
+                    <label for="final-dec-input" style="font-size:12.5px;font-weight:700;color:var(--ink-3);">확정할 결정 문장</label>
+                    <div style="display:flex;gap:6px;">
+                      <button type="button" class="btn-soft" style="height:26px;padding:0 10px;font-size:11.5px;" onclick="document.getElementById('final-dec-input').value='보안 인증이 만료된 버전(1.1%)만 즉시 결제를 제한하고, 일반 구버전(3.1%)은 14일간 안내창과 모바일 웹 결제 링크를 함께 제공한다.'">절충 초안</button>
+                      <button type="button" class="btn-soft" style="height:26px;padding:0 10px;font-size:11.5px;" onclick="document.getElementById('final-dec-input').value='모든 구버전 앱 결제를 금요일 배포 즉시 차단하고 스토어 업데이트 화면으로 안내한다.'">즉시 차단안</button>
+                      <button type="button" class="btn-soft" style="height:26px;padding:0 10px;font-size:11.5px;" onclick="document.getElementById('final-dec-input').value='모든 구버전 앱 결제를 14일간 유예하고 결제 직전 원터치 안내 시트를 노출한다.'">14일 유예안</button>
+                    </div>
+                  </div>
+                  <textarea id="final-dec-input" class="clean-textarea" style="background:#F8FBFF;border-color:rgba(0,113,227,0.28);font-size:18px;font-weight:700;min-height:92px;">보안 인증이 만료된 버전(1.1%)만 즉시 결제를 제한하고, 일반 구버전(3.1%)은 14일간 안내창과 모바일 웹 결제 링크를 함께 제공한다.</textarea>
+                </div>
+
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13.5px;">
+                  <div style="padding:12px 14px;border-radius:14px;background:var(--band);">
+                    <strong style="display:block;font-size:12px;color:var(--ink-3);">감수하는 점 · 재검토일</strong>
+                    <span>일반 구버전 2주 추가 운영 · 2027. 01. 15 재검토</span>
+                  </div>
+                  <div style="padding:12px 14px;border-radius:14px;background:var(--band);">
+                    <strong style="display:block;font-size:12px;color:var(--ink-3);">승인 전 안전 점검</strong>
+                    <span style="color:var(--emerald);font-weight:600;">✓ 열린 이의 0건 · 바뀐 근거 없음</span>
+                  </div>
+                </div>
+
+                <div>
+                  <div style="font-size:12.5px;font-weight:700;color:var(--ink-3);margin-bottom:4px;">이어지는 할 일 (담당자 연결)</div>
+                  <div class="things-row" data-done="true" onclick="this.dataset.done = this.dataset.done === 'true' ? 'false' : 'true'">
+                    <span style="display:inline-flex;align-items:center;gap:10px;"><span class="things-circle">✓</span><span class="things-txt">만료 인증 버전(v2.1 이하) 분기 차단 로직 적용</span></span>
+                    <span class="pill-tag pill-neutral">개발 서진</span>
+                  </div>
+                  <div class="things-row" data-done="false" onclick="this.dataset.done = this.dataset.done === 'true' ? 'false' : 'true'">
+                    <span style="display:inline-flex;align-items:center;gap:10px;"><span class="things-circle">✓</span><span class="things-txt">모바일 웹 우회 결제 시트 및 15초 대기 안내 문구 배포</span></span>
+                    <span class="pill-tag pill-neutral">디자인 하람</span>
+                  </div>
+                </div>
+
+                <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;flex-wrap:wrap;gap:10px;">
+                  <span style="font-size:13px;color:var(--ink-2);">승인하면 수정할 수 없으며 판례집에 영구 기록됩니다.</span>
+                  <button type="button" class="btn-primary btn-primary-sm" id="approve-final-btn" onclick="approveAndCreatePrecedent(this)">
+                    이 내용으로 승인하고 판례 남기기
+                  </button>
+                </div>
+              </article>
+            </div>
+          </section>
+
+        </div>
+      </main>
+
+      <!-- Right Context Drawer (Viewport-Pinned Sticky Dock + Live Scroll-Spy + Collapsible Rail) -->
+      <aside class="ws-drawer" id="ws-inspector-drawer" aria-label="안건 맥락과 선택한 역할의 근거">
+        <button type="button" class="ws-drawer-reopen" id="drawer-reopen-btn" onclick="toggleInspectorDrawer()" aria-label="맥락 패널 펼치기">
+          <span aria-hidden="true">‹</span>
+          <span class="ws-drawer-reopen-txt">맥락</span>
+        </button>
+
+        <div class="ws-drawer-body">
+          <div>
+            <div class="ws-drawer-top">
+              <div class="ws-drawer-badges">
+                <span class="pill-tag pill-neutral">안건 맥락</span>
+                <span class="pill-tag pill-blue" id="drawer-active-card">쟁점 1 · 기준이 갈렸어요</span>
+              </div>
+              <button type="button" class="drawer-collapse-btn" id="drawer-collapse-btn" onclick="toggleInspectorDrawer()" aria-label="맥락 패널 접기">
+                접기 ›
+              </button>
+            </div>
+            <h3 style="font-size:17px;font-weight:700;margin-top:10px;">구버전 앱 결제 정책</h3>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">
+              <span class="drawer-chip">정하는 사람 · 기획 지민</span>
+              <span class="drawer-chip">사고 0건 · 이탈 5% 미만</span>
+            </div>
+          </div>
+
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <span style="font-size:12px;font-weight:600;color:var(--ink-3);">현재 보고 있는 동료 근거</span>
+              <span style="font-size:11px;font-weight:600;color:var(--cta-text);" id="drawer-sync-hint">스크롤 자동 동기화</span>
+            </div>
+            <div class="quote-bubble" id="drawer-bubble">
+              <strong style="font-size:13.5px;color:var(--cta-text);display:block;margin-bottom:6px;" id="drawer-who">개발 서진</strong>
+              <p id="drawer-quote">“구버전 암호화 규격(TLS 1.1)에 예외를 두면 결제 사고가 났을 때 로그 추적이 불가능합니다. 배포 즉시 업데이트를 강제해야 안전합니다.”</p>
+              <div style="margin-top:12px;padding:8px 11px;border-radius:11px;background:var(--band);font-size:12px;font-weight:600;color:var(--ink-2);" id="drawer-fact">
+                공유된 수치 · 만료 보안 규격 사용 비중 1.1%
+              </div>
+            </div>
+          </div>
+
+          <!-- Progressive Disclosure: Quiet 1-Line Trigger -> Expands Input on Demand -->
+          <div>
+            <button type="button" class="btn-soft" id="open-note-trigger" style="width:100%;background:var(--white);box-shadow:var(--shadow-tile);justify-content:center;" onclick="this.hidden=true;document.getElementById('drawer-note-box').hidden=false;document.getElementById('concern-input').focus();">
+              + 보완 의견이나 이의 남기기
+            </button>
+            <div id="drawer-note-box" hidden style="padding:14px;border-radius:16px;background:var(--white);box-shadow:var(--shadow-tile);">
+              <div style="font-size:12px;font-weight:700;color:var(--ink-2);margin-bottom:6px;">보완 의견 · 이의 남기기</div>
+              <input type="text" id="concern-input" placeholder="예: 1.1%만 막는 절충안에 동의합니다" style="width:100%;height:34px;padding:0 11px;border-radius:10px;border:1px solid rgba(15,23,42,0.1);font-size:12.5px;outline:none;" />
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+                <span style="font-size:11.5px;color:var(--ink-3);" id="concern-feedback">비동기로 의견을 남겨 두세요</span>
+                <button type="button" class="btn-soft" style="height:28px;padding:0 11px;font-size:12px;" onclick="postQuickNote()">남기기</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="legal-footer" style="max-width:1320px;padding-bottom:0;">
+      <span>생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</span>
+      <span>작업물 원문과 개인 메모는 본인만 보며 제출 시 비워집니다.</span>
+    </footer>
+  </div>
+</div>
+
+
+<!-- ==========================================================================
+     SURFACE 3: PRECEDENT BOOK (/casebook) + INTERACTIVE DETAIL READING SHEET
+     ========================================================================== -->
+<div class="surface-view" id="surface-3">
+  <div class="casebook-wrap">
+    <div class="casebook-inner">
+      <header class="cb-hero-card">
+        <div>
+          <p class="hero-eyebrow" style="margin-bottom:8px;">확정된 결정 기록</p>
+          <h1 style="font-size:34px;font-weight:700;letter-spacing:-0.028em;line-height:1.24;">다음 회의를 위한 판례집</h1>
+          <p style="margin-top:8px;font-size:16px;color:var(--ink-2);">
+            카드를 누르면 당시 어떤 입장 차이가 있었고 왜 그렇게 결정했는지 한눈에 읽을 수 있습니다.
+          </p>
+        </div>
+        <div class="cb-hero-stage" aria-hidden="true">
+          <img src="./assets/3d/book.webp" alt="" style="width:76px;height:76px;object-fit:contain;filter:var(--shadow-obj);" />
+          <div style="display:grid;gap:8px;">
+            <span class="float-pill" style="min-height:36px;padding:0 12px;font-size:13px;">
+              <img src="./assets/3d/stamp.webp" alt="" style="width:20px;height:20px;" />
+              <span style="margin-left:6px;">사람 확정</span>
+            </span>
+            <span class="float-pill num" style="min-height:36px;padding:0 12px;font-size:13px;color:var(--emerald);" id="cb-total-pill">유효 기준 3건</span>
+          </div>
+        </div>
+      </header>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
+        <input type="search" class="cb-search" id="cb-search-input" placeholder="결정 내용이나 역할로 찾기 (예: 결제, 10초, 완료)" oninput="applyCasebookFilter()" />
+        <div class="sub-seg sub-seg--3">
+          <span class="sub-seg-thumb" id="cb-seg-thumb"></span>
+          <button type="button" class="sub-seg-btn is-active" onclick="setCbStatus('active', 0)">유효한 기준</button>
+          <button type="button" class="sub-seg-btn" onclick="setCbStatus('superseded', 1)">바뀐 기준</button>
+          <button type="button" class="sub-seg-btn" onclick="setCbStatus('all', 2)">전체</button>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px;">
+        <button type="button" class="role-filter-chip is-active" onclick="setCbRole('all', this)">전체 역할</button>
+        <button type="button" class="role-filter-chip" onclick="setCbRole('기획', this)">기획</button>
+        <button type="button" class="role-filter-chip" onclick="setCbRole('개발', this)">개발</button>
+        <button type="button" class="role-filter-chip" onclick="setCbRole('디자인', this)">디자인</button>
+        <button type="button" class="role-filter-chip" onclick="setCbRole('고객지원', this)">고객지원</button>
+      </div>
+
+      <div class="cb-list" id="cb-list"></div>
+
+      <footer class="legal-footer" style="margin-top:40px;padding-inline:0;">
+        <span>생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</span>
+        <span>판례는 고치지 않고 새 판례로 대체해 계보를 남깁니다.</span>
+      </footer>
+    </div>
+  </div>
+</div>
+
+<!-- Frosted Apple Books / Bear Precedent Detail Reading Sheet -->
+<div class="sheet-backdrop" id="precedent-modal" hidden onclick="if(event.target===this)closePrecedentSheet()">
+  <div class="cb-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="pm-statement">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="pill-tag pill-emerald" id="pm-status">확정됨</span>
+        <strong class="num" style="font-size:14px;color:var(--ink-2);" id="pm-code">BM-0014</strong>
+        <button type="button" class="pill-tag pill-blue" id="pm-lineage" style="border:0;cursor:pointer;" hidden></button>
+      </div>
+      <button type="button" class="btn-soft" style="width:34px;height:34px;padding:0;" onclick="closePrecedentSheet()" aria-label="닫기">✕</button>
+    </div>
+
+    <div>
+      <p style="font-size:13px;color:var(--ink-3);" class="num" id="pm-meta"></p>
+      <h2 id="pm-statement" style="font-size:23px;font-weight:700;line-height:1.38;letter-spacing:-0.02em;margin-top:6px;"></h2>
+      <p id="pm-why" style="margin-top:10px;padding:14px 16px;border-radius:16px;background:var(--band);font-size:14.5px;color:var(--ink-2);"></p>
+    </div>
+
+    <div>
+      <div style="font-size:12.5px;font-weight:700;color:var(--ink-3);margin-bottom:8px;">당시 조율했던 두 역할의 기준</div>
+      <div class="split-tray split-tray--compact" id="pm-sides"></div>
+    </div>
+
+    <div id="pm-tasks-wrap">
+      <div style="font-size:12.5px;font-weight:700;color:var(--ink-3);margin-bottom:4px;">연결된 실행 할 일</div>
+      <div id="pm-tasks"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* ── 1. Top Surface Navigation (0: Landing, 1: /new, 2: Workspace, 3: Casebook) ── */
+  function switchSurface(idx) {
+    document.getElementById("nav-thumb").style.transform = `translateX(${idx * 100}%)`;
+    document.querySelectorAll(".nav-switch-btn").forEach((btn, i) => btn.classList.toggle("is-active", i === idx));
+    document.querySelectorAll(".surface-view").forEach((view, i) => view.classList.toggle("is-active", i === idx));
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  /* ── 2. Hero 3-Step Showcase ── */
+  const HERO_STEPS = [
+    { badge: "잠김 · 3/4 제출", cls: "pill-tag pill-neutral num", title: "전원 제출 전까지 잠김", sub: "여는 사람도 미리 볼 수 없음", w: "75%", c: "#0071E3" },
+    { badge: "4/4 동시 공개됨", cls: "pill-tag pill-blue num", title: "4명의 답이 동시에 열림", sub: "눈치 보지 않은 진짜 기준", w: "100%", c: "#1E6B45" },
+    { badge: "핵심 1건만 회의", cls: "pill-tag pill-emerald num", title: "갈린 지점만 회의에", sub: "용어·제약 2건은 사전 해소", w: "100%", c: "#0071E3" }
+  ];
+  function setHeroStep(idx) {
+    const s = HERO_STEPS[idx];
+    document.getElementById("hero-seg-thumb").style.transform = `translateX(${idx * 100}%)`;
+    document.querySelectorAll(".hero-seg-btn").forEach((b, i) => {
+      b.classList.toggle("is-active", i === idx);
+      b.setAttribute("aria-selected", String(i === idx));
+    });
+    document.querySelectorAll("[data-hero-art]").forEach((img, i) => img.classList.toggle("is-active", i === idx));
+    document.querySelectorAll("[data-hero-panel]").forEach((p, i) => { p.hidden = i !== idx; });
+    const badge = document.getElementById("hero-win-badge");
+    badge.textContent = s.badge;
+    badge.className = s.cls;
+    document.getElementById("hero-3d-title").textContent = s.title;
+    document.getElementById("hero-3d-sub").textContent = s.sub;
+    const bar = document.getElementById("hero-3d-bar");
+    bar.style.width = s.w;
+    bar.style.background = s.c;
+  }
+
+  /* ── 3. Interactive Bento Cards ── */
+  let bentoOpen = false;
+  function toggleBentoUnlock(btn) {
+    bentoOpen = !bentoOpen;
+    btn.querySelector("[data-bento-lock]").src = bentoOpen ? "./assets/3d/lock_open.webp" : "./assets/3d/lock_closed.webp";
+    btn.querySelector("[data-bento-lock-pill]").innerHTML = bentoOpen
+      ? '<span>동시 공개 완료</span><span class="pill-tag pill-emerald" style="margin-left:8px;">4/4 열림</span>'
+      : '<span>전원 제출 대기</span><span class="pill-tag pill-blue" style="margin-left:8px;">3/4 잠김</span>';
+  }
+  function toggleBentoApprove(btn) {
+    const tag = btn.querySelector("[data-approve-tag]");
+    const ok = tag.textContent !== "승인됨";
+    tag.className = ok ? "pill-tag pill-emerald" : "pill-tag pill-coral";
+    tag.textContent = ok ? "승인됨" : "승인 대기";
+  }
+
+  /* ── 4. /new Material-to-Draft Flow ── */
+  const NEW_SAMPLES = [
+    {
+      raw: `[#결제개편 슬랙 스레드 요약]\n- 보안팀 권고로 3년 이상 된 구버전 앱(v2.4 이하) TLS 규격 지원 종료 예정.\n- 개발팀은 금요일 배포 때 바로 구버전 결제를 막자고 하고, CS/기획은 매출 4.2%가 걸려 있으니 유예 기간이 필요하다는 입장.\n- 또 '금요일까지 준비 완료'가 시안 전달인지 테스트 배포인지도 서로 다르게 알고 있음. 누가 최종 결정할지도 아직 미정.`,
+      title: "구버전 앱 결제 정책 및 출시 준비 기준 조율",
+      q1: "1. 보안 만료 구버전 앱 결제를 즉시 막을지, 유예 기간과 웹 우회로를 둘지?",
+      q2: "2. ‘금요일 준비 완료’의 기준을 시안 확정과 테스트 배포 중 무엇으로 맞출지?"
+    },
+    {
+      raw: `[신규 팀 온보딩 개편 메모]\n- 첫 화면 가입 단계에서 회사 이메일 인증을 필수로 둘지, 둘러보기 체험 후 나중에 인증할지 기획과 보안 의견이 갈림.\n- 디자인은 목요일까지 화면 전달 가능하나 프론트엔드는 API 스펙 확정이 먼저라고 함.`,
+      title: "신규 온보딩 이메일 인증 시점 및 프론트 전달 기준",
+      q1: "1. 이메일 인증을 첫 진입 필수로 둘지, 체험 완료 후 전환 시점에 요청할지?",
+      q2: "2. 목요일 디자인 전달 전 API 응답 구조 확정 범위를 어디까지로 볼지?"
+    }
+  ];
+  function loadNewSample(idx) {
+    const s = NEW_SAMPLES[idx];
+    document.getElementById("new-material-input").value = s.raw;
+    document.getElementById("draft-title").textContent = s.title;
+    document.getElementById("draft-q1").textContent = s.q1;
+    document.getElementById("draft-q2").textContent = s.q2;
+  }
+  function generateMeetingDraft(btn) {
+    btn.textContent = "✓ 질문 2건과 확인할 점 추출 완료";
+    document.getElementById("new-draft-result").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  /* ── 5. Workspace Navigation, Persona Switcher & Triage UX ── */
+  function openWsStep(step) {
+    switchSurface(2);
+    document.querySelectorAll("[data-ws-nav]").forEach((b) => b.classList.toggle("is-active", b.dataset.wsNav === step));
+    document.querySelectorAll("[data-ws-panel]").forEach((p) => { p.hidden = p.dataset.wsPanel !== step; });
+  }
+
+  function setPersona(role) {
+    const isPart = role === "participant";
+    document.querySelectorAll(".persona-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.persona === role));
+    document.getElementById("persona-role-tag").textContent = isPart ? "참석자 화면" : "여는 사람 권한";
+    document.getElementById("participant-lock-banner").hidden = !isPart;
+    document.querySelectorAll(".organizer-only-actions").forEach((el) => { el.hidden = isPart; });
+  }
+
+  /* Private Memo -> Stance Card -> Purge */
+  function extractMemoCard() {
+    const val = document.getElementById("ws-memo-textarea").value.trim();
+    if (!val) return;
+    const card = document.createElement("article");
+    card.className = "check-card";
+    card.dataset.checked = "true";
+    card.onclick = function() { toggleCheckCard(this); };
+    card.innerHTML = `<span class="things-circle">✓</span><div><span class="pill-tag pill-blue" style="margin-bottom:6px;">메모에서 다듬음</span><p style="font-size:17px;font-weight:700;line-height:1.42;">구형 기기 고객의 업데이트 불가 문의를 막기 위해 14일 유예와 모바일 웹 결제 링크를 함께 제공합니다.</p></div>`;
+    document.getElementById("ws-stance-cards").prepend(card);
+  }
+  function toggleCheckCard(el) {
+    el.dataset.checked = el.dataset.checked === "true" ? "false" : "true";
+  }
+  function submitStanceVault() {
+    document.getElementById("ws-memo-active").hidden = true;
+    document.getElementById("ws-memo-purged").hidden = false;
+  }
+  function restoreMemoDemo() {
+    document.getElementById("ws-memo-active").hidden = false;
+    document.getElementById("ws-memo-purged").hidden = true;
+  }
+
+  /* Case Lock/Unlock Replay */
+  let caseReplayedLocked = false;
+  function toggleCaseLockReplay(btn) {
+    caseReplayedLocked = !caseReplayedLocked;
+    document.getElementById("ws-case-icon").src = caseReplayedLocked ? "./assets/3d/lock_closed.webp" : "./assets/3d/lock_open.webp";
+    document.getElementById("ws-case-eyebrow").textContent = caseReplayedLocked ? "3/4 제출 · 전원 제출 전 잠김" : "4/4 전원 제출 · 동시 개봉됨";
+    document.querySelectorAll("[data-case-skel]").forEach((el) => { el.hidden = !caseReplayedLocked; });
+    document.querySelectorAll("[data-case-ans]").forEach((el) => { el.hidden = caseReplayedLocked; });
+    btn.textContent = caseReplayedLocked ? "4/4 동시 개봉 다시 보기" : "잠김 상태(3/4) 다시 보기";
+  }
+
+  /* Triage Interactions + Collapsible Split-Rail Inspector + Live Scroll-Spy */
+  let spyActiveCardId = "priority-split-card";
+  let spyManualLockUntil = 0;
+  let spyFadeTimer = null;
+
+  function isSlideOverViewport() {
+    return window.matchMedia("(max-width: 1120px)").matches;
+  }
+
+  function syncInspectorToggleUi() {
+    const frame = document.getElementById("ws-app-frame");
+    const btn = document.getElementById("triage-inspector-toggle");
+    if (!frame || !btn) return;
+    const isOpen = isSlideOverViewport()
+      ? frame.dataset.slideInspector === "open"
+      : frame.dataset.inspector !== "collapsed";
+    btn.setAttribute("aria-pressed", isOpen ? "true" : "false");
+    btn.textContent = isOpen ? "맥락 패널 열림" : "맥락 패널";
+  }
+
+  function toggleInspectorDrawer(forceOpen) {
+    const frame = document.getElementById("ws-app-frame");
+    if (!frame) return;
+    if (isSlideOverViewport()) {
+      const next = typeof forceOpen === "boolean" ? forceOpen : frame.dataset.slideInspector !== "open";
+      frame.dataset.slideInspector = next ? "open" : "closed";
+    } else {
+      const next = typeof forceOpen === "boolean" ? forceOpen : frame.dataset.inspector === "collapsed";
+      frame.dataset.inspector = next ? "open" : "collapsed";
+    }
+    syncInspectorToggleUi();
+  }
+
+  function setSpyActiveCard(cardEl) {
+    if (!cardEl) return;
+    spyActiveCardId = cardEl.id || spyActiveCardId;
+    document.querySelectorAll("#surface-2 [data-spy-label]").forEach((el) => {
+      el.dataset.spyActive = el === cardEl ? "true" : "false";
+    });
+    const badge = document.getElementById("drawer-active-card");
+    if (badge && cardEl.dataset.spyLabel) {
+      badge.textContent = cardEl.dataset.spyLabel;
+    }
+  }
+
+  function filterTriage(mode, idx) {
+    document.getElementById("triage-filter-thumb").style.transform = `translateX(${idx * 100}%)`;
+    document.querySelectorAll("#surface-2 [data-ws-panel='triage'] .sub-seg-btn").forEach((b, i) => b.classList.toggle("is-active", i === idx));
+    document.querySelectorAll("[data-triage-card]").forEach((card) => {
+      card.hidden = mode !== "all" && card.dataset.triageCard !== mode;
+    });
+    const firstVisible = Array.from(document.querySelectorAll("#surface-2 [data-spy-label]")).find((c) => !c.hidden);
+    if (firstVisible) {
+      applyCardSpyToDrawer(firstVisible);
+    }
+  }
+
+  function focusDrawer(who, quote, fact, opts) {
+    const mode = opts && opts.mode ? opts.mode : "click";
+    const label = opts && opts.label ? opts.label : null;
+    const b = document.getElementById("drawer-bubble");
+    const hint = document.getElementById("drawer-sync-hint");
+    const badge = document.getElementById("drawer-active-card");
+    if (badge && label) badge.textContent = label;
+
+    const applyContent = () => {
+      document.getElementById("drawer-who").textContent = who;
+      document.getElementById("drawer-quote").textContent = `“${quote}”`;
+      document.getElementById("drawer-fact").textContent = `공유된 맥락 · ${fact}`;
+    };
+
+    if (mode === "spy") {
+      if (hint) hint.textContent = "스크롤 자동 동기화";
+      if (spyFadeTimer) clearTimeout(spyFadeTimer);
+      b.classList.remove("is-pulsing");
+      b.classList.add("is-fading");
+      spyFadeTimer = setTimeout(() => {
+        applyContent();
+        b.classList.remove("is-fading");
+      }, 110);
+      return;
+    }
+
+    if (spyFadeTimer) clearTimeout(spyFadeTimer);
+    b.classList.remove("is-fading");
+    applyContent();
+    if (hint) hint.textContent = "선택한 입장 고정됨";
+    b.classList.remove("is-pulsing");
+    void b.offsetWidth;
+    b.classList.add("is-pulsing");
+  }
+
+  function applyCardSpyToDrawer(cardEl) {
+    if (!cardEl || cardEl.hidden) return;
+    setSpyActiveCard(cardEl);
+    focusDrawer(
+      cardEl.dataset.spyWho || "",
+      cardEl.dataset.spyQuote || "",
+      cardEl.dataset.spyFact || "",
+      { mode: "spy", label: cardEl.dataset.spyLabel || null }
+    );
+  }
+
+  function selectSplitTile(tile, who, quote, fact) {
+    spyManualLockUntil = Date.now() + 750;
+    tile.closest(".split-tray").querySelectorAll(".stance-tile").forEach((t) => t.classList.remove("is-selected"));
+    tile.classList.add("is-selected");
+    const cardEl = tile.closest("[data-spy-label]");
+    if (cardEl) setSpyActiveCard(cardEl);
+    const frame = document.getElementById("ws-app-frame");
+    if (frame && !isSlideOverViewport() && frame.dataset.inspector === "collapsed") {
+      toggleInspectorDrawer(true);
+    }
+    focusDrawer(who, quote, fact, {
+      mode: "click",
+      label: cardEl ? cardEl.dataset.spyLabel : null,
+    });
+  }
+
+  function initTriageScrollSpy() {
+    const cards = Array.from(document.querySelectorAll("#surface-2 [data-ws-panel='triage'] [data-spy-label]"));
+    if (!cards.length || typeof IntersectionObserver === "undefined") return;
+    const visibleRatios = new Map();
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const surface2 = document.getElementById("surface-2");
+        const triagePanel = document.querySelector("#surface-2 [data-ws-panel='triage']");
+        if (!surface2 || !surface2.classList.contains("is-active") || !triagePanel || triagePanel.hidden) return;
+
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && !entry.target.hidden) {
+            visibleRatios.set(entry.target, entry.intersectionRatio);
+          } else {
+            visibleRatios.delete(entry.target);
+          }
+        });
+
+        if (Date.now() < spyManualLockUntil) return;
+
+        let bestCard = null;
+        let bestScore = -1;
+        visibleRatios.forEach((ratio, el) => {
+          if (!el.hidden && ratio > bestScore) {
+            bestScore = ratio;
+            bestCard = el;
+          }
+        });
+
+        if (bestCard && bestCard.id !== spyActiveCardId) {
+          applyCardSpyToDrawer(bestCard);
+        }
+      },
+      {
+        root: null,
+        rootMargin: "-22% 0px -52% 0px",
+        threshold: [0, 0.15, 0.35, 0.6, 0.85],
+      }
+    );
+
+    cards.forEach((card) => observer.observe(card));
+  }
+
+  function pickMeetingOption(btn, draftText) {
+    btn.closest(".option-grid").querySelectorAll(".option-pill-card").forEach((c) => c.classList.remove("is-picked"));
+    btn.classList.add("is-picked");
+    document.getElementById("final-dec-input").value = draftText;
+  }
+
+  function resolveTermCard(unifiedText) {
+    const pill = document.getElementById("term-status-pill");
+    pill.className = "pill-tag pill-emerald";
+    pill.textContent = "✓ 사전 용어 통일됨 · 회의 생략";
+    document.getElementById("term-action-bar").innerHTML =
+      `<span style="font-size:14px;font-weight:600;color:var(--emerald);">✓ ‘준비 완료’ = 금요일 테스트 서버 배포 통과로 맞췄습니다 (회의 시간 15분 절약)</span>`;
+    document.getElementById("diet-time-label").textContent = "예상 10분";
+    document.getElementById("diet-desc-label").textContent = "전체 4개 논점 중 3건 사전 해소됨!";
+    document.getElementById("brief-term-line").textContent = `‘준비 완료’의 뜻 = ${unifiedText}`;
+  }
+
+  function confirmDecisionAgenda(btn) {
+    btn.textContent = "✓ 회의 안건 #1 확정됨 · 요약본 열기 ›";
+    btn.onclick = () => { openWsStep("decisions"); switchDecSub(0); };
+  }
+
+  function switchDecSub(idx) {
+    document.getElementById("dec-seg-thumb").style.transform = `translateX(${idx * 100}%)`;
+    document.querySelectorAll("[data-ws-panel='decisions'] .sub-seg-btn").forEach((b, i) => b.classList.toggle("is-active", i === idx));
+    document.getElementById("dec-sub-0").hidden = idx !== 0;
+    document.getElementById("dec-sub-1").hidden = idx !== 1;
+  }
+
+  function postQuickNote() {
+    const inp = document.getElementById("concern-input");
+    if (!inp.value.trim()) return;
+    document.getElementById("concern-feedback").textContent = "✓ 확인 메모가 안건 기록에 추가되었습니다";
+    document.getElementById("concern-feedback").style.color = "#1E6B45";
+    inp.value = "";
+  }
+
+  /* ── 6. Precedent Book Data, Filters & Detail Reading Sheet ── */
+  const PRECEDENTS = [
+    {
+      code: "BM-0014",
+      status: "active",
+      date: "2026. 12. 10",
+      owner: "기획 가람",
+      roles: ["기획", "개발", "고객지원"],
+      supersedes: "BM-0008",
+      statement: "결제 응답이 10초를 넘기면 실패 대신 ‘결제 확인 중’ 안내로 전환하고, 20초 뒤에만 재시도 버튼을 연다.",
+      why: "PG 알림 15초 지연 구간의 이중 결제를 막으면서도 화면 멈춤으로 인한 고객 이탈과 중복 문의를 함께 방어합니다.",
+      left: { role: "개발", av: "av-dev", ch: "개", claim: "최소 20초 대기", reason: "15초 내 재시도 시 이중 결제 발생" },
+      right: { role: "고객지원", av: "av-cs", ch: "고", claim: "10초 내 상태 안내", reason: "화면 멈춤 10초 초과 시 강제종료 급증" },
+      tasks: [
+        { txt: "10초 경과 시 ‘결제 확인 중’ 바텀시트 자동 전환", who: "디자인 하람", done: true },
+        { txt: "동일 주문번호 중복 승인 방지 키 검증 배포", who: "개발 서진", done: true }
+      ]
+    },
+    {
+      code: "BM-0012",
+      status: "active",
+      date: "2026. 12. 04",
+      owner: "기획 지민",
+      roles: ["기획", "개발", "디자인", "고객지원"],
+      supersedes: null,
+      statement: "출시 준비 ‘완료’는 시안 전달이 아니라 테스트 서버 배포와 안내 문구 검수 통과를 뜻한다.",
+      why: "직군마다 달랐던 ‘완료’의 기준을 출시 3일 전 테스트 검증 통과 시점으로 통일해 일정 혼선을 없앱니다.",
+      left: { role: "디자인", av: "av-dsn", ch: "디", claim: "시안 확정 시점", reason: "화면 설계 및 문구 전달 완료" },
+      right: { role: "개발", av: "av-dev", ch: "개", claim: "테스트 배포 시점", reason: "실서버 동일 환경 검증 완료" },
+      tasks: [
+        { txt: "배포 체크리스트 문서에 완료 정의 반영", who: "기획 지민", done: true }
+      ]
+    },
+    {
+      code: "BM-0008",
+      status: "superseded",
+      replacedBy: "BM-0014",
+      date: "2026. 09. 18",
+      owner: "개발 다온",
+      roles: ["개발", "기획"],
+      statement: "결제 승인 대기 시간은 단일 30초 고정으로 유지하고 별도 중간 재시도 버튼을 두지 않는다.",
+      why: "초기 단일 PG 구조에서 재시도 폭주를 막기 위한 임시 기준이었으나, 이후 BM-0014(10초 안내·20초 재시도)로 대체되었습니다.",
+      left: { role: "개발", av: "av-dev", ch: "개", claim: "30초 고정 대기", reason: "DB 연결 풀 고갈 방지" },
+      right: { role: "기획", av: "av-pm", ch: "기", claim: "중간 이탈 우려", reason: "추후 알림 연동 후 재검토 조건부 합의" },
+      tasks: []
+    }
+  ];
+
+  let cbStatusFilter = "active";
+  let cbRoleFilter = "all";
+
+  function renderCasebook() {
+    const q = (document.getElementById("cb-search-input")?.value || "").trim().toLowerCase();
+    const list = document.getElementById("cb-list");
+    const items = PRECEDENTS.filter((p) => {
+      if (cbStatusFilter !== "all" && p.status !== cbStatusFilter) return false;
+      if (cbRoleFilter !== "all" && !p.roles.includes(cbRoleFilter)) return false;
+      if (q && !(p.statement + p.why + p.roles.join(" ") + p.code).toLowerCase().includes(q)) return false;
+      return true;
+    });
+    document.getElementById("cb-total-pill").textContent =
+      `유효 기준 ${PRECEDENTS.filter((p) => p.status === "active").length}건`;
+
+    list.innerHTML = items.map((p) => `
+      <article class="cb-item" onclick="openPrecedentSheet('${p.code}')">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="pill-tag ${p.status === 'active' ? 'pill-emerald' : 'pill-neutral'}">
+              ${p.status === 'active' ? '확정됨' : `${p.replacedBy}로 대체됨`}
+            </span>
+            <span style="font-size:13px;color:var(--ink-3);" class="num">${p.date} · ${p.owner}</span>
+          </div>
+          <span style="font-size:13px;font-weight:600;color:var(--ink-3);" class="num">${p.code} ›</span>
+        </div>
+        <h2 style="font-size:20px;font-weight:700;line-height:1.4;letter-spacing:-0.018em;">${p.statement}</h2>
+        <p style="margin-top:8px;font-size:14.5px;color:var(--ink-2);">${p.why}</p>
+        <div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--ink-3);">
+          <div style="display:flex;gap:6px;">${p.roles.map((r) => `<span class="pill-tag pill-neutral">${r}</span>`).join("")}</div>
+          <span>상세 근거와 할 일 보기 ›</span>
+        </div>
+      </article>
+    `).join("");
+  }
+
+  function setCbStatus(st, idx) {
+    cbStatusFilter = st;
+    document.getElementById("cb-seg-thumb").style.transform = `translateX(${idx * 100}%)`;
+    document.querySelectorAll("#surface-3 .sub-seg-btn").forEach((b, i) => b.classList.toggle("is-active", i === idx));
+    renderCasebook();
+  }
+  function setCbRole(role, btn) {
+    cbRoleFilter = role;
+    document.querySelectorAll(".role-filter-chip").forEach((c) => c.classList.remove("is-active"));
+    btn.classList.add("is-active");
+    renderCasebook();
+  }
+  function applyCasebookFilter() { renderCasebook(); }
+
+  function openPrecedentSheet(code) {
+    const p = PRECEDENTS.find((x) => x.code === code);
+    if (!p) return;
+    document.getElementById("pm-code").textContent = p.code;
+    const st = document.getElementById("pm-status");
+    st.className = `pill-tag ${p.status === "active" ? "pill-emerald" : "pill-neutral"}`;
+    st.textContent = p.status === "active" ? "유효한 판례" : "대체된 이전 판례";
+
+    const lin = document.getElementById("pm-lineage");
+    if (p.supersedes) {
+      lin.hidden = false;
+      lin.textContent = `이전 판례 ${p.supersedes}에서 이어짐 ›`;
+      lin.onclick = () => openPrecedentSheet(p.supersedes);
+    } else if (p.replacedBy) {
+      lin.hidden = false;
+      lin.textContent = `현행 판례 ${p.replacedBy}로 대체됨 ›`;
+      lin.onclick = () => openPrecedentSheet(p.replacedBy);
+    } else {
+      lin.hidden = true;
+    }
+
+    document.getElementById("pm-meta").textContent = `${p.date} 확정 · 정한 사람: ${p.owner}`;
+    document.getElementById("pm-statement").textContent = p.statement;
+    document.getElementById("pm-why").textContent = `결정한 이유: ${p.why}`;
+    document.getElementById("pm-sides").innerHTML = `
+      <div class="stance-tile">
+        <div class="stance-who"><span class="avatar-badge ${p.left.av}">${p.left.ch}</span><strong>${p.left.role}</strong></div>
+        <strong class="stance-claim" style="font-size:18px;">${p.left.claim}</strong>
+        <p class="stance-why">${p.left.reason}</p>
+      </div>
+      <div class="axis-bridge"><span class="axis-knob">⇄</span></div>
+      <div class="stance-tile">
+        <div class="stance-who"><span class="avatar-badge ${p.right.av}">${p.right.ch}</span><strong>${p.right.role}</strong></div>
+        <strong class="stance-claim" style="font-size:18px;">${p.right.claim}</strong>
+        <p class="stance-why">${p.right.reason}</p>
+      </div>
+    `;
+    const tw = document.getElementById("pm-tasks-wrap");
+    if (p.tasks.length === 0) {
+      tw.hidden = true;
+    } else {
+      tw.hidden = false;
+      document.getElementById("pm-tasks").innerHTML = p.tasks.map((t) => `
+        <div class="things-row" data-done="${t.done}" onclick="this.dataset.done = this.dataset.done === 'true' ? 'false' : 'true'">
+          <span style="display:inline-flex;align-items:center;gap:10px;"><span class="things-circle">✓</span><span class="things-txt">${t.txt}</span></span>
+          <span class="pill-tag pill-neutral">${t.who}</span>
+        </div>
+      `).join("");
+    }
+    document.getElementById("precedent-modal").hidden = false;
+  }
+
+  function closePrecedentSheet() {
+    document.getElementById("precedent-modal").hidden = true;
+  }
+
+  function approveAndCreatePrecedent(btn) {
+    const text = document.getElementById("final-dec-input").value.trim();
+    if (!text) return;
+    if (!PRECEDENTS.some((p) => p.code === "BM-0015")) {
+      PRECEDENTS.unshift({
+        code: "BM-0015",
+        status: "active",
+        date: "2026. 12. 10 (방금 확정)",
+        owner: "기획 지민",
+        roles: ["기획", "개발", "디자인", "고객지원"],
+        supersedes: null,
+        statement: text,
+        why: "만료 보안 규격(1.1%)의 사고 위험을 즉시 제거하면서 일반 구버전 고객의 결제 이탈과 문의를 14일 유예·모바일 웹 우회로 방어합니다.",
+        left: { role: "개발 서진", av: "av-dev", ch: "개", claim: "즉시 차단", reason: "만료 암호화 규격 사고 추적 불가" },
+        right: { role: "기획 · 고객지원", av: "av-pm", ch: "기", claim: "14일 유예 + 웹 결제", reason: "구버전 매출 4.2% 및 업데이트 불가 기기 보호" },
+        tasks: [
+          { txt: "만료 인증 버전(v2.1 이하) 분기 차단 로직 적용", who: "개발 서진", done: true },
+          { txt: "모바일 웹 우회 결제 시트 및 15초 대기 안내 문구 배포", who: "디자인 하람", done: false }
+        ]
+      });
+      renderCasebook();
+    }
+    const pill = document.getElementById("final-dec-pill");
+    pill.className = "pill-tag pill-emerald";
+    pill.textContent = "✓ 판례 BM-0015 확정됨";
+    btn.textContent = "판례집에서 BM-0015 확인하기 ›";
+    btn.style.background = "#1E6B45";
+    btn.onclick = () => { switchSurface(3); openPrecedentSheet("BM-0015"); };
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closePrecedentSheet();
+      const frame = document.getElementById("ws-app-frame");
+      if (frame && isSlideOverViewport() && frame.dataset.slideInspector === "open") {
+        toggleInspectorDrawer(false);
+      }
+    }
+  });
+  window.addEventListener("resize", syncInspectorToggleUi);
+
+  renderCasebook();
+  syncInspectorToggleUi();
+  initTriageScrollSpy();
+</script>
+</body>
+</html>
