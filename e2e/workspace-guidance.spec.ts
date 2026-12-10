@@ -499,7 +499,7 @@ test.describe("읽기 검사(씨앗 회의 하나)", () => {
     await expect(card.getByText("AI 초안 · 아직 확정 아님", { exact: true })).toBeVisible();
     await expect(next).toBeHidden();
     await expect(approve).toBeInViewport();
-    await expect(card.getByText(/^승인하면 판례가 되어/)).toBeHidden();
+    await expect(card.getByText(/^승인하면 결정 노트로/)).toBeHidden();
     await expectNoHorizontalOverflow(page, "390px 결정 초안");
   });
 
