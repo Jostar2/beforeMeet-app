@@ -171,16 +171,16 @@ function Quote({ view, q, detail, className, showToken = false }: { view: Meetin
   const who = rolePerson(view, rv.authorId);
   const origin = detail ? quoteOrigin(view, q) : null;
   const flags = [rv.kind === "paraphrase" ? quoteSource(rv.kind) : null, rv.stale ? "내용 바뀜" : null].filter(Boolean).join(" · ");
-  const extra = origin || flags || showToken ? (
+  const extra = origin || flags ? (
     <>
       {origin ? <span className={styles.confirmed}>{origin}</span> : null}
       {flags ? <span className={styles.flag}>{origin ? " · " : ""}{flags}</span> : null}
-      {showToken ? <RoleToken size="sm" tone={who.tone} initial={who.initial} /> : null}
     </>
   ) : undefined;
   return (
-    <QuoteCard as="li" tone={who.tone} roleLabel={rv.roleLabel} name={rv.authorName} synthetic={who.synthetic}
-      source={rv.kind === "answer" ? "answer" : "card"} extra={extra} className={className}>
+    <QuoteCard as="li" tone={who.tone} roleLabel={rv.roleLabel} name={rv.authorName}
+      leading={showToken ? <RoleToken size="sm" tone={who.tone} initial={who.initial} /> : undefined}
+      synthetic={who.synthetic} source={rv.kind === "answer" ? "answer" : "card"} extra={extra} className={className}>
       {rv.text}
     </QuoteCard>
   );

@@ -9,21 +9,21 @@
 .link { color: var(--ink); overflow-wrap: anywhere; text-underline-offset: 3px; }
 .textLink { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
-/* 안건 = 결정 한 장: 순백(#FFFFFF) 부상 시트(반경 24, --shadow-card) */
+/* 안건 = 결정 한 장: 순백(#FFFFFF) 부상 시트(동심원 24px -> 내부 14px) */
 .agenda {
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; padding: var(--card-pad, 24px);
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-group, 16px); min-width: 0; padding: var(--card-pad, 24px);
   background: #ffffff; border: 0; --nested-bg: var(--band); --field-bg: var(--band);
-  border-radius: 24px; box-shadow: var(--shadow-card);
+  border-radius: var(--r-card, 24px); box-shadow: var(--shadow-card);
 }
 .agenda:focus-visible { outline: var(--focus); outline-offset: 2px; }
-.agendaHead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-3); margin-bottom: -4px; }
+.agendaHead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--gap-tight, 8px) var(--gap-item, 12px); margin-bottom: -4px; }
 /* 안건(맥락): 한 줄 "결정 · 안건 n · 결정권자 · 되돌림" 12 + 질문 h3 16/600. 이 아래 결정 문장이 가장 큰 글자다. */
-.agendaTitles { display: grid; gap: 2px; flex: 1 1 260px; min-width: 0; }
+.agendaTitles { display: grid; gap: var(--gap-micro, 4px); flex: 1 1 260px; min-width: 0; }
 .agendaTitle { min-width: 0; font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 
 /* 한 안건의 결정 여러 건: 건 사이는 가는 구분선, 건 제목은 14/600 */
-.block { display: grid; gap: var(--space-3); min-width: 0; }
-.newBlock { display: grid; gap: var(--space-3); min-width: 0; padding-top: var(--space-4); border-top: 1px solid var(--line-subtle); }
+.block { display: grid; gap: var(--gap-item, 12px); min-width: 0; }
+.newBlock { display: grid; gap: var(--gap-item, 12px); min-width: 0; padding-top: var(--gap-group, 16px); border-top: 1px solid var(--line-subtle); }
 .blockHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
 .blockTitle { flex: 1 1 220px; min-width: 0; margin: 0; font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 
@@ -38,10 +38,10 @@
 
 /* 결정 읽기: 세 덩어리 ① 승인 표시·Label + 결정 문장(DecisionStatement: 승인 28 또는 20/700, 승인 전 20/600, 8줄에서 접음)
    ② 이유 16/24(승인 뒤 두 줄에서 접음, 승인 전 펼침) ③ 결정자·근거 한 줄. 탭 머리 문장은 16. */
-.read { display: grid; gap: var(--space-4); min-width: 0; }
-.statementBlock { display: grid; gap: var(--space-2); min-width: 0; }
+.read { display: grid; gap: var(--gap-group, 16px); min-width: 0; }
+.statementBlock { display: grid; gap: var(--gap-tight, 8px); min-width: 0; }
 .kicker { min-width: 0; }
-.rationaleBlock { display: grid; justify-items: start; gap: var(--space-1); min-width: 0; }
+.rationaleBlock { display: grid; justify-items: start; gap: var(--gap-micro, 4px); min-width: 0; }
 .rationale { max-width: 68ch; color: var(--ink); font-size: var(--text-md); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rationaleClamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .rationaleKey { margin-right: var(--space-2); color: var(--muted); font-weight: var(--weight-strong); }
@@ -71,8 +71,8 @@
 .readList { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; font-size: var(--text-sub); line-height: var(--lh-sub); }
 @media (min-width: 640px) { .readList { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .readList > div {
-  display: grid; gap: 4px; align-content: start;
-  padding: 12px 14px; border-radius: 14px; background: var(--band);
+  display: grid; gap: var(--gap-micro, 4px); align-content: start;
+  padding: 12px 14px; border-radius: var(--r-inner, 14px); background: var(--band);
 }
 .readList dt { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
 .readList dd { margin: 0; color: var(--ink); font-size: var(--text-sub); line-height: var(--lh-sub); white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -91,9 +91,9 @@
 .count { color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-regular); }
 
 /* 다른 모양 상세(바꿔 말하기 거절 신호, 직접 추가): 순백 부상 카드 */
-.plain { display: grid; gap: var(--space-4); min-width: 0; padding: 18px 22px; border: 0; --nested-bg: var(--band); --field-bg: var(--band); border-radius: var(--r-card, 26px); background: #ffffff; box-shadow: var(--shadow-card); }
+.plain { display: grid; gap: var(--gap-group, 16px); min-width: 0; padding: 18px 22px; border: 0; --nested-bg: var(--band); --field-bg: var(--band); border-radius: var(--r-card, 24px); background: #ffffff; box-shadow: var(--shadow-card); }
 @container (max-width: 480px) {
-  .plain { padding: var(--space-4); border-radius: var(--r-panel, 22px); }
+  .plain { padding: var(--space-4); border-radius: var(--r-panel, 18px); }
 }
 
 /* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 수락 양식의 수락 줄(수락·기각·⋯)이 갈린 지점 카드 안에서 화면 아래에 붙는다.
