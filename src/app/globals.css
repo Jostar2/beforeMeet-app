@@ -159,12 +159,12 @@
   --control-h: 44px;
   --control-h-sm: 36px;
   --control-h-sticky: 50px;
-  /* 맨 위 반투명 캡슐 네비게이션 바 높이 52(540px 이하 48). 쇼케이스 폭 1040, 벤토 1120, 작업공간 프레임 1160 */
+  /* 맨 위 반투명 캡슐 네비게이션 바 높이 52(540px 이하 48). 쇼케이스 폭 1040, 벤토 1120, 작업공간 프레임 1380 */
   --topbar-h: 52px;
   --page-w: 1040px;
   --showcase-w: 1040px;
   --bento-w: 1120px;
-  --ws-frame-w: 1260px;
+  --ws-frame-w: 1380px;
   --read-w: 692px;
   --sidebar-w: 0px;
   --aside-w: 320px;

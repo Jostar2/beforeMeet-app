@@ -27,6 +27,7 @@ import { AlignTab } from "./AlignTab";
 import { StanceTab } from "./StanceTab";
 import { TriageTab } from "./TriageTab";
 import { WorkspaceHeader } from "./WorkspaceHeader";
+import { WorkspaceInspector } from "./WorkspaceInspector";
 import { useAiEstimateGate } from "./AiEstimateGate";
 import { resolveFocusId } from "./lock";
 import { searchWithTab, shouldFollowUrlTab, tabOfSearch, targetScroll, useFallbackFocus } from "./navFocus";
@@ -89,6 +90,7 @@ export function Workspace({ token, frame }: { token: string; frame?: FrameHint }
             <div className={styles.wsMain}>
               <Skeleton shape="workspace" guide={!!demo} label={FRAME_TEXT.loadingMeeting} className={styles.loading} />
             </div>
+            <div className={styles.wsInspectorStub} aria-hidden="true" />
           </div>
         </div>
       </AppShell>
@@ -175,6 +177,8 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
 
   // 좁은 화면에서 탭 줄이 넘칠 때만(글자 확대 등) 가려진 쪽 끝을 흐린다: 오른쪽에 더 있으면 data-more, 왼쪽에 더 있으면 data-before. 숫자가 바뀌어도 다시 잰다.
   const tabsRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const countsKey = items.map((x) => x.count).join(",");
   useEffect(() => {
     const list = tabsRef.current?.querySelector<HTMLElement>('[role="tablist"]');
@@ -197,9 +201,9 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
 
   return (
     <div className={styles.workspaceBand}>
-      <div className={styles.appFrame}>
-        <WorkspaceSidebar view={view} />
-        <div className={styles.wsMain}>
+      <div className={styles.appFrame} data-inspector={inspectorCollapsed ? "collapsed" : "open"}>
+        <WorkspaceSidebar view={view} tab={tab} />
+        <div ref={mainRef} className={styles.wsMain}>
           <WorkspaceHeader view={view} token={token} send={send} navigate={navigate} loadedAt={loadedAt} onReload={() => void reload()} />
           <OwnLinkRotated view={view} token={token} />
           {error ? (
@@ -222,6 +226,13 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
             </Tabs>
           </div>
         </div>
+        <WorkspaceInspector
+          view={view}
+          tab={tab}
+          mainRef={mainRef}
+          collapsed={inspectorCollapsed}
+          onToggleCollapsed={() => setInspectorCollapsed((v) => !v)}
+        />
       </div>
       {estimateDialog}
     </div>
@@ -246,8 +257,8 @@ function stageArtFor(tab: WorkspaceTab, view: MeetingView): StageArtSpec {
   }
 }
 
-/** 1100px 이상 와이드 데스크톱 전용 좌측 요약·참석자 레일. 버튼·상태 칩(Label) 없이 정적 지표와 제출 점만 그린다. */
-function WorkspaceSidebar({ view }: { view: MeetingView }) {
+/** 1100px 이상 와이드 데스크톱 전용 좌측 요약·참석자 스티키 도크. 버튼·상태 칩(Label) 없이 정적 지표와 제출 점만 그린다. */
+function WorkspaceSidebar({ view, tab }: { view: MeetingView; tab: WorkspaceTab }) {
   const preResolved =
     view.divergences.filter((d) => d.status === "accepted" && d.route !== "decide").length
     + view.alignments.filter((a) => a.status === "accepted" && a.bucket === "agreed").length;
@@ -259,39 +270,45 @@ function WorkspaceSidebar({ view }: { view: MeetingView }) {
 
   return (
     <aside className={styles.wsSidebar} aria-label="회의 요약 현황">
-      <div className={styles.dietBox}>
-        <p className={styles.sidebarHeading}>회의 요약</p>
-        <div className={styles.dietRows}>
-          <div className={styles.dietRow}>
-            <p className={styles.dietKey}>사전 정리</p>
-            <strong className={styles.dietVal}>{preResolved}건</strong>
+      <div className={styles.railDock}>
+        <div className={styles.dietBox}>
+          <p className={styles.sidebarHeading}>회의 요약</p>
+          <div className={styles.dietRows}>
+            <div className={styles.dietRow}>
+              <p className={styles.dietKey}>현재 단계</p>
+              <strong className={styles.dietVal}>{TAB_LABEL[tab]}</strong>
+            </div>
+            <div className={styles.dietRow}>
+              <p className={styles.dietKey}>사전 정리</p>
+              <strong className={styles.dietVal}>{preResolved}건</strong>
+            </div>
+            <div className={styles.dietRow}>
+              <p className={styles.dietKey}>회의 집중</p>
+              <strong className={styles.dietVal}>{decideCount > 0 ? `${decideCount}건` : `안건 ${agendaCount}개`}</strong>
+            </div>
           </div>
-          <div className={styles.dietRow}>
-            <p className={styles.dietKey}>회의 집중</p>
-            <strong className={styles.dietVal}>{decideCount > 0 ? `${decideCount}건` : `안건 ${agendaCount}개`}</strong>
+          <div className={styles.dietProgress}>
+            <p className={styles.dietMeta}>{submitted}/{total}명 제출</p>
+            <div className={styles.progressTrack} aria-hidden="true">
+              <div className={styles.progressFill} style={{ width: `${submitPct}%` }} />
+            </div>
           </div>
         </div>
-        <div className={styles.dietProgress}>
-          <p className={styles.dietMeta}>{submitted}/{total}명 제출</p>
-          <div className={styles.progressTrack} aria-hidden="true">
-            <div className={styles.progressFill} style={{ width: `${submitPct}%` }} />
-          </div>
-        </div>
-      </div>
 
-      <div className={styles.rosterBox}>
-        <p className={styles.sidebarHeading}>참석자 ({view.participants.length})</p>
-        <div className={styles.rosterList}>
-          {view.participants.map((p) => {
-            const who = rolePerson(view, p.id);
-            return (
-              <div key={p.id} className={styles.rosterRow}>
-                <RoleToken tone={who.tone} initial={who.initial} size="sm" hollow={!p.submittedAt} />
-                <p className={styles.rosterPerson}>{p.name}{p.roleLabel ? ` · ${p.roleLabel}` : ""}</p>
-                <i aria-hidden="true" className={p.submittedAt ? styles.dotDone : styles.dotWait} />
-              </div>
-            );
-          })}
+        <div className={styles.rosterBox}>
+          <p className={styles.sidebarHeading}>참석자 ({view.participants.length})</p>
+          <div className={styles.rosterList}>
+            {view.participants.map((p) => {
+              const who = rolePerson(view, p.id);
+              return (
+                <div key={p.id} className={styles.rosterRow}>
+                  <RoleToken tone={who.tone} initial={who.initial} size="sm" hollow={!p.submittedAt} />
+                  <p className={styles.rosterPerson}>{p.name}{p.roleLabel ? ` · ${p.roleLabel}` : ""}</p>
+                  <i aria-hidden="true" className={p.submittedAt ? styles.dotDone : styles.dotWait} />
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </aside>
