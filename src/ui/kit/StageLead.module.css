@@ -1,7 +1,7 @@
 /* 탭 머리(Consumer Apple Craft v4.2): 좌측 52×52 스튜디오 3D 오브제 배지(데스크톱) + 화면 제목(32/38·700, 390 28/34) + 받침 한 줄 + 우측 광학 수직 중앙 정렬 주 행동 */
 .lead { display: grid; gap: var(--space-3); min-width: 0; }
-.main { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; min-width: 0; }
-.identity { display: flex; align-items: center; gap: 14px; flex: 1 1 420px; min-width: 0; }
+.main { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; min-width: 0; }
+.identity { display: flex; align-items: center; gap: 12px; flex: 1 1 420px; min-width: 0; }
 .artBadge {
   width: 52px;
   height: 52px;

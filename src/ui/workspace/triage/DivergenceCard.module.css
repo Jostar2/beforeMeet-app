@@ -1,7 +1,7 @@
 /* 갈린 지점 카드: 동심원 24px(.card.lg) → 16px(.splitTray) → 12px(.splitLeft/.splitRight/.splitRest), 상자 중첩 깊이 2 유지 */
-.card { display: grid; gap: var(--gap-item, 12px); min-width: 0; }
+.card { display: grid; gap: 10px; min-width: 0; }
 .lg {
-  padding: 18px 22px; border: 0; --nested-bg: #ffffff; --field-bg: var(--band);
+  padding: 16px 20px; border: 0; --nested-bg: #ffffff; --field-bg: var(--band);
   border-radius: var(--r-card, 24px); background: #ffffff; box-shadow: var(--shadow-card); container-type: inline-size;
 }
 .md { gap: var(--space-2); }
@@ -34,8 +34,8 @@
   isolation: isolate;
   grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr);
   column-gap: 6px;
-  row-gap: 10px;
-  padding: 12px;
+  row-gap: 8px;
+  padding: 10px;
   border: 0;
   border-radius: var(--r-stage, 16px);
   background: transparent;
@@ -52,7 +52,7 @@
 }
 .splitTray > .splitLeft,
 .splitTray > .splitRight {
-  padding: 14px 16px;
+  padding: 12px 14px;
   border: 0;
   border-radius: 12px;
   background: #ffffff;
@@ -152,8 +152,8 @@
 .underSide .moreToggle { margin: calc((var(--lh-meta) - var(--toggle-h)) / 2) 0 0; }
 
 /* 바닥: 근거/영향 구역과 행동 바 사이 1px 헤어라인 분리 */
-.footer { display: grid; gap: 10px; min-width: 0; }
-.lg .footer { padding-top: 12px; border-top: 1px solid var(--hairline, var(--line-subtle)); }
+.footer { display: grid; gap: 8px; min-width: 0; }
+.lg .footer { padding-top: 10px; border-top: 1px solid var(--hairline, var(--line-subtle)); }
 
 /* 좁은 화면(390): 카드 안쪽 여백을 줄여 문장과 인용 폭을 지킨다 */
 @media (max-width: 520px) {

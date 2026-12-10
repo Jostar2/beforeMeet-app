@@ -1,6 +1,6 @@
 /* 근거 인용: 순백(#FFFFFF) 대칭 입장 타일 + 옅은 디퓨즈 그림자(동심원 12px). 앞쪽 RoleToken + 28px+ 파스텔 배지로 역할을 구분한다. */
 .quote {
-  display: grid; gap: var(--gap-tight, 8px); min-width: 0; margin: 0; padding: 14px 16px;
+  display: grid; gap: 6px; min-width: 0; margin: 0; padding: 12px 14px;
   border: 0; border-radius: 12px; background: var(--nested-bg, #ffffff); box-shadow: var(--shadow-tile);
 }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
