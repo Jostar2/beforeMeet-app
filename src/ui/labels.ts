@@ -160,10 +160,10 @@ export const DEMO_TEXT = {
    *  띠가 한 줄 ↔ 두 줄로 바뀌는 폭을 좁힌다(전에는 20px 차이로 617~636px에서 18px 튐). */
   bannerDetailPending: "다른 참석자 모두와 AI 결과는 미리 준비한 예시입니다.",
   keepUntil: (date: string) => `${date}까지 다시 열 수 있습니다.`,
-  precedentBannerTitle: "체험 모드 · 합성 예시 판례입니다.",
-  precedentBannerDetail: "혼자 체험에서 만든 판례입니다. 다른 참석자의 답과 AI 결과는 미리 준비한 예시입니다.",
-  casebookBannerTitle: "체험 모드 · 합성 예시 판례만 보입니다.",
-  casebookBannerDetail: "혼자 체험에서 만든 판례입니다. 체험 회의의 판례만 보입니다.",
+  precedentBannerTitle: "체험 모드 · 합성 예시 결정 노트입니다.",
+  precedentBannerDetail: "혼자 체험에서 만든 결정 노트입니다. 다른 참석자의 답과 AI 결과는 미리 준비한 예시입니다.",
+  casebookBannerTitle: "체험 모드 · 합성 예시 결정 노트만 보입니다.",
+  casebookBannerDetail: "혼자 체험에서 만든 결정 노트입니다. 체험 회의의 결정 노트만 보입니다.",
   /** 보관이 끝났거나 정리된 체험 링크를 직접 열었을 때 */
   fatalTitle: "체험 보관이 끝났습니다",
   fatalBody: "체험 회의는 보관 기한이 지나면 정리됩니다. 홈에서 새로 체험을 시작하세요.",
@@ -188,7 +188,7 @@ export const DEMO_TEXT = {
     "사례 열고 답을 비공개로 내기",
     "한꺼번에 공개 확인과 갈린 지점 찾기",
     "갈린 지점 분류와 브리프 게시",
-    "결정 승인과 판례",
+    "결정 승인과 결정 노트",
   ] as const,
   detail: {
     submit: (cards: number) => `내 입장 카드 ${cards}장을 읽고 고친 뒤 '제출'을 누르세요.`,
@@ -211,18 +211,18 @@ export const DEMO_TEXT = {
     write: "미리 준비한 AI 결정 초안을 받을 수 없으니 아래에 결정과 이유를 직접 써서 저장하세요.",
     resave: "근거나 내용이 바뀐 결정을 확인해 다시 저장한 뒤 승인하세요.",
     concern: "열린 이의를 '해결'로 닫거나 사유를 남겨 기각한 뒤 승인하세요.",
-    approve: "결정 초안을 확인하고 승인하면 판례로 남습니다.",
+    approve: "결정 초안을 확인하고 승인하면 결정 노트로 남습니다.",
   },
   goTab: (tab: string) => `${tab} 탭으로 가기`,
   jump: "바로 가기",
   /** 마친 뒤: 주 행동 "판례 보기", 보조 "처음부터 다시 체험". 새 회의 안내는 관리자 여부에 맞춘다(문장과 행동이 어긋나지 않게). */
   doneTitle: "체험을 마쳤습니다",
-  doneDetail: "입장 제출 → 답을 비공개로 내기 → 한꺼번에 공개 → 갈린 지점 → 브리프 → 결정 → 판례까지 모두 거쳤습니다.",
+  doneDetail: "입장 제출 → 답을 비공개로 내기 → 한꺼번에 공개 → 갈린 지점 → 브리프 → 결정 → 결정 노트까지 모두 거쳤습니다.",
   /** 띠 안 접힌 줄 이름(펼치면 doneDetail). 실제 회의 안내(doneNewMeeting·doneNeedsAdmin)는 접지 않는다. */
   doneStepsToggle: "지나온 단계",
   /** 주 행동. 판례 코드는 승인 표시 한 곳에서만 보인다(같은 코드를 세 번 쓰지 않는다). 판례가 둘 이상이면(한 안건에 결정 여러 건) 모든 버튼을 코드로 구분. */
-  donePrecedent: "판례 보기",
-  donePrecedentCode: (code: string) => `판례 ${code} 보기`,
+  donePrecedent: "결정 노트 보기",
+  donePrecedentCode: (code: string) => `결정 노트 ${code} 보기`,
   /** 관리자: 실제 회의 안내 한 줄. 가운데에 "새 회의 만들기"(newMeeting) 링크가 들어간다(따로 버튼을 두지 않는다). */
   doneNewMeeting: { before: "실제 회의는 ", after: "에서 자료와 참석자를 넣어 시작합니다." },
   doneNeedsAdmin: "실제 회의는 관리자가 만들어 참석자에게 링크를 보냅니다.",
@@ -322,7 +322,7 @@ export const BRIEF_SECTION_LABEL: Record<BriefSection, string> = {
   inform: "정보 공유로 풀리는 것",
   decide: "회의에서 정할 것",
   pending: "아직 안 된 것",
-  precedents: "관련 판례",
+  precedents: "관련 결정 노트",
 };
 
 export const PHASE_LABEL: Record<Phase, string> = {
@@ -356,7 +356,7 @@ export const ROLE_SUGGESTIONS: readonly string[] = DEFAULT_ROLE_SUGGESTIONS;
 /** 백업·판례 파일 이름(E4 4차): 파일 형식(JSON) 대신 무엇을 받고 가져오는지로 부른다. */
 /** 판례집·판례 상세(E4 6차: 읽는 문서. 받침 문장 한 줄) */
 export const CASEBOOK_TEXT = {
-  lead: "무엇을, 왜 결정했는지 찾아봅니다.",
+  lead: "회의에서 사람이 확정한 결정과 그 이유를 기록해 둡니다. 비슷한 안건을 다시 논의하기 전에 지난 기준을 먼저 찾아보세요.",
 } as const;
 
 export const BACKUP_TEXT = {
@@ -371,11 +371,11 @@ export const BACKUP_TEXT = {
   meetingPick: "회의 백업 파일 선택",
   meetingBadFile: "올바른 회의 백업 파일이 아닙니다.",
   /** 판례 상세 "내보내기": 다른 판례집에서 "판례 가져오기"로 넣는 파일 */
-  precedentExport: "판례 파일 받기",
-  /** 판례집 머리 */
-  precedentImport: "판례 가져오기",
-  precedentPick: "판례 파일 선택",
-  precedentBadFile: "올바른 판례 파일이 아닙니다.",
+  precedentExport: "결정 노트 파일 받기",
+  /** 결정 노트 머리 */
+  precedentImport: "결정 노트 가져오기",
+  precedentPick: "결정 노트 파일 선택",
+  precedentBadFile: "올바른 결정 노트 파일이 아닙니다.",
 } as const;
 
 /** 작업공간 틀(E4 2차): 머리 안내와 상태 4종(빈·불러오는 중·실패·완료)의 공통 문구. ui-rules 11절. */
@@ -561,7 +561,7 @@ export const DECISION_TEXT = {
   editingStatus: (revision: number) => `판 ${revision} 초안 · 고치는 중`,
   edit: "고쳐 쓰기",
   cancelEdit: "고치기 취소",
-  approveHint: "승인하면 판례가 되어 판례집에 쌓입니다. 승인 뒤에는 고칠 수 없습니다.",
+  approveHint: "승인하면 결정 노트로 보관됩니다. 승인 뒤에는 고칠 수 없습니다.",
   /** 결정권자가 아닌 사람이 결정 없는 안건을 볼 때(이름 뒤에 조사를 붙이지 않는다) */
   waitingOwner: (owner: string) => `결정권자가 쓰고 승인하면 여기에 결정문이 나옵니다. 결정권자: ${owner}`,
   emptyStatement: "결정문이 비어 있습니다.",
@@ -585,7 +585,7 @@ export const DECISION_TEXT = {
   /** 승인 주 버튼: 버튼은 "이 결정", 어느 판인지는 확인 창 설명과 결정 경로("확정 … 승인 · 시각 · 판 n")에 남는다 */
   approve: "이 결정 승인",
   approveConfirmTitle: "이 결정을 승인할까요?",
-  approveConfirmBody: (revision: number) => `저장된 판 ${revision}의 내용으로 판례가 만들어집니다. 판례는 고칠 수 없고, 바꾸려면 새 결정으로 대체해야 합니다.`,
+  approveConfirmBody: (revision: number) => `저장된 판 ${revision}의 내용으로 결정 노트가 만들어집니다. 결정 노트는 고칠 수 없고, 바꾸려면 새 결정으로 대체해야 합니다.`,
   /** 결정 상태를 바꾼 뒤 성공 한 줄(조사는 낱말마다: "반려로", "미룸으로") */
   statusDone: { draft: "초안으로 되돌렸습니다.", rejected: "반려로 바꿨습니다.", postponed: "미룸으로 바꿨습니다." } as const,
   /** 결정 탭 머리의 다음 행동(좁은 화면에서도 첫 화면에): 내가 결정권자인 안건으로 */

@@ -429,14 +429,14 @@ export function DecisionEditor({ agenda, decision, divergences, defaultIds, draf
             onValueChange={(nextValue) => { set("reviewAt", nextValue); setReviewDateError(null); }} />
           <TextArea label="적용 조건" optional hint="이 결정이 적용되는 상황" rows={2} maxLength={2000} value={form.appliesWhen} onChange={(e) => set("appliesWhen", e.target.value)} />
           <Select
-            label="대체할 판례"
+            label="대체할 결정 노트"
             optional
             value={form.supersedes}
             placeholder="대체하지 않음"
-            hint={precedentsError ? `판례 목록을 불러오지 못했습니다: ${precedentsError}` : precedents === null ? "판례 목록을 불러오는 중입니다." : "승인하면 고른 판례가 대체됨이 됩니다."}
+            hint={precedentsError ? `결정 노트 목록을 불러오지 못했습니다: ${precedentsError}` : precedents === null ? "결정 노트 목록을 불러오는 중입니다." : "승인하면 고른 결정 노트가 대체됨이 됩니다."}
             options={[
               ...superOptions.map((p) => ({ value: p.id, label: `${p.code} · ${p.statement.slice(0, 50)}${p.statement.length > 50 ? "…" : ""}` })),
-              ...(pickedSuper ? [{ value: pickedSuper, label: "저장된 판례(유효하지 않음)" }] : []),
+              ...(pickedSuper ? [{ value: pickedSuper, label: "저장된 결정 노트(유효하지 않음)" }] : []),
             ]}
             onValueChange={(nextValue) => set("supersedes", nextValue)}
           />

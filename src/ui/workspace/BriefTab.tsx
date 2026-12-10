@@ -323,7 +323,7 @@ function BriefBody({ content, view, token, send, navigate, people, mineFirst, to
         <DocSection section="precedents" count={s.precedents.length}>
           {s.precedents.length > 0 ? <ul className={styles.items}>{ordered(s.precedents, meId, mineFirst).map((it) => <li key={it.key}>{item(it, 3)}</li>)}</ul> : null}
           {canLink ? (
-            <Collapsible title="판례 연결" summary={view.precedentLinks.length > 0 ? `연결 ${view.precedentLinks.length}` : "판례집에서 골라 회의 전에 함께 읽게 합니다"}>
+            <Collapsible title="결정 노트 연결" summary={view.precedentLinks.length > 0 ? `연결 ${view.precedentLinks.length}` : "결정 노트에서 골라 회의 전에 함께 읽게 합니다"}>
               <PrecedentLinker view={view} token={token} send={send} />
             </Collapsible>
           ) : null}

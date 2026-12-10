@@ -463,7 +463,7 @@ function InspectorTabCard({
           </div>
           {view.precedentLinks.length > 0 ? (
             <div className={styles.kvRow}>
-              <span className={styles.kvKey}>연결 판례</span>
+              <span className={styles.kvKey}>연결 결정 노트</span>
               <div className={styles.kvLinks}>
                 {view.precedentLinks.map((p) => (
                   <Link

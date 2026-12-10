@@ -101,7 +101,7 @@ export function AppShell({ children, aside, asideLabel = "보조 패널", testMo
             <ul className={styles.navList}>
               <NavLink href="/" active={active === "meetings"} icon={<Inbox size={18} aria-hidden="true" />} onNavigate={onNavigate}>내 회의</NavLink>
               {showNewLink ? <NavLink href="/new" active={active === "new"} icon={<Plus size={18} aria-hidden="true" />} onNavigate={onNavigate}>새 회의</NavLink> : null}
-              <NavLink href="/casebook" active={active === "casebook"} icon={<BookOpen size={18} aria-hidden="true" />} onNavigate={onNavigate}>판례집</NavLink>
+              <NavLink href="/casebook" active={active === "casebook"} icon={<BookOpen size={18} aria-hidden="true" />} onNavigate={onNavigate}>결정 노트</NavLink>
               <NavLink href="/settings" active={active === "settings"} icon={<Settings size={18} aria-hidden="true" />} onNavigate={onNavigate}>설정</NavLink>
             </ul>
           </div>
