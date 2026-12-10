@@ -245,3 +245,8 @@ apple.com과 iOS의 간결함으로 글자·면·틀을 다시 잡았다. 위 �
 - **반투명 캡슐 상단 바(`52px`)**: `rgba(255,255,255,0.84)` + `backdrop-filter: saturate(180%) blur(20px)` + `#EEEEF2` 세그먼트 캡슐 트랙(비활성 글자 `#48484C` 5.82:1 WCAG AA) + 순백 활성 알약(`--shadow-thumb`).
 - **범용 6대 직군·도메인 역할 및 직접 추가**: IT 직군 편향을 없애고 `공통·운영`, `사업·마케팅`, `재무·인사·행정`, `교육·연구·현장`, `콘텐츠·디자인`, `데이터·IT` 6개 분야 추천과 사용자 직접 역할 추가(`localStorage` `beforemeet.customRoles`)를 제공한다.
 - **높이 및 hover 기준**: 부상 `.app-frame` 여백을 반영해 `stance`·`cases`·`brief` 탭 페이지 높이 기준을 `1280: 1.65`, `390: 3.15`로 둔다. `:hover`에서 본체를 움직이는 물리 점프(`transform`·`translate`·`scale`·`rotate`)는 계속 금지하되, 부상 카드의 미세한 디퓨즈 `box-shadow` 전환은 허용한다.
+- **공간·동심원·시각 기준선 4대 CSS 공학 규격(Consumer Apple Craft v4.3)**:
+  1. **Gestalt 근접성 사다리(`inner < padding < outer < section`)**: `--gap-micro(4px)` < `--gap-tight(8px)` < `--gap-item(12px)` < `--gap-group(16px)` < `--gap-card(20px)` < `--gap-section(32px)` < `--gap-band(72px)` 순서를 엄격히 유지한다. 내부 요소 간격이 외부 컨테이너 간격 이상으로 벌어져 시각적 그룹이 깨지는 배치를 금지한다.
+  2. **동심원 반경(Concentric Border-Radius)**: 바깥 윈도우(`28px`) → 부상 카드(`24px`) → 오목 패널·트레이(`16~18px`) → 내부 타일(`12~14px`) → 입력 조작(`12px`) 순으로 안쪽 반경을 패딩만큼 줄여 곡률이 평행하게 맞물리도록 한다.
+  3. **서브픽셀 외곽 링 + 디퓨즈 그림자**: 흰 바탕 위의 순백 부상 카드도 경계가 흐려지지 않도록 `box-shadow` 첫 층에 `0 0 0 1px rgb(15 23 42 / 5.5~7%)` 균일 외곽 링을 두고, 네 변 CSS 테두리와 한쪽 색 막대는 `0px`을 유지한다.
+  4. **시각 기준선(Optical Keyline & Baseline)**: 좌측 텍스트 시작선(Keyline), 폼 라벨·입력칸(`44px`) 수평 기준선, 상단 타이틀·우측 주 행동 버튼의 시각 중심선(`align-items: center`)을 일치시킨다.
