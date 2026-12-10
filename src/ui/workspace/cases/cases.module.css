@@ -1,9 +1,11 @@
-/* 사례 탭(Consumer Apple Craft v4.2): 안건 머리 트레이(#f5f5f7, 반경 18px) + 개별 사례 행은 순백 #ffffff 부상 카드(--shadow-tile / 펼침 --shadow-card, 테두리 0).
-   목록 래퍼는 투명(상자 깊이 0)으로 두어 사례 행(깊이 1) 안의 역할 카드·잠금 상태판·인용 카드가 항상 상자 깊이 최대 2를 유지한다. */
-.tab { display: grid; gap: 28px; min-width: 0; }
+/* 사례 탭(Spatial Craft v4.3 — 동심원 반경 & 기준선 정렬):
+   - 바깥 사례 행(.row): 반경 20px, 패딩 4px 18px → 안쪽 RoleCard: 동심원 반경 14px(20px - 6px = 14px).
+   - 펼친 본문(.collapse > div:last-child): 패딩 4px 0 18px로 질문 제목의 왼쪽 기준선에 정확히 정렬한다.
+   - 역할 카드 격자 · 상태 알림 · 상황/판별 이유 메타 블록 사이는 14px 간격과 머리카락 구분선(padding-top: 12px)으로 정돈한다. */
+.tab { display: grid; gap: 24px; min-width: 0; }
 
 /* 안건 */
-.agenda { display: grid; gap: 14px; min-width: 0; scroll-margin-top: var(--space-4); }
+.agenda { display: grid; gap: 12px; min-width: 0; scroll-margin-top: var(--space-4); }
 .agenda:focus { outline: none; }
 .agenda:focus-visible { outline: var(--focus); outline-offset: 4px; border-radius: var(--radius); }
 .agendaHead { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; }
@@ -15,7 +17,7 @@
 .inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
 .inlineText { color: var(--muted); }
 
-/* 사례 목록: 바깥 List는 투명(상자 깊이 0), 머리 줄은 #f5f5f7 소프트 트레이, 각 사례 행(.row)은 순백 부상 카드 */
+/* 사례 목록: 바깥 List는 투명(상자 깊이 0), 머리 줄은 #f5f5f7 소프트 트레이(18px), 각 사례 행(.row)은 순백 부상 카드(20px) */
 .agenda > div:has(> ul[aria-label$="의 사례"]) {
   gap: 8px;
   background: transparent;
@@ -27,7 +29,7 @@
   padding: 12px 18px;
   background: var(--band);
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--r-panel, 18px);
 }
 .agenda > div:has(> ul[aria-label$="의 사례"]) > ul {
   gap: 8px;
@@ -38,7 +40,7 @@
 .count { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); }
 .row {
   min-width: 0;
-  padding: 2px 18px;
+  padding: 4px 18px;
   background: var(--surface);
   border: 0;
   border-radius: 20px;
@@ -52,9 +54,9 @@
 .row:focus { outline: none; }
 .row:focus-visible { outline: var(--focus); outline-offset: -2px; }
 .collapse.collapse { border-bottom: 0; }
-.collapse > div:last-child { padding-left: 4px; padding-bottom: 16px; }
+.collapse > div:last-child { padding: 4px 0 18px; }
 /* 펼침 화살표 옆에 제목 덩이가 줄어들며 붙게(좁은 화면에서 화살표만 한 줄을 차지하지 않게) */
-.collapse > div > h3 > button[aria-expanded] { flex-wrap: nowrap; align-items: flex-start; }
+.collapse > div > h3 > button[aria-expanded] { flex-wrap: nowrap; align-items: flex-start; padding-inline: 0; }
 .collapse > div > h3 > button[aria-expanded] > svg { margin-top: 3px; }
 .collapse > div > h3 > button[aria-expanded] > span:first-of-type { flex: 1 1 auto; min-width: 0; }
 .collapse > div > h3 > button[aria-expanded]:hover { --muted: #515154; }
@@ -62,22 +64,22 @@
 .rowQuestion { font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); }
 .rowMeta.rowMeta { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); }
 @media (max-width: 420px) {
-  .row { padding: 2px 14px; }
+  .row { padding: 4px 14px; }
   .agenda > div:has(> ul[aria-label$="의 사례"]) > div:first-child { padding: 10px 14px; }
-  .collapse > div:last-child { padding-left: 0; }
 }
 
-/* 펼친 사례(목록 안: 여백과 구분선만) */
-.body { display: grid; gap: var(--space-3); min-width: 0; padding-bottom: 2px; }
+/* 펼친 사례: 역할 카드 격자 · 상태 알림 · 상황/판별 이유 블록 사이 14px 간격(비어 있는 aria-live 슬롯은 숨겨 간격 왜곡 방지) */
+.body { display: grid; gap: 14px; min-width: 0; padding-bottom: 0; }
+.body > [aria-live]:empty { display: none; }
 .facts { display: grid; gap: var(--space-2); margin: 0; }
-/* 카드 줄 아래의 상황·판별 이유 한 덩어리(구분선 하나) */
-.factsAfter { padding-top: var(--space-3); border-top: 1px solid var(--line); }
+/* 카드 줄 아래의 상황·판별 이유 한 덩어리(머리카락 구분선 하나 + 상단 12px) */
+.factsAfter { padding-top: 12px; border-top: 1px solid var(--hairline); }
 /* 사례 행의 공개된 답(제목 줄 없이 질문 바로 아래): 갈린 지점 요지 → 카드 줄 */
-.revealed { display: grid; gap: var(--space-2); min-width: 0; }
+.revealed { display: grid; gap: 10px; min-width: 0; }
 .fact { display: grid; gap: 2px; min-width: 0; }
 .fact dt { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
 .fact dd { margin: 0; overflow-wrap: anywhere; }
-.section { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.section { display: grid; gap: var(--space-2); min-width: 0; padding-top: 12px; border-top: 1px solid var(--hairline); }
 .sectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 28px; }
 .sectionTitle { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
 .muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
@@ -115,8 +117,8 @@
 .kind { color: var(--muted); }
 .reason { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .lockNote { display: inline-flex; align-items: center; gap: 4px; }
-.editor { display: grid; gap: var(--space-3); min-width: 0; padding: 16px 18px; background: var(--band); border: 0; border-radius: 20px; --field-bg: var(--surface); }
-.row .editor { padding: 0 0 var(--space-3); background: transparent; border-radius: 0; border-bottom: 1px solid var(--line); --field-bg: var(--band); }
+.editor { display: grid; gap: var(--space-3); min-width: 0; padding: 16px 18px; background: var(--band); border: 0; border-radius: var(--r-panel, 18px); --field-bg: var(--surface); }
+.row .editor { padding: 0 0 12px; background: transparent; border-radius: 0; border-bottom: 1px solid var(--hairline); --field-bg: var(--band); }
 
 /* 역할 카드 줄(ui-rules 10절, RoleCardRow) */
 .answers { min-width: 0; }
@@ -139,7 +141,7 @@
 .row.rowSplit { background: var(--coral-wash); box-shadow: var(--shadow-tile); --muted: #595150; }
 .rowSplitLine { margin-top: 2px; color: var(--coral-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .splits { display: grid; margin: 0; padding: 0; list-style: none; }
-.split { display: grid; min-width: 0; padding: var(--space-2) 0; border-top: 1px solid var(--line); }
+.split { display: grid; min-width: 0; padding: var(--space-2) 0; border-top: 1px solid var(--hairline); }
 .split:first-child { padding-top: 0; border-top: 0; }
 .splitMark { margin-left: var(--space-2); color: var(--coral-text); font-style: normal; font-weight: var(--weight-strong); white-space: nowrap; }
 .splitAnswer { font-weight: var(--weight-strong); }

@@ -1,5 +1,5 @@
-/* 개요: 본문 한 열(최대 720) + 오른쪽 속성 열(300, ≥1024). 좁으면 위에서 아래로 쌓인다(ui-rules 8절) */
-.overview { display: grid; gap: var(--space-4); min-width: 0; }
+/* 개요: 본문 한 열(최대 800) + 오른쪽 속성 열(300, ≥1024). 좁으면 위에서 아래로 쌓인다(ui-rules 8절) */
+.overview { display: grid; gap: var(--gap-group, 16px); min-width: 0; }
 .cols { display: grid; gap: var(--space-5); min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .main, .side { display: grid; gap: var(--space-5); min-width: 0; }
 .main { max-width: var(--doc-w); }
@@ -20,28 +20,45 @@
 /* 지금 상태 + 다음 행동, 그 아래 접힌 다른 할 일 */
 .todos { display: grid; gap: var(--space-2); min-width: 0; }
 
-/* 안건 목록 카드(Consumer Apple Craft v4.2): 순백 부상 카드(#ffffff + --shadow-card, 반경 20px, 테두리 0) */
+/* 주 안건 목록 카드(Primary Agenda Hierarchy): 선명한 순백 부상 카드(#ffffff + 서브픽셀 링 --shadow-card, 동심원 반경 24px, 내부 패딩 6px 20px)로
+   아래의 보조 접힘 트레이(#f5f5f7, 반경 18px)보다 시각적 위계가 분명하게 앞선다. */
 .overview [id="overview-agenda"] > ul,
 .overview [id="overview-agenda"] > div {
-  background: var(--surface);
+  padding: 6px 20px;
+  background: #ffffff;
   border: 0;
-  border-radius: 20px;
+  border-radius: var(--r-card, 24px);
   box-shadow: var(--shadow-card);
+}
+.overview [id="overview-agenda"] > ul > li {
+  padding-inline: 4px;
+  border-radius: var(--r-inner, 14px);
+}
+.overview [id="overview-agenda"] > ul > li + li::before {
+  left: 4px;
+  right: 4px;
+  background: var(--hairline);
+}
+@media (max-width: 420px) {
+  .overview [id="overview-agenda"] > ul,
+  .overview [id="overview-agenda"] > div {
+    padding: 4px 14px;
+  }
 }
 
 /* 안건 행의 배경(있을 때만 한 줄로 자름) */
 .rowContext { min-width: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Apple Invites 1:1 초대 패스 트레이(#f5f5f7)와 2열 순백 패스 타일(#ffffff + --shadow-tile, 반경 18px, 테두리 0) */
+/* Apple Invites 1:1 초대 패스(동심원 기하학: 바깥 트레이 18px / 패딩 16px → 안쪽 패스 타일 14px / 패딩 14px 16px / 간격 10px) */
 .send.send {
   align-items: center;
-  padding: 16px 18px;
+  padding: 16px;
   background: var(--band);
   border: 0;
-  border-radius: 20px;
+  border-radius: 18px;
 }
 .peopleFold .send.send {
-  padding: 4px 0 8px;
+  padding: 8px 0;
   background: transparent;
   border-radius: 0;
 }
@@ -53,7 +70,7 @@
 .linkRows {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -70,16 +87,16 @@
   justify-content: space-between;
   gap: 10px;
   min-width: 0;
-  padding: 16px 18px;
+  padding: 14px 16px;
   background: var(--surface);
   border: 0;
-  border-radius: 18px;
+  border-radius: 14px;
   box-shadow: var(--shadow-tile);
 }
 .linkPassHead {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 .linkWho {
@@ -112,15 +129,15 @@
   margin-top: auto;
 }
 
-/* 편집 양식(목록 아래): 부드러운 트레이(테두리 0, 반경 20px) */
+/* 편집 양식(목록 아래): 부드러운 트레이(테두리 0, 동심원 반경 18px) */
 .form {
   display: grid;
   gap: var(--space-3);
   min-width: 0;
-  padding: 16px 18px;
+  padding: 16px;
   background: var(--band);
   border: 0;
-  border-radius: 20px;
+  border-radius: var(--r-panel, 18px);
   --nested-bg: var(--surface);
   --field-bg: var(--surface);
 }
@@ -128,7 +145,7 @@
   padding: var(--space-3) 0 0;
   background: transparent;
   border-radius: 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hairline);
 }
 .form2 { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 640px) { .form2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -144,35 +161,34 @@
 .repeat { color: var(--muted); font-variant-numeric: tabular-nums; }
 /* 타임라인 문장 속 판례 코드: 줄 끝에서 "BM-"와 번호로 갈리지 않게 */
 .code { white-space: nowrap; }
-/* 개요 타임라인: 시각("방금")이 다음 줄에 홀로 떨어지지 않게 구분점(" · ")의 앞뒤 빈칸에서 줄을 바꾸지 않는다.
-   줄이 넘치면 문장의 마지막 낱말이 "낱말 · 방금"으로 함께 내려간다. 부품(Timeline)은 그대로 두고 개요에서만. */
+/* 개요 타임라인: 시각("방금")이 다음 줄에 홀로 떨어지지 않게 구분점(" · ")의 앞뒤 빈칸에서 줄을 바꾸지 않는다. */
 .timeline p > span[aria-hidden="true"] { white-space: nowrap; }
 
-/* 보조 접힘 구역(Consumer Apple Craft v4.2): #f5f5f7 소프트 트레이(반경 20px, 테두리 0). 펼친 안의 목록은 순백 타일(상자 깊이 최대 2). */
+/* 보조 접힘 구역: 주 안건 카드(24px 순백 부상 카드)보다 한 단계 낮은 #f5f5f7 소프트 트레이(반경 18px) + 안쪽 순백 타일(동심원 반경 14px). */
 .peopleFold.peopleFold {
-  padding: 2px 18px;
+  padding: 0 16px;
   background: var(--band);
   border: 0;
-  border-radius: 20px;
+  border-radius: var(--r-panel, 18px);
   --nested-bg: var(--surface);
   --field-bg: var(--surface);
 }
 .peopleFold button:hover { --muted: #515154; }
 .peopleFold > div:first-child h2 { font-size: var(--text-section); line-height: var(--lh-section); }
 .peopleFold > div:first-child button > span:first-of-type { font-size: var(--text-section); line-height: var(--lh-section); }
-.peopleFold > div:last-child { padding-left: 0; }
+.peopleFold > div:last-child { padding-left: 0; padding-bottom: 16px; }
 .peopleFold > div:last-child > ul:not(.linkRows):not(.lockList) {
   background: var(--surface);
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--r-inner, 14px);
   box-shadow: var(--shadow-tile);
 }
 @media (max-width: 420px) {
-  .peopleFold.peopleFold { padding: 2px 14px; }
-  .linkRow { padding: 14px; }
+  .peopleFold.peopleFold { padding: 0 14px; }
+  .linkRow { padding: 12px 14px; }
 }
 
-/* 공개 전 현황(공개 전 상태판): 소프트 트레이 안 순백 타일 목록(반경 18px, 테두리 0, 상자 깊이 최대 2) */
+/* 공개 전 현황(공개 전 상태판): 소프트 트레이(18px) 안 순백 타일 목록(동심원 반경 14px, 상자 깊이 최대 2) */
 .lockList {
   display: grid;
   min-width: 0;
@@ -183,10 +199,10 @@
   border: 0;
   --nested-bg: var(--band);
   --field-bg: var(--band);
-  border-radius: 18px;
+  border-radius: var(--r-inner, 14px);
   box-shadow: var(--shadow-tile);
   overflow: hidden;
 }
-.lockRow { min-width: 0; padding: var(--space-3) var(--space-5); }
-.lockRow + .lockRow { border-top: 1px solid var(--line); }
-@media (max-width: 420px) { .lockRow { padding: var(--space-3) var(--space-4); } }
+.lockRow { min-width: 0; padding: var(--space-3) var(--space-4); }
+.lockRow + .lockRow { border-top: 1px solid var(--hairline); }
+@media (max-width: 420px) { .lockRow { padding: var(--space-3) 14px; } }
