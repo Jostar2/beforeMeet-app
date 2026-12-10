@@ -1,11 +1,11 @@
-/* 탭 머리(Consumer Apple Craft v4.2): 좌측 54×54 스튜디오 3D 오브제 배지(데스크톱) + 화면 제목(32/38·700, 390 28/34) + 받침 한 줄 + 우측 주 행동 */
+/* 탭 머리(Consumer Apple Craft v4.2): 좌측 52×52 스튜디오 3D 오브제 배지(데스크톱) + 화면 제목(32/38·700, 390 28/34) + 받침 한 줄 + 우측 광학 수직 중앙 정렬 주 행동 */
 .lead { display: grid; gap: var(--space-3); min-width: 0; }
-.main { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3) var(--space-4); min-width: 0; }
+.main { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; min-width: 0; }
 .identity { display: flex; align-items: center; gap: 14px; flex: 1 1 420px; min-width: 0; }
 .artBadge {
-  width: 54px;
-  height: 54px;
-  border-radius: 16px;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--r-inner, 14px);
   background: var(--light-stage);
   box-shadow: var(--shadow-tile);
   display: grid;
@@ -13,12 +13,12 @@
   flex: none;
 }
 .artImg {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   object-fit: contain;
   filter: var(--shadow-obj);
 }
-.text { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; max-width: var(--doc-w); }
+.text { display: grid; gap: var(--gap-micro, 4px); flex: 1 1 auto; min-width: 0; max-width: var(--doc-w); }
 /* 맥락: 설명 줄 맨 앞(설명과 같은 크기, 굵게) */
 .eyebrow { color: var(--ink); font-weight: var(--weight-strong); }
 .sep { color: var(--muted); }
