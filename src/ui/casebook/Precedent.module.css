@@ -21,7 +21,7 @@
 
 .muted { color: var(--muted); }
 .strong { font-weight: 600; }
-/* 판례 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
+/* 결정 노트 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
 .mono { font-variant-numeric: tabular-nums; font-size: var(--text-meta); line-height: 1.5; color: var(--ink); white-space: nowrap; }
 .back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--muted); text-decoration: none; }
 .back:hover { color: var(--ink); }
@@ -29,7 +29,7 @@
 .doc { min-width: 0; width: 100%; max-width: none; padding: 0; border: 0; background: transparent; box-shadow: none; }
 .folds { display: grid; min-width: 0; padding: 6px 20px; border-radius: var(--r-stage, 16px); background: var(--tray); }
 .folds > :last-child { border-bottom: 0; }
-/* 판례 정보: 동심원 16px #F5F5F7 카드 안 컴팩트 2열 메타데이터 원장 격자 */
+/* 결정 노트 정보: 동심원 16px #F5F5F7 카드 안 컴팩트 2열 메타데이터 원장 격자 */
 .side {
   min-width: 0; padding: 18px 20px; border: 0;
   border-radius: var(--r-stage, 16px); background: var(--band);
@@ -59,7 +59,7 @@
 .block h3 { font-size: var(--text-body); line-height: 1.5; font-weight: var(--weight-strong); }
 .summary { display: grid; gap: 16px; min-width: 0; padding-bottom: 4px; }
 .decisionLabel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: -4px; }
-/* 대체된 판례: 승인 표시 옆 중립 글자 + 대체한 판례 링크 */
+/* 대체된 결정 노트: 승인 표시 옆 중립 글자 + 대체한 결정 노트 링크 */
 .superseded { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
 /* 결정 문장(DecisionStatement: 80자 이하 28/34·700, 넘으면 20/25·700, 540px 이하 20, 8줄에서 접음)이 이 화면의 가장 큰 위계.
    화면 제목(안건 질문)은 20으로 낮춰 28/700은 한 화면에 하나. */
