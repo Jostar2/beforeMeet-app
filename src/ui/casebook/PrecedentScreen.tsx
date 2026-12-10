@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import type { PrecedentDetail } from "@/domain/view-types";
 import { getPrecedent, getPrecedentMarkdown, isApiError } from "../api";
-import { casebookPath, formatDate, formatDateTime, meetingPath, personShort } from "../format";
+import { casebookPath, cleanDisplayProse, cleanDisplayTitle, formatDate, formatDateTime, meetingPath, personShort } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
 import { ApprovedMark } from "../kit/ApprovedMark";
 import { Button } from "../kit/Button";
@@ -154,7 +154,10 @@ function Block({ title, children, id }: { title: string; children?: ReactNode; i
 }
 
 /** 값이 비면 null(Block이 그리지 않음). */
-const text = (value: string | null) => (value && value.trim() ? <p className={styles.text}>{value}</p> : null);
+const text = (value: string | null) => {
+  const cleaned = value ? cleanDisplayProse(value) : "";
+  return cleaned ? <p className={styles.text}>{cleaned}</p> : null;
+};
 
 const isWebLink = (link: string) => /^https?:\/\//i.test(link.trim());
 
@@ -298,9 +301,9 @@ function Detail({ detail, token, demo, links, back, stampBadge }: {
                 </span>
               ) : null}
             </p>
-            <DecisionStatement as="p" text={d.statement} size={approvedStatementSize(d.statement, 1)} label={`${detail.code} 결정 문장`} />
-            {d.rationale && d.rationale.trim() ? (
-              <p className={styles.rationale}><span className={styles.rationaleKey}>{DECISION_TEXT.reason}</span>{" "}{d.rationale}</p>
+            <DecisionStatement as="p" text={cleanDisplayProse(d.statement)} size={approvedStatementSize(d.statement, 1)} label={`${detail.code} 결정 문장`} />
+            {d.rationale && cleanDisplayProse(d.rationale) ? (
+              <p className={styles.rationale}><span className={styles.rationaleKey}>{DECISION_TEXT.reason}</span>{" "}{cleanDisplayProse(d.rationale)}</p>
             ) : null}
             {/* 결정 경로: AI는 초안까지, 확정은 결정권자(사람)의 승인 */}
             <ol className={styles.trail} aria-label="결정 경로">
@@ -352,7 +355,7 @@ function Detail({ detail, token, demo, links, back, stampBadge }: {
               <ul className={styles.list}>
                 {s.divergences.map((v, i) => (
                   <li key={i}>
-                    <p className={styles.text}>{v.summary}</p>
+                    <p className={styles.text}>{cleanDisplayProse(v.summary)}</p>
                     <Meta items={[`분류 ${CATEGORY_LABEL[v.category]}`, `경로 ${ROUTE_LABEL[v.route]}`]} />
                   </li>
                 ))}
@@ -389,7 +392,7 @@ function Detail({ detail, token, demo, links, back, stampBadge }: {
         <aside className={styles.side} aria-label="결정 노트 속성">
           <h2 className={styles.sideTitle}>결정 노트 정보</h2>
           <PropertyPanel label="결정 노트 속성" className={styles.props}>
-            <PropertyField name="회의">{s.meetingTitle}</PropertyField>
+            <PropertyField name="회의">{cleanDisplayTitle(s.meetingTitle)}</PropertyField>
             <PropertyField name="분류">{s.divergences.length > 0 ? [...new Set(s.divergences.map((v) => CATEGORY_LABEL[v.category]))].join(" · ") : null}</PropertyField>
             <PropertyField name="작업반영">{detail.actionsTotal > 0 ? `${detail.actionsReflected}/${detail.actionsTotal}` : null}</PropertyField>
             <PropertyField name="대체 관계">

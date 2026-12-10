@@ -2,14 +2,69 @@
 // 순수 데이터 + 순수 함수(DOM은 resolveTourSteps에서 넘겨받은 찾기 함수로만 본다).
 // 문장 원칙: AI는 초안·제안만 만들고 확정은 사람이 한다. 원문은 본인만 보고 제출하면 지운다(product.md 원칙).
 
-/** 첫 진입 화면 가이드 1회 확인 저장 키. */
-export const GUIDE_SEEN_KEY = "bm:guide-seen:v1";
+/** 화면별 첫 진입 가이드 저장 구역(홈 · 새 회의 · 작업공간 · 결정 노트마다 각각 1회 자동 노출). */
+export type GuideArea = "home" | "new" | "workspace" | "casebook" | "other";
+
+export function guideAreaFor(pathname: string): GuideArea {
+  if (pathname === "/") return "home";
+  if (pathname === "/new" || pathname.startsWith("/new/")) return "new";
+  if (pathname.startsWith("/p/")) return "workspace";
+  if (pathname === "/casebook" || pathname.startsWith("/casebook/")) return "casebook";
+  return "other";
+}
+
+/** 화면별 첫 진입 가이드 1회 확인 저장 키. */
+export function guideSeenKey(pathname: string): string {
+  return `bm:guide-seen:v2:${guideAreaFor(pathname)}`;
+}
+
+/** 호환용 기본 키(홈 구역). */
+export const GUIDE_SEEN_KEY = "bm:guide-seen:v2:home";
+
+/** 화면 가이드 첫 단계에 보여 줄 플로우 모션 WebP(prefers-reduced-motion 시 정지 포스터). */
+export interface GuideFlowMedia {
+  src: string;
+  poster: string;
+  alt: string;
+  caption: string;
+}
+
+const FLOW_MEDIA: Partial<Record<GuideArea, GuideFlowMedia>> = {
+  home: {
+    src: "/guides/flow-home.webp",
+    poster: "/guides/flow-home-poster.webp",
+    alt: "비공개 제출 → 한꺼번에 공개 → 갈린 지점만 회의에 올리는 3단계 흐름",
+    caption: "핵심 흐름 · 비공개 제출 → 동시 공개 → 갈린 지점",
+  },
+  new: {
+    src: "/guides/flow-new.webp",
+    poster: "/guides/flow-new-poster.webp",
+    alt: "자료·ZIP 투입 → AI 초안 구성 → 사람 확인 후 개인 링크 발급 흐름",
+    caption: "새 회의 흐름 · 자료 투입 → AI 초안 → 사람 확인·발급",
+  },
+  workspace: {
+    src: "/guides/flow-workspace.webp",
+    poster: "/guides/flow-workspace-poster.webp",
+    alt: "내 입장 제출 → 사례 동시 공개 → 분류·AI 회의 도우미 → 결정권자 최종 승인 흐름",
+    caption: "작업공간 흐름 · 좌측 진행 · 중앙 작업 · 우측 AI 도우미",
+  },
+  casebook: {
+    src: "/guides/flow-casebook.webp",
+    poster: "/guides/flow-casebook-poster.webp",
+    alt: "결정권자 승인 → 결정 노트 아카이브 보존 → 다음 회의 출발점으로 연결되는 흐름",
+    caption: "결정 노트 흐름 · 사람 승인 → 대체 이력 보존 → 재참조",
+  },
+};
+
+export function guideFlowMediaFor(pathname: string): GuideFlowMedia | null {
+  return FLOW_MEDIA[guideAreaFor(pathname)] ?? null;
+}
 
 /**
  * 화면 가이드를 자동으로 펼칠지 판정한다.
  * - `?guide=1`: 언제나 즉시 펼침("forced", 이미 본 브라우저·테스트 모드 포함).
  * - `?guide=0`: 자동 펼침 생략.
- * - `autoOpen && !seen`: 실제 사용자 첫 진입 시 1회 자동 펼침("first-visit").
+ * - `autoOpen && !seen`: 실제 사용자 각 주요 화면(홈·새 회의·작업공간·결정 노트) 첫 진입 시 1회 자동 펼침("first-visit").
  */
 export function shouldAutoOpenGuide(opts: { autoOpen: boolean; search: string; seen: boolean }): "forced" | "first-visit" | null {
   const param = new URLSearchParams(opts.search).get("guide");
@@ -47,6 +102,8 @@ export interface ResolvedTourStep extends TourCopy {
   id: string;
   target: Element | null;
   targets: readonly TourTarget[];
+  /** 첫 단계 등에 함께 보여 줄 플로우 모션 프리뷰(있으면 레이어 안에 표시). */
+  media?: GuideFlowMedia | null;
 }
 
 const HOME: readonly TourStep[] = [
@@ -217,7 +274,12 @@ export const isGuideTab = (v: string | null | undefined): v is GuideTab => !!v &
  * 연 순간의 단계: 각 단계의 대상 중 처음 찾은 요소를 붙이고, 없는 선택(optional) 단계는 뺀다. 남은 것이 없으면 가운데 카드 하나.
  * find는 대상 하나를 화면에서 찾는다(보이지 않으면 null). tab은 작업공간에서 지금 열린 탭.
  */
-export function resolveTourSteps(steps: readonly TourStep[], find: (target: TourTarget) => Element | null, tab: GuideTab | null = null): ResolvedTourStep[] {
+export function resolveTourSteps(
+  steps: readonly TourStep[],
+  find: (target: TourTarget) => Element | null,
+  tab: GuideTab | null = null,
+  flowMedia: GuideFlowMedia | null = null,
+): ResolvedTourStep[] {
   const out: ResolvedTourStep[] = [];
   for (const step of steps) {
     let target: Element | null = null;
@@ -231,6 +293,9 @@ export function resolveTourSteps(steps: readonly TourStep[], find: (target: Tour
   }
   if (out.length === 0) {
     out.push({ id: "welcome", title: "beforeMeet 화면 가이드", body: "회의 전에 각자의 입장을 비공개로 모으고, 갈린 지점만 회의에 올립니다. AI는 초안만 만들고 확정은 사람이 합니다.", target: null, targets: [] });
+  }
+  if (flowMedia && out.length > 0) {
+    out[0] = { ...out[0], media: flowMedia };
   }
   return out;
 }
@@ -260,7 +325,7 @@ export interface NotePlacement { left: number; top: number; side: NoteSide }
  * 플로팅 설명 위치(왼쪽 위 꼭짓점). 아래 → 위 → 오른쪽 → 왼쪽 순으로 들어갈 자리를 찾고(gap은 지시선이 지나갈 거리),
  * 어디에도 안 들어가면(큰 대상) 화면 아래쪽에 겹쳐 둔다(over). 어느 경우든 화면 가장자리 margin 안으로 자른다(390px에서도 밖으로 나가지 않는다).
  */
-export function placeCard(hole: GuideRect | null, cw: number, ch: number, vw: number, vh: number, gap = 44, margin = 16): NotePlacement {
+export function placeCard(hole: GuideRect | null, cw: number, ch: number, vw: number, vh: number, gap = 32, margin = 16): NotePlacement {
   const maxX = Math.max(margin, vw - cw - margin);
   const maxY = Math.max(margin, vh - ch - margin);
   const clampX = (x: number) => Math.min(Math.max(x, margin), maxX);

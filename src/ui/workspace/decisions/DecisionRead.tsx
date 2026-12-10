@@ -11,7 +11,7 @@ import type { ReactNode, Ref } from "react";
 import { useId, useRef, useState } from "react";
 import type { Decision, Divergence } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
-import { casebookPath, formatDate, formatDateTime } from "../../format";
+import { casebookPath, cleanDisplayProse, formatDate, formatDateTime } from "../../format";
 import { ApprovedMark } from "../../kit/ApprovedMark";
 import { Label } from "../../kit/Label";
 import { useOverflow } from "../../kit/useOverflow";
@@ -65,7 +65,7 @@ export function Rationale({ text, clamp, label }: { text: string; clamp: boolean
   return (
     <div className={styles.rationaleBlock}>
       <p ref={ref} id={id} className={[styles.rationale, clamped ? styles.rationaleClamped : ""].filter(Boolean).join(" ")}>
-        <span className={styles.rationaleKey}>{DECISION_TEXT.reason}</span>{" "}{text}
+        <span className={styles.rationaleKey}>{DECISION_TEXT.reason}</span>{" "}{cleanDisplayProse(text)}
       </p>
       {clamp && (overflows || open) ? (
         <button type="button" className={styles.textLink} aria-expanded={open} aria-controls={id} aria-label={DECISION_TEXT.reasonToggle(label, open)} onClick={() => setOpen((v) => !v)}>

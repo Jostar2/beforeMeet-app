@@ -114,8 +114,8 @@
 .nextLabel { color: var(--muted); font-weight: 400; white-space: nowrap; }
   .meetingError { padding: 0 20px 16px 72px; color: var(--danger-text); font-size: var(--text-sm); line-height: 1.6; overflow-wrap: anywhere; }
 
-/* Band 3: #FFFFFF 클로징 & 초대 링크 섹션(--gap-section 32px) */
-.closingBand { display: grid; gap: var(--gap-section, 32px); min-width: 0; width: 100%; }
+/* Band 3: #FFFFFF 클로징 & 초대 링크 · 백업 복원 도구 카드(가운데 축 통일) */
+.closingBand { display: grid; gap: 24px; justify-items: center; min-width: 0; width: 100%; }
 .closingArt {
   position: relative; display: grid; place-items: center; justify-self: center;
   width: 84px; height: 84px;
@@ -131,22 +131,36 @@
 
 .joinSection.joinSection {
   display: grid; gap: 20px; width: 100%; max-width: var(--read-w); margin: 0 auto;
-  padding: 32px; border: 0; border-radius: var(--r-window, 28px);
-  background: var(--card-elevated); box-shadow: var(--shadow-card);
+  padding: 28px 32px; border: 1px solid rgb(15 23 42 / 6%); border-radius: var(--r-panel, 20px);
+  background: #ffffff; box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
   --field-bg: var(--band); text-align: center;
 }
 .joinSection > div:first-child { display: block; text-align: center; }
-.joinSection h2 { font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-bold); }
-.joinSection p { margin: 8px auto 0; max-width: 34em; }
+.joinSection h2 { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); }
+.joinSection p { margin: 6px auto 0; max-width: 34em; }
 .joinSection > [role="alert"] { text-align: left; }
 .openForm { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; min-width: 0; text-align: left; }
 .openField { flex: 1 1 260px; }
 .openForm > button { min-height: 44px; }
-.note { color: var(--muted); font-size: var(--text-sub); line-height: var(--lh-sub); }
-.openFold.openFold { padding: 6px 0; border-bottom: 0; border-top: 1px solid var(--hairline); }
-.openFold > div:last-child { padding-left: 0; max-width: var(--read-w); }
+.note { color: var(--muted); font-size: var(--text-sub); line-height: var(--lh-sub); margin: 0 0 12px; }
+
+/* 초대 링크로 참여 · 백업 파일에서 회의 복원 통합 Apple Inset Grouped 카드(가운데 정렬, 기본 접힘) */
+.utilityCard {
+  width: 100%; max-width: var(--read-w); margin: 0 auto;
+  background: #ffffff; border: 1px solid rgb(15 23 42 / 6%); border-radius: var(--r-panel, 18px);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+  padding: 2px 22px; display: grid; min-width: 0;
+  --field-bg: var(--band);
+}
+.openFold.openFold { padding: 4px 0; border-top: 0; border-bottom: 1px solid var(--hairline); }
+.openFold.openFold:last-child { border-bottom: 0; }
+.openFold > div:last-child { padding-left: 0; padding-bottom: 14px; max-width: none; }
+
+.closingFoot { display: grid; gap: 8px; justify-items: center; padding-top: 4px; }
 .privacyNote { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; color: var(--muted); font-size: var(--text-sub); line-height: var(--lh-sub); text-align: center; }
-.joinDesc { display: block; font-size: var(--text-body); line-height: var(--lh-body); text-wrap: balance; }
+.privacyNote a { color: var(--cta-text); font-weight: 600; text-decoration: none; }
+.privacyNote a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.joinDesc { display: block; font-size: var(--text-app); line-height: var(--lh-app); text-wrap: balance; }
 
 @media (max-width: 1199px) {
   .meetingMain { gap: 12px; padding: 14px 18px; }

@@ -313,3 +313,26 @@ export function formatRefreshedAgo(loadedAt: number, now: number): string {
   if (s < 60) return `갱신 ${s}초 전`;
   return `갱신 ${Math.floor(s / 60)}분 전`;
 }
+
+const RAW_INTERNAL_ID = /\b(?:ans|card|para|div|case|dec|par|mtg|ag|al|res|pst|art|cand|prec)_[a-f0-9_-]{8,}\b/gi;
+const PAREN_ONLY_IDS = /\s*\(\s*(?:(?:ans|card|para|div|case|dec|par|mtg|ag|al|res|pst|art|cand|prec)_[a-f0-9_-]{8,}\s*(?:[,·/]\s*)?)+\)/gi;
+
+/**
+ * 결정 이유·기록 등 사용자에게 보여 주는 문장에서 옛 AI 초안에 섞인 내부 DB 식별자(ans_..., card_...)를 걷어낸다.
+ * 원본 데이터는 건드리지 않고 화면 표시 문장만 사람이 읽기 좋게 정돈한다.
+ */
+export function cleanDisplayProse(raw: string): string {
+  if (!raw) return raw;
+  return raw
+    .replace(PAREN_ONLY_IDS, "")
+    .replace(RAW_INTERNAL_ID, "")
+    .replace(/\(\s*[,·/\s]*\)/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]+([.,;:!?])/g, "$1")
+    .trim();
+}
+
+/** 옛 체험·샘플 제목의 "[합성]" / "[합성 예시]" 말머리를 자연스러운 "[체험 예시]"로 표기한다. */
+export function cleanDisplayTitle(raw: string): string {
+  return raw.replace(/^\[합성(?:\s*예시)?\]\s*/, "[체험 예시] ");
+}

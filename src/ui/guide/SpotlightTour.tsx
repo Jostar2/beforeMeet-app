@@ -6,9 +6,10 @@
 // 테스트 모드(e2e·ui:audit)에서는 ?guide=1이 아니면 스스로 열리지 않는다. 닫혀 있으면 아무것도 그리지 않는다.
 // 위치 계산은 React 상태가 아니라 DOM에 바로 쓴다. 단계가 바뀔 때만 220ms 전환 한 번(스크롤·크기 바뀜은 즉시 따라간다), 무한 반복 없음.
 import { ArrowRight, Lightbulb, X } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { GUIDE_SEEN_KEY, isGuideTab, leaderPath, placeCard, resolveTourSteps, shouldAutoOpenGuide, spotlightHole, tourStepsFor, type NoteSide, type ResolvedTourStep, type TourTarget } from "./tour-steps";
+import { guideFlowMediaFor, guideSeenKey, isGuideTab, leaderPath, placeCard, resolveTourSteps, shouldAutoOpenGuide, spotlightHole, tourStepsFor, type NoteSide, type ResolvedTourStep, type TourTarget } from "./tour-steps";
 import styles from "./SpotlightTour.module.css";
 
 /** 화면 가이드를 여는 창 이벤트 이름. */
@@ -52,8 +53,9 @@ function currentTab() {
   return isGuideTab(id) ? id : null;
 }
 
-function resolveNow(): ResolvedTourStep[] {
-  return resolveTourSteps(tourStepsFor(window.location.pathname), findTarget, currentTab());
+function resolveNow(pathname?: string): ResolvedTourStep[] {
+  const path = pathname ?? window.location.pathname;
+  return resolveTourSteps(tourStepsFor(path), findTarget, currentTab(), guideFlowMediaFor(path));
 }
 
 /** 위 막대(띠 묶음 포함)가 가리는 높이. */
@@ -85,15 +87,16 @@ function setGeometry(el: SVGRectElement, x: number, y: number, w: number, h: num
 /** 받침(유리)이 필요한 자리: 밝은 구멍 위에 겹치거나 대상이 없을 때. */
 const needsBacking = (side: NoteSide) => side === "over" || side === "center";
 
-function readGuideSeen(): boolean {
-  try { return window.localStorage.getItem(GUIDE_SEEN_KEY) === "1"; } catch { return false; }
+function readGuideSeen(pathname: string): boolean {
+  try { return window.localStorage.getItem(guideSeenKey(pathname)) === "1"; } catch { return false; }
 }
 
-function markGuideSeen(): void {
-  try { window.localStorage.setItem(GUIDE_SEEN_KEY, "1"); } catch { /* 저장소 차단 환경 무시 */ }
+function markGuideSeen(pathname: string): void {
+  try { window.localStorage.setItem(guideSeenKey(pathname), "1"); } catch { /* 저장소 차단 환경 무시 */ }
 }
 
 export function SpotlightTour({ autoOpen = false }: { autoOpen?: boolean } = {}) {
+  const pathname = usePathname() ?? "/";
   const [open, setOpen] = useState(false);
   const [steps, setSteps] = useState<ResolvedTourStep[]>([]);
   const [index, setIndex] = useState(0);
@@ -115,46 +118,46 @@ export function SpotlightTour({ autoOpen = false }: { autoOpen?: boolean } = {})
   const titleId = `guide-title-${uid}`;
   const bodyId = `guide-body-${uid}`;
 
-  const begin = useCallback((resolved: ResolvedTourStep[]) => {
-    markGuideSeen();
+  const begin = useCallback((resolved: ResolvedTourStep[], targetPath?: string) => {
+    markGuideSeen(targetPath ?? pathname);
     const active = document.activeElement;
     restoreRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
     shownRef.current = false;
     setSteps(resolved);
     setIndex(0);
     setOpen(true);
-  }, []);
+  }, [pathname]);
 
   const close = useCallback(() => {
-    markGuideSeen();
+    markGuideSeen(pathname);
     setOpen(false);
     const back = restoreRef.current;
     restoreRef.current = null;
     requestAnimationFrame(() => { if (back && back.isConnected) back.focus({ preventScroll: true }); });
-  }, []);
+  }, [pathname]);
 
   // 여는 이벤트(위 막대 링크·홈 안내 링크).
   useEffect(() => {
-    const onOpen = () => begin(resolveNow());
+    const onOpen = () => begin(resolveNow(pathname), pathname);
     window.addEventListener(GUIDE_OPEN_EVENT, onOpen);
     return () => window.removeEventListener(GUIDE_OPEN_EVENT, onOpen);
-  }, [begin]);
+  }, [begin, pathname]);
 
-  // 첫 진입 시(또는 ?guide=1) 화면이 그려진 뒤 자동으로 연다(작업공간은 뷰를 받아야 대상이 생겨 최대 4초 기다린다).
+  // 화면(홈·새 회의·작업공간·결정 노트)별 첫 진입 시(또는 ?guide=1) 화면이 그려진 뒤 자동으로 연다.
   useEffect(() => {
-    const mode = shouldAutoOpenGuide({ autoOpen, search: window.location.search, seen: readGuideSeen() });
+    const mode = shouldAutoOpenGuide({ autoOpen, search: window.location.search, seen: readGuideSeen(pathname) });
     if (!mode) return;
     let tries = 0;
     let timer = 0;
     const attempt = () => {
-      const resolved = resolveNow();
+      const resolved = resolveNow(pathname);
       tries += 1;
-      if (resolved.every((s) => s.target !== null) || tries >= 20) begin(resolved);
+      if (resolved.every((s) => s.target !== null) || tries >= 20) begin(resolved, pathname);
       else timer = window.setTimeout(attempt, 200);
     };
-    timer = window.setTimeout(attempt, 350);
+    timer = window.setTimeout(attempt, 380);
     return () => window.clearTimeout(timer);
-  }, [autoOpen, begin]);
+  }, [autoOpen, begin, pathname]);
 
   const step = open ? steps[index] ?? null : null;
   const last = index >= steps.length - 1;
@@ -336,9 +339,22 @@ export function SpotlightTour({ autoOpen = false }: { autoOpen?: boolean } = {})
         <div className={styles.copy} aria-live="polite">
           <h2 id={titleId} className={styles.title}>{step.title}</h2>
           <p id={bodyId} className={styles.body}>{step.body}</p>
+          {step.media ? (
+            <figure className={styles.mediaStage}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={reducedMotion() ? step.media.poster : step.media.src}
+                alt={step.media.alt}
+                width={720}
+                height={300}
+                className={styles.mediaImg}
+              />
+              <figcaption className={styles.mediaCaption}>{step.media.caption}</figcaption>
+            </figure>
+          ) : null}
           {step.tip ? (
             <p className={styles.tip}>
-              <Lightbulb size={14} aria-hidden="true" className={styles.tipIcon} />
+              <Lightbulb size={15} aria-hidden="true" className={styles.tipIcon} />
               <span><strong>지금 해 볼 것</strong> {step.tip}</span>
             </p>
           ) : null}

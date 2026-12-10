@@ -49,11 +49,17 @@
 .back:hover { color: var(--ink); }
 .link { color: var(--ink); overflow-wrap: anywhere; text-underline-offset: 3px; }
 .doc { min-width: 0; width: 100%; max-width: none; padding: 0; border: 0; background: transparent; box-shadow: none; }
-.folds { display: grid; min-width: 0; padding: 6px 20px; border-radius: var(--r-stage, 16px); background: var(--tray); }
+.folds {
+  display: grid; min-width: 0; padding: 4px 20px;
+  border-radius: var(--r-stage, 16px);
+  background: #ffffff;
+  border: 1px solid rgb(15 23 42 / 7%);
+}
 .folds > :last-child { border-bottom: 0; }
 /* 결정 노트 정보: 동심원 16px #F5F5F7 카드 안 컴팩트 2열 메타데이터 원장 격자 */
 .side {
-  min-width: 0; padding: 18px 20px; border: 0;
+  min-width: 0; padding: 18px 20px;
+  border: 1px solid rgb(15 23 42 / 5%);
   border-radius: var(--r-stage, 16px); background: var(--band);
   --nested-bg: #ffffff; --field-bg: #ffffff;
   display: grid; gap: 14px;
@@ -87,7 +93,8 @@
    화면 제목(안건 질문)은 20으로 낮춰 28/700은 한 화면에 하나. */
 .header h1 { font-size: var(--text-section); line-height: var(--lh-section); }
 .rationale {
-  max-width: 68ch; padding: 14px 16px; border-radius: var(--r-stage, 16px); background: var(--tray);
+  width: 100%; max-width: none; padding: 16px 20px; border-radius: var(--r-inner, 14px);
+  background: var(--band); border: 1px solid rgb(15 23 42 / 5%);
   color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .rationaleKey { margin-right: 8px; color: var(--muted); font-weight: var(--weight-strong); }

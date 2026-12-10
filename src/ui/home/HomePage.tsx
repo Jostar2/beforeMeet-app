@@ -116,16 +116,29 @@ export function HomePage({ testMode }: { testMode?: boolean } = {}) {
           <div className={styles.closingArt} aria-hidden="true">
             <Image src="/images/3d/quotes_align.webp" alt="" width={84} height={84} unoptimized />
           </div>
-          <OpenByLink folded={hydrated && links.length > 0} />
-          {/* 비공개 안내 한 줄(E4 6차: 사이드바에서 옮김). AI 안내는 화면 맨 아래 한 줄(AppShell 바닥)이 늘 말한다. */}
-          <p className={styles.privacyNote}><LockKeyhole size={14} aria-hidden="true" />공유는 내 손으로. 내 자료는 비공개로 보관해요.</p>
-          {/* 처음 온 사람을 위한 화면 가이드 입구(위 막대 "화면 가이드"와 같은 일). 버튼이 아닌 링크라 첫 화면 버튼 수에 들지 않는다. */}
-          <p className={styles.privacyNote}>
-            <Compass size={14} aria-hidden="true" />
-            <a href="#screen-guide" aria-haspopup="dialog" onClick={(e) => { e.preventDefault(); openScreenGuide(); }} onKeyDown={(e) => { if (e.key === " ") { e.preventDefault(); openScreenGuide(); } }}>처음이라면 화면 가이드로 둘러보기</a>
-          </p>
-          {/* 관리자 여부는 설정 응답 뒤에 알아, 백업 복원은 맨 끝에 붙인다(먼저 그린 안내 줄을 밀지 않게). */}
-          {admin ? <RestoreMeetingJson /> : null}
+          {hydrated && links.length > 0 ? (
+            <div className={styles.utilityCard}>
+              <OpenByLink folded />
+              {admin ? <RestoreMeetingJson /> : null}
+            </div>
+          ) : (
+            <>
+              <OpenByLink folded={false} />
+              {admin ? (
+                <div className={styles.utilityCard}>
+                  <RestoreMeetingJson />
+                </div>
+              ) : null}
+            </>
+          )}
+          {/* 비공개 안내 + 화면 가이드 입구: 도구 카드 아래 가운데 정렬로 깔끔히 마무리 */}
+          <div className={styles.closingFoot}>
+            <p className={styles.privacyNote}><LockKeyhole size={14} aria-hidden="true" />공유는 내 손으로. 내 자료는 비공개로 보관해요.</p>
+            <p className={styles.privacyNote}>
+              <Compass size={14} aria-hidden="true" />
+              <a href="#screen-guide" aria-haspopup="dialog" onClick={(e) => { e.preventDefault(); openScreenGuide(); }} onKeyDown={(e) => { if (e.key === " ") { e.preventDefault(); openScreenGuide(); } }}>처음이라면 화면 가이드로 둘러보기</a>
+            </p>
+          </div>
         </div>
       </div>
 
