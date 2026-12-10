@@ -136,11 +136,14 @@
 .confirmed { color: var(--muted); }
 .moreToggle {
   --toggle-h: 32px;
+  display: inline-flex; align-items: center; gap: 2px;
   justify-self: start; min-height: var(--toggle-h); padding: 0 var(--space-1); margin: 0 calc(-1 * var(--space-1)); border: 0; border-radius: var(--radius-sm);
   /* 근거 펼침은 행동·갈림이 아니라 ink·muted(3차 지시 7.1 코랄 규칙). hover는 ink */
   background: transparent; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); text-align: left;
   transition: color var(--duration-hover) var(--ease-out);
 }
+.moreChevron { flex: none; transition: transform var(--duration-hover) var(--ease-out); }
+.moreToggle[aria-expanded="true"] .moreChevron { transform: rotate(180deg); }
 .moreToggle:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .unavailable { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 

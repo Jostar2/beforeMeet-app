@@ -546,8 +546,8 @@ function resolveComposeTarget(
         targetType: "decision",
         targetId: draftDecision.id,
         title: "보완 의견 · 이의 남기기",
-        placeholder: "예: 보완 조건이나 합의 의견을 남겨 주세요",
-        hint: "비동기로 의견을 남겨 두세요",
+        placeholder: "예: 의견·보완 조건 입력",
+        hint: "비동기 의견 남기기",
       };
     }
 
@@ -562,8 +562,8 @@ function resolveComposeTarget(
         targetType: "divergence",
         targetId: acceptedDiv.id,
         title: "보완 의견 · 이의 남기기",
-        placeholder: "예: 절충안이나 예외 조건을 남겨 주세요",
-        hint: "비동기로 의견을 남겨 두세요",
+        placeholder: "예: 절충안·예외 조건 입력",
+        hint: "비동기 의견 남기기",
       };
     }
 
@@ -571,8 +571,8 @@ function resolveComposeTarget(
       mode: "card",
       agendaId: activeAgenda?.id ?? view.agenda[0]?.id ?? null,
       title: "보완 의견 · 이의 남기기",
-      placeholder: "예: 보완 의견이나 합의 조건을 남겨 주세요",
-      hint: "비동기로 의견을 남겨 두세요",
+      placeholder: "예: 의견·합의 조건 입력",
+      hint: "비동기 의견 남기기",
     };
   }
 
@@ -580,8 +580,8 @@ function resolveComposeTarget(
     mode: "card",
     agendaId: activeAgenda?.id ?? view.agenda[0]?.id ?? null,
     title: "보완 의견 · 입장 남기기",
-    placeholder: "예: 읽으면서 떠오른 입장이나 조건을 적어 두세요",
-    hint: "제출 전 본인만 보임 · 비동기 메모",
+    placeholder: "예: 입장·조건 메모 입력",
+    hint: "제출 전 본인만 보임",
   };
 }
 

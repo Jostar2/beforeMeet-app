@@ -3,6 +3,7 @@
 // → 갈림 문장(카드에서 가장 크다) → 근거 인용 카드(펼치지 않아도 앞 3개, 나머지는 접힘) → 바닥(사람이 하는 일과 동작).
 // 분류함 상세(lg, 테두리 카드), 사례 탭의 요지 목록(md, 상자 없이 구분선)에서 같은 모양으로 쓴다.
 // 화면이 갈림을 판정하지 않는다: 분류·경로·관련 참석자·인용은 서버가 준 값 그대로, 인용은 뷰에 있는 것만 그린다.
+import { ChevronDown } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import type { Divergence } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
@@ -73,7 +74,9 @@ export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLi
             {quotes.unavailable > 0 ? <span className={styles.unavailable}>{TRIAGE_TEXT.unavailable(quotes.unavailable)}</span> : null}
             {hasDetail ? (
               <button type="button" className={styles.moreToggle} aria-expanded={open} aria-controls={quotesId} onClick={() => setOpen((v) => !v)}>
-                {open ? TRIAGE_TEXT.detailClose : TRIAGE_TEXT.detail(quotes.hidden.length)}<span className="sr-only">: {d.summary.slice(0, 24)}</span>
+                <span>{open ? TRIAGE_TEXT.detailClose : TRIAGE_TEXT.detail(quotes.hidden.length)}</span>
+                <ChevronDown size={13} aria-hidden="true" className={styles.moreChevron} />
+                <span className="sr-only">: {d.summary.slice(0, 24)}</span>
               </button>
             ) : null}
           </span>
