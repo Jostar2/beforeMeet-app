@@ -11,9 +11,11 @@ import { List } from "../../kit/List";
 import { Meta } from "../../kit/Meta";
 import { OriginTag } from "../../kit/OriginTag";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
+import { RoleToken } from "../../kit/RoleToken";
 import { RunStatus } from "../../kit/RunStatus";
 import { cardConfirmedBy } from "../confirm";
-import { latestRun, meetingPath, personShort, runResultParts, runResultSummary } from "../../format";
+import { cleanDisplayProse, latestRun, meetingPath, personShort, runResultParts, runResultSummary } from "../../format";
+import { roleAvatarSrc, rolePerson } from "../../role";
 import { dismissRun, useRunDismissed } from "../../store";
 import { CARD_KIND_LABEL, CASE_STATUS_LABEL, DEMO_TEXT, LOCK_TEXT, STAGE_LABEL } from "../../labels";
 import type { TabProps } from "../types";
@@ -220,25 +222,44 @@ function StanceCards({ view, agendaId }: { view: MeetingView; agendaId: string }
     .filter((x) => x.cards.length > 0);
   if (byPerson.length === 0) return null;
   return (
-    <Collapsible title={`입장 카드 ${cards.length}개`} summary={`역할 ${byPerson.length}`}>
+    <Collapsible className={styles.stanceFold} title={`입장 카드 ${cards.length}개`} summary={`역할 ${byPerson.length}`}>
       <div className={styles.roles}>
-        {byPerson.map(({ person, cards: list }) => (
-          <div key={person.id} className={styles.role}>
-            <p className={styles.roleName}>{person.roleLabel || "역할 없음"} · {person.name}{person.id === view.me.participantId ? " (나)" : ""}{isSynthetic(view, person.id) ? <SyntheticMark /> : null}</p>
-            <ul className={styles.cardList}>
-              {list.map((card) => (
-                <li key={card.id} className={styles.cardItem}>
-                  <p>{card.text}</p>
-                  <Meta items={[
-                    CARD_KIND_LABEL[card.kind],
-                    cardLabel(view, card.id),
-                    <OriginTag key="o" origin={card.origin} confirmedBy={card.participantId === view.me.participantId ? null : cardConfirmedBy(view, card)} />,
-                  ]} />
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+        {byPerson.map(({ person, cards: list }) => {
+          const who = rolePerson(view, person.id);
+          const isMe = person.id === view.me.participantId;
+          return (
+            <div key={person.id} className={styles.role}>
+              <div className={styles.roleHead}>
+                <RoleToken size="sm" tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} />
+                <div className={styles.roleInfo}>
+                  <p className={styles.roleName}>
+                    <span className={styles.roleTitle}>{person.roleLabel || "역할 없음"}</span>
+                    <span className={styles.roleWho}> · {person.name}{isMe ? " (나)" : ""}</span>
+                    {isSynthetic(view, person.id) ? <SyntheticMark /> : null}
+                  </p>
+                </div>
+                <span className={styles.roleCount}>{list.length}장</span>
+              </div>
+              <ul className={styles.cardList}>
+                {list.map((card) => (
+                  <li key={card.id} className={styles.cardItem}>
+                    <div className={styles.cardTop}>
+                      <span className={styles.cardKind}>{CARD_KIND_LABEL[card.kind]}</span>
+                      <span className={styles.cardRef}>{cardLabel(view, card.id)}</span>
+                    </div>
+                    <p className={styles.cardText}>{cleanDisplayProse(card.text)}</p>
+                    <Meta
+                      className={styles.cardOrigin}
+                      items={[
+                        <OriginTag key="o" origin={card.origin} confirmedBy={card.participantId === view.me.participantId ? null : cardConfirmedBy(view, card)} />,
+                      ]}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
       </div>
     </Collapsible>
   );

@@ -327,6 +327,8 @@ export function cleanDisplayProse(raw: string): string {
     .replace(PAREN_ONLY_IDS, "")
     .replace(RAW_INTERNAL_ID, "")
     .replace(/\(\s*[,·/\s]*\)/g, "")
+    .replace(/합성\s*예시\s*수치\s*:/g, "예시 수치:")
+    .replace(/합성\s*예시\s*:/g, "체험 예시:")
     .replace(/[ \t]{2,}/g, " ")
     .replace(/[ \t]+([.,;:!?])/g, "$1")
     .trim();

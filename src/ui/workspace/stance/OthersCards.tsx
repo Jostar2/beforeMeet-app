@@ -4,6 +4,7 @@
 import { useId, useState, type FormEvent } from "react";
 import type { StanceCard } from "@/domain/types";
 import type { TabProps } from "../types";
+import { cleanDisplayProse } from "../../format";
 import { CARD_KIND_LABEL, PARAPHRASE_STATUS_LABEL, STANCE_CARD_TEXT } from "../../labels";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
@@ -82,7 +83,7 @@ export function OthersCards({ view, send, expandSignal, expand }: Pick<TabProps,
                       key={c.id}
                       className={styles.cardRow}
                       leading={<span className={styles.kind}>{CARD_KIND_LABEL[c.kind]}</span>}
-                      title={<span className={selected ? styles.sentenceOpen : styles.sentence}>{c.text}</span>}
+                      title={<span className={selected ? styles.sentenceOpen : styles.sentence}>{cleanDisplayProse(c.text)}</span>}
                       // 확정한 사람·시각까지 붙은 출처는 고른 행에서만(아래 바꿔 말하기 줄 위).
                       meta={[
                         c.agendaId === null ? null : <TooltipText key="a" title={view.agenda.find((a) => a.id === c.agendaId)?.question}>{agendaShort(c.agendaId, view.agenda, "지운 안건")}</TooltipText>,

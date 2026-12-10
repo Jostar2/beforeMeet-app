@@ -97,13 +97,99 @@
 .noteError { color: var(--danger-text); }
 .noteClose { display: inline-flex; padding: 2px; margin-left: auto; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; }
 
-/* 입장 카드(접힌 참고 자료): 역할별 목록 */
-.roles { display: grid; gap: var(--space-4); min-width: 0; }
-.role { display: grid; gap: var(--space-1); min-width: 0; }
-.roleName { font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); color: var(--muted); }
-.cardList { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.cardItem { display: grid; gap: 2px; min-width: 0; }
-.cardItem p { overflow-wrap: anywhere; }
+/* 입장 카드(접힌 참고 자료): 순백 그룹 카드 안 2열 역할 카드 격자 + 실제 프로필 아바타 */
+.stanceFold.stanceFold {
+  background: #ffffff;
+  border: 1px solid rgb(15 23 42 / 6%);
+  border-radius: var(--r-panel, 18px);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+  padding: 2px 20px;
+}
+.stanceFold > div:last-child { padding: 4px 0 18px; }
+.roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.role {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--band);
+  border: 1px solid rgb(15 23 42 / 5%);
+}
+.roleHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.roleInfo { flex: 1 1 auto; min-width: 0; }
+.roleName {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.roleTitle { font-weight: var(--weight-strong); color: var(--ink); }
+.roleWho { font-weight: var(--weight-regular); color: var(--muted); }
+.roleCount {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+.cardList { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.cardItem {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+.cardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cardKind {
+  color: var(--cta-text);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: var(--weight-strong);
+}
+.cardRef {
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.cardText {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-app);
+  line-height: var(--lh-app);
+  font-weight: var(--weight-regular);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.cardOrigin {
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  color: var(--muted);
+}
+@media (max-width: 540px) {
+  .stanceFold.stanceFold { padding: 2px 14px; border-radius: var(--r-stage, 16px); }
+  .role { padding: 12px 14px; }
+}
 
 /* AI 예측(여는 사람만) */
 .predicted { display: grid; gap: var(--space-1); margin: 0; }

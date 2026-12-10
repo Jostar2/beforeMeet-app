@@ -123,14 +123,14 @@ export const PAYMENT_DELAY_SCENARIO: DemoScenario = {
       cards: [
         { key: "cs.goal", agenda: null, kind: "goal", text: "'실패로 떴는데 돈이 빠져나갔다'는 문의를 줄이는 자리다." },
         { key: "cs.wording", agenda: 0, kind: "requirement", text: "결제 결과가 확정되지 않았으면 '실패'라고 쓰지 말고, 확인되는 대로 알림을 보낸다고 안내한다." },
-        { key: "cs.volume", agenda: 0, kind: "constraint", text: "합성 예시 수치: 지난달 결제 문의 중 가장 많은 유형이 '실패 화면을 보고 다시 결제했더니 두 번 청구됐다'였다." },
+        { key: "cs.volume", agenda: 0, kind: "constraint", text: "예시 수치: 지난달 결제 문의 중 가장 많은 유형이 '실패 화면을 보고 다시 결제했더니 두 번 청구됐다'였다." },
       ],
     },
   ],
   agenda: [
     {
       question: "결제 승인 응답이 10초 안에 오지 않으면 사용자에게 무엇을 보여 주고, 다시 결제는 어떻게 하나?",
-      context: "지금 앱은 10초가 지나면 '결제 실패' 화면과 다시 결제 버튼을 보여 준다. 합성 예시: 이 화면을 본 뒤 다시 결제해 두 번 청구됐다는 문의가 있었다.",
+      context: "지금 앱은 10초가 지나면 '결제 실패' 화면과 다시 결제 버튼을 보여 준다. 체험 예시: 이 화면을 본 뒤 다시 결제해 두 번 청구됐다는 문의가 있었다.",
       reversibility: "two-way",
       cases: [
         {
