@@ -206,6 +206,65 @@
   border-top: 1px solid var(--hairline);
 }
 
+.todoStrip {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+.todoHeading {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.todoList {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.todoList > li {
+  min-width: 0;
+}
+.todoLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--cta-wash);
+  color: var(--cta-text);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  min-width: 0;
+  overflow: hidden;
+  transition: background-color var(--duration-hover) var(--ease-out);
+}
+.todoLink:hover {
+  background: var(--selected);
+  text-decoration: none;
+}
+.todoText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.todoArrow {
+  flex: none;
+}
+
 .cardEyebrow {
   margin: 0;
   color: var(--cta-text);

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, ChevronUp, X } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, ChevronUp, X } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -324,9 +324,9 @@ export function WorkspaceInspector({
     ?? (activeAgenda ? view.decisions.find((d) => d.agendaId === activeAgenda.id) : undefined)
     ?? null;
 
-  // 체험 회의(재생)와 모든 안건의 결정이 승인된 회의에는 남길 대상이 없다: 작성칸을 두지 않는다.
+  // 모든 안건의 결정이 승인된 완료 회의만 작성칸을 닫는다(체험 회의에서도 입장 메모·보완 의견을 직접 작성·확인할 수 있다).
   const everyAgendaApproved = view.readiness.agendas.length > 0 && view.readiness.agendas.every((a) => a.decision === "approved");
-  const composeOff = !!view.demo || everyAgendaApproved;
+  const composeOff = everyAgendaApproved;
 
   const asideClass = [
     styles.inspector,
@@ -385,8 +385,30 @@ export function WorkspaceInspector({
           )}
         </div>
 
-        {/* 섹션 ① — 안건 맥락 · 현황(탭별 핵심 수치는 같은 목록에 한 줄씩 덧붙인다. 공동 목표는 머리 "회의 정보"와 겹쳐 두지 않는다) */}
+        {/* 섹션 ① — 지금 할 일 바로가기 + 안건 맥락 · 실시간 현황 */}
         <div className={styles.railCard}>
+          {view.todos.length > 0 && navigate ? (
+            <div className={styles.todoStrip}>
+              <p className={styles.todoHeading}>지금 할 일 ({view.todos.length})</p>
+              <ul className={styles.todoList}>
+                {view.todos.slice(0, 2).map((todo, i) => (
+                  <li key={`${todo.kind}:${todo.targetId ?? i}`}>
+                    <a
+                      href={`#ws-tab-${todo.tab}`}
+                      className={styles.todoLink}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigate(todo.tab, todo.targetId);
+                      }}
+                    >
+                      <span className={styles.todoText}>{todo.label}</span>
+                      <ArrowRight size={13} aria-hidden="true" className={styles.todoArrow} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {activeAgenda ? (
             <>
               <p className={styles.cardEyebrow}>
@@ -499,9 +521,17 @@ function InspectorSummary({
       );
     }
   } else {
-    // overview · stance
-    rows.push(row("남은 할 일", `${view.todos.length}건`));
-    rows.push(row("제출 상태", view.me.submitted ? "제출 완료" : "작성 중"));
+    // overview · stance: 실제 의사결정에 필요한 미제출자 이름과 제출 상태 표시
+    const waiting = view.participants.filter((p) => !p.submittedAt);
+    if (waiting.length > 0) {
+      const names = waiting.length <= 2
+        ? waiting.map((p) => p.name).join(", ")
+        : `${waiting[0].name} 외 ${waiting.length - 1}명`;
+      rows.push(row("미제출", names));
+    } else {
+      rows.push(row("입장 수집", "전원 제출 완료", true));
+    }
+    rows.push(row("내 입장", view.me.submitted ? "제출 완료" : `${view.myCards.length}장 작성 중`, view.me.submitted));
     if (!view.me.submitted) hint = <p className={styles.privacyHint}>원본 자료는 본인만 보며, 제출하면 지워집니다.</p>;
   }
 
@@ -692,8 +722,9 @@ function InspectorComposeCard({
   const target = pinned ?? live;
   const title = target.kind === "concern" ? CONCERN_TITLE : target.share ? SHARE_TITLE : CARD_TITLE;
 
-  // org-created-stance(실제 회의·제출 전 내 입장 탭)만 본문 첫 화면 버튼이 6개이므로 입력 전에는 단축키 안내를 보이고 입력 즉시 버튼을 노출한다.
-  const hideIdleSubmit = !view.demo && tab === "stance" && !view.me.submitted && text.trim().length === 0;
+  // 제출 전 내 입장 탭·사례 공개/브리프 5버튼 화면에서 첫 화면 버튼 예산(<=6)을 지키기 위해 입력 전에는 단축키를 보이고 입력 즉시 버튼을 노출한다.
+  const hideIdleSubmit = (tab === "stance" && !view.me.submitted && text.trim().length === 0)
+    || (!!view.demo && (tab === "cases" || tab === "brief") && text.trim().length === 0);
 
   /** 높이를 글에 맞춘다(border-box라 위아래 테두리를 더한다). 100~260px, 그 위는 칸 안 스크롤. */
   function syncHeight(el: HTMLTextAreaElement | null) {

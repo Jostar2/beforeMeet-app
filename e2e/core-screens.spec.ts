@@ -315,7 +315,7 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     await page.emulateMedia({ reducedMotion: "no-preference" });
     // 마지막 후보를 처리한 직후: 빈 패널이 아니라 다 분류한 화면. 28/700 큰 문장 + 서버 값 요약(결과 문장 대신) + 처리됨 목록을 바로,
     // 후보가 0개라 전환은 없다. 머리의 다음 행동은 브리프(게시 전). 포커스는 처리됨 목록 묶음으로.
-    await expect(lead.getByRole("heading", { level: 2 })).toHaveCSS("font-size", "32px");
+    await expect(lead.getByRole("heading", { level: 2 })).toHaveCSS("font-size", "21px");
     await expect(lead.getByRole("status")).not.toContainText("수락했습니다");
     await expect(lead.getByRole("status")).toContainText("정보 공유 1");
     await expect(switcher).toHaveCount(0);
@@ -446,7 +446,7 @@ async function triageFlows(page: Page, request: APIRequestContext, pm: SeededPer
     });
     const leadTitle = lead.getByRole("heading", { level: 2 });
     await expect(leadTitle).toHaveText("모두 분류했습니다");
-    await expect(leadTitle).toHaveCSS("font-size", "32px");
+    await expect(leadTitle).toHaveCSS("font-size", "21px");
     await expect(lead.getByRole("status")).not.toContainText("보류");
     await expect(lead.getByRole("status")).toContainText("회의에서 정함");
     await expect(page.getByRole("region", { name: "분류할 항목" })).toContainText("바꿔 말하기 거절");

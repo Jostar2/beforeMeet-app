@@ -163,48 +163,116 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 요약·참석자: 작은 흰 상자 없이(Finder·Linear 사이드바) 참석자 위 헤어라인 한 줄로만 나눈다. */
-.dietBox {
+/* 인터랙티브 내비게이션 구역(Finder·Linear 사이드바): 클릭 가능한 진행 단계 스테퍼 · 안건 점프 · 참석자 목록 */
+.navSection {
   display: grid;
-  gap: 10px;
-  min-width: 0;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.dietRows { display: grid; gap: 6px; min-width: 0; }
-.dietRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 8px;
   min-width: 0;
-  font-variant-numeric: tabular-nums;
 }
-.dietKey {
-  color: var(--muted);
+.navSection + .navSection {
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
+}
+.navList {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.navLink,
+.agendaLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 5px 8px;
+  margin-inline: 0;
+  border-radius: 9px;
+  color: var(--seg-ink);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
+  font-weight: var(--weight-regular);
+  text-decoration: none;
+  min-width: 0;
+  overflow: hidden;
+  transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+}
+.navLink:hover,
+.agendaLink:hover {
+  background: var(--band);
+  color: var(--ink);
+  text-decoration: none;
+}
+.navLinkActive,
+.navLinkActive:hover {
+  background: var(--band);
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+.stepMarkDone,
+.stepMarkActive,
+.stepMarkIdle {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: var(--text-label, 12px);
+  line-height: 1;
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.stepMarkDone {
+  background: var(--success-wash);
+  color: var(--success-text);
+}
+.stepMarkActive {
+  background: var(--cta-wash);
+  color: var(--cta-text);
+}
+.stepMarkIdle {
+  background: var(--band);
+  color: var(--muted);
+}
+.navLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dietVal {
-  color: var(--ink);
-  font-size: var(--text-sub);
-  line-height: var(--lh-sub);
-  font-weight: var(--weight-bold);
+.navMeta {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.dietProgress { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--hairline); }
+.agendaDot {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--line-strong);
+}
+.agendaDot[data-tone="done"] { background: var(--success); }
+.agendaDot[data-tone="split"] { background: var(--brand-coral); }
+.agendaDot[data-tone="active"] { background: var(--cta); }
+
 .dietMeta {
   color: var(--muted);
-  font-size: var(--text-meta);
-  line-height: var(--lh-meta);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .progressTrack {
-  height: 6px;
+  height: 5px;
   border-radius: var(--radius-pill);
   background: var(--seg-track);
   overflow: hidden;
@@ -217,27 +285,42 @@
 
 .rosterBox {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  padding: 18px 0 0;
+  padding: 16px 0 0;
   border-top: 1px solid var(--hairline);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
+.rosterHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
 .rosterList { display: grid; gap: 2px; min-width: 0; }
 .rosterRow {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-height: 34px;
-  padding: 3px 0;
-  border-radius: 10px;
+  padding: 4px 8px;
+  margin-inline: 0;
+  border-radius: 9px;
   min-width: 0;
+  overflow: hidden;
+  text-decoration: none;
+  transition: background-color var(--duration-hover) var(--ease-out);
+}
+.rosterRow:hover {
+  background: var(--band);
+  text-decoration: none;
 }
 .rosterRow > [data-role-tone] {
-  width: 27px;
-  height: 27px;
+  width: 26px;
+  height: 26px;
   flex: none;
 }
 .rosterPerson {

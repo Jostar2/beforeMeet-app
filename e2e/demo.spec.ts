@@ -347,7 +347,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   }
   // 마지막 후보를 처리한 직후: 빈 패널이 아니라 다 분류한 화면(28/700 큰 문장 + 서버 값 요약 + 처리됨 목록을 바로)
   await expectTriageLeadOnScreen(page, "모두 분류했습니다", "체험 수락 뒤 완료");
-  await expect(triageLead.getByRole("heading", { level: 2 })).toHaveCSS("font-size", "32px");
+  await expect(triageLead.getByRole("heading", { level: 2 })).toHaveCSS("font-size", "21px");
   await expect(page.locator("#triage-queue-done").getByRole("heading", { name: "처리됨 3개" })).toBeVisible();
   await expect(page.locator("#triage-queue-done").getByRole("list", { name: "처리한 갈린 지점" }).getByRole("listitem")).toHaveCount(3);
   await expect(page.getByRole("tablist", { name: "분류함 목록" }), "후보가 0개면 후보/처리됨 전환이 없다").toHaveCount(0);

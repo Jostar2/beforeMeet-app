@@ -2,11 +2,11 @@
 // "/p/[token]" 회의 작업공간. 명세: docs/spec/screens.md "/p/[token]". 탭 계약: ./types.ts
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { RotateCw } from "lucide-react";
+import { Check, RotateCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import type { FrameHint, MeetingView } from "@/domain/view-types";
 import type { ApiError } from "../api";
-import { headPhase, type WorkspaceTab } from "../format";
+import type { WorkspaceTab } from "../format";
 import { DEMO_TEXT, FRAME_TEXT, TAB_LABEL, TAB_ORDER } from "../labels";
 import { AppShell } from "../kit/AppShell";
 import { Alert } from "../kit/Alert";
@@ -218,7 +218,7 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
   return (
     <div className={styles.workspaceBand}>
       <div className={styles.appFrame} data-inspector={inspectorCollapsed ? "collapsed" : "open"}>
-        <WorkspaceSidebar view={view} />
+        <WorkspaceSidebar view={view} tab={tab} allowed={allowed} navigate={navigate} />
         <div ref={mainRef} className={styles.wsMain}>
           <WorkspaceHeader view={view} token={token} send={send} navigate={navigate} loadedAt={loadedAt} onReload={() => void reload()} />
           <OwnLinkRotated view={view} token={token} />
@@ -285,60 +285,153 @@ function stageArtFor(tab: WorkspaceTab, view: MeetingView): StageArtSpec {
   }
 }
 
-/** 1100px 이상 와이드 데스크톱 전용 좌측 요약·참석자 스티키 도크. 버튼·상태 칩(Label) 없이 정적 지표와 제출 점만 그린다. */
-function WorkspaceSidebar({ view }: { view: MeetingView }) {
-  // 현재 단계는 보고 있는 탭이 아니라 회의 단계(머리 상태 칩과 같은 format.headPhase)
-  const phase = headPhase(view.readiness, !!view.brief.published, view.alignments).label;
-  const preResolved =
-    view.divergences.filter((d) => d.status === "accepted" && d.route !== "decide").length
-    + view.alignments.filter((a) => a.status === "accepted" && a.bucket === "agreed").length;
-  const decideCount = view.divergences.filter((d) => d.status === "accepted" && d.route === "decide").length;
-  const agendaCount = view.agenda.length;
+/** 1100px 이상 와이드 데스크톱 전용 좌측 인터랙티브 내비게이터(진행 단계 스테퍼 · 안건 바로가기 · 참석자 현황).
+ *  모두 의미 있는 링크(<a>)로 구성해 첫 화면 버튼 예산을 쓰지 않으면서 어느 탭에서든 즉시 이동할 수 있다. */
+function WorkspaceSidebar({
+  view,
+  tab,
+  allowed,
+  navigate,
+}: {
+  view: MeetingView;
+  tab: WorkspaceTab;
+  allowed: WorkspaceTab[];
+  navigate: TabProps["navigate"];
+}) {
   const submitted = view.readiness.submitted;
   const total = view.readiness.participants;
   const submitPct = total > 0 ? Math.min(100, Math.round((submitted / total) * 100)) : 0;
+  const pendingTriage = view.divergences.filter((d) => d.status === "candidate" || d.status === "snoozed").length;
+  const approvedCount = view.agenda.filter((a) => view.decisions.some((d) => d.agendaId === a.id && d.status === "approved")).length;
+  const revealedCases = view.cases.filter((c) => c.status === "revealed").length;
+
+  function stepStatus(t: WorkspaceTab): { done: boolean; meta: string | null } {
+    const todos = view.todos.filter((x) => x.tab === t).length;
+    switch (t) {
+      case "overview":
+        return { done: view.agenda.length > 0 && submitted >= total && total > 0, meta: view.agenda.length > 0 ? `안건 ${view.agenda.length}` : null };
+      case "stance":
+        return { done: view.me.submitted, meta: view.me.submitted ? "제출됨" : todos > 0 ? `할 일 ${todos}` : `${view.myCards.length}장` };
+      case "cases":
+        return { done: view.cases.length > 0 && revealedCases === view.cases.length, meta: view.cases.length > 0 ? `${revealedCases}/${view.cases.length}` : todos > 0 ? `할 일 ${todos}` : null };
+      case "triage":
+        return { done: view.divergences.length > 0 && pendingTriage === 0, meta: pendingTriage > 0 ? `${pendingTriage}건` : view.divergences.length > 0 ? "완료" : null };
+      case "align":
+        return { done: view.alignments.length > 0 && view.alignments.every((a) => a.status !== "proposed"), meta: view.alignments.length > 0 ? `${view.alignments.length}건` : null };
+      case "brief":
+        return { done: !!view.brief.published, meta: view.brief.published ? "게시됨" : todos > 0 ? "게시 전" : null };
+      case "decisions":
+        return { done: view.agenda.length > 0 && approvedCount === view.agenda.length, meta: view.agenda.length > 0 ? `${approvedCount}/${view.agenda.length}` : null };
+    }
+  }
+
+  function agendaDotTone(agendaId: string): "done" | "split" | "active" | "wait" {
+    const r = view.readiness.agendas.find((x) => x.agendaId === agendaId);
+    if (!r) return "wait";
+    if (r.decision === "approved") return "done";
+    if (r.accepted > 0 || r.candidates > 0) return "split";
+    if (r.casesRevealed > 0 || r.casesOpen > 0 || r.sharedCards > 0) return "active";
+    return "wait";
+  }
+
+  function agendaJumpTab(): WorkspaceTab {
+    if (tab === "cases" || tab === "decisions" || tab === "overview") return tab;
+    return "overview";
+  }
 
   return (
     <aside className={styles.wsSidebar} aria-label="회의 요약 현황">
       <div className={styles.railDock}>
-        <div className={styles.dietBox}>
-          <p className={styles.sidebarHeading}>회의 요약</p>
-          <div className={styles.dietRows}>
-            <div className={styles.dietRow}>
-              <p className={styles.dietKey}>현재 단계</p>
-              <strong className={styles.dietVal}>{phase}</strong>
-            </div>
-            <div className={styles.dietRow}>
-              <p className={styles.dietKey}>사전 공유</p>
-              <strong className={styles.dietVal}>{preResolved}건</strong>
-            </div>
-            <div className={styles.dietRow}>
-              <p className={styles.dietKey}>회의에서 정할 것</p>
-              <strong className={styles.dietVal}>{decideCount > 0 ? `${decideCount}건` : `안건 ${agendaCount}개`}</strong>
-            </div>
-          </div>
-          <div className={styles.dietProgress}>
-            <p className={styles.dietMeta}>{submitted}/{total}명 제출</p>
-            <div className={styles.progressTrack} aria-hidden="true">
-              <div className={styles.progressFill} style={{ width: `${submitPct}%` }} />
-            </div>
-          </div>
-        </div>
+        <nav className={styles.navSection} aria-label="진행 단계 바로가기">
+          <p className={styles.sidebarHeading}>진행 단계</p>
+          <ul className={styles.navList}>
+            {allowed.map((t, i) => {
+              const active = t === tab;
+              const st = stepStatus(t);
+              return (
+                <li key={t}>
+                  <a
+                    href={`#ws-tab-${t}`}
+                    aria-current={active ? "page" : undefined}
+                    className={[styles.navLink, active ? styles.navLinkActive : ""].filter(Boolean).join(" ")}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigate(t);
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={st.done ? styles.stepMarkDone : active ? styles.stepMarkActive : styles.stepMarkIdle}
+                    >
+                      {st.done ? <Check size={10} strokeWidth={2.75} /> : i + 1}
+                    </span>
+                    <span className={styles.navLabel}>{TAB_LABEL[t]}</span>
+                    {st.meta ? <span className={styles.navMeta}>{st.meta}</span> : null}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
+        {view.agenda.length > 0 ? (
+          <nav className={styles.navSection} aria-label="안건 바로가기">
+            <p className={styles.sidebarHeading}>안건 ({view.agenda.length})</p>
+            <ul className={styles.navList}>
+              {view.agenda.map((a, i) => {
+                const tone = agendaDotTone(a.id);
+                const dest = agendaJumpTab();
+                return (
+                  <li key={a.id}>
+                    <a
+                      href={`#${a.id}`}
+                      className={styles.agendaLink}
+                      title={a.question}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigate(dest, a.id);
+                      }}
+                    >
+                      <i aria-hidden="true" className={styles.agendaDot} data-tone={tone} />
+                      <span className={styles.navLabel}>{i + 1}. {a.question}</span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        ) : null}
 
         <div className={styles.rosterBox}>
-          <p className={styles.sidebarHeading}>참석자 ({view.participants.length})</p>
+          <div className={styles.rosterHead}>
+            <p className={styles.sidebarHeading}>참석자 ({view.participants.length})</p>
+            <p className={styles.dietMeta}>{submitted}/{total} 제출</p>
+          </div>
+          <div className={styles.progressTrack} aria-hidden="true">
+            <div className={styles.progressFill} style={{ width: `${submitPct}%` }} />
+          </div>
           <div className={styles.rosterList}>
             {view.participants.map((p) => {
               const who = rolePerson(view, p.id);
+              const destTab: WorkspaceTab = view.me.submitted ? "stance" : "overview";
+              const destTarget = view.me.submitted ? null : "overview-people";
               return (
-                <div key={p.id} className={styles.rosterRow}>
+                <a
+                  key={p.id}
+                  href={`#${destTarget ?? "ws-tab-stance"}`}
+                  className={styles.rosterRow}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate(destTab, destTarget);
+                  }}
+                >
                   <RoleToken tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} size="sm" hollow={!p.submittedAt} />
-                  <p className={styles.rosterPerson}>
+                  <span className={styles.rosterPerson}>
                     {p.name}{p.roleLabel ? ` · ${p.roleLabel}` : ""}
                     <span className="sr-only">{p.submittedAt ? " (제출 완료)" : " (미제출)"}</span>
-                  </p>
+                  </span>
                   <i aria-hidden="true" className={p.submittedAt ? styles.dotDone : styles.dotWait} />
-                </div>
+                </a>
               );
             })}
           </div>

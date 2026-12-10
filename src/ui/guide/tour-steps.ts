@@ -93,8 +93,8 @@ const WORKSPACE: readonly TourStep[] = [
     id: "ws-summary",
     targets: ["aside[aria-label=\"회의 요약 현황\"]"],
     optional: true,
-    title: "회의 요약과 제출 현황",
-    body: "누가 입장을 냈는지 한눈에 봅니다. 채운 원은 제출, 빈 원은 아직입니다. 남의 입장은 내 입장을 제출한 뒤에만 열립니다.",
+    title: "진행 흐름·안건·참석자 바로가기",
+    body: "회의 단계, 안건, 참석자 제출 현황이 왼쪽에 고정됩니다. 항목을 누르면 해당 단계나 안건 자리로 바로 이동합니다.",
   },
   {
     id: "ws-tabs",
@@ -147,8 +147,8 @@ const WORKSPACE: readonly TourStep[] = [
     id: "ws-inspector",
     targets: ["aside[aria-label=\"안건 맥락 및 실시간 근거\"]"],
     optional: true,
-    title: "안건 맥락과 의견",
-    body: "보고 있는 안건의 결정권자·목표와 승인 점검을 따라 보여 줍니다. 여기 남긴 의견이 결정이나 갈린 지점에 이의로 걸리면, 풀릴 때까지 그 결정은 승인할 수 없습니다.",
+    title: "할 일 바로가기·안건 맥락·빠른 메모",
+    body: "지금 할 일로 바로 이동하거나, 스크롤하는 안건에 맞춰 입장 메모·보완 의견·이의를 그 자리에서 바로 남길 수 있습니다.",
   },
 ];
 
