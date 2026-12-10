@@ -82,7 +82,7 @@ export function LockBoard({ entries, noun, title, variant = "panel" }: LockBoard
           {waiting.length > 0 ? <div><dt>{LOCK_TEXT.waitKey}</dt><dd><Names list={waiting} /></dd></div> : null}
         </dl>
       ) : waiting.length > 0 ? (
-        <p className={styles.waiting}><span className={styles.waitKey}>{LOCK_TEXT.waitKey}</span> <Names list={waiting} /></p>
+        <p className={styles.waiting}><span className={styles.waitKey}>{LOCK_TEXT.waitKey}</span><span className={styles.waitSep} aria-hidden="true">·</span><Names list={waiting} /></p>
       ) : null}
     </div>
   );

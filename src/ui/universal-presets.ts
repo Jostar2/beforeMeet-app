@@ -16,7 +16,7 @@ export interface PreviewScenario {
   readonly question: string;
   readonly splitSummary: string;
   readonly people: readonly [PreviewScenarioPerson, PreviewScenarioPerson, PreviewScenarioPerson];
-  readonly me: { readonly id: string; readonly name: string; readonly roleLabel: "" };
+  readonly me: { readonly id: string; readonly name: string; readonly roleLabel: string };
 }
 
 export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
@@ -51,7 +51,7 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         shortStance: "2주 유예 후 전환",
       },
     ],
-    me: { id: "lead", name: "기획(나)", roleLabel: "" },
+    me: { id: "lead", name: "나", roleLabel: "기획" },
   },
   {
     id: "public",
@@ -84,7 +84,7 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         shortStance: "규모 유지·예비비 배정",
       },
     ],
-    me: { id: "lead", name: "총괄(나)", roleLabel: "" },
+    me: { id: "lead", name: "나", roleLabel: "총괄" },
   },
   {
     id: "field",
@@ -117,7 +117,7 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         shortStance: "1개월 병행 운영",
       },
     ],
-    me: { id: "lead", name: "운영(나)", roleLabel: "" },
+    me: { id: "lead", name: "나", roleLabel: "운영" },
   },
   {
     id: "product",
@@ -150,7 +150,7 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         shortStance: "웹 우회 경로 안내",
       },
     ],
-    me: { id: "lead", name: "기획(나)", roleLabel: "" },
+    me: { id: "lead", name: "나", roleLabel: "기획" },
   },
 ] as const;
 

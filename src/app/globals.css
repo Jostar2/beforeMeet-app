@@ -73,35 +73,38 @@
   --text-meta: 13px;
   --lh-meta: 18px;
   --text-sub: 14px;
-  --lh-sub: 22px;
+  --lh-sub: 20px;
   --text-body: 17px;
-  --lh-body: 27px;
+  --lh-body: 26px;
   --text-section: 21px;
-  --lh-section: 26px;
+  --lh-section: 27px;
   --text-title: 32px;
   --lh-title: 38px;
   --text-xs: 12px;
-  --lh-xs: 17px;
+  --lh-xs: 16px;
   /* 구역 머리(홈·판례집 같은 큰 구역 제목, apple.com 실측 28/35, 540px 이하 24/31) */
   --text-headline: 28px;
   --lh-headline: 35px;
-  /* 홈 맨 위 한 번만(apple.com 64/75, 540px 이하 40/48) */
+  /* 홈 맨 위 한 번만(apple.com 64/73, 540px 이하 40/46) */
   --text-hero: 64px;
-  --lh-hero: 75px;
+  --lh-hero: 73px;
   --text-sm: var(--text-meta);
   --text-md: var(--text-body);
   --text-base: var(--text-body);
   --text-lg: var(--text-section);
   --text-xl: var(--text-title);
   --text-2xl: 56px;
-  --lh-2xl: 66px;
+  --lh-2xl: 64px;
   --weight-regular: 400;
   --weight-strong: 600;
   /* 700: 화면 제목(h1)·섹션 제목(h2)·첫 사용 핵심 문장·핵심 수치·결정 문장에만. 본문·라벨은 400/600 그대로. */
   --weight-bold: 700;
-  --tracking-title: -.02em;
-  --tracking-display: -.02em;
+  --tracking-body: -.01em;
+  --tracking-section: -.016em;
+  --tracking-title: -.022em;
+  --tracking-display: -.028em;
 
+  /* 4pt/8pt 기본 격자 + Gestalt 근접성 의미 계층(내부 결속 < 그룹 내부 < 카드 패딩 < 카드 간격 < 섹션 간격 < 밴드 간격) */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -110,32 +113,40 @@
   --space-6: 32px;
   --space-7: 48px;
   --space-8: 64px;
-  /* 반경(Consumer Apple Craft v4.2): 입력 12, 내부 타일 16, 스튜디오 스테이지 20, 패널 22, 부상 카드 26, 윈도우·벤토 28, 버튼 알약 */
+  --gap-micro: 4px;    /* 라벨↔값, 아이브로우↔제목, 아이콘↔글자 */
+  --gap-tight: 8px;    /* 제목↔부제, 인라인 칩·버튼 묶음 */
+  --gap-item: 12px;    /* 같은 그룹 안의 형제 행·필드 */
+  --gap-group: 16px;   /* 카드 안의 서로 다른 논리 구역(근거↔요약↔행동 바) */
+  --gap-card: 20px;    /* 형제 부상 카드 사이의 바깥 간격 */
+  --gap-section: 32px; /* 화면 안의 큰 섹션 분리 */
+  --gap-band: 72px;    /* 랜딩 교차 밴드 상하 호흡 */
+
+  /* 동심원 반경(Concentric Border-Radius: R_inner ≈ R_outer - Padding × 0.5) */
   --r-window: 28px;
-  --r-card: 26px;
-  --r-panel: 22px;
-  --r-stage: 20px;
-  --r-inner: 16px;
+  --r-card: 24px;
+  --r-panel: 18px;
+  --r-stage: 16px;
+  --r-inner: 14px;
   --r-pill: 999px;
   --radius-control: 12px;
-  --radius-panel: 22px;
-  --radius-layer: 18px;
+  --radius-panel: 18px;
+  --radius-layer: 16px;
   --radius-hero: 28px;
   --radius-pill: 980px;
   --radius: var(--radius-control);
-  --radius-sm: 6px;
-  --radius-lg: var(--radius-panel);
+  --radius-sm: 8px;
+  --radius-lg: var(--r-card);
   --focus: 2px solid var(--accent);
   /* 입력·선택 칸의 포커스는 먹색 2px(코랄은 오류처럼 보인다). 버튼·링크는 --focus 그대로. */
   --focus-field: 2px solid var(--ink);
-  /* 다층 디퓨즈 그림자(Consumer Apple Craft v4.2 — beforemeet-apple-craft.html 정본) */
-  --shadow-dialog: 0 24px 64px -12px rgb(15 23 42 / 14%), 0 4px 16px -2px rgb(15 23 42 / 6%);
-  --shadow-window: 0 24px 64px -12px rgb(15 23 42 / 9%), 0 4px 16px -2px rgb(15 23 42 / 4%);
-  --shadow-layer: 0 8px 24px -4px rgb(15 23 42 / 10%), 0 2px 6px -1px rgb(15 23 42 / 4%);
-  --shadow-card: 0 12px 32px -6px rgb(15 23 42 / 6%), 0 2px 6px -1px rgb(15 23 42 / 3%);
-  --shadow-card-hover: 0 18px 40px -8px rgb(15 23 42 / 9%), 0 4px 10px -2px rgb(15 23 42 / 4%);
-  --shadow-tile: 0 2px 8px rgb(15 23 42 / 5%), 0 1px 2px rgb(15 23 42 / 3%);
-  --shadow-thumb: 0 2px 6px rgb(0 0 0 / 8%), 0 1px 2px rgb(0 0 0 / 4%);
+  /* 서브픽셀 외곽 링(0 0 0 1px) + 다층 디퓨즈 그림자: 흰 바탕 위의 흰 카드도 경계가 흐려지지 않고 선명하게 정돈된다 */
+  --shadow-dialog: 0 0 0 1px rgb(15 23 42 / 8%), 0 24px 64px -12px rgb(15 23 42 / 16%), 0 4px 16px -2px rgb(15 23 42 / 6%);
+  --shadow-window: 0 0 0 1px rgb(15 23 42 / 7%), 0 24px 60px -12px rgb(15 23 42 / 9%), 0 4px 16px -2px rgb(15 23 42 / 4%);
+  --shadow-layer: 0 0 0 1px rgb(15 23 42 / 7%), 0 10px 28px -6px rgb(15 23 42 / 11%), 0 2px 6px -1px rgb(15 23 42 / 4%);
+  --shadow-card: 0 0 0 1px rgb(15 23 42 / 6%), 0 10px 26px -6px rgb(15 23 42 / 5.5%), 0 2px 6px -1px rgb(15 23 42 / 2.5%);
+  --shadow-card-hover: 0 0 0 1px rgb(15 23 42 / 10%), 0 16px 34px -8px rgb(15 23 42 / 8%), 0 4px 10px -2px rgb(15 23 42 / 3.5%);
+  --shadow-tile: 0 0 0 1px rgb(15 23 42 / 5.5%), 0 2px 6px -1px rgb(15 23 42 / 4%), 0 1px 2px rgb(15 23 42 / 2.5%);
+  --shadow-thumb: 0 0 0 0.5px rgb(15 23 42 / 6%), 0 2px 5px rgb(0 0 0 / 8%), 0 1px 2px rgb(0 0 0 / 4%);
   --shadow-cta: 0 6px 16px -4px rgb(0 113 227 / 34%), 0 1px 2px rgb(0 113 227 / 20%);
   --shadow-obj: drop-shadow(0 14px 20px rgb(15 23 42 / 14%)) drop-shadow(0 3px 6px rgb(15 23 42 / 8%));
 

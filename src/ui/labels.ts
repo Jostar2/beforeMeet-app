@@ -97,8 +97,8 @@ export const LOCK_TEXT = {
   /** 개요의 공개 전 현황 */
   overviewTitle: "공개 전 현황",
   /** 상태판의 이름 머리 */
-  doneKey: "낸 사람",
-  waitKey: "아직",
+  doneKey: "제출 완료",
+  waitKey: "제출 대기",
   /** 접힌 나머지 잠긴 사례 */
   more: (n: number) => `잠긴 사례 ${n}개 더`,
   /** 개요 접힘 줄 요약(E4 6차) */
@@ -147,8 +147,7 @@ export const DEMO_TEXT = {
     { id: "ops", name: "하람", roleLabel: "운영", answer: "신규 신청건부터 새 기준을 적용하고 기존 건은 현행대로 마무리한다.", split: false },
     { id: "cs", name: "도윤", roleLabel: "고객지원", answer: "민원 폭주를 막기 위해 2주 사전 공지와 유예 기간을 둔 뒤 전환한다.", split: true },
   ] as const,
-  // 상태판 이름 줄에 "기획 나"(역할 + 이름 "나")가 한 덩어리로 읽혀서 "기획(나)" 한 낱말로 둔다(E4 4차). 머리글자는 "기".
-  previewMe: { id: "lead", name: "기획(나)", roleLabel: "" },
+  previewMe: { id: "lead", name: "(나)", roleLabel: "기획" },
   /** 저장된 회의 목록 */
   savedTag: "체험",
   savedExpired: "체험 보관 기간이 끝났습니다. 이 링크는 목록에서 지워 주세요.",
