@@ -31,7 +31,7 @@ import { accessErrorMessage, firstAcceptedToken, NoValidLinkError, useHydrated, 
 import styles from "./Casebook.module.css";
 
 const CATEGORIES: DivergenceCategory[] = ["term", "constraint", "priority", "goal", "owner"];
-const FALLBACK_ROLE_CHIPS = ["기획", "운영", "재무·회계", "마케팅", "디자인"] as const;
+const FALLBACK_ROLE_CHIPS = ["기획", "운영", "재무·회계", "마케팅", "법무·감사", "디자인"] as const;
 const MAX_ROLE_CHIPS = 6;
 type StatusFilter = PrecedentStatus | "all";
 const secondaryLink = [buttonStyles.button, buttonStyles.secondary, buttonStyles.small].join(" ");
@@ -319,14 +319,17 @@ function Header({ actions }: { actions?: ReactNode }) {
   return (
     <div className={styles.heroCard}>
       <div className={styles.heroCopy}>
-        <PageHeader title="판례집" actions={actions} divider={false} meta={<p className={styles.lead}>{CASEBOOK_TEXT.lead}</p>} />
+        <PageHeader title="판례집" divider={false} meta={<p className={styles.lead}>{CASEBOOK_TEXT.lead}</p>} />
       </div>
-      <div className={styles.heroStage} aria-hidden="true">
-        <Image src="/images/3d/book.webp" alt="" width={64} height={64} unoptimized className={styles.heroBook} />
-        <div className={styles.heroCaption}>
-          <strong className={styles.heroCaptionTitle}>사람이 확정한 결정 기준</strong>
-          <p className={styles.heroCaptionSub}>수정 없이 대체 이력으로 보존</p>
+      <div className={styles.heroRight}>
+        <div className={styles.heroStage} aria-hidden="true">
+          <Image src="/images/3d/book.webp" alt="" width={64} height={64} unoptimized className={styles.heroBook} />
+          <div className={styles.heroCaption}>
+            <strong className={styles.heroCaptionTitle}>사람이 확정한 결정 기준</strong>
+            <p className={styles.heroCaptionSub}>수정 없이 대체 이력으로 보존</p>
+          </div>
         </div>
+        {actions ? <div className={styles.heroAction}>{actions}</div> : null}
       </div>
     </div>
   );

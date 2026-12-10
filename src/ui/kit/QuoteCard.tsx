@@ -14,6 +14,8 @@ export interface QuoteCardProps {
   tone: RoleTone;
   roleLabel: string;
   name: string;
+  /** 윗줄 맨 앞에 둘 역할 표식(예: RoleToken) */
+  leading?: ReactNode;
   /** 체험 회의의 합성 참석자 */
   synthetic?: boolean;
   /** 출처 종류: 입장 카드 / 공개된 답 */
@@ -27,7 +29,7 @@ export interface QuoteCardProps {
   className?: string;
 }
 
-export function QuoteCard({ tone, roleLabel, name, synthetic = false, source, children, extra, as: Tag = "div", id, className }: QuoteCardProps) {
+export function QuoteCard({ tone, roleLabel, name, leading, synthetic = false, source, children, extra, as: Tag = "div", id, className }: QuoteCardProps) {
   const bodyId = useId();
   const ref = useRef<HTMLQuoteElement>(null);
   const [open, setOpen] = useState(false);
@@ -54,6 +56,7 @@ export function QuoteCard({ tone, roleLabel, name, synthetic = false, source, ch
   return (
     <Tag id={id} className={[styles.quote, className ?? ""].filter(Boolean).join(" ")} data-role-tone={tone}>
       <p className={styles.meta}>
+        {leading ? <span className={styles.leading}>{leading}</span> : null}
         <span className={styles.who}>{who}</span>
         {synthetic ? <SyntheticMark /> : null}
         <span aria-hidden="true"> · </span>

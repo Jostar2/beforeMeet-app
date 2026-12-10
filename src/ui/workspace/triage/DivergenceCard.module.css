@@ -1,9 +1,8 @@
-/* 갈린 지점 카드: 윗줄 → 갈림 문장(가장 큼) → 근거 인용 카드(2명 이상이면 비편향 대칭 .splitTray 비교 트레이) → 바닥.
-   lg(분류함 상세)는 순백(#FFFFFF) 부상 .split-card-shell(box-shadow: var(--shadow-card), 깊이 1), 안쪽 순백(#FFFFFF) 입장 타일(--shadow-tile, 깊이 2). */
-.card { display: grid; gap: 10px; min-width: 0; }
+/* 갈린 지점 카드: 동심원 24px(.card.lg) → 16px(.splitTray) → 12px(.splitLeft/.splitRight/.splitRest), 상자 중첩 깊이 2 유지 */
+.card { display: grid; gap: var(--gap-item, 12px); min-width: 0; }
 .lg {
   padding: 18px 22px; border: 0; --nested-bg: #ffffff; --field-bg: var(--band);
-  border-radius: var(--r-card, 26px); background: #ffffff; box-shadow: var(--shadow-card); container-type: inline-size;
+  border-radius: var(--r-card, 24px); background: #ffffff; box-shadow: var(--shadow-card); container-type: inline-size;
 }
 .md { gap: var(--space-2); }
 
@@ -36,9 +35,9 @@
   grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr);
   column-gap: 6px;
   row-gap: 10px;
-  padding: 14px;
+  padding: 12px;
   border: 0;
-  border-radius: 20px;
+  border-radius: var(--r-stage, 16px);
   background: transparent;
   box-shadow: none;
 }
@@ -47,7 +46,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  border-radius: 20px;
+  border-radius: var(--r-stage, 16px);
   background: var(--tray);
   pointer-events: none;
 }
@@ -55,7 +54,7 @@
 .splitTray > .splitRight {
   padding: 14px 16px;
   border: 0;
-  border-radius: var(--r-inner, 16px);
+  border-radius: 12px;
   background: #ffffff;
   box-shadow: var(--shadow-tile);
   align-self: stretch;
@@ -65,7 +64,7 @@
   grid-column: 1 / -1;
   padding: 10px 14px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 12px;
   background: #ffffff;
   box-shadow: var(--shadow-tile);
   align-self: stretch;
@@ -152,13 +151,13 @@
 /* 누름 영역(32)은 지키고 글자 줄을 사실 줄 첫 줄(메타 줄 높이 --lh-meta)에 맞춘다: 위로 (누름 높이 - 줄 높이) / 2 */
 .underSide .moreToggle { margin: calc((var(--lh-meta) - var(--toggle-h)) / 2) 0 0; }
 
-/* 바닥: 사람이 하는 일. lg는 구분선 위 */
+/* 바닥: 근거/영향 구역과 행동 바 사이 1px 헤어라인 분리 */
 .footer { display: grid; gap: 10px; min-width: 0; }
-.lg .footer { padding-top: 10px; border-top: 1px solid var(--hairline, var(--line-subtle)); }
+.lg .footer { padding-top: 12px; border-top: 1px solid var(--hairline, var(--line-subtle)); }
 
 /* 좁은 화면(390): 카드 안쪽 여백을 줄여 문장과 인용 폭을 지킨다 */
 @media (max-width: 520px) {
-  .lg { padding: var(--space-4); border-radius: var(--r-panel, 22px); }
+  .lg { padding: var(--space-4); border-radius: var(--r-panel, 18px); }
 }
 
 /* 사례 탭의 요지 한 줄(DivergenceLine): 갈림 표시 + 문장(14/600, 사례 질문 h3 17px/21px보다 작게) + "근거 n개 보기". 접으면 항목마다 한두 줄 */
