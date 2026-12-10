@@ -1,6 +1,6 @@
 "use client";
-// 첫 방문 홈의 2번째 밴드(#F5F5F7 전체 폭 벤토 갤러리): Consumer Apple Craft v4.2 12열 비대칭 4카드 3D 스튜디오 벤토.
-// 세로 스크롤바가 있는 환경에서도 문서 가로 넘침(scrollWidth > clientWidth)이 0이 되도록 clientWidth에 정확히 맞춘다.
+// 첫 방문 홈의 2번째 밴드(#F5F5F7 전체 폭 벤토 갤러리): Consumer Apple Craft v4.2 12열 비대칭 4카드 동심원 3D 스튜디오 벤토.
+// 외곽 카드(28px, 패딩 24px) → 비네트(16px, 패딩 20px) → 내부 행(10px) 동심원 반경과 4px < 8px < 14px < 20px 근접성 계층을 따른다.
 import Image from "next/image";
 import { useEffect, useRef } from "react";
 import styles from "./BentoGallery.module.css";
