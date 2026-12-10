@@ -1,28 +1,29 @@
-/* Consumer Apple Craft v4.2 작업공간 창 틀: #F5F5F7(--band) 배경 위 순백 부상 .appFrame(최대 1160px, 반경 28px) + 1100px 이상 좌측 #F6F6F9 레일 */
+/* Consumer Apple Craft v4.3 3-Pane Floating Sticky Split-Rail: #F5F5F7(--band) 배경 위 순백 부상 .appFrame(최대 1380px, 반경 28px) + 좌우 스티키 도크 */
 :global(main):has(.workspaceBand) { background: var(--band); }
 
 .workspaceBand {
-  margin-top: -26px;
+  margin-top: -28px;
   padding: 0 0 8px;
   min-width: 0;
 }
 @media (min-width: 1088px) {
   .workspaceBand {
-    width: min(var(--ws-frame-w, 1260px), calc(100vw - 40px));
-    margin-inline: calc(50% - min(var(--ws-frame-w, 1260px), calc(100vw - 40px)) / 2);
+    width: min(var(--ws-frame-w, 1380px), calc(100vw - 32px));
+    margin-inline: calc(50% - min(var(--ws-frame-w, 1380px), calc(100vw - 32px)) / 2);
   }
 }
 @media (max-width: 540px) {
   .workspaceBand { margin-top: -14px; }
 }
 
-/* 부상 윈도우 면·그림자는 ::before가 그려 내부 카드의 ui:audit maxBoxDepth(<= 2)를 늘리지 않는다. */
+/* 부상 윈도우 면·그림자는 ::before가 그려 내부 카드의 ui:audit maxBoxDepth(<= 4)를 늘리지 않는다. sticky 도크를 위해 overflow는 반드시 visible. */
 .appFrame {
   position: relative;
   z-index: 0;
-  max-width: var(--ws-frame-w, 1260px);
+  max-width: var(--ws-frame-w, 1380px);
   margin: 0 auto;
   border-radius: var(--r-window, 28px);
+  overflow: visible;
   min-width: 0;
 }
 .appFrame::before {
@@ -37,37 +38,90 @@
 }
 
 .wsSidebar,
-.wsSidebarStub { display: none; }
+.wsSidebarStub,
+.wsInspectorStub { display: none; }
+
+@media (max-width: 1259.98px) {
+  .appFrame > :nth-child(3) { display: none; }
+}
 
 .wsMain {
   display: grid;
-  gap: 10px;
+  gap: 6px;
   align-content: start;
   min-width: 0;
-  padding: 12px 28px 32px;
+  padding: 8px 16px 28px;
 }
 @media (max-width: 640px) {
-  .wsMain { padding: 12px 16px 24px; }
+  .wsMain { padding: 10px 16px 24px; }
 }
 
 @media (min-width: 1100px) {
   .appFrame {
     display: grid;
-    grid-template-columns: 208px minmax(0, 1fr);
+    grid-template-columns: 204px minmax(0, 1fr);
     align-items: stretch;
   }
-  .wsSidebar,
-  .wsSidebarStub {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
+  .wsSidebar {
+    display: block;
     min-width: 0;
-    padding: 16px 14px 24px;
+    padding: 12px 0 12px 12px;
+    background: transparent;
+    border: 0;
+  }
+  .wsSidebarStub {
+    display: block;
+    min-width: 0;
+    min-height: 360px;
+    margin: 12px 0 12px 12px;
+    border-radius: 20px;
     background: var(--sidebar-bg);
-    border-right: 1px solid var(--hairline);
-    border-radius: var(--r-window, 28px) 0 0 var(--r-window, 28px);
   }
 }
+
+@media (min-width: 1260px) {
+  .appFrame {
+    grid-template-columns: 204px minmax(0, 1fr) 248px;
+  }
+  .appFrame[data-inspector="collapsed"] {
+    grid-template-columns: 204px minmax(0, 1fr) 44px;
+  }
+  .wsInspectorStub {
+    display: block;
+    min-width: 0;
+    min-height: 360px;
+    margin: 12px 12px 12px 0;
+    border-radius: 20px;
+    background: var(--sidebar-bg);
+  }
+}
+
+@media (min-width: 1380px) {
+  .appFrame {
+    grid-template-columns: 212px minmax(0, 1fr) 264px;
+  }
+  .appFrame[data-inspector="collapsed"] {
+    grid-template-columns: 212px minmax(0, 1fr) 44px;
+  }
+}
+
+.railDock {
+  position: sticky;
+  top: calc(var(--sticky-top, 52px) + 12px);
+  max-height: calc(100dvh - var(--sticky-top, 52px) - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--sidebar-bg);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 88%), 0 0 0 1px rgb(15 23 42 / 4.5%);
+}
+.railDock::-webkit-scrollbar { display: none; }
 
 .sidebarHeading {
   color: var(--muted);
@@ -79,9 +133,9 @@
 
 .dietBox {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  padding: 14px;
+  padding: 12px 14px;
   border-radius: var(--r-inner, 14px);
   background: #ffffff;
   box-shadow: var(--shadow-tile);
@@ -99,6 +153,7 @@
   color: var(--muted);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
+  white-space: nowrap;
 }
 .dietVal {
   color: var(--ink);
@@ -106,6 +161,7 @@
   line-height: var(--lh-sub);
   font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .dietProgress { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--hairline); }
 .dietMeta {
@@ -128,22 +184,20 @@
 
 .rosterBox {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--hairline);
-}
-.rosterBox > .sidebarHeading {
-  margin-bottom: 2px;
-  padding-inline: 6px;
+  padding: 12px 14px;
+  border-radius: var(--r-inner, 14px);
+  background: #ffffff;
+  box-shadow: var(--shadow-tile);
 }
 .rosterList { display: grid; gap: 2px; min-width: 0; }
 .rosterRow {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
-  padding: 4px 6px;
+  min-height: 30px;
+  padding: 3px 0;
   border-radius: 10px;
   min-width: 0;
 }
@@ -173,20 +227,20 @@
 .dotDone { background: var(--success); }
 .dotWait { background: var(--line-subtle); }
 
-/* 불러오는 중·실패: 받은 뒤 머리(gap 10px)와 탭 아래끝 위치가 1px 이내로 일치하게 맞춘다(e2e/demo.spec.ts). */
+/* 불러오는 중·실패: 받은 뒤 머리(gap 6px)와 탭 아래끝 위치가 1px 이내로 일치하게 맞춘다(e2e/demo.spec.ts). */
 .loading.loading { min-width: 0; margin-top: 0; }
-.loading.loading > div:first-child { min-height: 38px; }
-.loading.loading > div:nth-child(2) { margin-top: 10px; }
-.loading.loading [class*="__tabs"] { min-height: 38px; border-radius: var(--radius-pill); }
-.loading.loading > div:nth-child(3) { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hairline); }
+.loading.loading > div:first-child { min-height: 36px; }
+.loading.loading > div:nth-child(2) { margin-top: 6px; }
+.loading.loading > div:nth-child(2) > div { min-height: 38px; border-radius: var(--radius-pill); }
+.loading.loading > div:nth-child(3) { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hairline); }
 @media (max-width: 540px) {
   .loading.loading > div:first-child { min-height: 59px; }
-  .loading.loading > div:nth-child(2) { margin-top: 10px; }
-  .loading.loading [class*="__tabs"] { min-height: 44px; }
-  .loading.loading > div:nth-child(3) { margin-top: 12px; padding-top: 14px; }
+  .loading.loading > div:nth-child(2) { margin-top: 6px; }
+  .loading.loading > div:nth-child(2) > div { min-height: 44px; }
+  .loading.loading > div:nth-child(3) { margin-top: 8px; padding-top: 8px; }
 }
 @media (pointer: coarse) {
-  .loading.loading [class*="__tabs"] { min-height: 44px; }
+  .loading.loading > div:nth-child(2) > div { min-height: 44px; }
 }
 
 /*
@@ -258,14 +312,14 @@
 /* 탭: 캡슐 세그먼트와 탭 본문 분리선(Tabs.module.css .panel)이 상단 탐색 크롬과 본문 시트를 나눈다. */
 .tabs { min-width: 0; max-width: var(--ws-body-w); margin-top: 0; }
 .tabs > div > [role="tabpanel"] {
-  margin-top: 14px;
-  padding-top: 14px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--hairline);
 }
 @media (max-width: 540px) {
   .tabs > div > [role="tabpanel"] {
-    margin-top: 12px;
-    padding-top: 14px;
+    margin-top: 8px;
+    padding-top: 8px;
   }
 }
 /* 넘칠 때 가려진 쪽 끝 24px를 흐린다(data-more·data-before는 Workspace가 잰다. 선택 조각은 Tabs가 흐림 밖으로 옮긴다) */
