@@ -1,0 +1,71 @@
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expectNoHorizontalOverflow, seedMeeting, type Seeded } from "./helpers";
+
+let approved: Promise<Seeded> | undefined;
+const seedApproved = (request: APIRequestContext) => (approved ??= seedMeeting(request, "approved"));
+
+test.describe("작업공간 3단 스티키 스플릿 레일", () => {
+  let meeting: Seeded;
+
+  test.beforeAll(async ({ playwright }, info) => {
+    const api = await playwright.request.newContext({ baseURL: info.project.use.baseURL });
+    meeting = await seedApproved(api);
+    await api.dispose();
+  });
+
+  test("작업공간 3단 스티키 스플릿 레일(좌측 요약·우측 안건 맥락 인스펙터)", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${meeting.organizer.link}?tab=brief`);
+
+    const leftRail = page.locator('aside[aria-label="회의 요약 현황"]');
+    const rightRail = page.locator('aside[aria-label="안건 맥락 및 실시간 근거"]');
+    const centerPane = page.locator('[class*="__wsMain"]').first();
+
+    await expect(leftRail).toBeVisible();
+    await expect(rightRail).toBeVisible();
+    await expect(centerPane).toBeVisible();
+
+    // 1. 3단 가로 배치 순서(좌측 레일 → 중앙 본문 → 우측 인스펙터)
+    const leftBox = (await leftRail.boundingBox())!;
+    const mainBoxBefore = (await centerPane.boundingBox())!;
+    const rightBox = (await rightRail.boundingBox())!;
+    expect(leftBox.x + leftBox.width).toBeLessThanOrEqual(mainBoxBefore.x + 2);
+    expect(mainBoxBefore.x + mainBoxBefore.width).toBeLessThanOrEqual(rightBox.x + 2);
+
+    // 2. 가운데 본문을 스크롤해 내려도 좌/우측 도크가 뷰포트 상단에 고정되어 따라온다
+    const needsShortViewport = await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 320);
+    if (needsShortViewport) {
+      await page.setViewportSize({ width: 1440, height: 560 });
+    }
+    await page.evaluate(() => window.scrollTo({ top: 280, behavior: "instant" }));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(200);
+
+    const leftDockBox = (await leftRail.locator("> div").first().boundingBox())!;
+    const rightDockBox = (await rightRail.locator("> div").first().boundingBox())!;
+    expect(leftDockBox.y).toBeGreaterThanOrEqual(40);
+    expect(leftDockBox.y).toBeLessThanOrEqual(130);
+    expect(rightDockBox.y).toBeGreaterThanOrEqual(40);
+    expect(rightDockBox.y).toBeLessThanOrEqual(130);
+
+    // 3. 우측 맥락 패널 접기/펼치기 전환 및 중앙 본문 폭 확장 확인
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+
+    const collapseBtn = rightRail.getByRole("button", { name: "맥락 패널 접기" });
+    await expect(collapseBtn).toBeVisible();
+    await collapseBtn.click();
+
+    const expandBtn = rightRail.getByRole("button", { name: "맥락 패널 펼치기" });
+    await expect(expandBtn).toBeVisible();
+    await expect(expandBtn).toHaveAttribute("aria-expanded", "false");
+
+    const mainBoxAfter = (await centerPane.boundingBox())!;
+    expect(mainBoxAfter.width).toBeGreaterThan(mainBoxBefore.width + 150);
+
+    await expandBtn.click();
+    await expect(rightRail.getByRole("button", { name: "맥락 패널 접기" })).toHaveAttribute("aria-expanded", "true");
+
+    // 4. 가로 넘침 0
+    await expectNoHorizontalOverflow(page, "1440px 3단 스티키 작업공간");
+  });
+});
