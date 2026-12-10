@@ -304,3 +304,102 @@
   line-height: 18px;
   font-weight: 400;
 }
+
+.composeLabel {
+  display: block;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-meta, 13px);
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.composeInput {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid rgb(15 23 42 / 14%);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--text-sub, 14px);
+  line-height: 20px;
+  font-weight: 400;
+  transition: border-color var(--duration-hover) var(--ease-out), box-shadow var(--duration-hover) var(--ease-out);
+}
+
+.composeInput::placeholder {
+  color: #6e6e73;
+  opacity: 1;
+}
+
+.composeInput:focus {
+  outline: none;
+  border-color: var(--cta);
+  box-shadow: 0 0 0 3px rgb(0 113 227 / 14%);
+}
+
+.composeFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.composeHint,
+.composeHintOk,
+.composeHintErr {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composeHint {
+  color: var(--muted);
+}
+
+.composeHintOk {
+  color: var(--success-text);
+  font-weight: 600;
+}
+
+.composeHintErr {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+.composeSubmit {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--band);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color var(--duration-hover) var(--ease-out);
+}
+
+.composeSubmit:hover:not(:disabled) {
+  background: #e8e8ed;
+}
+
+.composeSubmit:disabled {
+  color: var(--muted);
+  opacity: 1;
+}

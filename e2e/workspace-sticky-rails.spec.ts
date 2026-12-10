@@ -65,7 +65,15 @@ test.describe("작업공간 3단 스티키 스플릿 레일", () => {
     await expandBtn.click();
     await expect(rightRail.getByRole("button", { name: "맥락 패널 접기" })).toHaveAttribute("aria-expanded", "true");
 
-    // 4. 가로 넘침 0
+    // 4. 우측 인스펙터 하단 빠른 비동기 작성칸('보완 의견 · 이의 남기기')이 실제 백엔드에 저장된다
+    const composeInput = rightRail.getByLabel(/보완 의견/);
+    await expect(composeInput).toBeVisible();
+    await composeInput.fill("예외 케이스 재시도 상한 3회 조건을 명시합시다");
+    await rightRail.getByRole("button", { name: "남기기" }).click();
+    await expect(rightRail.getByText(/의견을 등록했습니다|입장 카드에 추가했습니다/)).toBeVisible();
+    await expect(composeInput).toHaveValue("");
+
+    // 5. 가로 넘침 0
     await expectNoHorizontalOverflow(page, "1440px 3단 스티키 작업공간");
   });
 });

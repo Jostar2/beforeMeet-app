@@ -1,18 +1,20 @@
 "use client";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactElement, type RefObject } from "react";
-import type { Divergence } from "@/domain/types";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactElement, type RefObject } from "react";
+import type { AgendaItem, Decision, Divergence } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
 import type { WorkspaceTab } from "../format";
 import { RoleToken } from "../kit/RoleToken";
 import { rolePerson } from "../role";
 import { liveOpenConcerns } from "./lock";
+import type { TabProps } from "./types";
 import styles from "./WorkspaceInspector.module.css";
 
 export interface WorkspaceInspectorProps {
   view: MeetingView;
   tab: WorkspaceTab;
+  send?: TabProps["send"];
   mainRef: RefObject<HTMLElement | null>;
   collapsed: boolean;
   onToggleCollapsed: () => void;
@@ -220,6 +222,7 @@ function divergenceAuthors(view: MeetingView, d: Divergence): string[] {
 export function WorkspaceInspector({
   view,
   tab,
+  send,
   mainRef,
   collapsed,
   onToggleCollapsed,
@@ -263,6 +266,11 @@ export function WorkspaceInspector({
   const decisionMaker = activeAgenda?.ownerId
     ? view.participants.find((p) => p.id === activeAgenda.ownerId) ?? null
     : null;
+  const activeDecision =
+    (spy.decisionId ? view.decisions.find((d) => d.id === spy.decisionId) : undefined)
+    ?? (activeAgenda ? view.decisions.find((d) => d.agendaId === activeAgenda.id) : undefined)
+    ?? view.decisions[0]
+    ?? null;
 
   return (
     <aside className={styles.inspector} aria-label="안건 맥락 및 실시간 근거">
@@ -320,6 +328,18 @@ export function WorkspaceInspector({
             activeDivergence={activeDivergence}
           />
         </div>
+
+        {/* Card 3 — 비동기 보완 의견 · 이의 · 입장 빠른 작성 도크 */}
+        {send ? (
+          <InspectorComposeCard
+            view={view}
+            tab={tab}
+            send={send}
+            activeAgenda={activeAgenda}
+            activeDivergence={activeDivergence}
+            activeDecision={activeDecision}
+          />
+        ) : null}
       </div>
     </aside>
   );
@@ -488,5 +508,190 @@ function InspectorTabCard({
       </div>
       <p className={styles.privacyHint}>원본 자료는 본인만 보며 제출 시 비워집니다.</p>
     </>
+  );
+}
+
+type ComposeTarget =
+  | {
+      mode: "concern";
+      targetType: "decision" | "divergence";
+      targetId: string;
+      title: string;
+      placeholder: string;
+      hint: string;
+    }
+  | {
+      mode: "card";
+      agendaId: string | null;
+      title: string;
+      placeholder: string;
+      hint: string;
+    };
+
+function resolveComposeTarget(
+  view: MeetingView,
+  activeAgenda: AgendaItem | null,
+  activeDivergence: Divergence | null,
+  activeDecision: Decision | null,
+): ComposeTarget {
+  if (view.me.submitted) {
+    const draftDecision =
+      (activeDecision && activeDecision.status !== "approved" ? activeDecision : null)
+      ?? view.decisions.find((d) => activeAgenda && d.agendaId === activeAgenda.id && d.status !== "approved")
+      ?? view.decisions.find((d) => d.status !== "approved")
+      ?? null;
+    if (draftDecision) {
+      return {
+        mode: "concern",
+        targetType: "decision",
+        targetId: draftDecision.id,
+        title: "보완 의견 · 이의 남기기",
+        placeholder: "예: 보완 조건이나 합의 의견을 남겨 주세요",
+        hint: "비동기로 의견을 남겨 두세요",
+      };
+    }
+
+    const acceptedDiv =
+      (activeDivergence && activeDivergence.status === "accepted" ? activeDivergence : null)
+      ?? view.divergences.find((d) => activeAgenda && d.agendaId === activeAgenda.id && d.status === "accepted")
+      ?? view.divergences.find((d) => d.status === "accepted")
+      ?? null;
+    if (acceptedDiv) {
+      return {
+        mode: "concern",
+        targetType: "divergence",
+        targetId: acceptedDiv.id,
+        title: "보완 의견 · 이의 남기기",
+        placeholder: "예: 절충안이나 예외 조건을 남겨 주세요",
+        hint: "비동기로 의견을 남겨 두세요",
+      };
+    }
+
+    return {
+      mode: "card",
+      agendaId: activeAgenda?.id ?? view.agenda[0]?.id ?? null,
+      title: "보완 의견 · 이의 남기기",
+      placeholder: "예: 보완 의견이나 합의 조건을 남겨 주세요",
+      hint: "비동기로 의견을 남겨 두세요",
+    };
+  }
+
+  return {
+    mode: "card",
+    agendaId: activeAgenda?.id ?? view.agenda[0]?.id ?? null,
+    title: "보완 의견 · 입장 남기기",
+    placeholder: "예: 읽으면서 떠오른 입장이나 조건을 적어 두세요",
+    hint: "제출 전 본인만 보임 · 비동기 메모",
+  };
+}
+
+function InspectorComposeCard({
+  view,
+  tab,
+  send,
+  activeAgenda,
+  activeDivergence,
+  activeDecision,
+}: {
+  view: MeetingView;
+  tab: WorkspaceTab;
+  send: TabProps["send"];
+  activeAgenda: AgendaItem | null;
+  activeDivergence: Divergence | null;
+  activeDecision: Decision | null;
+}): ReactElement {
+  const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ tone: "ok" | "err"; msg: string } | null>(null);
+
+  const target = useMemo(
+    () => resolveComposeTarget(view, activeAgenda, activeDivergence, activeDecision),
+    [view, activeAgenda, activeDivergence, activeDecision],
+  );
+
+  // org-created-stance(실제 회의·제출 전 내 입장 탭)만 본문 첫 화면 버튼이 6개이므로 입력 전에는 Enter 안내를 보이고 입력 즉시 버튼을 노출한다.
+  const hideIdleSubmit = !view.demo && tab === "stance" && !view.me.submitted && text.trim().length === 0;
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const trimmed = text.trim();
+    if (!trimmed) {
+      inputRef.current?.focus();
+      return;
+    }
+    if (saving) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      if (target.mode === "concern") {
+        await send({
+          type: "raise-concern",
+          targetType: target.targetType,
+          targetId: target.targetId,
+          text: trimmed,
+        });
+      } else {
+        await send({
+          type: "create-card",
+          agendaId: target.agendaId,
+          kind: target.agendaId ? "requirement" : "goal",
+          text: trimmed,
+        });
+      }
+      setText("");
+      setFeedback({
+        tone: "ok",
+        msg: target.mode === "concern" ? "의견을 등록했습니다" : "입장 카드에 추가했습니다",
+      });
+    } catch (err) {
+      const msg = err && typeof err === "object" && "message" in err && typeof err.message === "string"
+        ? err.message
+        : "저장에 실패했습니다";
+      setFeedback({ tone: "err", msg });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className={styles.railCard} onSubmit={(e) => void onSubmit(e)}>
+      <label htmlFor={inputId} className={styles.composeLabel}>
+        {target.title}
+      </label>
+      <input
+        ref={inputRef}
+        id={inputId}
+        type="text"
+        value={text}
+        maxLength={1000}
+        placeholder={target.placeholder}
+        className={styles.composeInput}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (feedback) setFeedback(null);
+        }}
+      />
+      <div className={styles.composeFoot}>
+        <p
+          className={
+            feedback?.tone === "ok"
+              ? styles.composeHintOk
+              : feedback?.tone === "err"
+                ? styles.composeHintErr
+                : styles.composeHint
+          }
+          role={feedback ? "status" : undefined}
+        >
+          {feedback ? feedback.msg : hideIdleSubmit ? "입력 후 Enter로 바로 저장" : target.hint}
+        </p>
+        {!hideIdleSubmit ? (
+          <button type="submit" className={styles.composeSubmit} disabled={saving}>
+            {saving ? "저장 중" : "남기기"}
+          </button>
+        ) : null}
+      </div>
+    </form>
   );
 }

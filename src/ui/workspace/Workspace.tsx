@@ -229,6 +229,7 @@ function LoadedWorkspace({ view, token, send: rawSend, reload, error, loadedAt }
         <WorkspaceInspector
           view={view}
           tab={tab}
+          send={send}
           mainRef={mainRef}
           collapsed={inspectorCollapsed}
           onToggleCollapsed={() => setInspectorCollapsed((v) => !v)}
