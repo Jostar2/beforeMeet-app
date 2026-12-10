@@ -140,12 +140,12 @@ async function answerFirstOpenCase(page: Page, answer: string, reason: string) {
   await form.getByRole("button", { name: "답 제출" }).click();
 }
 
-/** 판례집(상태 전체: 유효 + 대체됨)의 판례 수. 없으면 0. */
+/** 결정 노트(상태 전체: 유효 + 대체됨)의 건수. 없으면 0. */
 async function casebookTotal(page: Page): Promise<number> {
   await page.goto("/casebook");
   await chooseOption(page, page.getByLabel("상태"), "전체");
-  // 비어 있어도 "판례 0건"이라고 수를 말한다(설명은 빈 상태가 맡는다).
-  const count = page.getByText(/^판례 \d+건$/);
+  // 비어 있어도 "결정 노트 0건"이라고 수를 말한다(설명은 빈 상태가 맡는다).
+  const count = page.getByText(/^결정 노트 \d+건$/);
   await expect(count).toBeVisible();
   return Number((await count.textContent())!.match(/\d+/)![0]);
 }
@@ -654,7 +654,7 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     expect(code).toMatch(/^BM-\d{4}$/);
     expect(Number(code.slice(3)), `판례 번호는 보이던 ${visibleBefore}건 다음 번호 이상`).toBeGreaterThanOrEqual(minimum);
     await expect(done).toContainText(`승인했습니다 · ${code}`);
-    await expect(card.getByText("승인했습니다. 판례집에 올린 판례", { exact: false })).toHaveCount(0);
+    await expect(card.getByText(/승인했습니다\./)).toHaveCount(0);
     // 다시 열면 같은 자리는 상태 표시 "승인됨 · BM-xxxx"
     await pm.page.reload();
     await expect(card.getByText(`승인됨 · ${code}`)).toBeVisible();
@@ -674,7 +674,7 @@ test("회의 1건 전체: 등록 → 입장 → 사례 → 분류 → 브리프 
     const page = pm.page;
     await page.goto("/casebook");
     await expectTestModeBanner(page);
-    await page.getByRole("list", { name: "판례 목록" }).getByRole("link", { name: new RegExp(`^${code} `) }).click();
+    await page.getByRole("list", { name: "결정 노트 목록" }).getByRole("link", { name: new RegExp(`^${code} `) }).click();
     await page.waitForURL(`**/casebook/${code}`);
     await expect(page.getByRole("heading", { level: 1, name: AGENDA_OWNED })).toBeVisible();
     await expect(page.getByText("진행 표시는 10초까지 보인다.", { exact: false }).first()).toBeVisible();

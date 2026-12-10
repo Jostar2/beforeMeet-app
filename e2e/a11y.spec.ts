@@ -127,17 +127,17 @@ for (const stage of STAGES) {
           { path: "/new", label: "새 회의 직접 작성", ready: async (p) => { await p.getByRole("button", { name: "자료 없이 직접 작성", exact: true }).click(); } },
           {
             path: "/casebook",
-            label: "판례집",
+            label: "결정 노트",
             ready: async (p) => {
-              // 판례 목록 행 링크 이름은 "코드 결정문".
-              if (seeded.precedentCode) await expect(p.getByRole("list", { name: "판례 목록" }).getByRole("link", { name: new RegExp(`^${seeded.precedentCode} `) })).toHaveCount(1);
-              else await expect(p.getByText(/판례 \d+건|판례가 쌓입니다/)).toBeVisible();
+              // 결정 노트 목록 행 링크 이름은 "코드 결정문".
+              if (seeded.precedentCode) await expect(p.getByRole("list", { name: "결정 노트 목록" }).getByRole("link", { name: new RegExp(`^${seeded.precedentCode} `) })).toHaveCount(1);
+              else await expect(p.getByText(/결정 노트 \d+건|결정 노트가 쌓입니다/)).toBeVisible();
             },
           },
-          // approved 단계는 방금 승인한 판례. 그 전 단계는 BM-0001(앞 테스트가 만들었으면 상세, 없으면 "찾지 못함").
+          // approved 단계는 방금 승인한 결정 노트. 그 전 단계는 BM-0001(앞 테스트가 만들었으면 상세, 없으면 "찾지 못함").
           {
             path: `/casebook/${seeded.precedentCode ?? "BM-0001"}`,
-            label: "판례 상세",
+            label: "결정 노트 상세",
             ready: async (p) => {
               if (seeded.precedentCode) await expect(p.getByRole("heading", { level: 1, name: "결제 응답이 10초 안에 오지 않으면 사용자에게 무엇을 보여 주나?" })).toBeVisible();
               else await expect(p.getByRole("heading", { level: 1 })).toBeVisible();

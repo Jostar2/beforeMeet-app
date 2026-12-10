@@ -29,7 +29,11 @@ test("홈 조회 실패를 다시 불러와도 저장한 회의 링크는 유지
   });
 
   await page.goto("/");
+  // 실제 회의 링크가 저장된 상태에서도 상시 히어로 쇼케이스(h1 + 합성 예시 미리보기)와 저장된 회의 목록을 함께 보인다.
+  await expect(page.getByRole("heading", { level: 1, name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeVisible();
+  await expect(page.getByRole("figure", { name: /합성 예시/ })).toBeVisible();
   const meetings = page.getByRole("list", { name: "이 브라우저에 저장된 회의" });
+  await expect(meetings).toBeVisible();
   await expect(meetings.getByRole("alert")).toHaveText("서버에 연결하지 못했습니다. 네트워크 연결을 확인하고 다시 시도하세요.");
   await expect(meetings.getByText("불러오지 못함", { exact: true })).toBeVisible();
   await expect(meetings.getByText("열 수 없는 링크", { exact: true })).toHaveCount(0);
@@ -59,6 +63,7 @@ test("키보드로 저장 링크를 지우면 다음 행·이전 행·페이지 
   const people = seeded.participants.slice(0, 3);
   await saveLinks(page, seeded, people);
   await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeVisible();
   const meetings = page.getByRole("list", { name: "이 브라우저에 저장된 회의" });
   await expect(meetings.getByText("상태 확인 중…")).toHaveCount(0);
 
@@ -93,7 +98,7 @@ const precedent: PrecedentListItem = {
   evidenceChanged: false, createdAt: "2026-11-16T00:00:00.000Z",
 };
 
-test("판례 검색 중에는 이전 결과를 숨기고 초기화·실패 재시도 후 검색 위치를 유지한다", async ({ page, request }) => {
+test("결정 노트 검색 중에는 이전 결과를 숨기고 초기화·실패 재시도 후 검색 위치를 유지한다", async ({ page, request }) => {
   const seeded = await seedCreated(request);
   await saveLinks(page, seeded);
   let releaseSearch!: () => void;
@@ -116,12 +121,12 @@ test("판례 검색 중에는 이전 결과를 숨기고 초기화·실패 재�
 
   await page.goto("/casebook");
   const search = page.getByRole("searchbox", { name: "검색", exact: true });
-  const list = page.getByRole("list", { name: "판례 목록" });
+  const list = page.getByRole("list", { name: "결정 노트 목록" });
   await expect(list.getByRole("link", { name: /BM-9876/ })).toBeVisible();
   await search.fill("찾을 수 없는 결정");
   try {
     await started;
-    await expect(page.getByRole("status").filter({ hasText: "판례를 불러오는 중입니다." })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "결정 노트를 불러오는 중입니다." })).toBeVisible();
     await expect(list).toHaveCount(0);
     await expect(page.getByText("검색 범위를 넓혀 보세요", { exact: true })).toHaveCount(0);
     await expect(search).toBeFocused();

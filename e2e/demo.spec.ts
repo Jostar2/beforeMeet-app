@@ -10,7 +10,7 @@ const guide = (page: Page) => page.getByRole("region", { name: "체험 안내" }
 const banner = (page: Page) => page.getByRole("note", { name: "체험 모드" });
 const SYNTHETIC_ANSWERS = SCENARIO.agenda[0].cases[0].answers.map((a) => a.answer);
 const SYNTHETIC_NAMES = SCENARIO.synthetic.map((p) => p.name);
-const DEMO_UNSUPPORTED = /안건 추가|참석자 추가|회의 백업 받기|사례 직접 추가|입장 후보 뽑기|자료에서 추출|파일 선택|링크 재발급|판례 연결/;
+const DEMO_UNSUPPORTED = /안건 추가|참석자 추가|회의 백업 받기|사례 직접 추가|입장 후보 뽑기|자료에서 추출|파일 선택|링크 재발급|결정 노트 연결/;
 
 /** 이 페이지가 받은 /api/* 응답 본문을 모은다(공개 전 합성 답이 응답에도 없는지 보려고). */
 function collectApi(page: Page): string[] {
@@ -355,7 +355,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect(guide(page)).toContainText("'게시'를 누르세요");
   await expect(page.locator("main")).not.toContainText(/직접 추가/);
   await click(guide(page).getByRole("button", { name: "브리프 탭으로 가기" }));
-  await expect(page.locator("main")).not.toContainText("판례 연결");
+  await expect(page.locator("main")).not.toContainText("결정 노트 연결");
   // 후보를 모두 분류했고 아직 안 된 것도 없으면 그때만 "n개만 정하면 됩니다"
   await expect(page.locator("#brief-lead").getByRole("heading", { level: 2 })).toHaveText("회의에서는 1개만 정하면 됩니다");
   await click(page.locator("#brief-publish").getByRole("button", { name: "게시" }));
@@ -405,7 +405,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect(done.getByRole("link", { name: "새 회의 만들기", exact: true })).toBeVisible();
   await expect(done.getByRole("button", { name: "처음부터 다시 체험" })).toBeVisible();
   // 지나온 단계는 접혀 있다가 키보드로 펼치면 띠 아래에 보인다
-  const doneSteps = done.getByText(/판례까지 모두 거쳤습니다\.$/);
+  const doneSteps = done.getByText(/결정 노트까지 모두 거쳤습니다\.$/);
   const stepsToggle = done.getByRole("button", { name: "지나온 단계" });
   await expect(doneSteps).toBeHidden();
   await expect(stepsToggle).toHaveAttribute("aria-expanded", "false");
@@ -421,16 +421,16 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   const quotes = page.getByRole("list", { name: / 근거$/ }).first().getByRole("listitem");
   await expect(quotes.filter({ hasText: "입장 카드" }).first()).toHaveAttribute("data-role-tone", /^[1-6]$/);
   await expect(quotes.filter({ hasText: "공개된 답" }).first()).toContainText("(합성 예시)");
-  const precedentLink = done.getByRole("link", { name: "판례 보기", exact: true });
-  await expect(precedentLink).toHaveClass(/primary/); // 주 행동은 판례 보기(판례 코드는 승인 표시 한 곳에만)
+  const precedentLink = done.getByRole("link", { name: "결정 노트 보기", exact: true });
+  await expect(precedentLink).toHaveClass(/primary/); // 주 행동은 결정 노트 보기(코드는 승인 표시 한 곳에만)
   const code = ((await precedentLink.getAttribute("href")) ?? "").match(/BM-\d+$/)?.[0];
   await expect(page.getByRole("article").getByRole("link", { name: code ?? "BM-" })).toBeVisible();
   expect(code).toBeTruthy();
   await click(precedentLink);
   await expect(page).toHaveURL(new RegExp(`/casebook/${code}$`));
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  // 체험 판례: 맨 위 체험 띠, 역할별 답의 합성 참석자 3명에 "합성 예시"(방문자는 아님)
-  await expect(banner(page)).toContainText("체험 모드 · 합성 예시 판례입니다.");
+  // 체험 결정 노트: 맨 위 체험 띠, 역할별 답의 합성 참석자 3명에 "합성 예시"(방문자는 아님)
+  await expect(banner(page)).toContainText("체험 모드 · 합성 예시 결정 노트입니다.");
   // 판례·판례집의 띠는 화면이 이 브라우저에 저장된 링크로 붙인다. 서버 첫 그림에는 체험 띠가 없다
   // (서버가 아는 세션 쿠키는 마지막으로 프리페치된 링크일 수 있어, 일반 회의 판례집에 거짓 띠가 뜨지 않게).
   for (const path of [`/casebook/${code}`, "/casebook"]) {
@@ -447,10 +447,10 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   test.info().annotations.push({ type: "demo-clicks", description: `클릭(Enter 포함) ${clicks}회, ${seconds}초` });
   console.log(`[demo] 시작부터 판례까지 클릭(Enter 포함, 실패 재현 클릭 포함) ${clicks}회, ${seconds}초`);
 
-  // 판례집도 체험 링크로 열리면 맨 위 띠 한 번에 합성 예시(행마다 거듭하지 않는다, E4 6차). 행은 결정 문장 + 날짜
-  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "판례집" }).click();
-  await expect(banner(page)).toHaveText("체험 모드 · 합성 예시 판례만 보입니다.");
-  await expect(page.getByRole("list", { name: "판례 목록" })).not.toContainText("합성 예시");
+  // 결정 노트 목록도 체험 링크로 열리면 맨 위 띠 한 번에 합성 예시(행마다 거듭하지 않는다, E4 6차). 행은 결정 문장 + 날짜
+  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "결정 노트" }).click();
+  await expect(banner(page)).toHaveText("체험 모드 · 합성 예시 결정 노트만 보입니다.");
+  await expect(page.getByRole("list", { name: "결정 노트 목록" })).not.toContainText("합성 예시");
 
   // 홈으로 돌아오면: 마친 체험이라 "처음부터 다시 체험"이 주 행동, "마친 체험 다시 보기"가 보조. 목록에 "체험" 표시
   await page.goto("/");
@@ -638,9 +638,9 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   const done = page.getByRole("region", { name: "체험을 마쳤습니다" });
   await expect(done).toBeVisible({ timeout: 20_000 });
   await expectFocusNotLost(page, "마친 뒤");
-  await go(done.getByRole("link", { name: "판례 보기", exact: true }), "판례 보기");
+  await go(done.getByRole("link", { name: "결정 노트 보기", exact: true }), "결정 노트 보기");
   await expect(page).toHaveURL(/\/casebook\/BM-\d+$/);
-  await expect(banner(page)).toContainText("합성 예시 판례");
+  await expect(banner(page)).toContainText("합성 예시 결정 노트");
   console.log(`[demo-keyboard] 홈에서 판례까지 키 ${keys}번(Tab 포함)`);
 });
 
@@ -806,9 +806,9 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   await advance("decide", "done");
   await page.goto(demo.link);
   await expectLeadHigh("overview", "마친 뒤 개요");
-  await page.getByRole("region", { name: "체험을 마쳤습니다" }).getByRole("link", { name: "판례 보기", exact: true }).click();
+  await page.getByRole("region", { name: "체험을 마쳤습니다" }).getByRole("link", { name: "결정 노트 보기", exact: true }).click();
   await expect(banner(page).getByText(/합성 예시/).first()).toBeVisible();
-  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "판례집" }).click();
+  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "결정 노트" }).click();
   await expect(page).toHaveURL(/\/casebook(\?|$)/);
   await expect(banner(page).getByText(/합성 예시/).first()).toBeVisible();
 });
