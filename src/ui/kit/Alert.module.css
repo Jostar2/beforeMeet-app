@@ -1,6 +1,6 @@
 .alert {
   display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: 8px 12px; min-width: 0; padding: 16px;
-  border: 0; border-radius: var(--radius-layer, 16px); font-size: var(--text-body); line-height: var(--lh-body);
+  border: 0; border-radius: var(--radius-layer, 16px); font-size: var(--text-app); line-height: var(--lh-app);
 }
 .alert:has(> .close) { grid-template-columns: 16px minmax(0, 1fr) 36px; }
 .alert > svg { grid-column: 1; grid-row: 1; margin-top: 4px; }

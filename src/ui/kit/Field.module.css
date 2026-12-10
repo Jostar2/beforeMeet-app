@@ -1,12 +1,15 @@
 .field { display: grid; align-content: start; gap: 6px; min-width: 0; }
-.label { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); color: var(--ink); }
+.label { font-size: var(--text-app, 14px); line-height: 20px; font-weight: var(--weight-strong); color: var(--ink); }
 .optional { margin-left: 6px; color: var(--muted); font-weight: var(--weight-regular); }
 .required { margin-left: 4px; color: var(--danger-text); }
 .hint { margin-top: -2px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .error { margin-top: -2px; display: flex; align-items: flex-start; gap: 4px; color: var(--danger-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .error svg { margin-top: 2px; flex: 0 0 auto; }
 /* 선택 상자(SelectControl)는 글자 크기를 --select-font-size로 받는다: 이 값이 그 부품의 기본값(:where, 특정도 0)을 순서와 상관없이 이긴다. */
-.control { width: 100%; font-size: var(--text-body); --select-font-size: var(--text-body); }
+.control { width: 100%; font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); --select-font-size: var(--text-app, 14px); }
+@media (max-width: 767px) {
+  .control { font-size: 16px; --select-font-size: 16px; }
+}
 .check { min-height: 44px; padding-block: 8px; display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .check input { margin-top: 3px; flex: 0 0 auto; }
 .checkText { display: grid; gap: 2px; }

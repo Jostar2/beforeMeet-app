@@ -7,6 +7,7 @@ import { Fragment, type ReactNode } from "react";
 import { LOCK_TEXT } from "../../labels";
 import { SyntheticMark } from "../../demo/SyntheticMark";
 import { RoleToken } from "../../kit/RoleToken";
+import { roleAvatarSrc } from "../../role";
 import { initialOf, type LockEntry } from "./model";
 import styles from "./LockBoard.module.css";
 
@@ -71,7 +72,7 @@ export function LockBoard({ entries, noun, title, variant = "panel" }: LockBoard
         <ul className={styles.faces} aria-hidden="true">
           {entries.map((e) => (
             // 역할 톤 토큰(같은 회의의 다른 화면과 같은 색): 낸 사람은 채움, 아직은 속이 빈 원.
-            <li key={e.id} className={styles.face} data-done={e.done || undefined}><RoleToken tone={e.tone ?? 6} initial={initialOf(e)} size="sm" hollow={!e.done} /></li>
+            <li key={e.id} className={styles.face} data-done={e.done || undefined}><RoleToken tone={e.tone ?? 6} initial={initialOf(e)} avatarSrc={roleAvatarSrc(e.tone ?? 6)} size="sm" hollow={!e.done} /></li>
           ))}
         </ul>
         {title ? <p className={styles.title}>{title}</p> : null}

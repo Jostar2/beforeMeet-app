@@ -12,7 +12,7 @@ import { Meta } from "../../kit/Meta";
 import { QuoteCard } from "../../kit/QuoteCard";
 import { RoleToken } from "../../kit/RoleToken";
 import { CARD_ORIGIN_LABEL, CATEGORY_LABEL, ORIGIN_LABEL, TRIAGE_TEXT } from "../../labels";
-import { rolePerson } from "../../role";
+import { roleAvatarSrc, rolePerson } from "../../role";
 import { cardConfirmedBy, citedCard } from "../confirm";
 import { agendaLabel } from "../cases/model";
 import { categoryContextHint, pairSplitQuotes, quoteSource, splitMarkOf, splitQuotes, type QuoteItem } from "./model";
@@ -182,7 +182,7 @@ function Quote({ view, q, detail, className, showToken = false }: { view: Meetin
   ) : undefined;
   return (
     <QuoteCard as="li" tone={who.tone} roleLabel={rv.roleLabel} name={rv.authorName}
-      leading={showToken ? <RoleToken size="sm" tone={who.tone} initial={who.initial} /> : undefined}
+      leading={showToken ? <RoleToken size="sm" tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} /> : undefined}
       synthetic={who.synthetic} source={rv.kind === "answer" ? "answer" : "card"} extra={extra} className={className}>
       {rv.text}
     </QuoteCard>

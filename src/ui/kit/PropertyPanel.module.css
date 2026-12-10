@@ -4,6 +4,6 @@
 .field:first-child { padding-top: 0; }
 .field:last-child { border-bottom: 0; padding-bottom: 0; }
 .name { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
-.value { display: grid; gap: 6px; min-width: 0; margin: 0; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.value { display: grid; gap: 6px; min-width: 0; margin: 0; color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
 .empty { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .action { display: inline-flex; align-items: center; flex: 0 0 auto; }

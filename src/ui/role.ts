@@ -15,6 +15,20 @@ export { roleInitial };
 export const ROLE_TONE_COUNT = 6;
 export type RoleTone = 1 | 2 | 3 | 4 | 5 | 6;
 
+const ROLE_AVATARS: Record<RoleTone, string> = {
+  1: "/images/avatars/seojin.webp",
+  2: "/images/avatars/haram.webp",
+  3: "/images/avatars/doyoon.webp",
+  4: "/images/avatars/me.webp",
+  5: "/images/avatars/minjun.webp",
+  6: "/images/avatars/yujin.webp",
+};
+
+/** 역할 톤(1..6)에 대응하는 160x160 스튜디오 프로필 사진 경로. */
+export function roleAvatarSrc(tone: RoleTone): string {
+  return ROLE_AVATARS[tone];
+}
+
 /**
  * 참석자의 역할 톤(1..6). participants는 뷰가 준 순서 그대로 넘긴다(정렬하지 않는다).
  * 회의에서 빠진 사람(목록에 없음)은 마지막 톤(6, 청회색)을 쓴다.

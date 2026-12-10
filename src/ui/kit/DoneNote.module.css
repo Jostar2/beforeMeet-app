@@ -1,5 +1,5 @@
 /* 완료: 상자 없는 확인 한 줄 */
-.done { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); min-width: 0; color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
+.done { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); min-width: 0; color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
 .icon { align-self: center; color: var(--success-text); }
 .text { flex: 1 1 200px; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 .action { flex: 0 0 auto; }

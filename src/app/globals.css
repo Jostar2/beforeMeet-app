@@ -74,6 +74,8 @@
   --lh-meta: 18px;
   --text-sub: 14px;
   --lh-sub: 20px;
+  --text-app: 14px;
+  --lh-app: 22px;
   --text-body: 17px;
   --lh-body: 26px;
   --text-section: 21px;
@@ -204,7 +206,7 @@
 html { background: var(--bg); scroll-behavior: smooth; }
 body {
   margin: 0; color: var(--ink); background: var(--bg); font-family: var(--font-sans);
-  font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-regular); -webkit-font-smoothing: antialiased;
+  font-size: var(--text-app); line-height: var(--lh-app); font-weight: var(--weight-regular); -webkit-font-smoothing: antialiased;
 }
 button, input, select, textarea { font: inherit; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
@@ -217,7 +219,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 /* 입력칸(E4 6차, apple.com 실측): 높이 44, 반경 12, 흰 바탕 + 1px #d2d2d7. 포커스는 먹색 2px 고리. */
 input, select, textarea {
   min-width: 0; max-width: 100%; color: var(--ink); border: 1px solid var(--line-subtle); border-radius: var(--radius);
-  background: var(--surface); padding: 8px 14px; font-size: var(--text-body); line-height: var(--lh-body);
+  background: var(--surface); padding: 9px 14px; font-size: var(--text-app); line-height: var(--lh-app);
   transition: border-color var(--duration-hover) var(--ease-out), background-color var(--duration-hover) var(--ease-out);
 }
 input:not([type="checkbox"]):not([type="radio"]), select { min-height: var(--control-h); }
@@ -226,7 +228,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: var
 input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--danger); }
 input[aria-invalid="true"]:focus-visible, select[aria-invalid="true"]:focus-visible, textarea[aria-invalid="true"]:focus-visible { outline-color: var(--danger); }
 input:disabled, select:disabled, textarea:disabled { background: var(--sunken); color: var(--muted); border-color: var(--line); }
-textarea { resize: vertical; min-height: 80px; }
+textarea { resize: vertical; min-height: 112px; }
 textarea[rows="1"] { min-height: var(--control-h); }
 input::placeholder, textarea::placeholder { color: var(--muted); }
 input[type="checkbox"], input[type="radio"] {

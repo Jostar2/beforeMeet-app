@@ -9,7 +9,7 @@ import { DoneNote } from "../../kit/DoneNote";
 import { Checkbox, TextArea } from "../../kit/Field";
 import { RoleCard } from "../../kit/RoleCard";
 import { ANSWER_STANCE_LABEL, CARD_KIND_LABEL, CASE_CARD_TEXT, LOCK_TEXT } from "../../labels";
-import { rolePerson } from "../../role";
+import { roleAvatarSrc, rolePerson } from "../../role";
 import { readDraft, writeDraft } from "../../store";
 import type { TabProps } from "../types";
 import styles from "./cases.module.css";
@@ -71,7 +71,7 @@ export function AnswerPanel({ view, send, c, onRevealed, primary, editing, onEdi
   const who = rolePerson(view, view.me.participantId);
 
   return (
-    <RoleCard state="mine" wide={editing} tone={who.tone} initial={who.initial} roleLabel={who.roleLabel} name={who.name} synthetic={who.synthetic}
+    <RoleCard state="mine" wide={editing} tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} roleLabel={who.roleLabel} name={who.name} synthetic={who.synthetic}
       footer={!editing && mine ? CASE_CARD_TEXT.mineSent : undefined}>
       <div className={styles.cardBody}>
         <div className={styles.liveSlot} aria-live="polite">{notice ? <DoneNote>{notice}</DoneNote> : null}</div>

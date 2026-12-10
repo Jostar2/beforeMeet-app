@@ -9,7 +9,7 @@
 .body { display: grid; align-content: start; gap: var(--space-3); min-width: 0; min-height: 0; padding: var(--space-5); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .body > * { min-width: 0; }
 .body h2 { letter-spacing: var(--tracking-title); }
-.desc { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: anywhere; }
+.desc { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); word-break: keep-all; overflow-wrap: anywhere; }
 .footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); min-width: 0; padding: var(--space-4) var(--space-5); border-top: 1px solid var(--line-subtle); background: var(--surface-soft); }
 .footer > * { min-width: 0; max-width: 100%; }
 @media (max-width: 420px) {

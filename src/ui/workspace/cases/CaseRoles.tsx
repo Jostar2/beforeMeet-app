@@ -9,7 +9,7 @@ import type { Divergence } from "@/domain/types";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { RoleCard, RoleCardRow } from "../../kit/RoleCard";
 import { ANSWER_STANCE_LABEL, CASE_CARD_TEXT, ROLE_TEXT } from "../../labels";
-import { rolePerson } from "../../role";
+import { roleAvatarSrc, rolePerson } from "../../role";
 import type { TabProps } from "../types";
 import { AnswerCitations } from "./AnswerCitations";
 import { AnswerPanel, readCaseAnswerDraft } from "./AnswerPanel";
@@ -43,7 +43,7 @@ export function OpenRoles({ view, send, c, onRevealed, primary = false, beforeSu
         const who = rolePerson(view, id);
         return (
           <RoleCard key={id} state={c.answeredIds.includes(id) ? "locked" : "pending"}
-            tone={who.tone} initial={who.initial} roleLabel={who.roleLabel} name={who.name} synthetic={who.synthetic} />
+            tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} roleLabel={who.roleLabel} name={who.name} synthetic={who.synthetic} />
         );
       })}
     </RoleCardRow>
@@ -67,7 +67,7 @@ export function RevealedRoles({ view, c, splits, unveil = false, ownCitations = 
       {ids.map((id) => {
         const { answer, missing } = columns.find((x) => x.participantId === id)!;
         const who = rolePerson(view, id);
-        const base = { tone: who.tone, initial: who.initial, roleLabel: who.roleLabel, name: who.name, synthetic: who.synthetic };
+        const base = { tone: who.tone, initial: who.initial, avatarSrc: roleAvatarSrc(who.tone), roleLabel: who.roleLabel, name: who.name, synthetic: who.synthetic };
         // 답이 없는 칸(강제 공개 때 미제출 기록). 내 칸이면 내 카드 모양("나"·역할 톤 테두리)은 그대로 둔다.
         if (!answer) return <RoleCard key={id} {...base} state={id === me ? "mine" : "pending"} footer={missing ? CASE_CARD_TEXT.missing : CASE_CARD_TEXT.noAnswer} />;
         const mark = answerSplitMark(splits, answer);

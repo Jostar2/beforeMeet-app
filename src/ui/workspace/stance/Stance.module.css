@@ -69,7 +69,7 @@
 .asideNote { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 
 /* 글자 */
-.help { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
+.help { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
 .stepLead { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .stepLeadStatus { display: block; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
 .helpBlock { display: block; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
@@ -197,7 +197,7 @@
 .subRow:focus { outline: none; }
 .subRow:focus-visible { outline: var(--focus); outline-offset: -2px; }
 .paraLine { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); min-width: 0; }
-.paraText { flex: 1 1 240px; min-width: 0; font-size: var(--text-body); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.paraText { flex: 1 1 240px; min-width: 0; font-size: var(--text-app); line-height: var(--lh-app); white-space: pre-wrap; overflow-wrap: anywhere; }
 .paraWho { color: var(--muted); font-size: var(--text-meta); }
 @media (max-width: 420px) {
   .cardRow.cardRow { padding: 12px 14px; }
@@ -237,7 +237,7 @@
 .cand:focus-visible { outline: var(--focus); outline-offset: -2px; border-radius: var(--r-inner, 14px); }
 .candSelected, .candSelected:hover { background: var(--cta-wash); --muted: #515154; }
 .candMain { display: grid; min-width: 0; }
-.candText { font-size: var(--text-body); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.candText { font-size: var(--text-app); line-height: var(--lh-app); white-space: pre-wrap; overflow-wrap: anywhere; }
 .candMeta { overflow-wrap: anywhere; }
 .candState { display: inline-flex; align-items: center; padding-top: 1px; }
 .candDetail { grid-column: 2 / -1; display: grid; gap: var(--space-2); min-width: 0; padding-bottom: var(--space-1); }
@@ -257,13 +257,13 @@
 
 /* 처리한 후보 */
 .handledList { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
-.handledList li { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: var(--space-3); min-width: 0; font-size: var(--text-body); line-height: var(--lh-body); }
+.handledList li { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: var(--space-3); min-width: 0; font-size: var(--text-app); line-height: var(--lh-app); }
 .handledState { color: var(--muted); font-size: var(--text-meta); }
 .excluded { color: var(--muted); text-decoration: line-through; }
 
 /* 제출 줄 */
 .submitBar { display: grid; gap: var(--space-2); justify-items: start; padding-top: var(--space-3); border-top: 1px solid var(--hairline); }
-.blockers { margin: 2px 0 0; padding-left: 1.1em; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); }
+.blockers { margin: 2px 0 0; padding-left: 1.1em; color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); }
 .preview { display: grid; gap: var(--space-2); max-height: 50vh; overflow-y: auto; margin: 0; padding: 0 0 0 1.4em; }
 .preview li { display: grid; gap: 1px; }
 .previewMeta { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
@@ -283,7 +283,7 @@
 /* 준비 화면: 직접 작성(오목한 #f5f5f7 Private Vault 18px)과 제출된 답변(순백 #ffffff 부상 카드 18px) */
 .preparationHead { display: grid; gap: 6px; padding: 0; }
 .preparationHead h2 { font-size: var(--text-section); line-height: var(--lh-section); letter-spacing: var(--tracking-title); font-weight: var(--weight-bold); }
-.preparationHead p { max-width: 580px; color: var(--muted); line-height: var(--lh-body); }
+.preparationHead p { max-width: 580px; color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
 .eyebrow { color: var(--muted); font-size: var(--text-meta); font-weight: 600; letter-spacing: .05em; }
 .methodChoices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--radius-layer); background: var(--sunken); }
 .methodChoices > button { display: flex; align-items: center; min-width: 0; text-align: left; gap: 12px; min-height: 56px; padding: 8px 12px; border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--muted); cursor: pointer; }
@@ -297,7 +297,7 @@
 .preparationAside { display: grid; gap: 12px; padding: 4px 0; }
 .preparationAside h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: var(--text-section); }
 .preparationAside h3 span { color: var(--muted); font-size: var(--text-meta); font-weight: 400; }
-.preparationAside > p { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
+.preparationAside > p { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
 .completionCount { display: flex; align-items: baseline; gap: 8px; }
 .completionCount strong { font-size: var(--text-section); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; line-height: var(--lh-section); letter-spacing: var(--tracking-title); }
 .completionCount span { color: var(--muted); font-size: var(--text-meta); }
@@ -306,7 +306,7 @@
 .completionTrack[data-full] span { background: var(--line-hover); }
 .privacyNote { display: flex; align-items: flex-start; gap: 10px; border-top: 1px solid var(--hairline); padding-top: 14px; }
 .privacyNote svg { flex: none; margin-top: 3px; color: var(--muted); }
-.privacyNote p { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
+.privacyNote p { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
 
 .responseList { display: grid; gap: 10px; }
 .responseCard {
@@ -335,7 +335,7 @@
 .responseHead .subTitle { font-size: var(--text-section); line-height: 1.42; margin-bottom: 4px; }
 .responseHead .stepNum { color: var(--ink); }
 .responseActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--hairline); padding-top: 14px; }
-.agendaContext { font-size: var(--text-body); line-height: 1.65; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.agendaContext { font-size: var(--text-app); line-height: var(--lh-app); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .submittedAnswer { display: grid; gap: 12px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .submittedAnswer strong { display: block; font-size: var(--text-meta); color: var(--muted); margin-bottom: 4px; }
 @media (max-width: 600px) { .responseCard { padding: 14px 16px; } .methodChoices > button { min-height: 44px; padding: 8px; gap: 8px; } .methodChoices small { display: none; } }
@@ -353,7 +353,7 @@
 .rolePreview li { display: grid; gap: 2px; min-width: 0; }
 .rolePreview li + li { padding-top: 10px; border-top: 1px solid var(--hairline); }
 .roleKind { color: var(--muted); font-size: var(--text-meta); line-height: 16px; font-weight: var(--weight-strong); }
-.roleText { font-size: var(--text-body); line-height: 24px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.roleText { font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .moreNarrow { display: none; }
 @container (width < 420px) {
   .rolePreview li:nth-child(n + 2) { display: none; }

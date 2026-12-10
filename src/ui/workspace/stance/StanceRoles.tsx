@@ -12,7 +12,7 @@ import type { MeetingView } from "@/domain/view-types";
 import { RoleCard, RoleCardRow } from "../../kit/RoleCard";
 import { StageLead } from "../../kit/StageLead";
 import { CARD_KIND_LABEL, STANCE_CARD_TEXT } from "../../labels";
-import { rolePerson } from "../../role";
+import { roleAvatarSrc, rolePerson } from "../../role";
 import { roleOrder } from "../cases/model";
 import { startUnveil, type Unveil } from "../cases/unveil";
 import { sortCards } from "./MyCard";
@@ -101,7 +101,7 @@ export function StanceRoles({ view, eyebrow, description, action, leadId }: Stan
       <RoleCardRow label={STANCE_CARD_TEXT.row} columns={ids.length}>
         {ids.map((id) => {
           const who = rolePerson(view, id);
-          const base = { tone: who.tone, initial: who.initial, roleLabel: who.roleLabel, name: who.name, synthetic: who.synthetic };
+          const base = { tone: who.tone, initial: who.initial, avatarSrc: roleAvatarSrc(who.tone), roleLabel: who.roleLabel, name: who.name, synthetic: who.synthetic };
           if (id === me) {
             const shared = sortCards(myCards.filter((c) => c.status === "shared"), view.agenda);
             // 바닥은 상태만(제출 전/제출함). 제출 전 카드 수·"나만 보임"은 바로 아래 쓰는 곳이 말한다.

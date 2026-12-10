@@ -10,7 +10,7 @@
 /* 화면 전체 실패의 제목은 화면 제목(h1 28/34·700) */
 .page h1.title { font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
 .page h2.title { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
-.cause { color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; max-width: 68ch; }
+.cause { color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; max-width: 68ch; }
 .detail { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
 @media (max-width: 540px) { .page h1.title { font-size: var(--text-section); line-height: var(--lh-section); } }

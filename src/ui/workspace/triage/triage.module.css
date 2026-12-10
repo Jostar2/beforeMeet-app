@@ -23,7 +23,7 @@
 .switchSep { display: none; }
 @media (pointer: coarse) { .switchTab.switchTab { min-height: 40px; } }
 /* 회색 안내 문장(빈 목록·힌트·신호 설명). 문장이라 본문 크기(ui-rules 글자: 메타 13은 메타와 칸 이름만) */
-.muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
+.muted { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
 
 /* 탭 머리 한 줄 설명: 처리 결과(성공 아이콘 + 문장)가 같은 자리에 바뀌어 든다 */
 /* vertical-align: top — 아이콘이 들어와도 줄 높이(설명 줄 22)가 늘지 않게 기준선 정렬을 쓰지 않는다 */
@@ -59,7 +59,7 @@
 .facts dt { flex: 0 0 auto; font-weight: var(--weight-strong); }
 .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 /* 정보 공유의 전달 문장: "근거 출처 보기"를 펼쳤을 때만, 문장이라 본문 크기 */
-.informWhat { margin-top: var(--space-1); color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.informWhat { margin-top: var(--space-1); color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
 .outcome { overflow-wrap: anywhere; }
 .caseBlock { display: grid; gap: var(--space-1); min-width: 0; }
 .caseQ { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
@@ -70,7 +70,7 @@
 /* 동작(카드 바닥) */
 .decide { display: grid; gap: 10px; min-width: 0; }
 /* 카드 바닥 한 문장("수락하기 전까지는 브리프에 들어가지 않습니다.", TRIAGE_TEXT.notInBrief): 문장이라 본문 크기(메타 13은 메타·칸 이름만) */
-.human { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.human { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
 .decideRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); min-width: 0; }
 .decideRow > .row2 { flex: 1 1 420px; max-width: 560px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

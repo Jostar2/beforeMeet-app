@@ -8,8 +8,8 @@
 .noticeText { color: var(--success-text); font-weight: var(--weight-strong); }
 
 /* 회색 안내 문장(빈 섹션·게시 안내·판 안내). 문장이라 본문 크기(ui-rules 글자: 메타 13은 메타와 칸 이름만) */
-.muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
-.body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-body); line-height: var(--lh-body); }
+.muted { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
+.body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-app); line-height: var(--lh-app); }
 /* 판례 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
 .code { font-variant-numeric: tabular-nums; font-weight: var(--weight-strong); color: var(--ink); text-underline-offset: 3px; }
 .tabLink { color: var(--ink); text-decoration: none; }
@@ -27,7 +27,7 @@
 .switch { width: fit-content; padding: 0; border: 0; background: none; color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); text-align: left; }
 .switch:hover { text-decoration: underline; text-underline-offset: 2px; }
 .metrics { display: grid; gap: 2px var(--space-3); margin: 0; padding: 0; list-style: none; }
-.metrics li { display: flex; justify-content: space-between; gap: var(--space-2); min-width: 0; font-size: var(--text-body); line-height: var(--lh-body); }
+.metrics li { display: flex; justify-content: space-between; gap: var(--space-2); min-width: 0; font-size: var(--text-app); line-height: var(--lh-app); }
 .metricName { color: var(--muted); }
 .metricValue { font-variant-numeric: tabular-nums; }
 .human { color: var(--ink); font-weight: var(--weight-strong); }
@@ -80,13 +80,13 @@
 .goalList { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .goalRow { display: grid; gap: 2px; min-width: 0; }
 .goalWho { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
-.related { display: grid; gap: 2px; font-size: var(--text-body); }
+.related { display: grid; gap: 2px; font-size: var(--text-app); line-height: var(--lh-app); }
 .related ul { margin: 0; padding-left: 1.1em; }
-.textLink { padding: 0; border: 0; background: none; color: var(--ink); text-align: left; text-decoration: underline; text-underline-offset: 3px; font-size: var(--text-body); }
+.textLink { padding: 0; border: 0; background: none; color: var(--ink); text-align: left; text-decoration: underline; text-underline-offset: 3px; font-size: var(--text-app); }
 
 /* 판례 연결(여는 사람) */
 .linker { display: grid; gap: var(--space-2); }
-.linkedList { display: grid; margin: 0; padding: 0; list-style: none; font-size: var(--text-body); }
+.linkedList { display: grid; margin: 0; padding: 0; list-style: none; font-size: var(--text-app); line-height: var(--lh-app); }
 .linkedList li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 36px; }
 .linkedList li + li { border-top: 1px solid var(--line-subtle); }
 .linkedText { flex: 1 1 160px; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }

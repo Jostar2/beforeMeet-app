@@ -82,12 +82,12 @@
 .section { display: grid; gap: var(--space-2); min-width: 0; padding-top: 12px; border-top: 1px solid var(--hairline); }
 .sectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 28px; }
 .sectionTitle { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
-.muted { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
+.muted { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .spacer { flex: 1 1 auto; }
 
 /* 상자 없는 알림 한 줄(목록 안에서 쓴다) */
-.note { display: flex; align-items: flex-start; gap: 6px; min-width: 0; font-size: var(--text-body); line-height: var(--lh-body); }
+.note { display: flex; align-items: flex-start; gap: 6px; min-width: 0; font-size: var(--text-app); line-height: var(--lh-app); }
 .note svg { margin-top: 3px; }
 .noteSuccess { color: var(--success-text); }
 .noteError { color: var(--danger-text); }
@@ -124,11 +124,11 @@
 .answers { min-width: 0; }
 .cardBody { display: grid; align-content: start; gap: var(--space-2); min-width: 0; }
 .liveSlot:empty { display: none; }
-.answerText { font-size: var(--text-md); line-height: 24px; overflow-wrap: anywhere; }
-.notMine { color: var(--muted); font-size: var(--text-md); line-height: 24px; }
-/* 공개된 답·이유 접기(8줄 = 24px × 8). 펼치기 버튼은 넘칠 때만. */
+.answerText { font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
+.notMine { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
+/* 공개된 답·이유 접기(8줄 = 22px × 8). 펼치기 버튼은 넘칠 때만. */
 .clampBody { display: grid; gap: var(--space-2); min-width: 0; }
-.clamped { max-height: calc(24px * 8); overflow: hidden; }
+.clamped { max-height: calc(22px * 8); overflow: hidden; }
 .more {
   justify-self: start; min-height: var(--control-h-sm); padding: 0 var(--space-2); margin-left: calc(-1 * var(--space-2));
   border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong);
@@ -170,7 +170,7 @@
   .boxSide > .count { margin-left: var(--space-2); white-space: normal; }
   .boxTools.boxTools { position: absolute; top: -4px; right: 0; }
 }
-.rationale { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.rationale { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
 
 /* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 내 카드(#ffffff) 안에서 화면 아래에 붙는다(그림자 본문 번짐 차단 + 입력 포커스 시 sticky 완화) */
 @media (max-width: 540px) {

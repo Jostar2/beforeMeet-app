@@ -60,7 +60,7 @@ const ROLE_PEOPLE = [
   { id: "ds-in", roleLabel: "인프라", name: "마루", answer: "게이트웨이 재시도는 한 번만 두고 주문 키로 중복을 막는다.", before: "mine" },
 ] as const satisfies readonly { id: string; roleLabel: string; name: string; answer: string; before: RoleCardState; synthetic?: boolean }[];
 const TONE_SAMPLES = ["기획", "디자인", "백엔드", "CS 운영", "인프라", "QA", "법무"].map((roleLabel, i) => ({ id: `tone-${i}`, roleLabel }));
-const LONG_QUOTE = "결제사 승인 응답은 최대 30초까지 늦게 올 수 있다. 10초에 실패로 끊으면 이미 승인된 결제를 실패로 보여 주게 되고, 사용자가 다시 결제를 누르면 같은 주문이 두 번 승인될 수 있다. 그래서 30초까지는 '결제 확인 중' 상태로 두고, 다시 결제 요청은 같은 주문 키로만 받아 중복 승인을 막아야 한다. 이 제약은 화면과 안내 문구 모두에 들어가야 한다.";
+const LONG_QUOTE = "결제사 승인 응답은 최대 30초까지 늦게 올 수 있다. 10초에 실패로 끊으면 이미 승인된 결제를 실패로 보여 주게 되고, 사용자가 다시 결제를 누르면 같은 주문이 두 번 승인될 수 있다. 그래서 30초까지는 '결제 확인 중' 상태로 두고, 다시 결제 요청은 같은 주문 키로만 받아 중복 승인을 막아야 한다. 이 제약은 화면과 안내 문구 모두에 들어가야 하며, 지연 안내에는 예상 대기 시간과 재조회 기준을 함께 적어 고객 문의가 중복 접수되지 않게 해야 한다.";
 
 const OPTIONS = [
   { value: "draft", label: "초안 검토" },

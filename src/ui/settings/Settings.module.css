@@ -1,5 +1,5 @@
 .body { display: grid; gap: 28px; width: 100%; max-width: 1240px; margin: 0 auto; min-width: 0; }
-.lead { color: var(--muted); font-size: var(--text-body); line-height: 1.65; max-width: 48rem; }
+.lead { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); max-width: 48rem; }
 .muted { color: var(--muted); font-size: var(--text-meta); line-height: 1.6; }
 .overview {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px;
@@ -66,10 +66,10 @@
 .selectedText { color: var(--cta-text); font-size: var(--text-meta); font-weight: 600; }
 .planPrice { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin: 8px 0 6px; font-size: var(--text-title); line-height: 1.2; font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
 .planPrice > span { color: var(--muted); font-size: var(--text-meta); font-weight: 400; letter-spacing: normal; }
-.planAllowance { font-size: var(--text-body); }
+.planAllowance { font-size: var(--text-app); line-height: var(--lh-app); }
 .planExtra { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--hairline); font-size: var(--text-meta); line-height: 1.6; color: var(--muted); }
 .usage { display: grid; gap: 12px; padding-top: 8px; }
-.usageHead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; font-size: var(--text-body); }
+.usageHead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; font-size: var(--text-app); line-height: var(--lh-app); }
 .usage progress {
   appearance: none; -webkit-appearance: none;
   width: 100%; height: 8px; overflow: hidden; border: 0; border-radius: var(--r-pill, 999px);

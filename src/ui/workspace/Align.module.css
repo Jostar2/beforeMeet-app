@@ -6,7 +6,7 @@
 }
 .cardsSummaryHead { display: grid; gap: 6px; min-width: 0; }
 .cardsSummaryHead h3 { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); color: var(--ink); }
-.cardsSummaryDesc { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); max-width: 62ch; }
+.cardsSummaryDesc { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); max-width: 62ch; }
 .summaryStats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; }
 .summaryStat {
   display: grid; gap: 4px; min-width: 0; padding: 14px 16px;
@@ -42,7 +42,7 @@
 .runPrompt { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px 0 0; border-top: 1px solid var(--line-subtle); }
 .runPrompt p { flex: 1 1 220px; color: var(--muted); }
 .runPrompt > svg { color: var(--ink); }
-.detail { display: grid; gap: 12px; min-width: 0; padding: 4px 0 4px 16px; font-size: var(--text-body); }
+.detail { display: grid; gap: 12px; min-width: 0; padding: 4px 0 4px 16px; font-size: var(--text-app); line-height: var(--lh-app); }
 .citations { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 600px) {
   .cardsSummary { padding: 18px; }

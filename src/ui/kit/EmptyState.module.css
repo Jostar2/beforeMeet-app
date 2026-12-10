@@ -12,6 +12,6 @@
 .title { color: var(--ink); font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 /* 제목 요소로 둘 때도 17/600 본문 자간(전역 h2의 제목 자간을 쓰지 않는다) */
 h2.title, h3.title { letter-spacing: 0; }
-.message { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.message { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
 .action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
 @media (max-width: 420px) { .action { flex: 1 1 100%; padding-left: 0; } }

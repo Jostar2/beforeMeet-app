@@ -3,7 +3,7 @@
 .tab { display: grid; gap: var(--ws-block-gap, 16px); min-width: 0; }
 .tab > :first-child { padding-bottom: var(--space-2); }
 .muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
-.body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-body); line-height: var(--lh-body); }
+.body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-app); line-height: var(--lh-app); }
 /* 판례 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
 .code { font-variant-numeric: tabular-nums; font-weight: var(--weight-regular); color: inherit; text-underline-offset: 3px; white-space: nowrap; }
 .link { color: var(--ink); overflow-wrap: anywhere; text-underline-offset: 3px; }
@@ -42,15 +42,15 @@
 .statementBlock { display: grid; gap: var(--gap-tight, 8px); min-width: 0; }
 .kicker { min-width: 0; }
 .rationaleBlock { display: grid; justify-items: start; gap: var(--gap-micro, 4px); min-width: 0; }
-.rationale { max-width: 68ch; color: var(--ink); font-size: var(--text-md); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rationale { max-width: 68ch; color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rationaleClamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .rationaleKey { margin-right: var(--space-2); color: var(--muted); font-weight: var(--weight-strong); }
 .trailKey { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 /* 결정자·근거 한 줄: 결정 경로(작성 AI 초안 → 확정 사람의 승인) + "근거 · 갈린 지점 n …"(누르면 아래에 인용). 화살표는 장식, 순서는 목록이 말한다. */
 .facts { display: grid; gap: var(--space-2); min-width: 0; }
 .factsRow { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-5); min-width: 0; }
-.trail { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); margin: 0; padding: 0; list-style: none; font-size: var(--text-body); line-height: var(--lh-body); }
-.basisToggle { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 2px; min-height: var(--control-h-sm); padding: 0 var(--space-1); margin-left: calc(-1 * var(--space-1)); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); text-align: left; }
+.trail { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); margin: 0; padding: 0; list-style: none; font-size: var(--text-app); line-height: var(--lh-app); }
+.basisToggle { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 2px; min-height: var(--control-h-sm); padding: 0 var(--space-1); margin-left: calc(-1 * var(--space-1)); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); text-align: left; }
 .basisToggle:hover .basisTitle { color: var(--ink); }
 .basisChevron { flex: none; margin-right: 2px; color: var(--muted); }
 .basisToggle[aria-expanded="true"] .basisChevron { transform: rotate(90deg); color: var(--ink); }
@@ -85,7 +85,7 @@
 .editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; }
 .form { display: grid; gap: var(--space-3); min-width: 0; }
 .divs { min-width: 0; margin: 0; padding: 0; border: 0; }
-.divPick { display: flex; align-items: flex-start; gap: 8px; padding: var(--space-2) 0; font-size: var(--text-body); }
+.divPick { display: flex; align-items: flex-start; gap: 8px; padding: var(--space-2) 0; font-size: var(--text-app); line-height: var(--lh-app); }
 .divPick input { margin-top: 3px; }
 .divPickBody { display: grid; gap: 2px; min-width: 0; }
 .actionsRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

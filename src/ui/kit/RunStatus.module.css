@@ -1,5 +1,5 @@
 /* Running and completed work stays inline; recoverable errors receive a surface. */
-.run { display: grid; gap: 6px; min-width: 0; padding: 8px 0; font-size: var(--text-body); line-height: var(--lh-body); color: var(--muted); }
+.run { display: grid; gap: 6px; min-width: 0; padding: 8px 0; font-size: var(--text-app); line-height: var(--lh-app); color: var(--muted); }
 .failed { padding: 16px; border: 0; border-radius: var(--radius-layer, 16px); background: var(--danger-wash); color: var(--danger-text); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
 .state { display: inline-flex; align-items: center; gap: 8px; font-weight: var(--weight-strong); color: var(--ink); }

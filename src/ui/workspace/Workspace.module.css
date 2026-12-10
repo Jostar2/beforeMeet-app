@@ -331,7 +331,7 @@
   .detailsToggle { padding-inline: 4px; }
 }
 /* 목적 전문(회의 정보 안): 줄을 바꿔 다 보인다 */
-.goalText { min-width: 0; max-width: var(--doc-w); color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.goalText { min-width: 0; max-width: var(--doc-w); color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
 .goalKey { color: var(--ink); font-weight: var(--weight-strong); }
 /* 목적이 없으면 접지 않고 제목 줄에 늘 보인다 */
 .noGoal { color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); white-space: nowrap; }
@@ -379,7 +379,7 @@
 .noticeLine > p { min-width: 0; }
 .noticeBody { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 /* 제목 없이 문장 하나로 말하는 알림(내 링크 안내): 본문 크기 */
-.noticeSentence { font-size: var(--text-body); line-height: var(--lh-body); }
+.noticeSentence { font-size: var(--text-app); line-height: var(--lh-app); }
 .noticeWarn { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .noticeError { color: var(--danger-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .noticeActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); flex: 0 0 auto; }

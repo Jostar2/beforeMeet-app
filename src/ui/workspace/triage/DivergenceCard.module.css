@@ -19,7 +19,7 @@
 .titleAction { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; margin-left: auto; }
 
 /* 문장(주어·서술어가 있는 안내)은 본문 크기(ui-rules 글자: 메타 13은 메타와 칸 이름만) */
-.warn { color: var(--attention-text); font-size: var(--text-body); line-height: var(--lh-body); }
+.warn { color: var(--attention-text); font-size: var(--text-app); line-height: var(--lh-app); }
 
 /* 근거 인용: 넓으면 나란히, lg에서 서로 다른 참석자 2명 이상이면 비편향 대칭 비교 트레이 */
 .quotesWrap { display: grid; gap: 6px; min-width: 0; }

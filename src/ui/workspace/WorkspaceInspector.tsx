@@ -17,7 +17,7 @@ import type { AgendaItem, Decision, Divergence } from "@/domain/types";
 import type { BriefItem, MeetingView } from "@/domain/view-types";
 import type { WorkspaceTab } from "../format";
 import { RoleToken } from "../kit/RoleToken";
-import { rolePerson } from "../role";
+import { roleAvatarSrc, rolePerson } from "../role";
 import { liveOpenConcerns } from "./lock";
 import type { TabProps } from "./types";
 import styles from "./WorkspaceInspector.module.css";
@@ -466,7 +466,7 @@ function InspectorTabCard({
                   const who = rolePerson(view, pid);
                   return (
                     <div key={pid} className={styles.personEntry}>
-                      <RoleToken size="sm" tone={who.tone} initial={who.initial} />
+                      <RoleToken size="sm" tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} />
                       <span className={styles.personRole}>{who.roleLabel || who.name}</span>
                     </div>
                   );

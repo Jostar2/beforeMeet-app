@@ -22,7 +22,7 @@ import { List, ListRow } from "../../kit/List";
 import { RoleToken } from "../../kit/RoleToken";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { TooltipText } from "../../kit/Tooltip";
-import { rolePerson } from "../../role";
+import { roleAvatarSrc, rolePerson } from "../../role";
 import { noticeStage, useStageNotice } from "../stageNotice";
 import { saveIssuedLinks } from "../../store";
 import { absoluteUrl, useAction, useCopy } from "./hooks";
@@ -278,5 +278,5 @@ function PersonForm({ id: formId, title, submitLabel, initial, onCancel, onSubmi
 /** 참석자 행 앞 역할 토큰(sm 24px). 이름·역할은 행 제목에 있어 토큰은 장식으로 숨긴다. */
 function ParticipantToken({ view, id, submitted }: { view: MeetingView; id: string; submitted: boolean }) {
   const who = rolePerson(view, id);
-  return <RoleToken tone={who.tone} initial={who.initial} size="sm" hollow={!submitted} />;
+  return <RoleToken tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} size="sm" hollow={!submitted} />;
 }

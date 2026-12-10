@@ -5,7 +5,7 @@
 .toggle {
   position: relative; isolation: isolate;
   display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; width: 100%; min-width: 0; min-height: 48px; padding: 14px 0;
-  border: 0; border-radius: 12px; background: transparent; color: var(--ink); text-align: left; font-size: var(--text-body); line-height: var(--lh-body);
+  border: 0; border-radius: 12px; background: transparent; color: var(--ink); text-align: left; font-size: var(--text-app); line-height: var(--lh-app);
   transition: color var(--duration-hover) var(--ease-out);
 }
 .toggle::before {

@@ -8,11 +8,11 @@
 .toggle:hover:not(:disabled) { color: var(--ink); }
 .toggle:disabled { cursor: not-allowed; opacity: .5; }
 .list { padding: 6px; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-layer, var(--shadow-dialog)); }
-.option { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 12px; border-radius: 10px; font-size: var(--text-body); line-height: var(--lh-body); cursor: pointer; word-break: keep-all; overflow-wrap: anywhere; }
+.option { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; padding: 10px 12px; border-radius: 10px; font-size: var(--text-app); line-height: var(--lh-app); cursor: pointer; word-break: keep-all; overflow-wrap: anywhere; }
 .option > svg { flex: none; color: var(--ink); }
 .active { background: var(--sunken); }
 .option[aria-selected="true"] { color: var(--ink); font-weight: 600; }
-.empty { padding: 12px; color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); }
+.empty { padding: 12px; color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
 .addCustom {
   display: flex; align-items: center; width: 100%; min-height: 44px; margin-top: 4px; padding: 10px 12px;
   border: 0; border-top: 1px solid var(--hairline); border-radius: 0 0 10px 10px;

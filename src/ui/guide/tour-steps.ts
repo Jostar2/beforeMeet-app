@@ -232,22 +232,63 @@ export function spotlightHole(r: GuideRect, vw: number, vh: number, pad = 8, ins
 }
 
 /**
- * 코치마크 카드 위치(왼쪽 위 꼭짓점). 아래 → 위 → 오른쪽 → 왼쪽 순으로 들어갈 자리를 찾고, 어디에도 안 들어가면(큰 대상)
- * 화면 아래쪽에 겹쳐 둔다. 어느 경우든 화면 가장자리 margin 안으로 자른다(390px에서도 밖으로 나가지 않는다).
+ * 설명이 놓인 자리: 구멍의 아래·위·오른쪽·왼쪽(어두운 덮개 위), over(대상이 커서 밝은 구멍 위에 겹침), center(대상 없음).
+ * over·center일 때만 설명 뒤에 어두운 유리 받침을 깐다(밝은 면 위 가독성).
  */
-export function placeCard(hole: GuideRect | null, cw: number, ch: number, vw: number, vh: number, gap = 14, margin = 12): { left: number; top: number } {
+export type NoteSide = "bottom" | "top" | "right" | "left" | "over" | "center";
+
+export interface NotePlacement { left: number; top: number; side: NoteSide }
+
+/**
+ * 플로팅 설명 위치(왼쪽 위 꼭짓점). 아래 → 위 → 오른쪽 → 왼쪽 순으로 들어갈 자리를 찾고(gap은 지시선이 지나갈 거리),
+ * 어디에도 안 들어가면(큰 대상) 화면 아래쪽에 겹쳐 둔다(over). 어느 경우든 화면 가장자리 margin 안으로 자른다(390px에서도 밖으로 나가지 않는다).
+ */
+export function placeCard(hole: GuideRect | null, cw: number, ch: number, vw: number, vh: number, gap = 44, margin = 16): NotePlacement {
   const maxX = Math.max(margin, vw - cw - margin);
   const maxY = Math.max(margin, vh - ch - margin);
   const clampX = (x: number) => Math.min(Math.max(x, margin), maxX);
   const clampY = (y: number) => Math.min(Math.max(y, margin), maxY);
-  if (!hole) return { left: clampX((vw - cw) / 2), top: clampY((vh - ch) / 2) };
+  if (!hole) return { left: clampX((vw - cw) / 2), top: clampY((vh - ch) / 2), side: "center" };
   const cx = hole.x + hole.w / 2;
   const cy = hole.y + hole.h / 2;
   const bottom = hole.y + hole.h;
   const right = hole.x + hole.w;
-  if (vh - bottom - gap - margin >= ch) return { left: clampX(cx - cw / 2), top: bottom + gap };
-  if (hole.y - gap - margin >= ch) return { left: clampX(cx - cw / 2), top: hole.y - gap - ch };
-  if (vw - right - gap - margin >= cw) return { left: right + gap, top: clampY(cy - ch / 2) };
-  if (hole.x - gap - margin >= cw) return { left: hole.x - gap - cw, top: clampY(cy - ch / 2) };
-  return { left: clampX(cx - cw / 2), top: maxY };
+  if (vh - bottom - gap - margin >= ch) return { left: clampX(cx - cw / 2), top: bottom + gap, side: "bottom" };
+  if (hole.y - gap - margin >= ch) return { left: clampX(cx - cw / 2), top: hole.y - gap - ch, side: "top" };
+  if (vw - right - gap - margin >= cw) return { left: right + gap, top: clampY(cy - ch / 2), side: "right" };
+  if (hole.x - gap - margin >= cw) return { left: hole.x - gap - cw, top: clampY(cy - ch / 2), side: "left" };
+  return { left: clampX(cx - cw / 2), top: maxY, side: "over" };
+}
+
+/** 지시선: 시작점(구멍 변 가운데, 발광 점), 끝점(설명 쪽, 화살촉), SVG 경로. */
+export interface LeaderLine { sx: number; sy: number; ex: number; ey: number; d: string }
+
+/**
+ * 구멍에서 설명을 가리키는 곡선 지시선. 설명이 놓인 쪽 변의 가운데에서 나가 설명의 제목 머리 쪽으로 들어간다(3차 베지어).
+ * over·center이거나 둘 사이가 너무 가까우면 null(그리지 않는다). note는 설명의 실제 크기.
+ */
+export function leaderPath(hole: GuideRect | null, note: { left: number; top: number; w: number; h: number }, side: NoteSide, inset = 8): LeaderLine | null {
+  if (!hole || side === "over" || side === "center") return null;
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  const r = (n: number) => Math.round(n * 10) / 10;
+  let sx: number, sy: number, ex: number, ey: number, c1x: number, c1y: number, c2x: number, c2y: number;
+  if (side === "bottom" || side === "top") {
+    sx = hole.x + hole.w / 2;
+    sy = side === "bottom" ? hole.y + hole.h : hole.y;
+    // 끝점은 구멍 가운데에서 설명 가운데 쪽으로 56px 비켜 둬 늘 부드러운 S 곡선이 되게 한다(설명 폭 안으로 자름).
+    const noteMid = note.left + note.w / 2;
+    ex = clamp(sx + (sx > noteMid ? -56 : 56), note.left + 18, note.left + note.w - 18);
+    ey = side === "bottom" ? note.top - inset : note.top + note.h + inset;
+    const k = (ey - sy) * 0.55;
+    c1x = sx; c1y = sy + k; c2x = ex; c2y = ey - k;
+  } else {
+    sy = hole.y + hole.h / 2;
+    sx = side === "right" ? hole.x + hole.w : hole.x;
+    ex = side === "right" ? note.left - inset : note.left + note.w + inset;
+    ey = clamp(sy, note.top + 14, note.top + 40);
+    const k = (ex - sx) * 0.55;
+    c1x = sx + k; c1y = sy; c2x = ex - k; c2y = ey;
+  }
+  if (Math.hypot(ex - sx, ey - sy) < 16) return null;
+  return { sx: r(sx), sy: r(sy), ex: r(ex), ey: r(ey), d: `M ${r(sx)} ${r(sy)} C ${r(c1x)} ${r(c1y)}, ${r(c2x)} ${r(c2y)}, ${r(ex)} ${r(ey)}` };
 }

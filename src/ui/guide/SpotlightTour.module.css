@@ -1,89 +1,124 @@
-/* 화면 가이드(다크 스포트라이트 코치마크). 닫혀 있으면 그리지 않는다.
-   덮개: 깊은 남색 반투명(rgba(10, 14, 24, 0.72)) + SVG mask 둥근 구멍(rx 16) + 흰 2px 발광 링.
-   카드: 순백 20px 반경, --shadow-dialog, 최대 360px, 화면 안으로 자른 자리(placeCard).
-   움직임: 단계 전환 220ms cubic-bezier(.25, .1, .25, 1) 한 번. 무한 반복 없음. 움직임 줄이기면 전환 없음. */
+/* 화면 가이드(다크 스포트라이트 레이어 코치마크, Wave B). 닫혀 있으면 그리지 않는다.
+   덮개: rgba(8, 12, 22, 0.80) + SVG mask 둥근 구멍(rx 16) + 흰 2px 링. 흰 카드·파란 팁 상자 없음.
+   설명: 덮개 위에 흰 글자가 직접 뜬다(배경·테두리·상자 0). 밝은 구멍 위에 겹치거나(over) 대상이 없을 때(center)만 어두운 유리 받침.
+   지시선: 구멍 변 가운데의 발광 점 → 곡선(흰 72%, 1.5) → 작은 화살촉.
+   움직임: 단계가 바뀔 때만 220ms cubic-bezier(.25, .1, .25, 1) 한 번(.layer[data-anim]). 무한 반복 없음, hover에 transform 없음. */
 
-.layer { position: fixed; inset: 0; z-index: 300; }
+.layer { position: fixed; inset: 0; z-index: 300; color: #ffffff; }
 
 .shade { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: auto; }
-
-/* 구멍 사각형: x·y·width·height를 CSS 속성으로도 써서(지원하는 브라우저) 단계 사이를 부드럽게 옮긴다. */
-.hole[data-placed="true"] {
-  transition: x 220ms var(--ease-out), y 220ms var(--ease-out), width 220ms var(--ease-out), height 220ms var(--ease-out);
-}
 
 .ring {
   position: fixed; top: 0; left: 0; width: 0; height: 0;
   border-radius: 16px; pointer-events: none; opacity: 0;
   box-shadow:
     0 0 0 2px rgb(255 255 255 / 90%),
-    0 0 0 6px rgb(255 255 255 / 12%),
-    0 0 28px 6px rgb(255 255 255 / 18%);
-}
-.ring[data-placed="true"] {
-  transition: transform 220ms var(--ease-out), width 220ms var(--ease-out), height 220ms var(--ease-out), opacity 180ms var(--ease-out);
+    0 0 0 6px rgb(255 255 255 / 10%),
+    0 0 30px 6px rgb(255 255 255 / 16%);
 }
 
-.card {
+/* 지시선: 자리를 잡은 뒤에만 보이고, 단계를 옮기는 동안(anim)은 숨겼다가 끝나면 서서히 나타난다. */
+.leader { opacity: 0; transition: opacity 180ms var(--ease-out); }
+.leader[data-visible="true"] { opacity: 1; }
+.layer[data-anim="true"] .leader { opacity: 0; transition: none; }
+
+/* 단계 사이 전환(구멍 사각형은 x·y·width·height를 CSS 속성으로도 써서 지원하는 브라우저에서 부드럽게 옮긴다). */
+.layer[data-anim="true"] .hole { transition: x 220ms var(--ease-out), y 220ms var(--ease-out), width 220ms var(--ease-out), height 220ms var(--ease-out); }
+.layer[data-anim="true"] .ring { transition: transform 220ms var(--ease-out), width 220ms var(--ease-out), height 220ms var(--ease-out), opacity 180ms var(--ease-out); }
+.layer[data-anim="true"] .note[data-placed="true"] { transition: transform 220ms var(--ease-out), opacity 180ms var(--ease-out); }
+
+/* 플로팅 설명: 기본은 완전히 투명·무테두리·무상자. */
+.note {
   position: fixed; top: 0; left: 0;
-  width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto;
-  display: grid; gap: 14px; padding: 18px 20px 16px;
-  background: #ffffff; color: var(--ink); border-radius: 20px; box-shadow: var(--shadow-dialog);
+  width: min(356px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto;
+  display: grid; gap: 14px; padding: 0;
+  background: transparent; border: 0; border-radius: 18px;
   opacity: 0; outline: none;
 }
-.card[data-placed="true"] {
-  opacity: 1;
-  transition: transform 220ms var(--ease-out), opacity 180ms var(--ease-out);
+.note[data-placed="true"] { opacity: 1; transition: opacity 180ms var(--ease-out); }
+.note:focus-visible { outline: 2px solid #93c5fd; outline-offset: 6px; }
+/* 밝은 구멍 위에 겹칠 때·대상이 없을 때만: 어두운 유리 받침 */
+.note[data-backing="true"] {
+  background: rgba(10, 14, 24, 0.84);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 18px 20px;
 }
-.card:focus-visible { outline: var(--focus); outline-offset: 3px; }
 
 .head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .stepMeta {
-  margin: 0; color: var(--cta-text); font-size: 13px; line-height: 18px; font-weight: 600;
-  font-variant-numeric: tabular-nums; white-space: nowrap;
+  margin: 0; color: #93c5fd; font-size: 13px; line-height: 18px; font-weight: 600;
+  font-variant-numeric: tabular-nums; letter-spacing: 0.01em; white-space: nowrap;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 45%);
 }
 .dots { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; }
-.dot, .dotOn { display: block; height: 6px; border-radius: 3px; }
-.dot { width: 6px; background: var(--line-hover); }
-.dotOn { width: 16px; background: var(--cta); }
+.dot, .dotOn { display: block; height: 5px; border-radius: 3px; }
+.dot { width: 5px; background: rgba(255, 255, 255, 0.28); }
+.dotOn { width: 14px; background: #60a5fa; }
 .dots span { transition: width 220ms var(--ease-out), background-color 220ms var(--ease-out); }
 
 .close {
   display: inline-grid; place-items: center; flex: none;
-  width: 32px; height: 32px; margin: -6px -8px -6px 0; padding: 0;
-  border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer;
-  transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+  width: 30px; height: 30px; padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1); color: #ffffff; cursor: pointer;
+  transition: background-color var(--duration-hover) var(--ease-out), border-color var(--duration-hover) var(--ease-out);
 }
-.close:hover { background: var(--seg-track); color: var(--ink); }
+.close:hover { background: rgba(255, 255, 255, 0.2); border-color: rgba(255, 255, 255, 0.32); }
 
 .copy { display: grid; gap: 8px; min-width: 0; }
-.title { margin: 0; font-size: 17px; line-height: 24px; font-weight: 700; letter-spacing: -0.01em; word-break: keep-all; }
-.body { margin: 0; color: #424245; font-size: 14px; line-height: 21px; font-weight: 400; word-break: keep-all; overflow-wrap: anywhere; }
-.tip {
-  display: flex; align-items: flex-start; gap: 8px; margin: 2px 0 0; padding: 9px 12px;
-  border-radius: 12px; background: var(--cta-wash); color: var(--ink);
-  font-size: 13px; line-height: 19px; font-weight: 400; word-break: keep-all; overflow-wrap: anywhere;
+.title {
+  margin: 0; color: #ffffff; font-size: 21px; line-height: 28px; font-weight: 700; letter-spacing: -0.02em;
+  text-shadow: 0 2px 20px rgb(0 0 0 / 78%), 0 1px 4px rgb(0 0 0 / 60%); word-break: keep-all; overflow-wrap: anywhere;
 }
-.tip strong { color: var(--cta-text); font-weight: 600; margin-right: 2px; }
-.tipIcon { flex: none; margin-top: 2px; color: var(--cta-text); }
+.body {
+  margin: 0; color: rgba(255, 255, 255, 0.94); font-size: 14px; line-height: 22px; font-weight: 400;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 72%); word-break: keep-all; overflow-wrap: anywhere;
+}
+/* 팁: 상자 없이 옅은 구분선 아래 한 줄 */
+.tip {
+  display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 0; padding: 10px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.86); font-size: 13px; line-height: 19px; font-weight: 400;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 45%); word-break: keep-all; overflow-wrap: anywhere;
+}
+.tip strong { color: #93c5fd; font-weight: 600; margin-right: 2px; }
+.tipIcon { flex: none; margin-top: 2px; color: #93c5fd; }
 
+/* 조작부: 건너뛰기(글자) · 이전(어두운 유리 알약) · 다음/완료(Apple Blue 알약) */
 .foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 2px; }
 .footSpacer { margin-right: auto; }
+.skip, .prev, .next {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; font: inherit; font-size: 14px; line-height: 20px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
 .skip {
-  margin-right: auto; min-height: 36px; padding: 0 4px;
-  border: 0; background: transparent; color: var(--muted); cursor: pointer;
-  font: inherit; font-size: 14px; line-height: 20px;
+  margin-right: auto; padding: 0 4px; border: 0; background: transparent; color: rgba(255, 255, 255, 0.72); font-weight: 400;
   text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px;
   transition: color var(--duration-hover) var(--ease-out), text-decoration-color var(--duration-hover) var(--ease-out);
 }
-.skip:hover { color: var(--ink); text-decoration-color: currentColor; }
+.skip:hover { color: #ffffff; text-decoration-color: currentColor; }
+.prev {
+  padding: 0 16px; border-radius: 980px; color: #ffffff;
+  background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.24);
+  transition: background-color var(--duration-hover) var(--ease-out), border-color var(--duration-hover) var(--ease-out);
+}
+.prev:hover { background: rgba(255, 255, 255, 0.22); border-color: rgba(255, 255, 255, 0.34); }
+.next {
+  padding: 0 18px; border-radius: 980px; color: #ffffff; background: #0071e3; border: 1px solid #0071e3;
+  box-shadow: 0 6px 20px -6px rgb(0 113 227 / 70%);
+  transition: background-color var(--duration-hover) var(--ease-out), border-color var(--duration-hover) var(--ease-out);
+}
+.next:hover { background: #0077ed; border-color: #0077ed; }
+.close:focus-visible, .skip:focus-visible, .prev:focus-visible, .next:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
 
 @media (max-width: 540px) {
-  .card { padding: 16px 16px 14px; gap: 12px; border-radius: 18px; }
+  .title { font-size: 17px; line-height: 24px; }
+  .note[data-backing="true"] { padding: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hole[data-placed="true"], .ring[data-placed="true"], .card[data-placed="true"], .dots span, .close, .skip { transition: none; }
+  .leader, .note[data-placed="true"], .dots span, .close, .skip, .prev, .next { transition: none; }
 }
 
 @media print { .layer { display: none; } }

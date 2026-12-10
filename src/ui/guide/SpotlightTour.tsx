@@ -1,13 +1,14 @@
 "use client";
-// 화면 가이드(다크 스포트라이트 코치마크). 화면 전체를 어둡게 덮고, 지금 단계의 대상만 둥근 구멍(SVG mask)과 흰 발광 링으로 비춘다.
+// 화면 가이드(다크 스포트라이트 레이어 코치마크, Wave B). 흰 카드 없이, 어두운 반투명 덮개 위에 흰 글자가 직접 떠서 설명한다.
+// 구멍(SVG mask, rx 16) + 흰 2px 링이 대상을 비추고, 구멍 변 가운데에서 설명 쪽으로 곡선 지시선(발광 점 → 화살촉)이 이어진다.
+// 대상이 커서 설명이 밝은 구멍 위에 겹칠 때(over)와 대상이 없을 때(center)만 설명 뒤에 어두운 유리 받침을 깐다.
 // 여는 길: 위 막대의 "화면 가이드" 링크·홈 안내 링크(openScreenGuide → "bm:open-guide" 이벤트), 주소에 ?guide=1.
-// 평소 접속·e2e·ui:audit에서는 스스로 열리지 않는다(?guide=1일 때만). 닫혀 있으면 아무것도 그리지 않는다(첫 화면 버튼·글자 수에 들지 않는다).
-// 위치 계산은 React 상태가 아니라 DOM에 바로 쓴다(스크롤·크기 바뀜마다 다시 그리지 않게). 움직임은 220ms 한 번, 무한 반복 없음.
+// 평소 접속·e2e·ui:audit에서는 스스로 열리지 않는다(?guide=1일 때만). 닫혀 있으면 아무것도 그리지 않는다.
+// 위치 계산은 React 상태가 아니라 DOM에 바로 쓴다. 단계가 바뀔 때만 220ms 전환 한 번(스크롤·크기 바뀜은 즉시 따라간다), 무한 반복 없음.
 import { ArrowRight, Lightbulb, X } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button } from "../kit/Button";
-import { isGuideTab, placeCard, resolveTourSteps, spotlightHole, tourStepsFor, type ResolvedTourStep, type TourTarget } from "./tour-steps";
+import { isGuideTab, leaderPath, placeCard, resolveTourSteps, spotlightHole, tourStepsFor, type NoteSide, type ResolvedTourStep, type TourTarget } from "./tour-steps";
 import styles from "./SpotlightTour.module.css";
 
 /** 화면 가이드를 여는 창 이벤트 이름. */
@@ -20,7 +21,10 @@ export function openScreenGuide(): void {
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** 가이드 자신(덮개·카드) 안의 요소는 대상으로 고르지 않는다. */
+/** 단계 전환 시간(ms). CSS의 220ms와 같다. */
+const STEP_MS = 220;
+
+/** 가이드 자신(덮개·설명) 안의 요소는 대상으로 고르지 않는다. */
 const ROOT_ATTR = "data-screen-guide";
 
 function isVisible(el: Element): boolean {
@@ -56,8 +60,8 @@ function resolveNow(): ResolvedTourStep[] {
 function stickyTop(): number {
   const nav = document.querySelector('nav[aria-label="주 메뉴"]');
   if (!nav) return 0;
-  const r = nav.getBoundingClientRect();
-  return getComputedStyle(nav).position === "sticky" || getComputedStyle(nav).position === "fixed" ? Math.max(0, r.bottom) : 0;
+  const position = getComputedStyle(nav).position;
+  return position === "sticky" || position === "fixed" ? Math.max(0, nav.getBoundingClientRect().bottom) : 0;
 }
 
 /** 대상이 화면 밖(또는 위 막대 밑)이면 화면 안으로 옮긴다. 화면보다 큰 대상은 머리를 위 막대 아래에 맞춘다. */
@@ -78,23 +82,35 @@ function setGeometry(el: SVGRectElement, x: number, y: number, w: number, h: num
   }
 }
 
+/** 받침(유리)이 필요한 자리: 밝은 구멍 위에 겹치거나 대상이 없을 때. */
+const needsBacking = (side: NoteSide) => side === "over" || side === "center";
+
 export function SpotlightTour() {
   const [open, setOpen] = useState(false);
   const [steps, setSteps] = useState<ResolvedTourStep[]>([]);
   const [index, setIndex] = useState(0);
   const restoreRef = useRef<HTMLElement | null>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
+  /** 이번에 연 뒤 첫 단계를 이미 그렸는지(그다음 단계부터 전환한다). */
+  const shownRef = useRef(false);
+  const layerRef = useRef<HTMLDivElement>(null);
+  const noteRef = useRef<HTMLDivElement>(null);
   const ringRef = useRef<HTMLDivElement>(null);
   const holeRef = useRef<SVGRectElement>(null);
+  const leaderRef = useRef<SVGGElement>(null);
+  const pathRef = useRef<SVGPathElement>(null);
+  const dotRef = useRef<SVGCircleElement>(null);
+  const haloRef = useRef<SVGCircleElement>(null);
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, "");
   const maskId = `guide-mask-${uid}`;
+  const arrowId = `guide-arrow-${uid}`;
   const titleId = `guide-title-${uid}`;
   const bodyId = `guide-body-${uid}`;
 
   const begin = useCallback((resolved: ResolvedTourStep[]) => {
     const active = document.activeElement;
     restoreRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    shownRef.current = false;
     setSteps(resolved);
     setIndex(0);
     setOpen(true);
@@ -138,13 +154,19 @@ export function SpotlightTour() {
   }, [last, close, steps.length]);
   const prev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
 
-  // 위치: 대상(없으면 가운데) → 구멍·링·카드. 스크롤·크기 바뀜마다 다음 프레임에 다시 잰다.
+  // 위치: 대상(없으면 가운데) → 구멍·링 → 설명 자리 → 지시선. 스크롤·크기 바뀜마다 다음 프레임에 다시 잰다.
   useEffect(() => {
     if (!open || !step) return;
-    const card = cardRef.current;
+    const layer = layerRef.current;
+    const note = noteRef.current;
     const ring = ringRef.current;
     const hole = holeRef.current;
-    if (!card || !ring || !hole) return;
+    const leader = leaderRef.current;
+    const path = pathRef.current;
+    const dot = dotRef.current;
+    const halo = haloRef.current;
+    if (!layer || !note || !ring || !hole || !leader || !path || !dot || !halo) return;
+
     let target = step.target;
     const locate = () => {
       if (target && target.isConnected && isVisible(target)) return target;
@@ -154,6 +176,14 @@ export function SpotlightTour() {
     };
     const first = locate();
     if (first) bringIntoView(first);
+
+    // 단계 사이 전환: 처음 연 단계는 제자리에서 나타나고, 그다음 단계부터 220ms 옮긴다. 옮기는 동안 지시선은 숨긴다.
+    let animTimer = 0;
+    if (shownRef.current && !reducedMotion()) {
+      layer.dataset.anim = "true";
+      animTimer = window.setTimeout(() => { delete layer.dataset.anim; }, STEP_MS + 40);
+    }
+    shownRef.current = true;
 
     let raf = 0;
     let placed = false;
@@ -170,16 +200,37 @@ export function SpotlightTour() {
         ring.style.height = `${spot.h}px`;
         ring.style.opacity = "1";
       } else {
-        // 대상 없음: 가운데 카드. 구멍은 화면 가운데 한 점으로 줄인다(다음 단계로 넘어갈 때 그 자리에서 커진다).
+        // 대상 없음: 가운데 설명. 구멍은 화면 가운데 한 점으로 줄인다(다음 단계로 넘어갈 때 그 자리에서 커진다).
         setGeometry(hole, vw / 2, vh / 2, 0, 0);
         ring.style.opacity = "0";
       }
-      const pos = placeCard(spot, card.offsetWidth, card.offsetHeight, vw, vh);
-      card.style.transform = `translate(${Math.round(pos.left)}px, ${Math.round(pos.top)}px)`;
+
+      // 자리를 고르고, 받침이 필요한 자리면 받침(안쪽 여백)을 켠 크기로 한 번 더 잰다.
+      let pos = placeCard(spot, note.offsetWidth, note.offsetHeight, vw, vh);
+      const backing = needsBacking(pos.side);
+      if ((note.dataset.backing === "true") !== backing) {
+        if (backing) note.dataset.backing = "true";
+        else delete note.dataset.backing;
+        pos = placeCard(spot, note.offsetWidth, note.offsetHeight, vw, vh);
+      }
+      const left = Math.round(pos.left);
+      const top = Math.round(pos.top);
+      note.style.transform = `translate(${left}px, ${top}px)`;
+      note.dataset.side = pos.side;
+
+      const line = leaderPath(spot, { left, top, w: note.offsetWidth, h: note.offsetHeight }, pos.side);
+      if (line) {
+        path.setAttribute("d", line.d);
+        for (const c of [dot, halo]) { c.setAttribute("cx", String(line.sx)); c.setAttribute("cy", String(line.sy)); }
+        leader.dataset.visible = "true";
+      } else {
+        delete leader.dataset.visible;
+      }
+
       if (!placed) {
         placed = true;
-        // 첫 자리를 잡은 다음 프레임부터 전환을 켠다(왼쪽 위에서 날아오지 않게).
-        requestAnimationFrame(() => { card.dataset.placed = "true"; ring.dataset.placed = "true"; hole.dataset.placed = "true"; });
+        // 첫 자리를 잡은 다음 프레임에 나타낸다(왼쪽 위에서 날아오지 않게).
+        requestAnimationFrame(() => { note.dataset.placed = "true"; ring.dataset.placed = "true"; });
       }
     };
     const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(layout); };
@@ -187,27 +238,28 @@ export function SpotlightTour() {
     window.addEventListener("resize", schedule);
     window.addEventListener("scroll", schedule, { passive: true, capture: true });
     const observer = new ResizeObserver(schedule);
-    observer.observe(card);
+    observer.observe(note);
     if (first) observer.observe(first);
     return () => {
       cancelAnimationFrame(raf);
+      window.clearTimeout(animTimer);
       window.removeEventListener("resize", schedule);
       window.removeEventListener("scroll", schedule, { capture: true });
       observer.disconnect();
     };
   }, [open, step]);
 
-  // 처음 열면 주 버튼으로 포커스(카드는 단계가 바뀌어도 같은 요소라 포커스가 남는다).
+  // 처음 열면 주 버튼으로 포커스(설명은 단계가 바뀌어도 같은 요소라 포커스가 남는다).
   useEffect(() => {
     if (!open) return;
     const frame = requestAnimationFrame(() => {
-      const primary = cardRef.current?.querySelector<HTMLElement>("[data-guide-primary]");
-      (primary ?? cardRef.current)?.focus({ preventScroll: true });
+      const primary = noteRef.current?.querySelector<HTMLElement>("[data-guide-primary]");
+      (primary ?? noteRef.current)?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [open]);
 
-  // 키보드: → 다음, ← 이전, Esc 닫기, Tab은 카드 안에서 돈다.
+  // 키보드: → 다음, ← 이전, Esc 닫기, Tab은 설명 안에서 돈다.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -217,15 +269,15 @@ export function SpotlightTour() {
       if (e.key === "ArrowRight") { e.preventDefault(); next(); return; }
       if (e.key === "ArrowLeft") { e.preventDefault(); prev(); return; }
       if (e.key === "Tab") {
-        const card = cardRef.current;
-        if (!card) return;
-        const items = Array.from(card.querySelectorAll<HTMLElement>("button:not([disabled]), a[href]"));
-        if (items.length === 0) { e.preventDefault(); card.focus(); return; }
+        const note = noteRef.current;
+        if (!note) return;
+        const items = Array.from(note.querySelectorAll<HTMLElement>("button:not([disabled]), a[href]"));
+        if (items.length === 0) { e.preventDefault(); note.focus(); return; }
         const firstItem = items[0];
         const lastItem = items[items.length - 1];
         const active = document.activeElement;
-        if (!card.contains(active)) { e.preventDefault(); firstItem.focus(); }
-        else if (e.shiftKey && (active === firstItem || active === card)) { e.preventDefault(); lastItem.focus(); }
+        if (!note.contains(active)) { e.preventDefault(); firstItem.focus(); }
+        else if (e.shiftKey && (active === firstItem || active === note)) { e.preventDefault(); lastItem.focus(); }
         else if (!e.shiftKey && active === lastItem) { e.preventDefault(); firstItem.focus(); }
       }
     };
@@ -235,30 +287,39 @@ export function SpotlightTour() {
 
   if (!open || !step || typeof document === "undefined") return null;
   const total = steps.length;
+  const pad = (n: number) => String(n).padStart(2, "0");
 
   return createPortal(
-    <div className={styles.layer} data-screen-guide="">
+    <div ref={layerRef} className={styles.layer} data-screen-guide="">
       <svg className={styles.shade} aria-hidden="true" focusable="false">
         <defs>
           <mask id={maskId} maskUnits="userSpaceOnUse">
             <rect x="0" y="0" width="100%" height="100%" fill="white" />
             <rect ref={holeRef} className={styles.hole} rx="16" ry="16" fill="black" />
           </mask>
+          <marker id={arrowId} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="rgba(255, 255, 255, 0.85)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+          </marker>
         </defs>
-        <rect x="0" y="0" width="100%" height="100%" fill="rgba(10, 14, 24, 0.72)" mask={`url(#${maskId})`} />
+        <rect x="0" y="0" width="100%" height="100%" fill="rgba(7, 10, 18, 0.88)" mask={`url(#${maskId})`} />
+        <g ref={leaderRef} className={styles.leader}>
+          <path ref={pathRef} fill="none" stroke="rgba(255, 255, 255, 0.85)" strokeWidth="1.75" strokeLinecap="round" markerEnd={`url(#${arrowId})`} />
+          <circle ref={haloRef} r="7" fill="rgba(255, 255, 255, 0.18)" />
+          <circle ref={dotRef} r="2.5" fill="#ffffff" />
+        </g>
       </svg>
       <div ref={ringRef} className={styles.ring} aria-hidden="true" />
-      <div ref={cardRef} className={styles.card} role="dialog" aria-modal="true" aria-label="화면 가이드" aria-describedby={bodyId} tabIndex={-1}>
+      <div ref={noteRef} className={styles.note} role="dialog" aria-modal="true" aria-label="화면 가이드" aria-describedby={bodyId} tabIndex={-1}>
         <div className={styles.head}>
           <p className={styles.stepMeta}>
-            화면 가이드 · {index + 1} / {total}
-            <span className="sr-only">, {total}단계 중 {index + 1}단계</span>
+            <span aria-hidden="true">{pad(index + 1)} / {pad(total)} · 화면 가이드</span>
+            <span className="sr-only">화면 가이드, {total}단계 중 {index + 1}단계</span>
           </p>
           <span className={styles.dots} aria-hidden="true">
             {steps.map((s, i) => <span key={s.id} className={i === index ? styles.dotOn : styles.dot} />)}
           </span>
           <button type="button" className={styles.close} aria-label="화면 가이드 닫기" onClick={close}>
-            <X size={16} aria-hidden="true" />
+            <X size={15} aria-hidden="true" />
           </button>
         </div>
         <div className={styles.copy} aria-live="polite">
@@ -273,10 +334,10 @@ export function SpotlightTour() {
         </div>
         <div className={styles.foot}>
           {!last ? <button type="button" className={styles.skip} onClick={close}>건너뛰기</button> : <span className={styles.footSpacer} />}
-          {index > 0 ? <Button size="sm" variant="secondary" onClick={prev}>이전</Button> : null}
-          <Button size="sm" variant="primary" data-guide-primary="" onClick={next}>
+          {index > 0 ? <button type="button" className={styles.prev} onClick={prev}>이전</button> : null}
+          <button type="button" className={styles.next} data-guide-primary="" onClick={next}>
             {last ? "완료" : <>다음<ArrowRight size={15} aria-hidden="true" /></>}
-          </Button>
+          </button>
         </div>
       </div>
     </div>,

@@ -17,7 +17,7 @@ import { Skeleton } from "../kit/Skeleton";
 import { StageArtProvider, type StageArtSpec } from "../kit/StageArt";
 import { Tabs, type TabItem } from "../kit/Tabs";
 import buttonStyles from "../kit/Button.module.css";
-import { rolePerson } from "../role";
+import { roleAvatarSrc, rolePerson } from "../role";
 import { isFatalViewError, removeLink, saveLink, useMeetingView, useSavedLinks } from "../store";
 import { BriefTab } from "./BriefTab";
 import { CasesTab } from "./CasesTab";
@@ -332,7 +332,7 @@ function WorkspaceSidebar({ view }: { view: MeetingView }) {
               const who = rolePerson(view, p.id);
               return (
                 <div key={p.id} className={styles.rosterRow}>
-                  <RoleToken tone={who.tone} initial={who.initial} size="sm" hollow={!p.submittedAt} />
+                  <RoleToken tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} size="sm" hollow={!p.submittedAt} />
                   <p className={styles.rosterPerson}>
                     {p.name}{p.roleLabel ? ` · ${p.roleLabel}` : ""}
                     <span className="sr-only">{p.submittedAt ? " (제출 완료)" : " (미제출)"}</span>

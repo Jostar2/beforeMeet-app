@@ -42,13 +42,13 @@
   border-bottom: 1px solid var(--hairline);
 }
 .who { display: grid; gap: 1px; flex: 1 1 auto; min-width: 0; }
-.role { color: var(--ink); font-size: var(--text-body); line-height: 22px; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.role { color: var(--ink); font-size: var(--text-app, 14px); line-height: 20px; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .name { color: var(--muted); font-size: var(--text-meta); line-height: 17px; overflow-wrap: anywhere; }
 .name:empty { display: none; }
 .me { color: var(--tone-text); font-weight: var(--weight-strong); }
 .mark { flex: 0 0 auto; align-self: flex-start; margin-left: auto; }
 
-.body { flex: 1 1 auto; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.body { flex: 1 1 auto; min-width: 0; color: var(--ink); font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); overflow-wrap: anywhere; }
 .lines { display: grid; flex: 1 1 auto; align-content: start; gap: 8px; padding-block: 4px; }
 .lines > span { display: block; height: 8px; border-radius: var(--r-pill, 999px); background: rgb(15 23 42 / 8.5%); }
 .lines > span:nth-child(2) { width: 82%; }

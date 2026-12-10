@@ -2,7 +2,7 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   /* 알약꼴(E4 6차, 애플): 반경 980, 높이 44, 17/500 */
   min-height: var(--control-h); min-width: 0; max-width: 100%; padding: 11px 21px; border: 1px solid transparent; border-radius: var(--radius-pill, 980px);
-  font-size: var(--text-body); font-weight: 400; line-height: 20px; text-decoration: none; white-space: normal; text-align: center; word-break: keep-all; overflow-wrap: anywhere;
+  font-size: var(--text-app); font-weight: 400; line-height: 20px; text-decoration: none; white-space: normal; text-align: center; word-break: keep-all; overflow-wrap: anywhere;
   transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out), border-color var(--duration-hover) var(--ease-out);
 }
 .small { min-height: var(--control-h-sm); padding: 7px 16px; border-radius: var(--radius-pill, 980px); font-size: var(--text-sub); line-height: var(--lh-sub); gap: 6px; }

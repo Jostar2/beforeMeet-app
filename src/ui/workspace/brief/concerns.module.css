@@ -7,7 +7,7 @@
 .form { display: grid; gap: var(--space-2); max-width: 560px; }
 .row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
-.item { display: grid; gap: 4px; min-width: 0; padding: 0; font-size: var(--text-body); line-height: var(--lh-body); }
+.item { display: grid; gap: 4px; min-width: 0; padding: 0; font-size: var(--text-app); line-height: var(--lh-app); }
 .itemOpen { padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--nested-bg, var(--sunken)); }
 .item:focus-visible { outline: var(--focus); outline-offset: 2px; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }
