@@ -43,7 +43,7 @@ function activeNav(pathname: string, showNewLink: boolean): NavKey | null {
 
 function NavLink({ href, active, icon, children, onNavigate }: { href: string; active: boolean; icon: ReactNode; children: string; onNavigate?: AppShellProps["onNavigate"] }) {
   return (
-    <li>
+    <li className={[styles.navItem, active ? styles.navItemActive : ""].filter(Boolean).join(" ")}>
       <Link href={href} className={styles.navLink} aria-current={active ? "page" : undefined} onNavigate={(event) => onNavigate?.(href, event)}>
         {icon}
         {children}
