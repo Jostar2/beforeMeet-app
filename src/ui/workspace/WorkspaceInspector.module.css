@@ -1,0 +1,306 @@
+/* 우측 실시간 맥락 인스펙터 도크(Apple Tahoe × Linear × Notion Sticky Inspector Rail):
+   - 1260px 이상에서만 표시되며, 28px .appFrame 안쪽 12px 인셋에 맞춘 동심원 20px 플로팅 도크(.dock)와 14px 순백 카드(.railCard).
+   - ui:audit 준수: 허용 글자 크기(12, 13, 14px)와 굵기(400, 600, 700)만 사용, 상자 깊이 최대 2(.dock → .railCard),
+     접기/펼치기 트리거는 정지 상태 배경·테두리 0(noSurface + aria-expanded + chevron)으로 버튼 예산 0 소모. */
+
+.inspector {
+  display: none;
+}
+
+@media (min-width: 1260px) {
+  .inspector {
+    display: block;
+    min-width: 0;
+    padding: 12px 12px 12px 0;
+  }
+
+  .inspectorCollapsed {
+    padding: 12px 8px 12px 0;
+  }
+}
+
+.dock {
+  --muted: #59595e;
+  position: sticky;
+  top: calc(var(--sticky-top, 52px) + 12px);
+  max-height: calc(100dvh - var(--sticky-top, 52px) - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--sidebar-bg);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 88%), 0 0 0 1px rgb(15 23 42 / 4.5%);
+}
+
+.dock::-webkit-scrollbar {
+  display: none;
+}
+
+.dockCollapsed {
+  --muted: #59595e;
+  position: sticky;
+  top: calc(var(--sticky-top, 52px) + 12px);
+  display: flex;
+  justify-content: center;
+  padding: 10px 2px;
+  border-radius: 16px;
+  background: var(--sidebar-bg);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 88%), 0 0 0 1px rgb(15 23 42 / 4.5%);
+}
+
+.dockTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 2px;
+}
+
+.dockHeading {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+}
+
+/* 정지 상태 noSurface(background: transparent; border: 0) 유지 — ui:audit expandTrigger 판정 */
+.disclosureBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+}
+
+.disclosureBtn:hover {
+  background: rgb(15 23 42 / 5%);
+  color: var(--ink);
+}
+
+.disclosureBtnVertical {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 14px;
+  font-weight: 600;
+  writing-mode: horizontal-tb;
+  transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+}
+
+.disclosureBtnVertical:hover {
+  background: rgb(15 23 42 / 5%);
+  color: var(--ink);
+}
+
+.railCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: var(--shadow-tile);
+}
+
+.cardEyebrow {
+  margin: 0;
+  color: var(--cta-text);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cardTitle {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sub, 14px);
+  line-height: 20px;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.sectionLabel {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+}
+
+.kvList {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kvRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kvKey {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 400;
+}
+
+.kvValue,
+.kvValueOk {
+  min-width: 0;
+  text-align: right;
+  font-size: var(--text-meta, 13px);
+  line-height: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kvValue {
+  color: var(--ink);
+}
+
+.kvValueOk {
+  color: var(--success-text);
+}
+
+.kvLinks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.precedentLink {
+  color: var(--cta-text);
+  font-size: var(--text-meta, 13px);
+  line-height: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.precedentLink:hover {
+  text-decoration: underline;
+}
+
+.goalBlock {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+.goalKey {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 400;
+}
+
+.goalText {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-meta, 13px);
+  line-height: 18px;
+  font-weight: 400;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.peopleList {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  padding-bottom: 2px;
+}
+
+.personEntry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.personRole {
+  color: var(--ink);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 600;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcutNote,
+.privacyHint {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: var(--text-label, 12px);
+  line-height: 16px;
+  font-weight: 400;
+}
+
+@media (pointer: coarse) {
+  .shortcutNote {
+    display: none;
+  }
+}
+
+.emptyText {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta, 13px);
+  line-height: 18px;
+  font-weight: 400;
+}
