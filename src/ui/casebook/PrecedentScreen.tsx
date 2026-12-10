@@ -1,8 +1,8 @@
 "use client";
-// /casebook/[code] 판례 상세. 명세: docs/spec/screens.md "/casebook/[code]" (MADR 순서), 규칙: docs/spec/ui-rules.md 8절.
-// 구조: 머리(판례집 / 코드 → 질문 → 상태 1개) → 본문 한 열(DocColumn, 결정부터 MADR 순서, 빈 칸은 그리지 않음. 사례마다 역할별 답은 접힘)
-//       + 오른쪽 속성 열(PropertyPanel: 결정권자·승인 시각·회의·작성·분류·작업반영·대체 관계·근거 변경·내보내기). 좁으면 본문 아래로.
-// 판례 내용은 사용자가 쓴 글이다. JSX 텍스트로만 그린다(HTML로 해석하지 않는다).
+// /casebook/[code] 결정 노트 상세. 명세: docs/spec/screens.md "/casebook/[code]" (MADR 순서), 규칙: docs/spec/ui-rules.md 8절.
+// 구조: 머리(결정 노트로 / 코드 → 질문 → 상태 1개) → 본문 한 열(DocColumn, 결정부터 MADR 순서, 빈 칸은 그리지 않음. 사례마다 역할별 답은 접힘)
+//       + 문서 끝 2열 메타데이터 원장 격자(PropertyPanel: 회의·분류·작업반영·대체 관계·내보내기).
+// 결정 노트 내용은 사용자가 쓴 글이다. JSX 텍스트로만 그린다(HTML로 해석하지 않는다).
 import { ArrowLeft, ArrowRight, Download } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -25,7 +25,7 @@ import { PageHeader } from "../kit/PageHeader";
 import { PropertyField, PropertyPanel } from "../kit/PropertyPanel";
 import { ACTION_STATUS_LABEL, ANSWER_STANCE_LABEL, CATEGORY_LABEL, DECISION_TEXT, PRECEDENT_STATUS_LABEL, ROUTE_LABEL } from "../labels";
 import { useSavedLinks, type SavedLink } from "../store";
-import { BACKUP_TEXT, DEMO_TEXT } from "../labels";
+import { DEMO_TEXT } from "../labels";
 import { AppShell } from "../kit/AppShell";
 import { DemoBanner } from "../demo/DemoBanner";
 import { SyntheticMark } from "../demo/SyntheticMark";
@@ -43,8 +43,8 @@ type Load =
   | { state: "error"; message: string; kind: "no-link" | "not-found" | "other" };
 
 /**
- * 판례 상세. 셸(AppShell)까지 여기서 그린다: 체험 링크로 연 판례면 맨 위에 체험 띠를 둔다.
- * 판례는 토큰마다 보이는 범위가 달라서(체험 판례는 그 체험 토큰으로만) 404면 저장된 다음 링크로 다시 묻는다.
+ * 결정 노트 상세. 셸(AppShell)까지 여기서 그린다: 체험 링크로 연 결정 노트면 맨 위에 체험 띠를 둔다.
+ * 결정 노트는 토큰마다 보이는 범위가 달라서(체험 결정 노트는 그 체험 토큰으로만) 404면 저장된 다음 링크로 다시 묻는다.
  */
 export function PrecedentScreen({ code, testMode }: { code: string; testMode?: boolean }) {
   const links = useSavedLinks();
@@ -79,8 +79,8 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, hasLinks, links, code, retry]);
 
-  const back = <Link href={casebookPath()} className={styles.back}><ArrowLeft size={16} aria-hidden="true" />판례집으로</Link>;
-  // 받기 전·실패 머리도 받은 뒤 머리와 같은 눈썹 줄(판례집으로 / 코드)이다. 판례를 받은 뒤 제목이 내려가지 않게.
+  const back = <Link href={casebookPath()} className={styles.back}><ArrowLeft size={16} aria-hidden="true" />결정 노트로</Link>;
+  // 받기 전·실패 머리도 받은 뒤 머리와 같은 눈썹 줄(결정 노트로 / 코드)이다. 결정 노트를 받은 뒤 제목이 내려가지 않게.
   const stampBadge = (
     <div className={styles.stampStage} aria-hidden="true">
       <Image src="/images/3d/stamp.webp" alt="" width={38} height={38} unoptimized className={styles.stampImg} />
@@ -105,7 +105,7 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
       <div className={styles.surfaceWrap}>
         <div className={styles.readingSheet}>
           {header}
-          <EmptyState message="회의 링크가 있어야 판례집을 볼 수 있습니다. 받은 개인 링크로 회의를 한 번 열면 이 브라우저에 저장됩니다." action={<Link href="/" className={secondaryLink}>내 회의로</Link>} />
+          <EmptyState message="회의 링크가 있어야 결정 노트를 볼 수 있습니다. 받은 개인 링크로 회의를 한 번 열면 이 브라우저에 저장됩니다." action={<Link href="/" className={secondaryLink}>내 회의로</Link>} />
         </div>
       </div>
     );
@@ -115,19 +115,19 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
       <div className={styles.surfaceWrap}>
         <div className={styles.readingSheet}>
           {header}
-          <Skeleton shape="doc" label="판례를 불러오는 중입니다." />
+          <Skeleton shape="doc" label="결정 노트를 불러오는 중입니다." />
         </div>
       </div>
     );
   }
   if (load.state === "error") {
-    // 찾지 못함·링크 없음은 다시 불러와도 같다(다시 시도 없이 판례집으로). 그 밖의 실패만 다시 불러오기.
+    // 찾지 못함·링크 없음은 다시 불러와도 같다(다시 시도 없이 결정 노트로). 그 밖의 실패만 다시 불러오기.
     return (
       <div className={styles.surfaceWrap}>
         <div className={styles.readingSheet}>
           {header}
           <FailureNote
-            title={load.kind === "not-found" ? "판례를 찾지 못했습니다" : load.kind === "no-link" ? "판례집을 열 수 있는 링크가 없습니다" : "판례를 불러오지 못했습니다"}
+            title={load.kind === "not-found" ? "결정 노트를 찾지 못했습니다" : load.kind === "no-link" ? "결정 노트를 열 수 있는 링크가 없습니다" : "결정 노트를 불러오지 못했습니다"}
             cause={load.message}
             retryable={load.kind === "other"}
             retryLabel="다시 불러오기"
@@ -216,7 +216,7 @@ function Detail({ detail, token, demo, back, stampBadge }: { detail: PrecedentDe
       <DocColumn>
         <DocColumn as="article" className={styles.doc}>
           {detail.evidenceChanged ? (
-            <Alert tone="warn" title="승인 뒤 근거가 바뀌었습니다">이 기록은 승인 시점의 내용입니다. 변경된 입장을 반영하려면 새 결정으로 이 판례를 대체해 주세요.</Alert>
+            <Alert tone="warn" title="승인 뒤 근거가 바뀌었습니다">이 기록은 승인 시점의 내용입니다. 변경된 입장을 반영하려면 새 결정으로 이 결정 노트를 대체해 주세요.</Alert>
           ) : null}
           {/* 결정 위계(결정 탭과 같음): 승인 표시(대체됐으면 "대체됨 → 코드") → 결정 문장(80자 이하 28/700, 넘으면 20/700, 8줄에서 접음.
               화면 제목인 질문은 20) → 이유 → 결정 경로 → 근거 연결 */}
@@ -318,24 +318,24 @@ function Detail({ detail, token, demo, back, stampBadge }: { detail: PrecedentDe
           </div>
         </DocColumn>
 
-        <aside className={styles.side} aria-label="판례 속성">
-          <h2 className={styles.sideTitle}>판례 정보</h2>
-          <PropertyPanel label="판례 속성" className={styles.props}>
+        <aside className={styles.side} aria-label="결정 노트 속성">
+          <h2 className={styles.sideTitle}>결정 노트 정보</h2>
+          <PropertyPanel label="결정 노트 속성" className={styles.props}>
             <PropertyField name="회의">{s.meetingTitle}</PropertyField>
             <PropertyField name="분류">{s.divergences.length > 0 ? [...new Set(s.divergences.map((v) => CATEGORY_LABEL[v.category]))].join(" · ") : null}</PropertyField>
             <PropertyField name="작업반영">{detail.actionsTotal > 0 ? `${detail.actionsReflected}/${detail.actionsTotal}` : null}</PropertyField>
             <PropertyField name="대체 관계">
               {detail.supersedesCode || detail.supersededByCode ? (
                 <>
-                  {detail.supersedesCode ? <span>이 판례가 대체한 판례 {codeLink(detail.supersedesCode)}</span> : null}
-                  {detail.supersededByCode ? <span>이 판례를 대체한 판례 {codeLink(detail.supersededByCode)}</span> : null}
+                  {detail.supersedesCode ? <span>이 결정 노트가 대체한 결정 노트 {codeLink(detail.supersedesCode)}</span> : null}
+                  {detail.supersededByCode ? <span>이 결정 노트를 대체한 결정 노트 {codeLink(detail.supersededByCode)}</span> : null}
                 </>
               ) : null}
             </PropertyField>
             <PropertyField name="내보내기">
               <span className={styles.exports}>
                 <Button size="sm" variant="ghost" icon={<Download size={14} aria-hidden="true" />} onClick={exportMarkdown} loading={busy === "md"} loadingLabel="받는 중">Markdown 받기</Button>
-                <Button size="sm" variant="ghost" icon={<Download size={14} aria-hidden="true" />} onClick={exportJson}>{BACKUP_TEXT.precedentExport}</Button>
+                <Button size="sm" variant="ghost" icon={<Download size={14} aria-hidden="true" />} onClick={exportJson}>결정 노트 파일 받기</Button>
               </span>
               <LiveRegion>{exportError ? <Alert tone="error" announce={false} onDismiss={() => setExportError(null)}>{exportError}</Alert> : null}</LiveRegion>
             </PropertyField>
