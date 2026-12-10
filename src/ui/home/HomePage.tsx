@@ -5,7 +5,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarDays, Link2, LockKeyhole, Plus, ShieldCheck, Upload, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Link2, LockKeyhole, ShieldCheck, Upload, Users } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from "react";
 import type { MeetingView } from "@/domain/view-types";
 import { errorMessage, getView, importMeetingJson, isApiError } from "../api";
@@ -19,13 +19,12 @@ import { Dialog } from "../kit/Dialog";
 import { TextField } from "../kit/Field";
 import { Label } from "../kit/Label";
 import { Overflow } from "../kit/Overflow";
-import { PageHeader } from "../kit/PageHeader";
 import { refreshLinkMeta, removeLink, saveLink, useDemoAvailability, useSavedLinks, useServerSettings, type SavedLink } from "../store";
 import { BACKUP_TEXT, DEMO_TEXT } from "../labels";
 import { savedDemoState } from "../demo/model";
 import buttonStyles from "../kit/Button.module.css";
 import { BentoGallery } from "./BentoGallery";
-import { DemoActions, DemoHeaderAction, useDemoEntry, type DemoEntryState } from "./DemoEntry";
+import { DemoActions, useDemoEntry, type DemoEntryState } from "./DemoEntry";
 import { ProductPreview } from "./ProductPreview";
 import styles from "./Home.module.css";
 
@@ -51,9 +50,7 @@ export function HomePage({ testMode }: { testMode?: boolean } = {}) {
   // 새 회의는 관리자만 만든다(관리자 토큰 또는 이 컴퓨터 전용 관리자 실행). 관리자가 아니면 새 회의 버튼을 두지 않는다(관리자 토큰 화면으로 보내지 않는다).
   const admin = settings?.admin === true;
   const demo = useDemoEntry(availability, links);
-  // 체험 회의만 저장돼 있으면(처음 방문 포함) 아직 실제 회의가 없는 사람이다: 소개 면이 화면의 첫 제목(h1)이고, 그 아래에 저장된 체험을 보인다.
-  // 서버 렌더에서는 저장된 링크를 모르므로 처음 방문으로 그린다(소개 문장·미리보기·세 단계·초대 링크·AI 안내는 바로 보이고, 주 행동 자리만 응답을 기다린다).
-  const demoOnly = links.every((link) => !!link.demoExpiresAt);
+  const hasRealMeetings = hydrated && links.some((link) => !link.demoExpiresAt);
   const [removing, setRemoving] = useState<SavedLink | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const meetingLinks = useRef(new Map<string, HTMLAnchorElement>());
@@ -86,23 +83,16 @@ export function HomePage({ testMode }: { testMode?: boolean } = {}) {
 
   return (
     <AppShell testMode={testMode}>
-      {demoOnly ? null : (
-        <PageHeader
-          title={<span ref={(el) => { headingRef.current = el?.closest("h1") ?? null; }}>내 회의</span>}
-          eyebrow="나의 워크스페이스"
-          meta={<p className={styles.headerNote}>각자의 생각을 모아, 함께 결정할 일을 준비하세요.</p>}
-          divider={false}
-          actions={(
-            <div className={styles.headerActions}>
-              <DemoHeaderAction state={demo} />
-              {admin ? <Link href="/new" className={primaryLink}><Plus size={18} aria-hidden="true" />새 회의 만들기</Link> : null}
-            </div>
-          )}
-        />
-      )}
-
       <div className={styles.body}>
-        {demoOnly ? <WelcomeHero demo={demo} admin={admin} settingsKnown={settings !== null} ready={hydrated && availability !== "loading" && !demo.checking} joinOpen={links.length === 0} headingRef={headingRef} /> : null}
+        <WelcomeHero
+          demo={demo}
+          admin={admin}
+          settingsKnown={settings !== null}
+          ready={hydrated && availability !== "loading" && !demo.checking}
+          joinOpen={links.length === 0}
+          savedJumpCount={hasRealMeetings ? links.length : 0}
+          headingRef={headingRef}
+        />
         {/* 서버 렌더는 첫 방문 배치를 온전히 그린다(소개 면 → 세 단계 벤토 → 초대 링크 → AI 안내. 처음 여는 사람이 가장 중요하고,
             AI 안내는 어떤 경우에도 서버 렌더에 있다). 저장된 링크는 브라우저에만 있어, 재방문자는 hydration 뒤 저장 목록이 붙으며
             배치가 바뀐다(새로고침 때만. E4 4차 검토 판정). */}
@@ -121,15 +111,13 @@ export function HomePage({ testMode }: { testMode?: boolean } = {}) {
           </section>
         ) : null}
 
-        {demoOnly ? <BentoGallery /> : null}
+        <BentoGallery />
 
         <div className={styles.closingBand}>
-          {demoOnly ? (
-            <div className={styles.closingArt} aria-hidden="true">
-              <Image src="/images/3d/quotes_align.webp" alt="" width={84} height={84} unoptimized />
-            </div>
-          ) : null}
-          <OpenByLink folded={links.length > 0} />
+          <div className={styles.closingArt} aria-hidden="true">
+            <Image src="/images/3d/quotes_align.webp" alt="" width={84} height={84} unoptimized />
+          </div>
+          <OpenByLink folded={hydrated && links.length > 0} />
           {/* 비공개 안내 한 줄(E4 6차: 사이드바에서 옮김). AI 안내는 화면 맨 아래 한 줄(AppShell 바닥)이 늘 말한다. */}
           <p className={styles.privacyNote}><LockKeyhole size={14} aria-hidden="true" />공유는 내 손으로. 내 자료는 비공개로 보관해요.</p>
           {/* 관리자 여부는 설정 응답 뒤에 알아, 백업 복원은 맨 끝에 붙인다(먼저 그린 안내 줄을 밀지 않게). */}
@@ -160,8 +148,8 @@ export function HomePage({ testMode }: { testMode?: boolean } = {}) {
  * 문장과 미리보기는 서버 렌더부터 그린다. 주 행동은 저장된 링크·체험 상태를 안 뒤에 채우고, 그 전에는 같은 높이의 자리만 잡아 둔다.
  * joinOpen: 아래 "초대 링크로 참여" 입력이 펼쳐져 있는지(그때만 이 면의 참여 버튼이 그 입력으로 옮긴다).
  */
-function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, headingRef }: {
-  demo: DemoEntryState; admin: boolean; settingsKnown: boolean; ready: boolean; joinOpen: boolean; headingRef: { current: HTMLHeadingElement | null };
+function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, savedJumpCount, headingRef }: {
+  demo: DemoEntryState; admin: boolean; settingsKnown: boolean; ready: boolean; joinOpen: boolean; savedJumpCount: number; headingRef: { current: HTMLHeadingElement | null };
 }) {
   const withDemo = demo.action !== null;
   const newMeeting = admin ? <Link href="/new" className={withDemo ? ghostLink : [primaryLink, styles.primaryAction].join(" ")}>새 회의 만들기{withDemo ? null : <ArrowRight size={18} aria-hidden="true" />}</Link> : null;
@@ -170,15 +158,18 @@ function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, headingRef }
   const join = joinOpen
     ? <Button variant={joinPrimary ? "primary" : "ghost"} className={joinPrimary ? styles.primaryAction : styles.textAction} icon={<Link2 size={17} aria-hidden="true" />} onClick={() => document.getElementById("join-link")?.focus()}>초대 링크로 참여</Button>
     : null;
+  const jump = savedJumpCount > 0
+    ? <a href="#saved-meetings-heading" className={[ghostLink, styles.jumpAction].join(" ")}>{`진행 중인 회의 (${savedJumpCount}) ↓`}</a>
+    : null;
   let actions;
   if (!ready || (!withDemo && !settingsKnown)) {
     actions = null;
   } else if (withDemo) {
-    actions = <DemoActions state={demo} secondary={<>{newMeeting}{join}</>} />;
+    actions = <DemoActions state={demo} secondary={<>{newMeeting}{join}{jump}</>} />;
   } else {
     actions = (
       <>
-        <div className={styles.welcomeActions}>{newMeeting}{join}</div>
+        <div className={styles.welcomeActions}>{newMeeting}{join}{jump}</div>
         <p className={styles.welcomeHint}><ShieldCheck size={14} aria-hidden="true" />{admin ? "내 자료는 비공개, 확인한 내용만 공유" : DEMO_TEXT.newMeetingAdminOnly}</p>
       </>
     );

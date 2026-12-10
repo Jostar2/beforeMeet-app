@@ -101,19 +101,19 @@ export function BentoGallery() {
               <div className={styles.memoStrip} aria-hidden="true">
                 <div className={styles.memoRow}>
                   <p className={styles.memoLabel}>신규 환불 규정 2주 유예 기준</p>
-                  <p className={styles.memoStateOk}>판례 보관</p>
+                  <p className={styles.memoStateOk}>결정 노트 보관</p>
                 </div>
                 <div className={styles.memoRow}>
                   <p className={styles.memoLabel}>합동 행사 안전 인력 우선 배정</p>
-                  <p className={styles.memoStateOk}>판례 보관</p>
+                  <p className={styles.memoStateOk}>결정 노트 보관</p>
                 </div>
               </div>
             </div>
             <div className={styles.cardCopy}>
-              <p className={styles.cardEyebrow}>판례집 아카이브</p>
+              <p className={styles.cardEyebrow}>결정 노트 아카이브</p>
               <h3 className={styles.cardTitle}>어떤 조직이든 결정의 이유가 다음 기준으로 남습니다</h3>
               <p className={styles.cardBody}>
-                예산·행사 운영, 고객 약관, 연구·학사, 제품 정책까지 합의의 근거가 판례로 쌓입니다.
+                예산·행사 운영, 고객 약관, 연구·학사, 제품 정책까지 합의의 근거가 결정 노트로 쌓입니다.
               </p>
               <div className={styles.domainPills}>
                 {DOMAIN_ITEMS.map((item) => (

@@ -49,6 +49,7 @@
 .welcomeActions > .textAction:hover, .welcomeActions > a[class*="__secondary"]:hover { background: transparent; color: var(--cta-text); text-decoration: underline; text-underline-offset: 4px; }
 .welcomeActions > .textAction svg { display: none; }
 .welcomeActions > .textAction::after, .welcomeActions > a[class*="__secondary"]::after { content: "›"; content: "›" / ""; margin-left: 4px; }
+.welcomeActions > .jumpAction::after { content: none; }
 .welcomeHint {
   display: flex; align-items: center; justify-content: center; gap: 6px;
   margin: 10px 0 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); text-wrap: balance;
@@ -59,7 +60,7 @@
 /* 저장된 회의 목록: 순백 부상 카드(#ffffff + --shadow-card, 동심원 --r-card 24px) */
 .meetings { display: grid; gap: 16px; min-width: 0; }
 .sectionHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-.sectionHeading h2 { display: flex; align-items: center; gap: 10px; font-size: var(--text-lg); line-height: 1.5; letter-spacing: var(--tracking-title); }
+.sectionHeading h2 { display: flex; align-items: center; gap: 10px; scroll-margin-top: 76px; font-size: var(--text-lg); line-height: 1.5; letter-spacing: var(--tracking-title); }
 .sectionHeading p { color: var(--muted); font-size: var(--text-sm); }
 .count { color: var(--muted); font-size: var(--text-base); font-weight: 400; font-variant-numeric: tabular-nums; }
 .meetingList { display: grid; gap: 14px; padding: 0; margin: 0; list-style: none; min-width: 0; }
