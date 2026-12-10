@@ -18,8 +18,8 @@
   padding: 14px 16px;
   border: 0;
   border-radius: var(--r-inner, 14px);
-  background: var(--band);
-  box-shadow: none;
+  background: var(--role-card-muted-bg, #ffffff);
+  box-shadow: var(--role-card-muted-shadow, var(--shadow-tile));
 }
 
 .card[data-state="revealed"],

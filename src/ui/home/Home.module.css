@@ -33,7 +33,7 @@
 
 /* Cluster 2(행동): 메시지 클러스터에서 28px 분리, 안내 문구와 10px 결속 */
 .actionArea { display: flow-root; width: 100%; min-height: 112px; margin-top: 28px; }
-.welcomeActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 24px; margin: 0; }
+.welcomeActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; margin: 0; }
 .welcomeActions > .primaryAction {
   min-height: 48px; padding: 12px 26px; gap: 10px;
   background: var(--cta-gradient); border-color: transparent;
@@ -43,12 +43,17 @@
   background: var(--cta-gradient-hover); border-color: transparent;
 }
 .welcomeActions > .textAction, .welcomeActions > a[class*="__secondary"] {
-  min-height: 44px; padding: 0 4px; border: 0; background: transparent;
+  min-height: 48px; padding: 0 20px; border: 0; border-radius: var(--radius-pill, 980px);
+  background: transparent; box-shadow: none;
   color: var(--cta-text); font-weight: var(--weight-strong);
+  gap: 6px; text-decoration: none;
 }
-.welcomeActions > .textAction:hover, .welcomeActions > a[class*="__secondary"]:hover { background: transparent; color: var(--cta-text); text-decoration: underline; text-underline-offset: 4px; }
+.welcomeActions > .textAction:hover:not(:disabled):not([aria-disabled="true"]),
+.welcomeActions > a[class*="__secondary"]:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--cta-wash); box-shadow: none; color: var(--cta-text); text-decoration: none;
+}
 .welcomeActions > .textAction svg { display: none; }
-.welcomeActions > .textAction::after, .welcomeActions > a[class*="__secondary"]::after { content: "›"; content: "›" / ""; margin-left: 4px; }
+.welcomeActions > .textAction::after, .welcomeActions > a[class*="__secondary"]::after { content: "›"; content: "›" / ""; margin-left: 2px; text-decoration: none; }
 .welcomeActions > .jumpAction::after { content: none; }
 .welcomeHint {
   display: flex; align-items: center; justify-content: center; gap: 6px;

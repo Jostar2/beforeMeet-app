@@ -9,11 +9,11 @@
 .head {
   display: flex; align-items: center; justify-content: space-between; gap: var(--gap-tight, 8px); min-height: 40px;
   padding: 14px 18px 8px; border-bottom: 0; background: transparent;
-  font-size: var(--text-body); font-weight: var(--weight-strong);
+  font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); font-weight: var(--weight-strong);
 }
 .row {
-  position: relative; display: flex; align-items: center; gap: var(--gap-item, 12px); min-width: 0; min-height: 64px;
-  padding: 14px 18px;
+  position: relative; display: flex; align-items: center; gap: var(--gap-item, 12px); min-width: 0; min-height: 52px;
+  padding: 12px 18px;
 }
 /* 행 사이 머리카락 선은 왼쪽을 들여 쓴다(iOS 묶음 목록) */
 .row + .row::before { content: ""; position: absolute; top: 0; left: 18px; right: 0; height: 1px; background: var(--hairline); }
@@ -28,7 +28,7 @@
 .main [tabindex="0"] { position: relative; z-index: 1; }
 .title {
   min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; text-decoration: none;
-  font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere;
+  font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); font-weight: var(--weight-strong); overflow-wrap: anywhere;
 }
 /* 호버는 글자 ink 그대로(행 면이 호버를 보인다). 코랄은 주 버튼·갈림·글자 링크·선택 탭에만(ui-rules 13절) */
 a.title:hover, button.title:hover { color: var(--ink); }
@@ -46,7 +46,7 @@ a.title:hover, button.title:hover { color: var(--ink); }
   .revealOnHover .actions { opacity: 0; }
   .revealOnHover:hover .actions, .revealOnHover:focus-within .actions, .revealOnHover.selected .actions { opacity: 1; }
 }
-.empty { padding: var(--space-3) var(--space-4); color: var(--muted); font-size: var(--text-body); }
+.empty { padding: var(--space-3) var(--space-4); color: var(--muted); font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); }
 
 @media (max-width: 420px) {
   .row { padding: var(--space-3) var(--space-4); }

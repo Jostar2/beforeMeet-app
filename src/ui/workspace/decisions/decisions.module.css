@@ -1,7 +1,7 @@
 /* 결정 탭(ui-rules 12절): 본문 한 열(DocColumn), 탭 머리(StageLead) 아래 안건마다 한 장(1px 테두리 카드).
    카드 안의 상자는 NextAction·후속 작업 List·Alert·실패 한 줄 1단만(중첩 깊이 2). */
-.tab { display: grid; gap: var(--ws-block-gap, 16px); min-width: 0; }
-.tab > :first-child { padding-bottom: var(--space-2); }
+.tab { display: grid; gap: 20px; min-width: 0; }
+.tab > :first-child { padding-bottom: 0; }
 .muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-app); line-height: var(--lh-app); }
 /* 판례 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
@@ -13,7 +13,7 @@
 .agenda {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-group, 16px); min-width: 0; padding: var(--card-pad, 24px);
   background: #ffffff; border: 0; --nested-bg: var(--band); --field-bg: var(--band);
-  border-radius: var(--r-card, 24px); box-shadow: var(--shadow-card);
+  border-radius: 20px; box-shadow: var(--shadow-card);
 }
 .agenda:focus-visible { outline: var(--focus); outline-offset: 2px; }
 .agendaHead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--gap-tight, 8px) var(--gap-item, 12px); margin-bottom: -4px; }

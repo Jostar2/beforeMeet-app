@@ -63,10 +63,10 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect(page.getByRole("heading", { name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeVisible();
   const start = page.getByRole("button", { name: "혼자 체험해 보기" });
   await expect(start).toBeVisible();
-  await expect(page.getByText("가입·로그인 없이 시작 · 합성 참석자 3명과 미리 준비한 AI 결과로 진행 · 약 3분")).toBeVisible();
+  await expect(page.getByText("가입·로그인 없이 시작 · 가상 참석자 3명과 미리 준비한 AI 결과로 진행 · 약 3분")).toBeVisible();
   await expect(page.getByRole("link", { name: "새 회의 만들기", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "초대 링크로 참여", exact: true })).toBeVisible();
-  await expect(page.getByRole("figure", { name: /합성 예시/ })).toBeVisible();
+  await expect(page.getByRole("figure", { name: /예시 시나리오/ })).toBeVisible();
 
   // 키보드만으로 주 행동에 닿아 시작한다(Tab 순서, Enter)
   let reached = false;
@@ -81,7 +81,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
 
   // 체험 띠(테스트 모드 띠와 함께), 체험 1/5, 합성 표시
   // 띠는 한 줄. 설명(미리 준비한 예시)과 보관 기한은 그 글자의 툴팁(키보드 포커스로도 열림)에 있다(E4 6차)
-  await expect(banner(page)).toHaveText("체험 모드 · 합성 예시 회의입니다.");
+  await expect(banner(page)).toHaveText("체험 모드 · 체험 예시 회의입니다.");
   await banner(page).locator("[tabindex=\"0\"]").focus(); // 띠 문장(툴팁 글자)에 키보드 포커스
   await expect(page.getByRole("tooltip")).toContainText("다른 참석자 3명과 AI 결과는 미리 준비한 예시입니다.");
   await expect(page.getByRole("tooltip")).toContainText(/\d+월 \d+일까지 다시 열 수 있습니다\./);
@@ -91,8 +91,8 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   // 참석자는 안건 아래 접기 줄(E4 6차): 펼쳐서 합성 표시를 본다
   await openFold(page, "참석자");
   const people = page.getByRole("list", { name: "참석자" });
-  await expect(people.getByText("합성 예시")).toHaveCount(3);
-  for (const name of SYNTHETIC_NAMES) await expect(people.getByRole("listitem").filter({ hasText: name })).toContainText("합성 예시");
+  await expect(people.getByText("체험 예시")).toHaveCount(3);
+  for (const name of SYNTHETIC_NAMES) await expect(people.getByRole("listitem").filter({ hasText: name })).toContainText("체험 예시");
   // 참석자 행 앞의 역할 토큰(다른 탭과 같은 역할 톤): 4명 모두
   await expect(people.locator("[data-role-tone]")).toHaveCount(4);
 
@@ -171,7 +171,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await page.unroute("**/api/command");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(page.getByText("사례 초안 2개가 아직 열리지 않았습니다", { exact: true })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("합성 예시 · 미리 준비한 AI 결과").first()).toBeVisible();
+  await expect(page.getByText("체험 예시 · 미리 준비한 AI 결과").first()).toBeVisible();
   const caseTools = page.getByRole("button", { name: "안건 1 사례 도구" });
   await caseTools.click();
   await expect(page.getByRole("menu")).not.toContainText("사례 직접 추가");
@@ -190,10 +190,10 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   const lockedCards = board.getByRole("list", { name: "답할 사람" }).locator('[data-state="locked"]');
   await expect(lockedCards).toHaveCount(3);
   for (const card of await lockedCards.all()) {
-    await expect(card).toContainText("(합성 예시)");
+    await expect(card).toContainText("(체험 예시)");
     await expect(card).toContainText("비공개로 냈음");
   }
-  await expect(board.getByRole("list", { name: "답할 사람" }).locator('[data-state="mine"]')).not.toContainText("합성 예시");
+  await expect(board.getByRole("list", { name: "답할 사람" }).locator('[data-state="mine"]')).not.toContainText("체험 예시");
   const lockedHtml = await page.content();
   for (const answer of SYNTHETIC_ANSWERS) {
     expect(lockedHtml, "공개 전 화면에 합성 참석자의 답이 없다").not.toContain(answer);
@@ -260,7 +260,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   // 공개 뒤: 같은 카드 줄이 역할별 답으로(합성 참석자 3명은 "합성 예시", 내 카드는 그대로 내 것)
   const answers = page.getByRole("list", { name: "역할별 답" }).first();
   await expect(answers.locator('[data-state="revealed"]')).toHaveCount(3);
-  await expect(answers.getByText("(합성 예시)")).toHaveCount(3);
+  await expect(answers.getByText("(체험 예시)")).toHaveCount(3);
   await expect(answers.locator('[data-state="mine"]')).toHaveCount(1);
   // 공개 순간 전환: 이 사례를 처음 볼 때 한 번(카드 줄 전체), 다시 열면 재생하지 않는다
   const moment = page.locator("[data-first-reveal]");
@@ -420,7 +420,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await click(page.getByRole("button", { name: /^근거 · 갈린 지점 \d/ }));
   const quotes = page.getByRole("list", { name: / 근거$/ }).first().getByRole("listitem");
   await expect(quotes.filter({ hasText: "입장 카드" }).first()).toHaveAttribute("data-role-tone", /^[1-6]$/);
-  await expect(quotes.filter({ hasText: "공개된 답" }).first()).toContainText("(합성 예시)");
+  await expect(quotes.filter({ hasText: "공개된 답" }).first()).toContainText("(체험 예시)");
   const precedentLink = done.getByRole("link", { name: "결정 노트 보기", exact: true });
   await expect(precedentLink).toHaveClass(/primary/); // 주 행동은 결정 노트 보기(코드는 승인 표시 한 곳에만)
   const code = ((await precedentLink.getAttribute("href")) ?? "").match(/BM-\d+$/)?.[0];
@@ -430,7 +430,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   await expect(page).toHaveURL(new RegExp(`/casebook/${code}$`));
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // 체험 결정 노트: 맨 위 체험 띠, 역할별 답의 합성 참석자 3명에 "합성 예시"(방문자는 아님)
-  await expect(banner(page)).toContainText("체험 모드 · 합성 예시 결정 노트입니다.");
+  await expect(banner(page)).toContainText("체험 모드 · 체험 예시 결정 노트입니다.");
   // 판례·판례집의 띠는 화면이 이 브라우저에 저장된 링크로 붙인다. 서버 첫 그림에는 체험 띠가 없다
   // (서버가 아는 세션 쿠키는 마지막으로 프리페치된 링크일 수 있어, 일반 회의 판례집에 거짓 띠가 뜨지 않게).
   for (const path of [`/casebook/${code}`, "/casebook"]) {
@@ -440,7 +440,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
   // 판례 상세는 읽는 문서: 사례는 접힌 줄 "사례"를 펼친 뒤, 그 안의 역할별 답을 펼친다(E4 6차)
   await page.getByRole("button", { name: /^사례 \d+개/ }).click();
   await page.getByRole("button", { name: /^역할별 답/ }).first().click();
-  await expect(page.getByRole("table").first().getByText("(합성 예시)")).toHaveCount(3);
+  await expect(page.getByRole("table").first().getByText("(체험 예시)")).toHaveCount(3);
   await expectNoDevTrace(page, "판례");
 
   const seconds = Math.round((Date.now() - started) / 1000);
@@ -449,8 +449,8 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
 
   // 결정 노트 목록도 체험 링크로 열리면 맨 위 띠 한 번에 합성 예시(행마다 거듭하지 않는다, E4 6차). 행은 결정 문장 + 날짜
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "결정 노트" }).click();
-  await expect(banner(page)).toHaveText("체험 모드 · 합성 예시 결정 노트만 보입니다.");
-  await expect(page.getByRole("list", { name: "결정 노트 목록" })).not.toContainText("합성 예시");
+  await expect(banner(page)).toHaveText("체험 모드 · 체험 예시 결정 노트만 보입니다.");
+  await expect(page.getByRole("list", { name: "결정 노트 목록" })).not.toContainText("체험 예시");
 
   // 홈으로 돌아오면: 마친 체험이라 "처음부터 다시 체험"이 주 행동, "마친 체험 다시 보기"가 보조. 목록에 "체험" 표시
   await page.goto("/");
@@ -476,7 +476,7 @@ test("홈 체험 시작의 상태: 소개 문장은 바로 보이고 주 행동 
   });
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeVisible();
-  await expect(page.getByRole("figure", { name: /합성 예시/ })).toBeVisible();
+  await expect(page.getByRole("figure", { name: /예시 시나리오/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "혼자 체험해 보기" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "내 회의" })).toHaveCount(0); // 첫 방문은 소개 문장이 유일한 큰 제목
   await expect(page.getByRole("button", { name: "혼자 체험해 보기" })).toBeVisible();
@@ -536,7 +536,7 @@ test("서버가 체험을 껐으면(enabled false) 체험 버튼이 없고 새 �
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "혼자 체험해 보기" })).toHaveCount(0);
-  await expect(page.getByText(/합성 참석자 3명과 미리 준비한 AI 결과로 진행/)).toHaveCount(0);
+  await expect(page.getByText(/가상 참석자 3명과 미리 준비한 AI 결과로 진행/)).toHaveCount(0);
   const newMeeting = page.getByRole("link", { name: "새 회의 만들기", exact: true });
   await expect(newMeeting).toBeVisible();
   await expect(newMeeting).toHaveClass(/primary/);
@@ -557,7 +557,7 @@ test("입장 카드 0장: 초안 카드를 모두 철회하면 제출 대신 이
   await page.goto(`/p/${token}?tab=stance`);
   await expect(page.getByRole("status").filter({ hasText: "회의를 불러오는 중…" })).toBeVisible();
   // 체험 띠는 첫 그림부터(서버가 링크로 정한다): 불러오는 중에도 받은 뒤와 같은 문장이고, 탭 줄 자리가 받은 뒤와 같다(띠가 늦게 붙어 밀리지 않음)
-  await expect(banner(page)).toHaveText("체험 모드 · 합성 예시 회의입니다.");
+  await expect(banner(page)).toHaveText("체험 모드 · 체험 예시 회의입니다.");
   const loadingTabsBottom = await page.locator('[aria-busy="true"] [class*="Skeleton-module"][class*="__tabs"]').evaluate((el) => el.getBoundingClientRect().bottom);
   await expect(guide(page)).toContainText("체험 1/5");
   const tabsBottom = await page.getByRole("tablist", { name: "회의 작업공간" }).evaluate((el) => el.getBoundingClientRect().bottom);
@@ -640,7 +640,7 @@ test("키보드만으로 홈에서 판례까지 간다(Tab·Enter·Space와 글�
   await expectFocusNotLost(page, "마친 뒤");
   await go(done.getByRole("link", { name: "결정 노트 보기", exact: true }), "결정 노트 보기");
   await expect(page).toHaveURL(/\/casebook\/BM-\d+$/);
-  await expect(banner(page)).toContainText("합성 예시 결정 노트");
+  await expect(banner(page)).toContainText("체험 예시 결정 노트");
   console.log(`[demo-keyboard] 홈에서 판례까지 키 ${keys}번(Tab 포함)`);
 });
 
@@ -689,7 +689,7 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   await expect(page.locator("#stance-roles [data-demo-step]")).toHaveCount(1);
   await expect(page.locator("#stance-roles").getByText(/먼저 낸 사람의 입장이 보입니다/)).toBeVisible();
   // 540px 이하 작업공간 띠: 제목 문장("합성 예시")과 보관 기한만, 설명 문장은 숨긴다
-  await expect(banner(page).getByText("체험 모드 · 합성 예시 회의입니다.")).toBeVisible();
+  await expect(banner(page).getByText("체험 모드 · 체험 예시 회의입니다.")).toBeVisible();
   await expect(banner(page).getByText(/다른 참석자 \d+명과/)).toBeHidden();
   await guide(page).getByRole("button", { name: "바로 가기" }).click();
   const submit = page.locator("#stance-submit").getByRole("button", { name: "제출", exact: true });
@@ -807,10 +807,10 @@ test("390px: 체험 각 단계의 안내 버튼이 실제로 다음 행동을 �
   await page.goto(demo.link);
   await expectLeadHigh("overview", "마친 뒤 개요");
   await page.getByRole("region", { name: "체험을 마쳤습니다" }).getByRole("link", { name: "결정 노트 보기", exact: true }).click();
-  await expect(banner(page).getByText(/합성 예시/).first()).toBeVisible();
+  await expect(banner(page).getByText(/체험 예시/).first()).toBeVisible();
   await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "결정 노트" }).click();
   await expect(page).toHaveURL(/\/casebook(\?|$)/);
-  await expect(banner(page).getByText(/합성 예시/).first()).toBeVisible();
+  await expect(banner(page).getByText(/체험 예시/).first()).toBeVisible();
 });
 
 test("체험 결정 초안 없음: 양식은 '직접 쓰기' 뒤에 접히고 탭 머리 '결정 쓰러 가기'를 두지 않는다. 누르면 펼쳐 결정 칸으로 간다", async ({ page, request }) => {
@@ -1032,7 +1032,7 @@ test("관리자가 아니면 새 회의 버튼이 관리자 토큰 화면으로 
 test("보관이 끝난 체험 링크를 직접 열면 체험 보관이 끝났다고 알리고 새 체험으로 보낸다", async ({ page }) => {
   await page.goto("/");
   await page.evaluate(() => localStorage.setItem("beforemeet.links", JSON.stringify([
-    { token: "par_gone.x", meetingId: "mtg_gone", title: "[합성 예시] 지난 체험", roleLabel: "기획(PM)", savedAt: "2026-12-01T00:00:00Z", demoExpiresAt: "2026-12-02T00:00:00Z" },
+    { token: "par_gone.x", meetingId: "mtg_gone", title: "[체험 예시] 지난 체험", roleLabel: "기획(PM)", savedAt: "2026-12-01T00:00:00Z", demoExpiresAt: "2026-12-02T00:00:00Z" },
   ])));
   await page.goto("/p/par_gone.x");
   await expect(page.getByRole("heading", { name: "체험 보관이 끝났습니다" })).toBeVisible();

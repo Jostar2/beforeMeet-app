@@ -85,7 +85,7 @@
 .section:focus { outline: none; }
 .section:focus-visible { outline: var(--focus); outline-offset: 4px; }
 .sectionHead { display: grid; gap: 2px; min-width: 0; }
-.sectionTitle { font-size: var(--text-section); line-height: var(--lh-section); }
+.sectionTitle { font-size: var(--text-body); line-height: 24px; font-weight: var(--weight-bold); }
 .subTitle { margin-top: var(--space-2); font-size: var(--text-body); line-height: var(--lh-body); }
 .subTitle:first-child { margin-top: 0; }
 
@@ -93,12 +93,13 @@
 .section[id="stance-prep"],
 .section:has([id="stance-private"]) {
   width: 100%;
-  padding: 14px 18px;
-  background: var(--band);
+  padding: 20px 22px;
+  background: #ffffff;
   border: 0;
-  border-radius: var(--r-panel, 18px);
-  --nested-bg: var(--surface);
-  --field-bg: var(--surface);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+  --nested-bg: var(--band);
+  --field-bg: var(--band);
 }
 .section:has([id="stance-private"]) {
   gap: 6px;
@@ -123,10 +124,10 @@
 .section[id="stance-prep"] ul[aria-label="올릴 파일"],
 .section:has([id="stance-private"]) ul[aria-label="올린 작업물"],
 .section:has([id="stance-private"]) ul[aria-label="올릴 파일"] {
-  background: var(--surface);
+  background: var(--band);
   border: 0;
   border-radius: var(--r-inner, 14px);
-  box-shadow: var(--shadow-tile);
+  box-shadow: none;
 }
 @media (max-width: 540px) {
   .section[id="stance-prep"],
@@ -282,7 +283,7 @@
 
 /* 준비 화면: 직접 작성(오목한 #f5f5f7 Private Vault 18px)과 제출된 답변(순백 #ffffff 부상 카드 18px) */
 .preparationHead { display: grid; gap: 6px; padding: 0; }
-.preparationHead h2 { font-size: var(--text-section); line-height: var(--lh-section); letter-spacing: var(--tracking-title); font-weight: var(--weight-bold); }
+.preparationHead h2 { font-size: var(--text-body); line-height: 24px; letter-spacing: var(--tracking-title); font-weight: var(--weight-bold); }
 .preparationHead p { max-width: 580px; color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
 .eyebrow { color: var(--muted); font-size: var(--text-meta); font-weight: 600; letter-spacing: .05em; }
 .methodChoices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--radius-layer); background: var(--sunken); }
@@ -313,12 +314,13 @@
   display: grid;
   gap: 14px;
   min-width: 0;
-  padding: 16px 20px;
-  background: var(--band);
+  padding: 18px 22px;
+  background: #ffffff;
   border: 0;
-  --nested-bg: var(--surface);
-  --field-bg: var(--surface);
-  border-radius: var(--r-panel, 18px);
+  box-shadow: var(--shadow-card);
+  --nested-bg: var(--band);
+  --field-bg: var(--band);
+  border-radius: 20px;
 }
 .responseCard button:hover { --muted: #515154; }
 .responseCard:has(.submittedAnswer) {
@@ -363,7 +365,7 @@
 }
 /* 쓰는 곳 머리(직접 작성일 때): h2 + 나만 보임 */
 .writeHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
-.writeHead h2 { font-size: var(--text-section); line-height: var(--lh-section); }
+.writeHead h2 { font-size: var(--text-body); line-height: 24px; font-weight: var(--weight-bold); }
 .roles.roles:focus { outline: none; }
 
 /* 540px 이하 아래 고정 주 버튼(E4 5차 3-3) + 가상 키보드 입력 포커스 시 sticky 자동 완화 */

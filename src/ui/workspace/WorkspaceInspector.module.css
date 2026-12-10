@@ -1,6 +1,7 @@
-/* 우측 실시간 맥락 인스펙터 도크(Apple Tahoe × Linear × Notion Sticky Inspector Rail):
-   - 1260px 이상에서만 표시되며, 28px .appFrame 안쪽 12px 인셋에 맞춘 동심원 20px 플로팅 도크(.dock)와 14px 순백 카드(.railCard).
-   - ui:audit 준수: 허용 글자 크기(12, 13, 14px)와 굵기(400, 600, 700)만 사용, 상자 깊이 최대 2(.dock → .railCard),
+/* 우측 실시간 맥락 인스펙터 도크(Wave C: 탈박스 스튜디오 레일):
+   - 1260px 이상에서만 표시. #F5F5F7 작업공간 캔버스 옆 순백(#FFFFFF) 레일 + 1px 헤어라인. 안쪽 작은 흰 상자는 두지 않고,
+     두 섹션(① 안건 맥락 · 현황, ② 보완 의견 · 이의 남기기)을 헤어라인 한 줄로만 나눈다(.railCard + .railCard).
+   - ui:audit 준수: 허용 글자 크기(12, 13, 14px)와 굵기(400, 600, 700)만 사용, 레일 안 상자 0,
      접기/펼치기 트리거는 정지 상태 배경·테두리 0(noSurface + aria-expanded + chevron)으로 버튼 예산 0 소모. */
 
 .inspector {
@@ -11,14 +12,14 @@
   .inspector {
     display: block;
     min-width: 0;
-    padding: 16px 14px;
-    background: #f6f7fa;
-    border-left: 1px solid rgb(15 23 42 / 7.5%);
+    padding: 22px 18px;
+    background: #ffffff;
+    border-left: 1px solid rgb(15 23 42 / 7%);
     border-radius: 0 var(--r-window, 28px) var(--r-window, 28px) 0;
   }
 
   .inspectorCollapsed {
-    padding: 16px 6px;
+    padding: 22px 6px;
   }
 }
 
@@ -32,7 +33,7 @@
   scrollbar-width: none;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
   min-width: 0;
 }
 
@@ -94,8 +95,8 @@
     max-height: min(72dvh, 640px);
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 12px;
-    background: #f6f7fa;
+    padding: 18px 16px;
+    background: #ffffff;
     border-radius: 20px;
     box-shadow: 0 12px 40px rgb(15 23 42 / 18%);
   }
@@ -190,13 +191,19 @@
 .railCard {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  padding: 12px 14px;
+  padding: 0;
   border: 0;
-  border-radius: 14px;
-  background: #ffffff;
-  box-shadow: var(--shadow-tile);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 섹션 사이는 헤어라인 한 줄 */
+.railCard + .railCard {
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
 }
 
 .cardEyebrow {
@@ -295,36 +302,6 @@
   text-decoration: underline;
 }
 
-.goalBlock {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  padding-top: 8px;
-  border-top: 1px solid var(--hairline);
-}
-
-.goalKey {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-label, 12px);
-  line-height: 16px;
-  font-weight: 400;
-}
-
-.goalText {
-  margin: 0;
-  color: var(--ink);
-  font-size: var(--text-meta, 13px);
-  line-height: 18px;
-  font-weight: 400;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
 .peopleList {
   display: flex;
   flex-wrap: wrap;
@@ -352,21 +329,12 @@
   white-space: nowrap;
 }
 
-.shortcutNote,
 .privacyHint {
   margin: 0;
-  padding-top: 8px;
-  border-top: 1px solid var(--hairline);
   color: var(--muted);
   font-size: var(--text-label, 12px);
   line-height: 16px;
   font-weight: 400;
-}
-
-@media (pointer: coarse) {
-  .shortcutNote {
-    display: none;
-  }
 }
 
 .emptyText {
@@ -425,10 +393,10 @@
   min-width: 0;
   min-height: 100px;
   max-height: 260px;
-  padding: 9px 11px;
-  border: 1px solid rgb(15 23 42 / 14%);
-  border-radius: 10px;
-  background: #ffffff;
+  padding: 10px 12px;
+  border: 1px solid rgb(15 23 42 / 8%);
+  border-radius: 12px;
+  background: var(--band);
   color: var(--ink);
   font-family: inherit;
   font-size: var(--text-sub, 14px);
@@ -436,6 +404,12 @@
   font-weight: 400;
   resize: none;
   overflow-y: auto;
+  transition: background-color var(--duration-hover) var(--ease-out), border-color var(--duration-hover) var(--ease-out);
+}
+
+.composeTextarea:focus {
+  background: #ffffff;
+  border-color: rgb(15 23 42 / 22%);
 }
 
 .composeTextarea::placeholder {
@@ -521,12 +495,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 30px;
-  padding: 0 12px;
+  min-height: 32px;
+  padding: 0 14px;
   border: 0;
   border-radius: var(--radius-pill, 999px);
-  background: var(--band);
-  color: var(--ink);
+  background: var(--ink);
+  color: #ffffff;
   font-family: inherit;
   font-size: var(--text-label, 12px);
   line-height: 16px;
@@ -536,10 +510,11 @@
 }
 
 .composeSubmit:hover:not(:disabled) {
-  background: #e8e8ed;
+  background: #000000;
 }
 
 .composeSubmit:disabled {
+  background: var(--band);
   color: var(--muted);
   opacity: 1;
 }

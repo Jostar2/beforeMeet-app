@@ -41,19 +41,19 @@ const HOME: readonly TourStep[] = [
     tip: "‘혼자 체험해 보기’로 약 3분 만에 전 과정을 겪어 보세요.",
   },
   {
-    id: "home-showcase",
-    targets: ["section[aria-labelledby=\"welcome-heading\"] figure", "figure[aria-labelledby=\"home-preview-caption\"]"],
-    title: "비공개 제출 → 한꺼번에 공개 → 갈린 지점",
-    body: "미리보기 위의 세 단계를 눌러 보세요. 공개 전에는 여는 사람도 남의 답을 볼 수 없고, 모두 내면 답이 한꺼번에 열립니다.",
-    tip: "‘2. 한꺼번에 공개’를 눌러 답이 열리는 모습을 확인해 보세요.",
-  },
-  {
     id: "home-domain",
     targets: ["[role=\"tablist\"][aria-label=\"적용 분야 예시\"]"],
     optional: true,
     title: "어떤 조직의 회의에도 씁니다",
     body: "기업 운영, 공공·교육, 의료·현장, 서비스·IT처럼 역할과 이해관계가 다른 회의라면 같은 방식으로 미리 맞출 수 있습니다.",
-    tip: "분야를 바꿔 같은 흐름이 다른 회의에서 어떻게 보이는지 보세요.",
+    tip: "분야를 바꾸면 해당 시나리오의 1단계(비공개 제출)부터 바로 살펴볼 수 있습니다.",
+  },
+  {
+    id: "home-showcase",
+    targets: ["section[aria-labelledby=\"welcome-heading\"] figure", "figure[aria-labelledby=\"home-preview-caption\"]"],
+    title: "비공개 제출 → 한꺼번에 공개 → 갈린 지점",
+    body: "미리보기 안의 진행 단계를 눌러 보세요. 공개 전에는 여는 사람도 남의 답을 볼 수 없고, 모두 내면 답이 한꺼번에 열립니다.",
+    tip: "‘2. 한꺼번에 공개’를 눌러 답이 열리는 모습을 확인해 보세요.",
   },
   {
     id: "home-continue",

@@ -92,10 +92,10 @@
   background: var(--success);
 }
 
-/* Row 2: 도메인 예시 툴바 서브바(크롬 타이틀바와 순백 캔버스 사이의 맑은 중간 계층) */
+/* Row 2: 선택한 시나리오의 3단계 진행 서브바(크롬 타이틀바와 순백 캔버스 사이의 맑은 중간 계층) */
 .domainSubbar {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 8px 20px; background: #f8f9fc; border-bottom: 1px solid rgb(15 23 42 / 7%); min-width: 0;
+  padding: 9px 20px; background: #f8f9fc; border-bottom: 1px solid rgb(15 23 42 / 7%); min-width: 0;
 }
 .domainLabel {
   flex: 0 0 auto; margin: 0; color: var(--muted);
@@ -104,12 +104,12 @@
 .domainTrack {
   display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 2px;
   max-width: 100%; overflow-x: auto; scrollbar-width: none;
-  padding: 2px; border-radius: var(--radius-pill); background: var(--seg-track);
+  padding: 3px; border-radius: var(--radius-pill); background: var(--seg-track);
 }
 .domainTrack::-webkit-scrollbar { display: none; }
 .domainTab {
-  flex: 0 0 auto; min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-pill);
-  background: transparent; color: var(--seg-ink); font-size: var(--text-xs); line-height: var(--lh-xs);
+  flex: 0 0 auto; min-height: 30px; padding: 0 13px; border: 0; border-radius: var(--radius-pill);
+  background: transparent; color: var(--seg-ink); font-size: var(--text-meta); line-height: var(--lh-meta);
   font-weight: var(--weight-regular); white-space: nowrap;
   transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
 }

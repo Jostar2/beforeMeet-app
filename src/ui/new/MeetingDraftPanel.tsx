@@ -310,7 +310,7 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
           <Button size="sm" variant="ghost" icon={<FileArchive size={14} aria-hidden="true" />} disabled={!!busy || !settings} onClick={() => void addSampleZip()}>샘플 ZIP 바로 올리기</Button>
           <Button size="sm" variant="ghost" icon={<MessageSquareText size={14} aria-hidden="true" />} disabled={!!busy} onClick={fillSampleChat}>AI 대화 예시 채우기</Button>
           <Button size="sm" variant="ghost" icon={copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />} onClick={() => void copySampleChat()}>{copied ? "복사됨" : "AI 대화 복사"}</Button>
-          <span className={styles.sampleNote}>합성 예시 자료입니다. 실제 AI가 읽고 초안을 만듭니다.</span>
+          <span className={styles.sampleNote}>체험용 샘플 자료입니다. 실제 AI가 읽고 초안을 만듭니다.</span>
           <span className="sr-only" role="status">{copied ? "AI 대화 예시를 복사했습니다." : ""}</span>
         </div>
         <p id="draft-source-count" className={styles.sourceLimit} role="status" aria-atomic="true">{sourceCount ? `자료 ${sourceCount}/${MEETING_DRAFT_LIMITS.files}개 · 메모 포함` : `메모 포함 자료 ${MEETING_DRAFT_LIMITS.files}개까지`} · 스캔 PDF·이미지는 지원하지 않습니다.</p>

@@ -31,7 +31,7 @@ test("홈 조회 실패를 다시 불러와도 저장한 회의 링크는 유지
   await page.goto("/");
   // 실제 회의 링크가 저장된 상태에서도 상시 히어로 쇼케이스(h1 + 합성 예시 미리보기)와 저장된 회의 목록을 함께 보인다.
   await expect(page.getByRole("heading", { level: 1, name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeVisible();
-  await expect(page.getByRole("figure", { name: /합성 예시/ })).toBeVisible();
+  await expect(page.getByRole("figure", { name: /예시 시나리오/ })).toBeVisible();
   const meetings = page.getByRole("list", { name: "이 브라우저에 저장된 회의" });
   await expect(meetings).toBeVisible();
   await expect(meetings.getByRole("alert")).toHaveText("서버에 연결하지 못했습니다. 네트워크 연결을 확인하고 다시 시도하세요.");

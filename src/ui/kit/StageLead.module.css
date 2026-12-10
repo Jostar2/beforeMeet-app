@@ -1,20 +1,27 @@
-/* 탭 머리(Consumer Apple Craft v4.2): 좌측 52×52 스튜디오 3D 오브제 배지(데스크톱) + 화면 제목(32/38·700, 390 28/34) + 받침 한 줄 + 우측 광학 수직 중앙 정렬 주 행동 */
+/* 탭 머리(Consumer Apple Craft v4.2 → Wave C): 좌측 48×48 스튜디오 타일(데스크톱) + 화면 제목(32/38·700, 390 28/34) + 받침 한 줄 + 우측 광학 수직 중앙 정렬 주 행동.
+   탭 머리(.lead:not(.section))는 #F5F5F7 작업공간 캔버스 위 순백 부상 히어로 카드(홈 쇼케이스와 같은 문법). section(탭 머리가 아닌 자리)은 상자 없음 그대로. */
 .lead { display: grid; gap: var(--space-3); min-width: 0; }
+.lead:not(.section) {
+  padding: 16px 22px;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: var(--shadow-card);
+}
 .main { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; min-width: 0; }
 .identity { display: flex; align-items: center; gap: 12px; flex: 1 1 420px; min-width: 0; }
 .artBadge {
-  width: 52px;
-  height: 52px;
-  border-radius: var(--r-inner, 14px);
-  background: var(--light-stage);
-  box-shadow: var(--shadow-tile);
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--band);
+  box-shadow: none;
   display: grid;
   place-items: center;
   flex: none;
 }
 .artImg {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   object-fit: contain;
   filter: var(--shadow-obj);
 }
@@ -23,12 +30,12 @@
 .eyebrow { color: var(--ink); font-weight: var(--weight-strong); }
 .sep { color: var(--muted); }
 .title {
-  min-width: 0; color: var(--ink); font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-title); overflow-wrap: anywhere; text-wrap: balance;
+  min-width: 0; color: var(--ink); font-size: var(--text-title); line-height: var(--lh-title, 38px); font-weight: var(--weight-bold);
+  letter-spacing: -0.03em; overflow-wrap: anywhere; text-wrap: balance;
 }
 /* section: 탭 머리가 아닌 자리. 본문 17/27. */
 .section .title { font-size: var(--text-body); line-height: var(--lh-body); }
-.description { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
+.description { color: var(--muted); font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); overflow-wrap: anywhere; }
 /* 체험 중(틀이 받침 줄로 체험 안내를 넘길 때): 안내가 받침 줄(17)이고, 원래 설명은 그 아래 보조 14/22로 한 단계 낮춘다.
    안내(DemoGuide .guide)는 텍스트 열 안이라 탭 맨 위에 따로 놓일 때의 아래 여백 8을 지우고 제목과 2px 간격만 둔다. */
 .text > .title + :not(.description) { margin: 0; min-height: 0; }
@@ -39,6 +46,7 @@
 }
 /* 좁은 화면에서도 큰 문장은 28(구역 제목 21보다 크게). */
 @media (max-width: 540px) {
+  .lead:not(.section) { padding: 16px 18px; border-radius: 18px; }
   .action { flex: 1 1 100%; }
   .action > * { flex: 1 1 auto; }
 }

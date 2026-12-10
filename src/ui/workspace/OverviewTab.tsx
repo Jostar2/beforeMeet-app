@@ -57,16 +57,18 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
       {/* 참석자의 내 링크 안내는 큰 문장 아래(첫 화면 안, 보안 안내, C #46). */}
       {view.demo || view.me.isOrganizer ? null : <OwnLinkNotice view={view} token={token} send={send} />}
       <AgendaSection view={view} send={send} adding={addingAgenda} onAddingChange={setAddingAgenda} />
-      <LockSection view={view} />
-      <OtherTodos view={view} navigate={navigate} />
-      {/* 체험 회의: 합성 참석자에게는 링크가 없고(발급·재발급은 서버가 거부한다) 방문자 혼자 진행하므로 링크 보내기를 두지 않는다.
-          링크 보내기는 참석자 접힘 안 맨 위(만든 직후처럼 이 탭에 발급 링크가 있으면 접힘을 펼쳐 둔다). */}
-      <ParticipantsSection view={view} send={send} adding={addingPerson} onAddingChange={setAddingPerson}
-        links={view.demo || !view.me.isOrganizer ? null : <SendLinks view={view} send={send} />} />
-      {/* 직접 답변 수집·정렬·Slack 알림은 체험 회의에서 쓰지 않는다(체험은 입장 카드와 사례로 진행). */}
-      {view.demo ? null : <CollectionSection view={view} />}
-      <MeetingInfo view={view} send={send} editing={editingMeeting} onEditingChange={setEditingMeeting} />
-      <TimelineSection view={view} />
+      <div className={styles.detailsGroup}>
+        <LockSection view={view} />
+        <OtherTodos view={view} navigate={navigate} />
+        {/* 체험 회의: 합성 참석자에게는 링크가 없고(발급·재발급은 서버가 거부한다) 방문자 혼자 진행하므로 링크 보내기를 두지 않는다.
+            링크 보내기는 참석자 접힘 안 맨 위(만든 직후처럼 이 탭에 발급 링크가 있으면 접힘을 펼쳐 둔다). */}
+        <ParticipantsSection view={view} send={send} adding={addingPerson} onAddingChange={setAddingPerson}
+          links={view.demo || !view.me.isOrganizer ? null : <SendLinks view={view} send={send} />} />
+        {/* 직접 답변 수집·정렬·Slack 알림은 체험 회의에서 쓰지 않는다(체험은 입장 카드와 사례로 진행). */}
+        {view.demo ? null : <CollectionSection view={view} />}
+        <MeetingInfo view={view} send={send} editing={editingMeeting} onEditingChange={setEditingMeeting} />
+        <TimelineSection view={view} />
+      </div>
     </div>
   );
 }

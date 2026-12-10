@@ -2,7 +2,7 @@
    - 바깥 사례 행(.row): 반경 20px, 패딩 4px 18px → 안쪽 RoleCard: 동심원 반경 14px(20px - 6px = 14px).
    - 펼친 본문(.collapse > div:last-child): 패딩 4px 0 18px로 질문 제목의 왼쪽 기준선에 정확히 정렬한다.
    - 역할 카드 격자 · 상태 알림 · 상황/판별 이유 메타 블록 사이는 14px 간격과 머리카락 구분선(padding-top: 12px)으로 정돈한다. */
-.tab { display: grid; gap: 24px; min-width: 0; }
+.tab { display: grid; gap: 16px; min-width: 0; }
 
 /* 안건 */
 .agenda { display: grid; gap: 12px; min-width: 0; scroll-margin-top: var(--space-4); }
@@ -10,7 +10,7 @@
 .agenda:focus-visible { outline: var(--focus); outline-offset: 4px; border-radius: var(--radius); }
 .agendaHead { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; }
 .agendaTitle { display: grid; flex: 1 1 auto; min-width: 0; }
-.agendaQuestion { font-size: var(--text-section); line-height: var(--lh-section); }
+.agendaQuestion { font-size: var(--text-body); line-height: 24px; font-weight: var(--weight-bold); }
 .human { color: var(--ink); }
 /* 탭 머리(StageLead) + 방금 한 일 알림 */
 .top { display: grid; gap: var(--space-2); min-width: 0; }
@@ -26,10 +26,10 @@
   overflow: visible;
 }
 .agenda > div:has(> ul[aria-label$="의 사례"]) > div:first-child {
-  padding: 12px 18px;
-  background: var(--band);
+  padding: 2px 4px;
+  background: transparent;
   border: 0;
-  border-radius: var(--r-panel, 18px);
+  border-radius: 0;
 }
 .agenda > div:has(> ul[aria-label$="의 사례"]) > ul {
   gap: 8px;
@@ -44,8 +44,12 @@
   background: var(--surface);
   border: 0;
   border-radius: 20px;
-  box-shadow: var(--shadow-tile);
+  box-shadow: var(--shadow-card);
   scroll-margin-top: var(--space-4);
+  --role-card-muted-bg: var(--band);
+  --role-card-muted-shadow: none;
+  --nested-bg: var(--band);
+  --field-bg: var(--band);
 }
 .row + .row { border-top: 0; }
 .row:has(> .collapse > div > h3 > button[aria-expanded="true"]) {
@@ -117,7 +121,7 @@
 .kind { color: var(--muted); }
 .reason { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
 .lockNote { display: inline-flex; align-items: center; gap: 4px; }
-.editor { display: grid; gap: var(--space-3); min-width: 0; padding: 16px 18px; background: var(--band); border: 0; border-radius: var(--r-panel, 18px); --field-bg: var(--surface); }
+.editor { display: grid; gap: var(--space-3); min-width: 0; padding: 18px 20px; background: #ffffff; border: 0; border-radius: 20px; box-shadow: var(--shadow-card); --field-bg: var(--band); }
 .row .editor { padding: 0 0 12px; background: transparent; border-radius: 0; border-bottom: 1px solid var(--hairline); --field-bg: var(--band); }
 
 /* 역할 카드 줄(ui-rules 10절, RoleCardRow) */

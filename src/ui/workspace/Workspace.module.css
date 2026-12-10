@@ -1,4 +1,5 @@
-/* Consumer Apple Craft v4.4 3-Pane Split-Rail: #F5F5F7(--band) 배경 위 순백 부상 .appFrame(반응형 최대 1760px, 반경 28px) + 좌우 #F6F7FA 영역 분리·1px 헤어라인·스티키 도크 */
+/* Consumer Apple Craft v4.4 3-Pane Split-Rail (Wave C: 홈과 같은 표면 문법): 부상 .appFrame(반응형 최대 1760px, 반경 28px)의 가운데는 #F5F5F7(--band) 캔버스,
+   그 위에 탭 머리(StageLead)·카드가 순백으로 뜬다. 좌우 레일은 순백 + 1px 헤어라인, 안쪽 작은 상자 없이 헤어라인 한 줄로만 나눈다. */
 :global(main):has(.workspaceBand) { background: var(--band); }
 @media (min-width: 1100px) {
   :global(body):has(.workspaceBand) {
@@ -11,9 +12,10 @@
   }
 }
 
+/* 아래 여백은 0: AppShell 본문 아래 여백(56)과 겹치고, 가운데 캔버스 위 여유를 늘린 만큼 화면 높이 기준(ui:audit 1.65화면)을 지킨다(Wave C). */
 .workspaceBand {
   margin-top: -28px;
-  padding: 0 0 8px;
+  padding: 0;
   min-width: 0;
 }
 @media (min-width: 1100px) {
@@ -42,7 +44,7 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: #ffffff;
+  background: var(--band);
   box-shadow: var(--shadow-window);
   pointer-events: none;
 }
@@ -56,84 +58,86 @@
 }
 
 .wsMain {
-  --doc-w: min(100%, 960px);
-  --ws-body-w: 100%;
+  --doc-w: min(100%, 920px);
+  --ws-body-w: min(100%, 920px);
   container-type: inline-size;
   container-name: ws-main;
   display: grid;
-  gap: 8px;
+  gap: 12px;
   align-content: start;
   min-width: 0;
-  padding: 12px 22px 28px;
+  /* 아래 여백은 28(지시 36): 탭 머리 카드가 늘린 높이만큼 화면 높이 기준(ui:audit 내 입장·사례·브리프 1.65화면)을 지킨다. */
+  padding: 20px 28px 28px;
 }
 .appFrame[data-inspector="collapsed"] .wsMain {
   --doc-w: min(100%, 920px);
 }
 @media (min-width: 1560px) {
   .wsMain {
-    padding: 16px 34px 36px;
+    padding: 24px 36px 44px;
   }
 }
 @media (max-width: 640px) {
-  .wsMain { padding: 10px 12px 24px; }
+  .wsMain { padding: 12px 14px 28px; }
 }
 
 @media (min-width: 1100px) {
   .appFrame {
     display: grid;
-    grid-template-columns: 202px minmax(0, 1fr);
+    grid-template-columns: 216px minmax(0, 1fr);
     align-items: stretch;
   }
   .wsSidebar {
     display: block;
     min-width: 0;
-    padding: 16px 14px;
-    background: #f6f7fa;
-    border-right: 1px solid rgb(15 23 42 / 7.5%);
+    padding: 22px 18px;
+    background: #ffffff;
+    border-right: 1px solid rgb(15 23 42 / 7%);
     border-radius: var(--r-window, 28px) 0 0 var(--r-window, 28px);
   }
   .wsSidebarStub {
     display: block;
     min-width: 0;
     min-height: 360px;
-    background: #f6f7fa;
-    border-right: 1px solid rgb(15 23 42 / 7.5%);
+    padding: 22px 18px;
+    background: #ffffff;
+    border-right: 1px solid rgb(15 23 42 / 7%);
     border-radius: var(--r-window, 28px) 0 0 var(--r-window, 28px);
   }
 }
 
 @media (min-width: 1260px) {
   .appFrame {
-    grid-template-columns: 200px minmax(0, 1fr) 244px;
+    grid-template-columns: 214px minmax(0, 1fr) 244px;
   }
   .appFrame[data-inspector="collapsed"] {
-    grid-template-columns: 200px minmax(0, 1fr) 44px;
+    grid-template-columns: 214px minmax(0, 1fr) 44px;
   }
   .wsInspectorStub {
     display: block;
     min-width: 0;
     min-height: 360px;
-    background: #f6f7fa;
-    border-left: 1px solid rgb(15 23 42 / 7.5%);
+    background: #ffffff;
+    border-left: 1px solid rgb(15 23 42 / 7%);
     border-radius: 0 var(--r-window, 28px) var(--r-window, 28px) 0;
   }
 }
 
 @media (min-width: 1380px) {
   .appFrame {
-    grid-template-columns: 208px minmax(0, 1fr) 256px;
+    grid-template-columns: 224px minmax(0, 1fr) 256px;
   }
   .appFrame[data-inspector="collapsed"] {
-    grid-template-columns: 208px minmax(0, 1fr) 44px;
+    grid-template-columns: 224px minmax(0, 1fr) 44px;
   }
 }
 
 @media (min-width: 1560px) {
   .appFrame {
-    grid-template-columns: clamp(232px, 14.5vw, 268px) minmax(0, 1fr) clamp(296px, 18.5vw, 336px);
+    grid-template-columns: clamp(236px, 14.5vw, 264px) minmax(0, 1fr) clamp(296px, 18.5vw, 336px);
   }
   .appFrame[data-inspector="collapsed"] {
-    grid-template-columns: clamp(232px, 14.5vw, 268px) minmax(0, 1fr) 48px;
+    grid-template-columns: clamp(236px, 14.5vw, 264px) minmax(0, 1fr) 48px;
   }
 }
 
@@ -146,7 +150,7 @@
   scrollbar-width: none;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 20px;
   min-width: 0;
 }
 .railDock::-webkit-scrollbar { display: none; }
@@ -159,14 +163,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 요약·참석자: 작은 흰 상자 없이(Finder·Linear 사이드바) 참석자 위 헤어라인 한 줄로만 나눈다. */
 .dietBox {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  padding: 12px 14px;
-  border-radius: var(--r-inner, 14px);
-  background: #ffffff;
-  box-shadow: var(--shadow-tile);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .dietRows { display: grid; gap: 6px; min-width: 0; }
 .dietRow {
@@ -212,19 +217,20 @@
 
 .rosterBox {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  padding: 12px 14px;
-  border-radius: var(--r-inner, 14px);
-  background: #ffffff;
-  box-shadow: var(--shadow-tile);
+  padding: 18px 0 0;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .rosterList { display: grid; gap: 2px; min-width: 0; }
 .rosterRow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 30px;
+  gap: 10px;
+  min-height: 34px;
   padding: 3px 0;
   border-radius: 10px;
   min-width: 0;
@@ -255,27 +261,28 @@
 .dotDone { background: var(--success); }
 .dotWait { background: transparent; border: 1.5px solid var(--line-strong); }
 
-/* 불러오는 중·실패: 받은 뒤 머리(gap 8px)와 탭 아래끝 위치가 1px 이내로 일치하게 맞춘다(e2e/demo.spec.ts). */
+/* 불러오는 중·실패: 받은 뒤 머리(.wsMain gap 12px)와 탭 아래끝 위치가 1px 이내로 일치하게 맞춘다(e2e/demo.spec.ts).
+   탭 줄 높이 = 조각 34 + 트랙 안쪽 4·4 = 42(좁은 화면·손가락 기기는 조각 38 → 46, Tabs.module.css). */
 .loading.loading { min-width: 0; margin-top: 0; }
 .loading.loading > div:first-child { min-height: 36px; }
-.loading.loading > div:nth-child(2) { margin-top: 8px; }
-.loading.loading > div:nth-child(2) > div { min-height: 38px; border-radius: 12px; }
-.loading.loading > div:nth-child(3) { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hairline); }
+.loading.loading > div:nth-child(2) { margin-top: 12px; }
+.loading.loading > div:nth-child(2) > div { min-height: 42px; border-radius: 12px; }
+.loading.loading > div:nth-child(3) { margin-top: 16px; padding-top: 0; border-top: 0; }
 @media (max-width: 540px) {
   .loading.loading > div:first-child { min-height: 59px; }
-  .loading.loading > div:nth-child(2) { margin-top: 6px; }
-  .loading.loading > div:nth-child(2) > div { min-height: 44px; }
-  .loading.loading > div:nth-child(3) { margin-top: 8px; padding-top: 8px; }
+  .loading.loading > div:nth-child(2) { margin-top: 12px; }
+  .loading.loading > div:nth-child(2) > div { min-height: 46px; }
+  .loading.loading > div:nth-child(3) { margin-top: 12px; padding-top: 0; }
 }
 @media (pointer: coarse) {
-  .loading.loading > div:nth-child(2) > div { min-height: 44px; }
+  .loading.loading > div:nth-child(2) > div { min-height: 46px; }
 }
 
 /*
  * 작업공간 머리(E4 6차, ui-rules 11절): 한 줄. [경로 › 회의 제목(21/600) · 상태 꼬리표] ["회의 정보"] [⋯].
  * AI 기본법 안내는 화면 맨 아래 한 줄(AppShell 바닥). 메타·목적은 "회의 정보"를 누르면 펼친다.
  */
-.head { display: grid; gap: 2px; min-width: 0; margin-top: 0; }
+.head { display: grid; gap: 2px; width: 100%; min-width: 0; max-width: var(--ws-body-w); margin: 0 auto; }
 .titleRow {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "flow details actions";
   align-items: center; gap: 0 var(--space-2); min-width: 0;
@@ -337,17 +344,17 @@
 .noGoal { color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); white-space: nowrap; }
 .refreshAgo { color: var(--muted); font-variant-numeric: tabular-nums; }
 
-/* 탭: 캡슐 세그먼트와 탭 본문 분리선(Tabs.module.css .panel)이 상단 탐색 크롬과 본문 시트를 나눈다. */
-.tabs { min-width: 0; max-width: var(--ws-body-w); margin-top: 0; }
+/* 탭: #F5F5F7 캔버스 위 세그먼트 바. 본문과의 분리선은 없애고(Wave C) 순백 탭 머리 카드가 16px 아래에 뜬다. */
+.tabs { width: 100%; min-width: 0; max-width: var(--ws-body-w); margin: 0 auto; }
 .tabs > div > [role="tabpanel"] {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--hairline);
+  margin-top: 16px;
+  padding-top: 0;
+  border-top: 0;
 }
 @media (max-width: 540px) {
   .tabs > div > [role="tabpanel"] {
-    margin-top: 8px;
-    padding-top: 8px;
+    margin-top: 12px;
+    padding-top: 0;
   }
 }
 /* 넘칠 때 가려진 쪽 끝 24px를 흐린다(data-more·data-before는 Workspace가 잰다. 선택 조각은 Tabs가 흐림 밖으로 옮긴다) */
@@ -368,7 +375,7 @@
  * 그래서 안에 행을 두어도 상자가 겹치지 않는다(ui-rules 3·4절).
  */
 .notice {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); width: 100%; min-width: 0; max-width: var(--ws-body-w); margin-inline: auto;
   padding: var(--space-2) var(--space-4); background: var(--surface-soft); border-radius: var(--radius-layer, 16px);
 }
 .noticeIcon { align-self: flex-start; margin-top: 3px; color: var(--muted); }

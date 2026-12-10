@@ -5,7 +5,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoHorizontalOverflow } from "./helpers";
 
-const preview = (page: Page) => page.getByRole("figure", { name: /합성 예시/ });
+const preview = (page: Page) => page.getByRole("figure", { name: /예시 시나리오/ });
 
 async function expectStep1Preview(page: Page, where: string) {
   const figure = preview(page);
@@ -19,7 +19,7 @@ async function expectStep1Preview(page: Page, where: string) {
 
 async function expectStep2Revealed(page: Page, where: string) {
   const figure = preview(page);
-  const answers = figure.getByRole("list", { name: "공개된 답(합성 예시)" });
+  const answers = figure.getByRole("list", { name: "공개된 답(예시 시나리오)" });
   await expect(answers.locator('[data-state="revealed"]')).toHaveCount(3);
   for (const card of await answers.locator('[data-state="revealed"]').all()) await expect(card, where).toBeVisible();
   await expect(answers.locator("[data-split-mark]")).toHaveCount(2);
@@ -58,6 +58,10 @@ for (const width of [1440, 390]) {
     await page.getByRole("tab", { name: "3. 갈린 지점만 회의" }).click();
     await expect(preview(page).getByText("⇄")).toBeVisible();
     await expectNoHorizontalOverflow(page, `홈 미리보기 ${width}px Step 3`);
+
+    // 상위 분야 탭 전환 시 항상 1단계(비공개 제출)로 초기화된다
+    await page.getByRole("tab", { name: "공공·교육·행사" }).click();
+    await expectStep1Preview(page, `홈 미리보기 ${width}px 분야 전환 초기화`);
   });
 }
 

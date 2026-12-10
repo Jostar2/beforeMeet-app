@@ -76,11 +76,11 @@ test("RoleCard pending: 본문을 그리지 않고 '아직'만", async () => {
   assert.ok(!html.includes(ROLE_TEXT.locked));
 });
 
-test("RoleCard revealed·mine: 본문을 그린다. mine은 '나', 합성 참석자는 '합성 예시'", async () => {
+test("RoleCard revealed·mine: 본문을 그린다. mine은 '나', 가상 참석자는 '체험 예시'", async () => {
   const { RoleCard } = await kit();
   const revealed = renderToStaticMarkup(h(RoleCard, { ...base, state: "revealed", synthetic: true }, h("p", null, SECRET)));
   assert.ok(revealed.includes(SECRET));
-  assert.ok(revealed.includes("합성 예시"));
+  assert.ok(revealed.includes("체험 예시"));
   assert.ok(!revealed.includes(ROLE_TEXT.locked), "revealed는 기본 상태 줄이 없다");
   const mine = renderToStaticMarkup(h(RoleCard, { ...base, state: "mine", footer: ROLE_TEXT.locked }, h("p", null, SECRET)));
   assert.ok(mine.includes(SECRET));

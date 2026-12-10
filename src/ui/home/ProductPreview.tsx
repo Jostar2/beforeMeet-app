@@ -104,6 +104,12 @@ export function ProductPreview() {
   const order = [...people.map((p) => ({ id: p.id })), { id: scenario.me.id }];
   const splitPair = [people[0], people[2]] as const;
 
+  function selectDomain(id: PreviewScenario["id"]) {
+    setDomainId(id);
+    // 적용 분야(상위 시나리오)를 바꾸면 항상 1단계(비공개 제출)부터 자연스럽게 시작한다.
+    setTab("lock");
+  }
+
   function onTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next = -1;
     if (e.key === "ArrowRight") next = (index + 1) % PREVIEW_TABS.length;
@@ -126,7 +132,7 @@ export function ProductPreview() {
     if (next < 0) return;
     e.preventDefault();
     const target = PREVIEW_SCENARIOS[next];
-    setDomainId(target.id);
+    selectDomain(target.id);
     document.getElementById(`${baseId}-domain-${target.id}`)?.focus();
   }
 
@@ -135,23 +141,24 @@ export function ProductPreview() {
 
   return (
     <div className={styles.showcase}>
-      <div className={styles.segTrack} role="tablist" aria-label="미리보기 단계">
-        {PREVIEW_TABS.map((item, i) => {
-          const selected = tab === item.id;
+      {/* 상위 계층(시나리오 분야 선택): 분야를 바꾸면 아래 3단계 흐름이 1단계(비공개 제출)부터 새로 시작한다. */}
+      <div className={styles.segTrack} role="tablist" aria-label="적용 분야 예시">
+        {PREVIEW_SCENARIOS.map((item, i) => {
+          const selected = scenario.id === item.id;
           return (
             <button
               key={item.id}
-              id={`${baseId}-tab-${item.id}`}
+              id={`${baseId}-domain-${item.id}`}
               type="button"
               role="tab"
               aria-selected={selected}
               aria-controls={panelId}
               tabIndex={selected ? 0 : -1}
               className={styles.segTab}
-              onClick={() => setTab(item.id)}
-              onKeyDown={(e) => onTabKeyDown(e, i)}
+              onClick={() => selectDomain(item.id)}
+              onKeyDown={(e) => onDomainKeyDown(e, i)}
             >
-              {item.label}
+              {item.domainLabel}
             </button>
           );
         })}
@@ -171,7 +178,7 @@ export function ProductPreview() {
               <span />
             </span>
             <figcaption id="home-preview-caption" className={styles.caption}>
-              <strong>{DEMO_TEXT.synthetic}</strong>
+              <strong>예시 시나리오</strong>
               <span aria-hidden="true"> · </span>
               <span className="sr-only">, </span>
               사례 미리 보기
@@ -180,25 +187,26 @@ export function ProductPreview() {
           <p className={styles.winStatus} data-status-tone={stage.statusTone}>{stage.status}</p>
         </div>
 
+        {/* 하위 계층(선택한 시나리오의 3단계 진행 흐름): 1. 비공개 제출 → 2. 한꺼번에 공개 → 3. 갈린 지점만 회의 */}
         <div className={styles.domainSubbar}>
-          <p className={styles.domainLabel}>적용 분야 예시</p>
-          <div className={styles.domainTrack} role="tablist" aria-label="적용 분야 예시">
-            {PREVIEW_SCENARIOS.map((item, i) => {
-              const selected = scenario.id === item.id;
+          <p className={styles.domainLabel}>진행 단계</p>
+          <div className={styles.domainTrack} role="tablist" aria-label="미리보기 단계">
+            {PREVIEW_TABS.map((item, i) => {
+              const selected = tab === item.id;
               return (
                 <button
                   key={item.id}
-                  id={`${baseId}-domain-${item.id}`}
+                  id={`${baseId}-tab-${item.id}`}
                   type="button"
                   role="tab"
                   aria-selected={selected}
                   aria-controls={panelId}
                   tabIndex={selected ? 0 : -1}
                   className={styles.domainTab}
-                  onClick={() => setDomainId(item.id)}
-                  onKeyDown={(e) => onDomainKeyDown(e, i)}
+                  onClick={() => setTab(item.id)}
+                  onKeyDown={(e) => onTabKeyDown(e, i)}
                 >
-                  {item.domainLabel}
+                  {item.label}
                 </button>
               );
             })}

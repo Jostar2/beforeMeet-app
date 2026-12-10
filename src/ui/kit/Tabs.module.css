@@ -8,10 +8,11 @@
   max-width: 100%;
   gap: 3px;
   min-width: 0;
-  padding: 3px;
+  padding: 4px;
   border: 0;
   border-radius: 12px;
-  background: var(--seg-track);
+  /* #F5F5F7 캔버스 위에서도 홈 3단계 세그먼트처럼 또렷한 반투명 트랙(Wave C) */
+  background: rgb(15 23 42 / 5.5%);
   overflow-x: auto;
   scrollbar-width: none;
   scroll-padding-inline: 6px;
@@ -26,7 +27,7 @@
   justify-content: center;
   gap: 5px;
   flex: 1 0 auto;
-  min-height: 32px;
+  min-height: 34px;
   padding: 0 14px;
   border: 0;
   border-radius: 9px;
@@ -60,11 +61,12 @@
   line-height: 1;
 }
 .tab:focus-visible { outline-offset: -2px; }
+/* 탭 본문: 분리선 없이 16px 아래(본문 첫 카드가 캔버스 위에 떠서 나뉜다, Wave C) */
 .panel {
   min-width: 0;
   margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--hairline);
+  padding-top: 0;
+  border-top: 0;
 }
 .panel:focus-visible { outline-offset: 4px; border-radius: var(--radius-control, 12px); }
 
@@ -74,7 +76,7 @@
 @media (max-width: 540px) {
   .panel {
     margin-top: 12px;
-    padding-top: 14px;
+    padding-top: 0;
   }
 }
 @media (max-width: 540px), (pointer: coarse) {

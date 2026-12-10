@@ -11,6 +11,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type ReactElement,
+  type ReactNode,
   type RefObject,
 } from "react";
 import type { AgendaItem, Decision, Divergence } from "@/domain/types";
@@ -384,7 +385,7 @@ export function WorkspaceInspector({
           )}
         </div>
 
-        {/* Card 1 — 활성 안건 맥락 및 결정 목표 */}
+        {/* 섹션 ① — 안건 맥락 · 현황(탭별 핵심 수치는 같은 목록에 한 줄씩 덧붙인다. 공동 목표는 머리 "회의 정보"와 겹쳐 두지 않는다) */}
         <div className={styles.railCard}>
           {activeAgenda ? (
             <>
@@ -392,39 +393,22 @@ export function WorkspaceInspector({
                 안건 {agendaIndex + 1}{view.agenda.length > 1 ? ` / ${view.agenda.length}` : ""}
               </p>
               <p className={styles.cardTitle}>{activeAgenda.question}</p>
-              <div className={styles.kvList}>
-                <div className={styles.kvRow}>
-                  <span className={styles.kvKey}>결정권자</span>
-                  <strong className={styles.kvValue}>
-                    {decisionMaker
-                      ? `${decisionMaker.name}${decisionMaker.roleLabel ? ` · ${decisionMaker.roleLabel}` : ""}`
-                      : "미지정"}
-                  </strong>
-                </div>
-              </div>
-              {view.meeting.goal ? (
-                <div className={styles.goalBlock}>
-                  <p className={styles.goalKey}>공동 목표</p>
-                  <p className={styles.goalText}>{view.meeting.goal}</p>
-                </div>
-              ) : null}
             </>
           ) : (
             <p className={styles.emptyText}>등록된 안건 없음</p>
           )}
-        </div>
-
-        {/* Card 2 — 탭별 실시간 근거·현황·점검 */}
-        <div className={styles.railCard}>
-          <InspectorTabCard
+          <InspectorSummary
             view={view}
             tab={tab}
             activeAgendaId={activeAgenda?.id ?? null}
             activeDivergence={activeDivergence}
+            decisionMaker={activeAgenda ? (decisionMaker
+              ? `${decisionMaker.name}${decisionMaker.roleLabel ? ` · ${decisionMaker.roleLabel}` : ""}`
+              : "미지정") : null}
           />
         </div>
 
-        {/* Card 3 — 보완 의견·이의(제출 뒤) 또는 내 입장 메모(제출 전) 빠른 작성 */}
+        {/* 섹션 ② — 보완 의견·이의(제출 뒤) 또는 내 입장 메모(제출 전) 빠른 작성 */}
         {send && !composeOff ? (
           <InspectorComposeCard
             view={view}
@@ -441,173 +425,99 @@ export function WorkspaceInspector({
   );
 }
 
-function InspectorTabCard({
+/** 섹션 ① 아래의 한 목록: 결정권자 + 지금 탭의 핵심 수치 두세 줄(따로 상자를 두지 않는다). */
+function InspectorSummary({
   view,
   tab,
   activeAgendaId,
   activeDivergence,
+  decisionMaker,
 }: {
   view: MeetingView;
   tab: WorkspaceTab;
   activeAgendaId: string | null;
   activeDivergence: Divergence | null;
+  /** 안건이 있을 때 결정권자 표기("이름 · 역할" 또는 "미지정"). 안건이 없으면 null. */
+  decisionMaker: string | null;
 }): ReactElement {
+  const row = (key: string, value: ReactNode, ok = false) => (
+    <div key={key} className={styles.kvRow}>
+      <span className={styles.kvKey}>{key}</span>
+      <strong className={ok ? styles.kvValueOk : styles.kvValue}>{value}</strong>
+    </div>
+  );
+  const rows: ReactElement[] = [];
+  if (decisionMaker !== null) rows.push(row("결정권자", decisionMaker));
+  let people: ReactElement | null = null;
+  let links: ReactElement | null = null;
+  let hint: ReactElement | null = null;
+
   if (tab === "triage") {
     const pendingCount = view.divergences.filter((d) => d.status === "candidate" || d.status === "snoozed").length;
-    const authors = activeDivergence ? divergenceAuthors(view, activeDivergence) : [];
-    return (
-      <>
-        <p className={styles.sectionLabel}>선택한 갈린 지점 근거</p>
-        {activeDivergence ? (
-          <>
-            {authors.length > 0 ? (
-              <div className={styles.peopleList}>
-                {authors.map((pid) => {
-                  const who = rolePerson(view, pid);
-                  return (
-                    <div key={pid} className={styles.personEntry}>
-                      <RoleToken size="sm" tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} />
-                      <span className={styles.personRole}>{who.roleLabel || who.name}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : null}
-            <div className={styles.kvList}>
-              <div className={styles.kvRow}>
-                <span className={styles.kvKey}>연결 근거</span>
-                <strong className={styles.kvValue}>{activeDivergence.citations.length}건</strong>
-              </div>
-              <div className={styles.kvRow}>
-                <span className={styles.kvKey}>권장 경로</span>
-                <strong className={styles.kvValue}>
-                  {activeDivergence.route === "decide" ? "회의에서 정할 것" : "사전 공유"}
-                </strong>
-              </div>
-              <div className={styles.kvRow}>
-                <span className={styles.kvKey}>남은 분류</span>
-                <strong className={styles.kvValue}>{pendingCount}건</strong>
-              </div>
-            </div>
-          </>
-        ) : (
-          <div className={styles.kvList}>
-            <div className={styles.kvRow}>
-              <span className={styles.kvKey}>남은 분류</span>
-              <strong className={styles.kvValue}>{pendingCount}건</strong>
-            </div>
+    if (activeDivergence) {
+      const authors = divergenceAuthors(view, activeDivergence);
+      if (authors.length > 0) {
+        people = (
+          <div className={styles.peopleList} role="group" aria-label="선택한 갈린 지점 근거 인원">
+            {authors.map((pid) => {
+              const who = rolePerson(view, pid);
+              return (
+                <div key={pid} className={styles.personEntry}>
+                  <RoleToken size="sm" tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} />
+                  <span className={styles.personRole}>{who.roleLabel || who.name}</span>
+                </div>
+              );
+            })}
           </div>
-        )}
-        <p className={styles.shortcutNote}>단축키 · J/K 이동 · A 수락 · D 기각</p>
-      </>
-    );
-  }
-
-  if (tab === "cases" || tab === "align") {
-    const agendaCases = activeAgendaId
-      ? view.cases.filter((c) => c.agendaId === activeAgendaId)
-      : view.cases;
-    const revealedCases = agendaCases.filter((c) => c.status === "revealed");
-    return (
-      <>
-        <p className={styles.sectionLabel}>안건별 사례 현황</p>
-        <div className={styles.kvList}>
-          <div className={styles.kvRow}>
-            <span className={styles.kvKey}>등록 사례</span>
-            <strong className={styles.kvValue}>{agendaCases.length}건</strong>
-          </div>
-          <div className={styles.kvRow}>
-            <span className={styles.kvKey}>공개 완료</span>
-            <strong className={styles.kvValue}>{revealedCases.length}건</strong>
-          </div>
-          <div className={styles.kvRow}>
-            <span className={styles.kvKey}>제출 인원</span>
-            <strong className={styles.kvValue}>
-              {view.readiness.submitted}/{view.readiness.participants}명
-            </strong>
-          </div>
-        </div>
-      </>
-    );
-  }
-
-  if (tab === "brief" || tab === "decisions") {
-    const approvedCount = view.agenda.filter((a) =>
-      view.decisions.some((d) => d.agendaId === a.id && d.status === "approved"),
-    ).length;
+        );
+      }
+      rows.push(row("연결 근거", `${activeDivergence.citations.length}건`));
+    }
+    rows.push(row("남은 분류", `${pendingCount}건`));
+  } else if (tab === "cases" || tab === "align") {
+    const agendaCases = activeAgendaId ? view.cases.filter((c) => c.agendaId === activeAgendaId) : view.cases;
+    const revealed = agendaCases.filter((c) => c.status === "revealed").length;
+    rows.push(row("공개된 사례", `${revealed}/${agendaCases.length}건`));
+    rows.push(row("제출 인원", `${view.readiness.submitted}/${view.readiness.participants}명`));
+  } else if (tab === "brief" || tab === "decisions") {
+    const approvedCount = view.agenda.filter((a) => view.decisions.some((d) => d.agendaId === a.id && d.status === "approved")).length;
     const openConcerns = liveOpenConcerns(view.concerns);
-    const actionCount = view.actions.length;
-    return (
-      <>
-        <p className={styles.sectionLabel}>결정 · 이의 점검</p>
-        <div className={styles.kvList}>
-          <div className={styles.kvRow}>
-            <span className={styles.kvKey}>승인 완료</span>
-            <strong className={styles.kvValue}>
-              {approvedCount}/{view.agenda.length}건
-            </strong>
+    rows.push(row("승인 완료", `${approvedCount}/${view.agenda.length}건`));
+    rows.push(row("열린 이의", `${openConcerns}건`, openConcerns === 0));
+    if (view.precedentLinks.length > 0) {
+      links = (
+        <div className={styles.kvRow}>
+          <span className={styles.kvKey}>연결 결정 노트</span>
+          <div className={styles.kvLinks}>
+            {view.precedentLinks.map((p) => (
+              <Link key={p.precedentId} href={`/casebook/${encodeURIComponent(p.code)}`} className={styles.precedentLink}>
+                {p.code}
+              </Link>
+            ))}
           </div>
-          <div className={styles.kvRow}>
-            <span className={styles.kvKey}>열린 이의</span>
-            <strong className={openConcerns === 0 ? styles.kvValueOk : styles.kvValue}>
-              {openConcerns}건
-            </strong>
-          </div>
-          <div className={styles.kvRow}>
-            <span className={styles.kvKey}>후속 작업</span>
-            <strong className={styles.kvValue}>{actionCount}건</strong>
-          </div>
-          {view.precedentLinks.length > 0 ? (
-            <div className={styles.kvRow}>
-              <span className={styles.kvKey}>연결 결정 노트</span>
-              <div className={styles.kvLinks}>
-                {view.precedentLinks.map((p) => (
-                  <Link
-                    key={p.precedentId}
-                    href={`/casebook/${encodeURIComponent(p.code)}`}
-                    className={styles.precedentLink}
-                  >
-                    {p.code}
-                  </Link>
-                ))}
-              </div>
-            </div>
-          ) : null}
         </div>
-      </>
-    );
+      );
+    }
+  } else {
+    // overview · stance
+    rows.push(row("남은 할 일", `${view.todos.length}건`));
+    rows.push(row("제출 상태", view.me.submitted ? "제출 완료" : "작성 중"));
+    if (!view.me.submitted) hint = <p className={styles.privacyHint}>원본 자료는 본인만 보며, 제출하면 지워집니다.</p>;
   }
-
-  // tab === "overview" || tab === "stance"
-  const activeMyCards = view.myCards.filter((c) => c.status !== "withdrawn").length;
-  const submittedResponses = view.myResponses.filter((r) => r.state === "submitted").length;
-  const confirmedStanceCount = activeMyCards > 0 ? activeMyCards : submittedResponses;
 
   return (
     <>
-      <p className={styles.sectionLabel}>비공개 보호 · 할 일</p>
+      {people}
       <div className={styles.kvList}>
-        <div className={styles.kvRow}>
-          <span className={styles.kvKey}>남은 할 일</span>
-          <strong className={styles.kvValue}>{view.todos.length}건</strong>
-        </div>
-        <div className={styles.kvRow}>
-          <span className={styles.kvKey}>내 입장 카드</span>
-          <strong className={styles.kvValue}>{confirmedStanceCount}장</strong>
-        </div>
-        <div className={styles.kvRow}>
-          <span className={styles.kvKey}>제출 상태</span>
-          <strong className={styles.kvValue}>
-            {view.me.submitted ? "제출 완료" : "작성 중"}
-          </strong>
-        </div>
+        {rows}
+        {links}
       </div>
-      <p className={styles.privacyHint}>원본 자료는 본인만 보며 제출 시 비워집니다.</p>
+      {hint}
     </>
   );
 }
 
-// ── 빠른 작성(Card 3) ─────────────────────────────────────
+// ── 빠른 작성(섹션 ②) ─────────────────────────────────────
 
 interface Jump { tab: WorkspaceTab; targetId: string | null }
 

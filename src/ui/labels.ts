@@ -128,7 +128,7 @@ export const DEMO_TEXT = {
   /** 끝낸 체험이 저장돼 있을 때: 주 행동은 새 체험, 보조는 끝낸 체험 다시 보기 */
   startAgain: "처음부터 다시 체험",
   reviewFinished: "마친 체험 다시 보기",
-  startHint: "가입·로그인 없이 시작 · 합성 참석자 3명과 미리 준비한 AI 결과로 진행 · 약 3분",
+  startHint: "가입·로그인 없이 시작 · 가상 참석자 3명과 미리 준비한 AI 결과로 진행 · 약 3분",
   resumeHint: (until: string) => `이 브라우저에 저장된 체험 회의를 ${until}까지 다시 열 수 있습니다. 새로 시작하면 저장된 체험 링크는 목록에서 빠집니다.`,
   finishedHint: "마친 체험은 다시 볼 수 있습니다. 처음부터 다시 하면 저장된 체험 링크는 목록에서 빠지고 새 체험 회의를 만듭니다.",
   startFailed: "체험 회의를 만들지 못했습니다",
@@ -139,7 +139,7 @@ export const DEMO_TEXT = {
   previewCaption: "실제 화면 부품으로 그린 미리보기",
   previewLockTitle: "공개 전 · 잠김",
   previewRevealTitle: "공개 뒤 · 갈린 지점",
-  previewTableLabel: "공개된 답(합성 예시)",
+  previewTableLabel: "공개된 답(예시 시나리오)",
   previewQuestion: "새 취소·환불 기준을 다음 주부터 바로 적용할까요, 2주 유예 기간을 둘까요?",
   previewSplit: "당장 새 기준을 적용해 손실을 막을지, 2주 안내 기간을 두어 현장 혼선을 줄일지가 갈립니다.",
   previewPeople: [
@@ -154,25 +154,25 @@ export const DEMO_TEXT = {
   savedGone: "정리된 체험 회의입니다. 이 링크는 목록에서 지워 주세요.",
   /** 체험 띠(AppShell 맨 위): 작업공간, 체험 링크로 연 판례집·판례 */
   bannerLabel: "체험 모드",
-  bannerTitle: "체험 모드 · 합성 예시 회의입니다.",
+  bannerTitle: "체험 모드 · 체험 예시 회의입니다.",
   bannerDetail: (n: number) => `다른 참석자 ${n}명과 AI 결과는 미리 준비한 예시입니다.`,
   /** 뷰를 받기 전(불러오는 중)의 체험 띠: 참석자 수를 아직 모른다. 받은 뒤 문장("다른 참석자 3명과 …")과 글자 폭을 맞춰(255 대 251px)
    *  띠가 한 줄 ↔ 두 줄로 바뀌는 폭을 좁힌다(전에는 20px 차이로 617~636px에서 18px 튐). */
   bannerDetailPending: "다른 참석자 모두와 AI 결과는 미리 준비한 예시입니다.",
   keepUntil: (date: string) => `${date}까지 다시 열 수 있습니다.`,
-  precedentBannerTitle: "체험 모드 · 합성 예시 결정 노트입니다.",
+  precedentBannerTitle: "체험 모드 · 체험 예시 결정 노트입니다.",
   precedentBannerDetail: "혼자 체험에서 만든 결정 노트입니다. 다른 참석자의 답과 AI 결과는 미리 준비한 예시입니다.",
-  casebookBannerTitle: "체험 모드 · 합성 예시 결정 노트만 보입니다.",
+  casebookBannerTitle: "체험 모드 · 체험 예시 결정 노트만 보입니다.",
   casebookBannerDetail: "혼자 체험에서 만든 결정 노트입니다. 체험 회의의 결정 노트만 보입니다.",
   /** 보관이 끝났거나 정리된 체험 링크를 직접 열었을 때 */
   fatalTitle: "체험 보관이 끝났습니다",
   fatalBody: "체험 회의는 보관 기한이 지나면 정리됩니다. 홈에서 새로 체험을 시작하세요.",
   fatalAction: "새로 체험 시작",
   /** 합성 참석자 표시(SyntheticMark) */
-  synthetic: "합성 예시",
-  syntheticAll: "모두 합성 예시",
+  synthetic: "체험 예시",
+  syntheticAll: "모두 체험 예시",
   /** 재생한 AI 실행(RunStatus) */
-  replayedRun: "합성 예시 · 미리 준비한 AI 결과",
+  replayedRun: "체험 예시 · 미리 준비한 AI 결과",
   /** 사례 목록 머리에 합친 재생 실행 표시(합성 예시는 띠와 이름마다의 표시가 말한다. E4 6차) */
   replayedRunShort: "미리 준비한 AI 결과",
   /** 체험 내 입장 탭(카드로만 준비) */
@@ -193,7 +193,7 @@ export const DEMO_TEXT = {
   detail: {
     submit: (cards: number) => `내 입장 카드 ${cards}장을 읽고 고친 뒤 '제출'을 누르세요.`,
     generate: "'AI로 사례 만들기'를 누르면 사례 초안이 들어옵니다.",
-    open: "사례를 '열기'로 열면 합성 참석자가 답을 비공개로 냅니다.",
+    open: "사례를 '열기'로 열면 예시 참석자가 답을 비공개로 냅니다.",
     // 몇 명이 냈는지(n/m)는 바로 아래 상태판이 보인다. 안내는 할 일만 말한다.
     answer: (done: number, total: number) => done + 1 >= total
       ? "내 답만 남았습니다: 비공개로 내면 모두의 답이 한꺼번에 열립니다."

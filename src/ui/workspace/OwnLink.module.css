@@ -28,13 +28,13 @@
 .noticeSentence {
   margin: 0;
   color: var(--ink);
-  font-size: var(--text-body);
-  line-height: var(--lh-body);
+  font-size: var(--text-app);
+  line-height: var(--lh-app);
 }
 
 .noticeTitle {
-  font-size: var(--text-body);
-  line-height: var(--lh-body);
+  font-size: var(--text-app);
+  line-height: var(--lh-app);
   font-weight: var(--weight-strong);
 }
 
