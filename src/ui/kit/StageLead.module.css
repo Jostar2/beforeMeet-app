@@ -1,17 +1,20 @@
 /* 탭 머리(Consumer Apple Craft v4.6.3): 좌측 40×40 스튜디오 타일 + 21/28·700 제목 + 14/22 설명 + 우측 주 행동.
    탭 머리(.lead:not(.section))는 #F5F5F7 작업공간 캔버스 위 순백 부상 컴팩트 히어로 카드(홈과 일관된 절제된 밀도). */
 .lead { display: grid; gap: var(--space-2); min-width: 0; }
-.lead:not(.section) {
-  padding: 14px 20px;
+/* 이중 클래스(.lead.lead)로 탭 모듈의 .tab > :first-child { padding-bottom: 0 } 등을 이겨 상하 여백 균형을 보장한다. */
+.lead.lead:not(.section) {
+  padding: 18px 22px;
+  border: 1px solid rgb(15 23 42 / 5%);
   border-radius: 18px;
   background: #ffffff;
   box-shadow: var(--shadow-card);
 }
 .main { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; min-width: 0; }
-.identity { display: flex; align-items: center; gap: 12px; flex: 1 1 380px; min-width: 0; }
+.identity { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 380px; min-width: 0; }
 .artBadge {
   width: 40px;
   height: 40px;
+  margin-top: 2px;
   border-radius: 12px;
   background: var(--band);
   box-shadow: none;
@@ -25,7 +28,7 @@
   object-fit: contain;
   filter: var(--shadow-obj);
 }
-.text { display: grid; gap: 3px; flex: 1 1 auto; min-width: 0; max-width: var(--doc-w); }
+.text { display: grid; gap: 4px; flex: 1 1 auto; min-width: 0; max-width: var(--doc-w); }
 /* 맥락: 설명 줄 맨 앞(설명과 같은 크기, 굵게) */
 .eyebrow { color: var(--ink); font-weight: var(--weight-strong); }
 .sep { color: var(--muted); }
@@ -35,18 +38,19 @@
 }
 /* section: 탭 머리가 아닌 자리. 본문 17/27. */
 .section .title { font-size: var(--text-body); line-height: var(--lh-body); }
-.description { color: var(--muted); font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); overflow-wrap: anywhere; }
-/* 체험 중(틀이 받침 줄로 체험 안내를 넘길 때): 안내가 받침 줄(17)이고, 원래 설명은 그 아래 보조 14/22로 한 단계 낮춘다.
-   안내(DemoGuide .guide)는 텍스트 열 안이라 탭 맨 위에 따로 놓일 때의 아래 여백 8을 지우고 제목과 2px 간격만 둔다. */
-.text > .title + :not(.description) { margin: 0; min-height: 0; }
-.text > .title + * + .description { font-size: var(--text-sub); line-height: var(--lh-sub); }
+.description { margin: 0; color: var(--muted); font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); overflow-wrap: anywhere; }
+/* 체험 중(틀이 받침 줄로 체험 안내를 넘길 때): 안내가 받침 줄이고, 원래 설명은 그 아래 메타(13/18)로 한 단계 낮춘다.
+   구체성(.lead .text > ...)으로 DemoGuide.module.css(.guide)의 여백·최소 높이를 확실히 덮어 상하 균형을 맞춘다. */
+.lead .text > .title + :not(.description) { margin: 0; min-height: 0; padding: 0; }
+.lead .text > .title + * + .description { margin-top: 2px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.lead .text > .title + * + .description .eyebrow { color: inherit; }
 .action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
 @media (max-width: 640px) {
   .artBadge { display: none; }
 }
 /* 좁은 화면에서도 큰 문장은 28(구역 제목 21보다 크게). */
 @media (max-width: 540px) {
-  .lead:not(.section) { padding: 16px 18px; border-radius: 18px; }
+  .lead.lead:not(.section) { padding: 16px 18px; border-radius: 18px; }
   .action { flex: 1 1 100%; }
   .action > * { flex: 1 1 auto; }
 }

@@ -1,8 +1,7 @@
 .stack { display: grid; gap: 20px; min-width: 0; }
 .panel { display: grid; gap: 24px; padding: 24px; background: var(--card-elevated, #ffffff); border: 0; box-shadow: var(--shadow-card); --nested-bg: var(--band); --field-bg: var(--band); border-radius: var(--r-card, 24px); min-width: 0; }
-.header { display: grid; gap: 12px; }
-.headerLine { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.manualStart { font-size: var(--text-meta); padding-inline: 0; color: var(--muted); text-decoration: underline; text-underline-offset: 4px; }
+.header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+.manualStart { flex: 0 0 auto; font-size: var(--text-meta); padding-inline: 0; color: var(--muted); text-decoration: underline; text-underline-offset: 4px; }
 .eyebrow { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--text-meta); font-weight: 600; }
 .stepMark { display: inline-grid; place-items: center; width: 26px; height: 26px; font-variant-numeric: tabular-nums; }
 /* 화면의 28/700은 머리 "새 회의" 하나(ui-rules 2절). 이 구역 제목은 섹션 크기 토큰(E4 4차, 일반 회의 비평 N1). */
@@ -23,6 +22,7 @@
 .actions > button:first-child { padding-inline: 20px; }
 .privacy { display: flex; align-items: flex-start; gap: 8px; padding-top: 4px; color: var(--muted); font-size: var(--text-meta); line-height: 1.65; }
 .privacy svg { margin-top: 3px; }
+.pasteFold > div:last-child { gap: 12px; }
 .sampleRow { display: flex; flex-wrap: wrap; gap: 8px; }
 /* 샘플로 바로 시험하기: 드롭 영역 아래의 옅은 면 한 줄(상자 안 상자 없음, 한쪽 색 막대 없음). */
 .sampleBar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 12px; background: var(--band); border-radius: var(--radius-control); }
@@ -93,7 +93,6 @@
   .collapsed strong { font-size: var(--text-body); }
   .header h2, .result h3 { font-size: var(--text-section); line-height: 1.4; }
   .header h2 { letter-spacing: var(--tracking-title); }
-  .header { gap: 10px; }
   .drop { padding: 16px; min-height: 156px; gap: 8px; }
   .actions > button { width: 100%; }
   .facts > div { grid-template-columns: minmax(0, 1fr); gap: 6px; }

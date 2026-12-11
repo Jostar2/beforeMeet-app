@@ -4,6 +4,13 @@
 .tab { display: grid; gap: var(--space-3); min-width: 0; container-type: inline-size; }
 .layout { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 1fr); align-items: start; }
 .listCol { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
+.listCol.listCol section > ul,
+.listCol.listCol section > div {
+  background: #ffffff;
+  border: 1px solid rgb(15 23 42 / 6%);
+  border-radius: 18px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+}
 .pane { display: grid; gap: var(--space-4); align-content: start; min-width: 0; }
 /* 머리와 카드 사이 여백(수락 버튼이 1440×900 첫 화면 안에 여유 있게 남도록 간격을 조인다) */
 .body { min-width: 0; margin-top: var(--space-2); }
@@ -44,8 +51,8 @@
 .signalTitle { font-weight: var(--weight-regular); }
 .tokens { display: inline-flex; align-items: center; gap: 2px; }
 .tokensMore { margin-left: 2px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
-.people { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-3); }
-.person { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink); }
+.people { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.person { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
 
 /* 상세(카드 한 장) */
 .detail { display: grid; gap: var(--space-3); min-width: 0; scroll-margin-top: calc(var(--sticky-top, 0px) + var(--space-4)); }
@@ -54,17 +61,30 @@
 .head { display: grid; gap: var(--space-1); min-width: 0; }
 .summary { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); overflow-wrap: anywhere; }
 .warn { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
-.facts { display: grid; gap: 2px; margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
-.facts > div { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.facts { display: grid; gap: 6px; margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.facts > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
 .facts dt { flex: 0 0 auto; font-weight: var(--weight-strong); }
 .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 /* 정보 공유의 전달 문장: "근거 출처 보기"를 펼쳤을 때만, 문장이라 본문 크기 */
 .informWhat { margin-top: var(--space-1); color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
 .outcome { overflow-wrap: anywhere; }
-.caseBlock { display: grid; gap: var(--space-1); min-width: 0; }
+.caseBlock { display: grid; gap: var(--space-3); min-width: 0; }
+.caseBlock > .muted:last-child { padding-top: 8px; border-top: 1px solid var(--hairline, var(--line-subtle)); }
+.caseBlock a { color: var(--ink); font-weight: var(--weight-strong); text-underline-offset: 3px; }
 .caseQ { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .quote { white-space: pre-wrap; overflow-wrap: anywhere; }
 .related { border-bottom: 0; }
+.detail > .related.related {
+  background: #ffffff;
+  border: 1px solid rgb(15 23 42 / 6%);
+  border-radius: 18px;
+  padding: 2px 20px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+  --role-card-muted-bg: var(--band);
+  --role-card-muted-shadow: none;
+  --nested-bg: var(--band);
+  --field-bg: var(--band);
+}
 .relatedBody { display: grid; gap: var(--space-5); min-width: 0; }
 
 /* 동작(카드 바닥) */
@@ -94,6 +114,7 @@
 .plain { display: grid; gap: var(--gap-group, 16px); min-width: 0; padding: 18px 22px; border: 0; --nested-bg: var(--band); --field-bg: var(--band); border-radius: var(--r-card, 24px); background: #ffffff; box-shadow: var(--shadow-card); }
 @container (max-width: 480px) {
   .plain { padding: var(--space-4); border-radius: var(--r-panel, 18px); }
+  .detail > .related.related { padding: 2px 16px; }
 }
 
 /* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 수락 양식의 수락 줄(수락·기각·⋯)이 갈린 지점 카드 안에서 화면 아래에 붙는다.
@@ -111,5 +132,6 @@
 
 @media print {
   .detail, .plain { break-inside: avoid; box-shadow: none; border-radius: 0; }
+  .detail > .related.related { box-shadow: none; border-radius: 0; padding: 0; border: 0; }
   .switch, .actions, .keys, .runLine { display: none; }
 }

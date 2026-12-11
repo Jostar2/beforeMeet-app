@@ -1,6 +1,15 @@
 /* 브리프: 본문 한 열(DocColumn). 섹션·머리 경고는 순백(#FFFFFF) 부상 시트(반경 20, --shadow-card), 속성 열은 문서 끝 접기 줄 "브리프 정보". */
 .tab { display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .doc { gap: 10px; }
+.doc > aside[aria-label="브리프 정보"] {
+  background: #ffffff;
+  border: 1px solid rgb(15 23 42 / 6%);
+  border-radius: 18px;
+  padding: 2px 20px;
+}
+.doc > aside[aria-label="브리프 정보"] > div {
+  border-bottom: 0;
+}
 
 /* 탭 머리 한 줄 설명 자리: 나머지 섹션 수, 게시 직후에는 그 자리에 게시 결과(성공색·600, 줄 높이 그대로) */
 .leadStatus { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; vertical-align: top; }
@@ -104,9 +113,11 @@
 
 @media (max-width: 540px) {
   .warnings, .section { padding: 16px 18px; border-radius: var(--r-panel, 18px); }
+  .doc > aside[aria-label="브리프 정보"] { padding: 2px 16px; }
 }
 
 @media print {
   .warnings, .section, .item, .warn { break-inside: avoid; box-shadow: none; border-radius: 0; }
+  .doc > aside[aria-label="브리프 정보"] { box-shadow: none; border-radius: 0; padding: 0; border: 0; }
   .switch, .publishForm, .linkForm, .sectionAside { display: none; }
 }

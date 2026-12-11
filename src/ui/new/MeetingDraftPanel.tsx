@@ -284,8 +284,10 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
   return <div className={styles.stack}>
     <section className={styles.panel} aria-labelledby="draft-panel-title">
     {/* 큰 제목은 화면 머리의 "새 회의" 하나(E4 6차 덜어내기). 이 구역은 한 문장 제목 + 자료 칸 + 주 버튼 하나, "자료 없이 직접 작성"은 글자 링크. */}
-    <div className={styles.header}><div className={styles.headerLine}><span />
-      {editing ? <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => { setCollapsed(true); requestAnimationFrame(() => expandButton.current?.focus()); }}>자료 접기</Button> : <Button variant="ghost" size="sm" className={styles.manualStart} onClick={() => { setCollapsed(true); onManual(); }} disabled={!!busy}>자료 없이 직접 작성</Button>}</div><h2 id="draft-panel-title" ref={sourceTitle} tabIndex={-1}>자료를 넣으면 안건 초안을 만듭니다</h2></div>
+    <div className={styles.header}>
+      <h2 id="draft-panel-title" ref={sourceTitle} tabIndex={-1}>자료를 넣으면 안건 초안을 만듭니다</h2>
+      {editing ? <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => { setCollapsed(true); requestAnimationFrame(() => expandButton.current?.focus()); }}>자료 접기</Button> : <Button variant="ghost" size="sm" className={styles.manualStart} onClick={() => { setCollapsed(true); onManual(); }} disabled={!!busy}>자료 없이 직접 작성</Button>}
+    </div>
     <div>{/* 오른쪽 안내 열을 뺐으므로 두 열 틀(columns)을 쓰지 않는다 */}
       <div className={styles.input}>
         {settingsLoading ? <p className={styles.note} role="status">자료 설정 확인 중…</p> : null}
@@ -322,7 +324,7 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
           <Button variant="ghost" size="sm" aria-label={`${f.name} 제외`} disabled={!!busy} onClick={() => { setFiles(list => list.filter(x => x.key !== f.key)); setError(null); }}><X size={16} aria-hidden="true" /></Button>
         </li>)}</ul> : null}
         {excluded.length ? <Alert tone="warn" title={`자료 ${excluded.length}개를 가져오지 못했습니다`}><ul>{excluded.map((f, i) => <li key={i}>{f.path}: {f.reason}</li>)}</ul></Alert> : null}
-        <Collapsible title="텍스트 붙여넣기" open={pasteOpen} onOpenChange={setPasteOpen} summary={paste.trim() ? `${paste.trim().length.toLocaleString("ko-KR")}자` : "회의 메모·대화 내용"}>
+        <Collapsible className={styles.pasteFold} title="텍스트 붙여넣기" open={pasteOpen} onOpenChange={setPasteOpen} summary={paste.trim() ? `${paste.trim().length.toLocaleString("ko-KR")}자` : "회의 메모·대화 내용"}>
           <div className={styles.sampleRow}>
             {SAMPLE_MEMOS.map((sample) => (
               <Button key={sample.label} size="sm" variant="secondary" disabled={!!busy} onClick={() => { setPaste(sample.content); setError(null); }}>

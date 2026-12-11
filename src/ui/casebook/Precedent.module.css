@@ -83,8 +83,11 @@
   border-bottom: 0;
 }
 .props.props dd { font-size: var(--text-sub); line-height: var(--lh-sub); }
-.block { display: grid; gap: 12px; min-width: 0; padding-top: 20px; border-top: 1px solid var(--hairline, var(--line-subtle)); }
-.block h3 { font-size: var(--text-body); line-height: 1.5; font-weight: var(--weight-strong); }
+/* 펼친 결정 기록 칸: 14px 본문 위계에 맞춘 14/22·700 소제목과 14px 구분선 여백 */
+.block { display: grid; gap: 6px; min-width: 0; padding-top: 14px; border-top: 1px solid var(--hairline, var(--line-subtle)); }
+.block:first-child { padding-top: 4px; border-top: 0; }
+.block h3 { margin: 0; font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); font-weight: var(--weight-bold); color: var(--ink); }
+.block > p { margin: 0; font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); }
 .summary { display: grid; gap: 16px; min-width: 0; padding-bottom: 4px; }
 .decisionLabel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: -4px; }
 /* 대체된 결정 노트: 승인 표시 옆 중립 글자 + 대체한 결정 노트 링크 */
@@ -105,21 +108,22 @@
 .text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-app); line-height: var(--lh-app); }
 .exports { display: flex; flex-wrap: wrap; gap: 8px; }
 .exports button { justify-content: flex-start; }
-.cases { display: grid; gap: 20px; margin: 0; padding: 0; list-style: none; }
-.cases > li { display: grid; gap: 10px; min-width: 0; }
-.cases > li + li { border-top: 1px solid var(--hairline, var(--line-subtle)); padding-top: 20px; }
-.caseLabel { color: var(--muted); font-size: var(--text-meta); line-height: 1.5; font-weight: 600; }
-.caseQ { font-weight: 600; font-size: var(--text-body); line-height: 1.7; }
+.cases { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.cases > li { display: grid; gap: 8px; min-width: 0; padding: 2px 0; }
+.cases > li + li { border-top: 1px solid var(--hairline, var(--line-subtle)); padding-top: 16px; }
+.caseLabel { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: 600; }
+.caseQ { font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); font-weight: var(--weight-bold); color: var(--ink); }
 .answerFold.answerFold { margin-top: 4px; border-bottom: 0; }
-.answerFold > div:last-child { padding-left: 0; }
+.answerFold > div:last-child { padding: 4px 0 8px; }
 .table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--text-sub); line-height: var(--lh-sub); }
 .table th, .table td { padding: 12px 10px; border-bottom: 1px solid var(--hairline, var(--line-subtle)); text-align: left; vertical-align: top; overflow-wrap: anywhere; white-space: pre-wrap; }
 .table thead th { color: var(--muted); font-size: var(--text-meta); border-bottom-color: var(--line); background: rgb(255 255 255 / 60%); }
 .table thead th:first-child { width: 28%; }
 .sub { display: block; color: var(--muted); font-size: var(--text-meta); line-height: 1.5; font-weight: 400; }
 .list { display: grid; margin: 0; padding: 0; list-style: none; }
-.list > li { display: grid; gap: 6px; min-width: 0; padding: 12px 0; }
+.list > li { display: grid; gap: 6px; min-width: 0; padding: 14px 0; }
 .list > li:first-child { padding-top: 4px; }
+.list > li:last-child { padding-bottom: 2px; }
 .list > li + li { border-top: 1px solid var(--hairline, var(--line-subtle)); }
 @media (max-width: 640px) {
   .readingSheet { padding: 20px 18px; border-radius: var(--r-panel, 18px); gap: 16px; }
@@ -128,7 +132,6 @@
   .stampImg { width: 32px; height: 32px; }
   .folds { padding: 4px 14px; border-radius: var(--r-stage, 16px); }
   .side { padding: 16px; border-radius: var(--r-stage, 16px); }
-  .block { padding-top: 16px; }
   /* 좁은 화면에서도 결정 문장(21)이 질문(17)보다 크다 */
   .header h1 { font-size: var(--text-md); line-height: 24px; }
   .table, .table tbody, .table tr, .table th, .table td { display: block; width: auto !important; }

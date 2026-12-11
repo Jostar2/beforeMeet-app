@@ -11,7 +11,9 @@ import { Collapsible } from "../../kit/Collapsible";
 import { TextArea } from "../../kit/Field";
 import { List, ListRow } from "../../kit/List";
 import { OriginTag } from "../../kit/OriginTag";
+import { RoleToken } from "../../kit/RoleToken";
 import { TooltipText } from "../../kit/Tooltip";
+import { roleAvatarSrc, rolePerson } from "../../role";
 import { cardConfirmedBy } from "../confirm";
 import { useAction } from "../overview/hooks";
 import { sortCards } from "./MyCard";
@@ -64,12 +66,20 @@ export function OthersCards({ view, send, expandSignal, expand }: Pick<TabProps,
         <p className={styles.help}>카드를 골라 내 말로 바꿔 말하면 카드 주인이 확인합니다</p>
       </div>
       {people.map(({ p, cards }) => {
+          const who = rolePerson(view, p.id);
           const mineCount = cards.filter((c) => view.paraphrases.some((x) => x.cardId === c.id && x.authorId === view.me.participantId)).length;
           return (
             <Collapsible
               key={p.id}
               level={3}
-              title={isSynthetic(view, p.id) ? <>{`${p.name} · ${p.roleLabel}`}<SyntheticMark /></> : `${p.name} · ${p.roleLabel}`}
+              className={styles.otherFoldCard}
+              title={(
+                <span className={styles.personFoldTitle}>
+                  <RoleToken size="sm" tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} />
+                  <span>{`${p.name} · ${p.roleLabel}`}</span>
+                  {isSynthetic(view, p.id) ? <SyntheticMark /> : null}
+                </span>
+              )}
               summary={[`카드 ${cards.length}개`, mineCount > 0 ? `내가 바꿔 말함 ${mineCount}` : null].filter(Boolean).join(" · ")}
               open={openMap[p.id] ?? allOpen}
               onOpenChange={(o) => setOpenMap((m) => ({ ...m, [p.id]: o }))}

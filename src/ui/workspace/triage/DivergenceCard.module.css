@@ -24,6 +24,7 @@
 /* 근거 인용: 넓으면 나란히, lg에서 서로 다른 참석자 2명 이상이면 비편향 대칭 비교 트레이 */
 .quotesWrap { display: grid; gap: 6px; min-width: 0; }
 .quotes { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.lg .quotes:not(.splitTray) { --nested-bg: var(--band); }
 .quotes[hidden] { display: none; }
 .quotes > li { align-content: start; }
 
@@ -157,6 +158,7 @@
 /* 바닥: 근거/영향 구역과 행동 바 사이 1px 헤어라인 분리 */
 .footer { display: grid; gap: 8px; min-width: 0; }
 .lg .footer { padding-top: 10px; border-top: 1px solid var(--hairline, var(--line-subtle)); }
+.lg .footer > div > form > div > div:last-child { padding-bottom: 4px; }
 
 /* 좁은 화면(390): 카드 안쪽 여백을 줄여 문장과 인용 폭을 지킨다 */
 @media (max-width: 520px) {

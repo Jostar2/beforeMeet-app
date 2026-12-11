@@ -50,6 +50,7 @@
 .rolePicker { display: grid; gap: 8px; min-width: 0; }
 .rolePickerHelp { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); word-break: keep-all; }
 .goalsFold.goalsFold { border: 0; padding: 0; }
+.goalsFold > div:last-child { padding-bottom: 0; }
 .section > div:first-child { padding-bottom: 20px; border-bottom: 1px solid var(--line-subtle); }
 .section > div:first-child p { margin-top: 8px; }
 .sectionTitle { display: flex; align-items: center; letter-spacing: var(--tracking-title); flex-wrap: wrap; gap: 8px 12px; font-size: var(--text-lg); line-height: 1.5; }
