@@ -384,7 +384,7 @@ function PrecedentList({ items }: { items: PrecedentListItem[] }) {
           key={p.id}
           className={styles.precedentRow}
           href={casebookPath(p.code)}
-          title={<><span className={styles.code}>{p.code}</span> <span className={styles.statement}>{p.statement}</span></>}
+          title={<><strong className={styles.code}>{p.code}</strong> <span className={styles.statement}>{p.statement}</span></>}
           meta={p.evidenceChanged ? (
             <TooltipText className={styles.changed} title="승인 뒤 인용한 입장 카드가 바뀌었습니다. 결정 노트 내용은 그대로입니다.">
               근거 변경됨

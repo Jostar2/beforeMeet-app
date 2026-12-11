@@ -175,7 +175,7 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
             </div>
             <span className={styles.boxSide}><span className={styles.count}>{casesSummary}</span>{toolsMenu ? <span className={styles.boxTools}>{toolsMenu}</span> : null}</span>
           </div>
-        ) : <span>사례 {cases.length}개<span className={styles.count}>{uniform ? ` · 모두 ${CASE_STATUS_LABEL[uniform]}` : ""}</span></span>}>
+        ) : <span className={styles.listHeadMeta}><span>사례 {cases.length}개</span>{uniform ? <span className={styles.count}>{` · 모두 ${CASE_STATUS_LABEL[uniform]}`}</span> : null}</span>}>
           {cases.map((c, i) => (
             <CaseRow key={c.id} view={view} send={send} c={c} index={i} agendaNo={no} open={isOpen(c)} onOpenChange={(v) => setOpen(c.id, v)}
               onDialog={(kind) => onDialog(kind, c)} showStatus={!uniform} />
@@ -235,8 +235,7 @@ function StanceCards({ view, agendaId }: { view: MeetingView; agendaId: string }
                 <div className={styles.roleInfo}>
                   <p className={styles.roleName}>
                     <span className={styles.roleTitle}>{person.roleLabel || "역할 없음"}</span>
-                    <span className={styles.roleWho}> · {person.name}{isMe ? " (나)" : ""}</span>
-                    {isSynthetic(view, person.id) ? <SyntheticMark /> : null}
+                    <span className={styles.roleWho}> · {person.name}{isMe ? " (나)" : ""}{isSynthetic(view, person.id) ? <SyntheticMark /> : null}</span>
                   </p>
                 </div>
                 <span className={styles.roleCount}>{list.length}장</span>

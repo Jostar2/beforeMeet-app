@@ -72,7 +72,7 @@
 .detail { display: grid; gap: var(--space-3); min-width: 0; scroll-margin-top: calc(var(--sticky-top, 0px) + var(--space-4)); }
 .detail:focus { outline: none; }
 .detail:focus-visible { outline: var(--focus); outline-offset: 4px; border-radius: var(--radius-panel); }
-.head { display: grid; gap: 6px; min-width: 0; }
+.head { display: grid; gap: 8px; min-width: 0; }
 .summary { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); overflow-wrap: anywhere; }
 .warn { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
 
@@ -121,15 +121,17 @@
   line-height: var(--lh-sub);
   overflow-wrap: anywhere;
 }
+.routeRow { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
 .routeValue { color: var(--ink); font-weight: var(--weight-strong); }
 .routeSub { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); }
+.metaSep { color: var(--line-strong); }
 
 /* 후보 카드 안 정보 공유 전달 트레이(수락 버튼 첫 화면 기준을 지키도록 컴팩트 유지, 상자 깊이 2) */
 .informTray {
   display: grid;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
-  padding: 9px 13px;
+  padding: 10px 14px;
   border-radius: 12px;
   background: var(--band);
   --muted: #515154;
@@ -138,7 +140,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 6px 8px;
   min-width: 0;
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
@@ -152,12 +154,19 @@
   white-space: nowrap;
 }
 .informKicker svg { flex: none; color: var(--cta-text); }
+.informSender {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
 .informDir { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
 .informWhat { margin: 0; color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
+.informTray > .informWhat { padding-top: 8px; border-top: 1px solid var(--hairline, var(--line-subtle)); }
 .outcome { margin: 0; color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
 
 /* 바꿔 말하기 거절 신호 상세(SignalDetail): 2열 대조 트레이 + 앰버 거절/옛 판 경고 콜아웃(최대 상자 깊이 3 <= 3) */
-.signalHeadMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.signalHeadMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 .signalKicker {
   display: inline-flex;
   align-items: center;
@@ -246,10 +255,10 @@
 .related { border-bottom: 0; }
 .detail > .related.related {
   background: #ffffff;
-  border: 1px solid rgb(15 23 42 / 6%);
+  border: 0;
   border-radius: 18px;
   padding: 2px 20px;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+  box-shadow: var(--shadow-tile);
   --role-card-muted-bg: var(--band);
   --role-card-muted-shadow: none;
   --nested-bg: var(--band);

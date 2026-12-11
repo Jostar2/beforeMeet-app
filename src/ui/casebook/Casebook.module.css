@@ -158,16 +158,33 @@
 
 .body { display: grid; gap: 20px; width: 100%; min-width: 0; }
 .muted { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
-.results { display: grid; gap: 10px; min-width: 0; }
-.count { margin: 0; padding-left: 4px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
-/* 결정 노트 코드: 전용 74px 왼쪽 열에 고정 정렬(두 번째 줄이 코드 아래로 튀어나오지 않는다) */
-.code { grid-column: 1; display: block; margin-right: 0; font-variant-numeric: tabular-nums; font-size: var(--text-meta); line-height: var(--lh-app, 22px); color: var(--cta-text); font-weight: 600; white-space: nowrap; }
+.results { display: grid; gap: 12px; min-width: 0; }
+.count { margin: 0; padding-left: 6px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+/* 결정 노트 코드: 전용 왼쪽 열의 고정폭 숫자 배지(두 번째 줄이 코드 아래로 튀어나오지 않는다) */
+.code {
+  grid-column: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--band);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-meta);
+  line-height: 20px;
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+  transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+}
 .statement {
   grid-column: 2; min-width: 0;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
-  font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); font-weight: 600; color: var(--ink);
+  font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); font-weight: var(--weight-strong); color: var(--ink);
 }
-.changed { color: var(--attention-text); font-weight: 600; }
+.changed { color: var(--attention-text); font-weight: var(--weight-strong); }
 
 /* 단일 순백 Apple Inset Grouped Card: 1px 인셋 구분선 + 전용 코드 열 + 14px/22px 정돈 행 + 우측 날짜·화살표 */
 .precedentList.precedentList {
@@ -179,7 +196,7 @@
   overflow: clip;
 }
 .precedentRow.precedentRow {
-  padding: 15px 22px !important;
+  padding: 16px 22px !important;
   align-items: center;
   gap: 16px;
   background: transparent;
@@ -195,15 +212,17 @@
   background: var(--hairline);
 }
 .precedentRow:hover, .precedentRow:focus-within { background: rgb(15 23 42 / 2.4%); --muted: #59595e; }
+.precedentRow:hover .code, .precedentRow:focus-within .code { background: var(--cta-wash); color: var(--cta-text); }
 .precedentRow > div { gap: 4px; }
-/* 결정 노트 목록 훑어보기: 74px 코드 열 + 문장 열 2단 격자로 줄바꿈 정렬 고정 */
+/* 결정 노트 목록 훑어보기: 코드 배지 열 + 문장 열 2단 격자로 줄바꿈 정렬 고정 */
 .precedentRow > div > a {
   display: grid;
-  grid-template-columns: 74px minmax(0, 1fr);
+  grid-template-columns: minmax(76px, auto) minmax(0, 1fr);
   column-gap: 14px;
   align-items: baseline;
   white-space: normal;
 }
+.precedentRow > div > span { padding-left: 90px; }
 .rowEnd { display: inline-flex; align-items: center; gap: 10px; flex: 0 0 auto; white-space: nowrap; }
 .date { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rowChevron { flex: none; color: var(--muted); transition: color var(--duration-hover) var(--ease-out); }
@@ -223,9 +242,11 @@
   .archiveWindow { --r-win: var(--r-card, 24px); }
   .body { gap: 16px; }
   .precedentList.precedentList { border-radius: var(--r-stage, 16px); }
-  .precedentRow.precedentRow { flex-wrap: wrap; row-gap: 6px; padding: 14px 16px !important; }
+  .precedentRow.precedentRow { flex-wrap: wrap; row-gap: 8px; padding: 14px 16px !important; }
   .precedentRow + .precedentRow::before { left: 16px; right: 16px; }
-  .precedentRow > div > a { grid-template-columns: 64px minmax(0, 1fr); column-gap: 10px; }
+  .precedentRow > div > a { grid-template-columns: minmax(72px, auto) minmax(0, 1fr); column-gap: 10px; }
+  .precedentRow > div > span { padding-left: 0; }
+  .precedentRow > span:last-child { width: 100%; padding-top: 8px; border-top: 1px solid var(--hairline); }
   .rowEnd { width: 100%; justify-content: flex-end; }
 }
 @media (max-width: 540px) {

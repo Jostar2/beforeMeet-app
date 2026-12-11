@@ -22,9 +22,9 @@ export interface ApprovedMarkProps {
 export function ApprovedMark({ code, href, onNavigate, extra, className, just = false }: ApprovedMarkProps) {
   return (
     <span className={[styles.mark, className ?? ""].filter(Boolean).join(" ")} role={just ? "status" : undefined}>
-      <Check size={20} strokeWidth={2.25} className={styles.icon} aria-hidden="true" />
+      <Check size={16} strokeWidth={2.25} className={styles.icon} aria-hidden="true" />
       <span className="sr-only">결정승인: </span>
-      <span>{just ? "승인했습니다" : "승인됨"}</span>
+      <span className={styles.text}>{just ? "승인했습니다" : "승인됨"}</span>
       {code ? (
         <>
           {" "}<span aria-hidden="true" className={styles.sep}>·</span>{" "}

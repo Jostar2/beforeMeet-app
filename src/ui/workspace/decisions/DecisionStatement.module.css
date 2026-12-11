@@ -1,6 +1,6 @@
 /* 결정 문장: large 28/36·700(그 화면의 승인된 결정이 하나이고 80자 이하), section 22/30·700(그 밖의 승인 문장), draft 22/30·600(승인 전, E4 5차).
    540px 이하에서 large는 22/30. 8줄을 넘으면 접는다(ui-rules 2절·12절). */
-.wrap { display: grid; justify-items: start; gap: var(--space-1); min-width: 0; }
+.wrap { display: grid; justify-items: start; gap: var(--gap-tight, 8px); min-width: 0; }
 .wrap > :first-child { justify-self: stretch; }
 .large, .section, .draft { min-width: 0; margin: 0; color: var(--ink); letter-spacing: var(--tracking-title); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
 .large { font-size: var(--text-title); line-height: var(--lh-title); font-weight: var(--weight-bold); }
@@ -11,7 +11,7 @@
 .body { display: block; }
 .clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; line-clamp: 8; overflow: hidden; }
 .empty { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); letter-spacing: 0; }
-.toggle { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--text-body); line-height: var(--lh-body); text-decoration: underline; text-underline-offset: 2px; }
+.toggle { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); text-decoration: underline; text-underline-offset: 2px; }
 
 /* 좁은 화면·손가락 기기의 누름 44(검토 B11): 결정 문장 "더 보기"(글자 높이 24)는 위아래로만 누르는 영역을 늘린다. */
 @media (max-width: 540px), (pointer: coarse) {

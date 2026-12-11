@@ -10,6 +10,7 @@ import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
 import { TextArea } from "../../kit/Field";
 import { List, ListRow } from "../../kit/List";
+import { Meta } from "../../kit/Meta";
 import { OriginTag } from "../../kit/OriginTag";
 import { RoleToken } from "../../kit/RoleToken";
 import { TooltipText } from "../../kit/Tooltip";
@@ -83,8 +84,10 @@ export function OthersCards({ view, send, expandSignal, expand }: Pick<TabProps,
               title={(
                 <span className={styles.personFoldTitle}>
                   <RoleToken size="sm" tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} />
-                  <span>{`${p.name} · ${p.roleLabel}`}</span>
-                  {isSynthetic(view, p.id) ? <SyntheticMark /> : null}
+                  <span className={styles.personFoldName}>
+                    {`${p.name} · ${p.roleLabel}`}
+                    {isSynthetic(view, p.id) ? <SyntheticMark /> : null}
+                  </span>
                 </span>
               )}
               summary={[syntheticOrigin, `카드 ${cards.length}개`, mineCount > 0 ? `내가 바꿔 말함 ${mineCount}` : null].filter(Boolean).join(" · ")}
@@ -99,18 +102,23 @@ export function OthersCards({ view, send, expandSignal, expand }: Pick<TabProps,
                     <ListRow
                       key={c.id}
                       className={styles.cardRow}
-                      leading={<span className={styles.kind}>{CARD_KIND_LABEL[c.kind]}</span>}
                       title={<span className={selected ? styles.sentenceOpen : styles.sentence}>{cleanDisplayProse(c.text)}</span>}
-                      // 확정한 사람·시각까지 붙은 출처는 고른 행에서만(아래 바꿔 말하기 줄 위).
-                      meta={[
-                        c.agendaId === null ? null : <TooltipText key="a" title={view.agenda.find((a) => a.id === c.agendaId)?.question}>{agendaShort(c.agendaId, view.agenda, "지운 안건")}</TooltipText>,
-                        selected ? <OriginTag key="o" origin={c.origin} confirmedBy={cardConfirmedBy(view, c)} /> : null,
-                        c.revision > 1 ? `판 ${c.revision}` : null,
-                      ]}
                       status={latest ? <span className={styles.quietState}>내 바꿔 말하기 {PARAPHRASE_STATUS_LABEL[latest.status]}</span> : undefined}
                       onSelect={() => setPicked(selected ? null : c.id)}
                       selected={selected}
-                    />,
+                    >
+                      {/* 확정한 사람·시각까지 붙은 출처는 고른 행에서만(아래 바꿔 말하기 줄 위). 잘림 없이 정돈된 메타 줄 */}
+                      <Meta
+                        as="div"
+                        className={[styles.cardMeta, selected ? styles.cardMetaSelected : ""].filter(Boolean).join(" ")}
+                        items={[
+                          <span key="k" className={styles.cardKind}>{CARD_KIND_LABEL[c.kind]}</span>,
+                          c.agendaId === null ? null : <TooltipText key="a" title={view.agenda.find((a) => a.id === c.agendaId)?.question}>{agendaShort(c.agendaId, view.agenda, "지운 안건")}</TooltipText>,
+                          selected ? <OriginTag key="o" origin={c.origin} confirmedBy={cardConfirmedBy(view, c)} /> : null,
+                          c.revision > 1 ? `판 ${c.revision}` : null,
+                        ]}
+                      />
+                    </ListRow>,
                   ];
                   if (selected) rows.push(<ParaphraseRow key={`${c.id}-p`} card={c} view={view} send={send} onClose={() => setPicked(null)} />);
                   return rows;
@@ -151,9 +159,12 @@ function ParaphraseRow({ card, view, send, onClose }: { card: StanceCard; onClos
   return (
     <li className={styles.subRow}>
       {latest ? (
-        <div className={styles.paraLine}>
-          <p className={styles.paraText}><span className={styles.paraWho}>내가 바꿔 말한 것</span><span aria-hidden="true"> · </span>&ldquo;{latest.text}&rdquo;</p>
-          <span className={styles.quietState}>{PARAPHRASE_STATUS_LABEL[latest.status]}</span>
+        <div className={styles.paraBlock}>
+          <div className={styles.paraHead}>
+            <span className={styles.paraWho}>내가 바꿔 말한 것</span>
+            <span className={styles.quietState}>{PARAPHRASE_STATUS_LABEL[latest.status]}</span>
+          </div>
+          <p className={styles.paraText}>&ldquo;{latest.text}&rdquo;</p>
         </div>
       ) : null}
       {latest?.status === "rejected" && latest.reason ? <p className={styles.help}>거절 이유: {latest.reason}</p> : null}

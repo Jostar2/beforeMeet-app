@@ -53,15 +53,28 @@ export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLi
   const routeHint = size === "lg" && (d.status === "candidate" || d.status === "snoozed") && d.route !== "inform" ? ROUTE_LABEL[d.route] : null;
   return (
     <div className={[styles.card, size === "lg" ? styles.lg : styles.md].join(" ")} data-divergence={d.id}>
-      <div className={styles.top}>
-        {mark ? <Label tone="coral">{mark}</Label> : null}
-        <span className={styles.category}>{CATEGORY_LABEL[d.category]}</span>
-        <Meta as="span" className={styles.meta} items={[routeHint, contextHint, ORIGIN_LABEL[d.origin], agendaLabel(view, d.agendaId), d.evidenceChanged ? "근거 변경됨" : null, ...meta]} />
-        {status ? <span className={styles.status}>{status}</span> : null}
-      </div>
-      <div className={styles.titleRow}>
-        <H id={headingId} className={styles.sentence}>{d.summary}</H>
-        {titleAction ? <span className={styles.titleAction}>{titleAction}</span> : null}
+      <div className={styles.header}>
+        <div className={styles.top}>
+          {mark ? <Label tone="coral">{mark}</Label> : null}
+          <Meta
+            as="span"
+            className={styles.meta}
+            items={[
+              <span key="cat" className={styles.category}>{CATEGORY_LABEL[d.category]}</span>,
+              routeHint,
+              contextHint,
+              ORIGIN_LABEL[d.origin],
+              agendaLabel(view, d.agendaId),
+              d.evidenceChanged ? "근거 변경됨" : null,
+              ...meta,
+            ]}
+          />
+          {status ? <span className={styles.status}>{status}</span> : null}
+        </div>
+        <div className={styles.titleRow}>
+          <H id={headingId} className={styles.sentence}>{d.summary}</H>
+          {titleAction ? <span className={styles.titleAction}>{titleAction}</span> : null}
+        </div>
       </div>
       {d.evidenceChanged && size === "lg" ? (
         <p className={styles.warn}>근거 변경됨: 인용한 카드가 그 뒤 바뀌었습니다. 인용의 &quot;내용 바뀜&quot;을 보고 지금 문장을 확인하세요.</p>
@@ -178,7 +191,8 @@ function Quote({ view, q, detail, className, showToken = false }: { view: Meetin
   const extra = origin || flags ? (
     <>
       {origin ? <span className={styles.confirmed}>{origin}</span> : null}
-      {flags ? <span className={styles.flag}>{origin ? " · " : ""}{flags}</span> : null}
+      {origin && flags ? <span className={styles.metaSep} aria-hidden="true">·</span> : null}
+      {flags ? <span className={styles.flag}>{flags}</span> : null}
     </>
   ) : undefined;
   return (

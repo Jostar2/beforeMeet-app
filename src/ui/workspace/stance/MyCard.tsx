@@ -11,6 +11,7 @@ import { Dialog } from "../../kit/Dialog";
 import { Select, TextArea } from "../../kit/Field";
 import { Label } from "../../kit/Label";
 import { List, ListRow } from "../../kit/List";
+import { Meta } from "../../kit/Meta";
 import { OriginTag } from "../../kit/OriginTag";
 import { Overflow } from "../../kit/Overflow";
 import { TooltipText } from "../../kit/Tooltip";
@@ -47,15 +48,7 @@ export function MyCardList({ view, send, label }: Pick<TabProps, "view" | "send"
               key={card.id}
               id={`mycard-${card.id}`}
               className={[styles.cardRow, withdrawn ? styles.withdrawnRow : ""].filter(Boolean).join(" ")}
-              leading={<span className={styles.kind}>{CARD_KIND_LABEL[card.kind]}</span>}
               title={<span className={selected ? styles.sentenceOpen : styles.sentence}>{card.text}</span>}
-              // 고른 행만 출처·판 전체. 나머지는 안건과 예외(AI 제안, 판 2 이상, 철회)만.
-              meta={[
-                card.agendaId === null ? null : <TooltipText key="a" title={view.agenda.find((a) => a.id === card.agendaId)?.question}>{agendaShort(card.agendaId, view.agenda, "지운 안건")}</TooltipText>,
-                selected || card.origin !== "manual" ? <OriginTag key="o" origin={card.origin} /> : null,
-                selected || card.revision > 1 ? `판 ${card.revision}` : null,
-                withdrawn ? "철회함" : null,
-              ]}
               status={toAnswer > 0 ? <Label tone="human">바꿔 말하기 확인 필요{toAnswer > 1 ? ` ${toAnswer}` : ""}</Label> : undefined}
               onSelect={() => setPicked(selected ? null : card.id)}
               selected={selected}
@@ -65,7 +58,20 @@ export function MyCardList({ view, send, label }: Pick<TabProps, "view" | "send"
                   { label: "철회", tone: "danger", onSelect: () => { withdraw.clear(); setWithdrawing(card); } },
                 ]} />
               ) : undefined}
-            />,
+            >
+              {/* 고른 행만 출처·판 전체. 나머지는 종류·안건과 예외(AI 제안, 판 2 이상, 철회)만 깔끔한 메타 줄로 정돈 */}
+              <Meta
+                as="div"
+                className={[styles.cardMeta, selected ? styles.cardMetaSelected : ""].filter(Boolean).join(" ")}
+                items={[
+                  <span key="k" className={styles.cardKind}>{CARD_KIND_LABEL[card.kind]}</span>,
+                  card.agendaId === null ? null : <TooltipText key="a" title={view.agenda.find((a) => a.id === card.agendaId)?.question}>{agendaShort(card.agendaId, view.agenda, "지운 안건")}</TooltipText>,
+                  selected || card.origin !== "manual" ? <OriginTag key="o" origin={card.origin} /> : null,
+                  selected || card.revision > 1 ? `판 ${card.revision}` : null,
+                  withdrawn ? "철회함" : null,
+                ]}
+              />
+            </ListRow>,
           ];
           if (editing === card.id) {
             rows.push(<li key={`${card.id}-edit`} className={styles.subRow}><CardEditForm card={card} send={send} onDone={() => setEditing(null)} /></li>);
@@ -156,13 +162,11 @@ function ReceivedParaphrase({ p, card, view, send }: { p: Paraphrase; card: Stan
 
   return (
     <li id={p.id} tabIndex={-1} className={styles.subRow}>
-      <div className={styles.paraLine}>
-        <p className={styles.paraText}>
-          <span className={styles.paraWho}>{who}</span>
-          <span className="sr-only">의 바꿔 말하기: </span>
-          <span aria-hidden="true"> · </span>
-          &ldquo;{p.text}&rdquo;
-        </p>
+      <div className={styles.paraHead}>
+        <span className={styles.paraWho}>
+          {who}
+          <span className="sr-only">의 바꿔 말하기</span>
+        </span>
         {answerable && !rejecting ? (
           <span className={styles.actionsRow}>
             <Button size="sm" loading={action.pending} aria-label={`맞다고 확인: ${who}`}
@@ -175,6 +179,7 @@ function ReceivedParaphrase({ p, card, view, send }: { p: Paraphrase; card: Stan
           </span>
         )}
       </div>
+      <p className={styles.paraText}>&ldquo;{p.text}&rdquo;</p>
       {p.status === "rejected" && p.reason ? <p className={styles.help}>거절 이유: {p.reason}</p> : null}
       {rejecting ? (
         <form className={styles.inlineForm} onSubmit={reject} noValidate aria-label="바꿔 말하기 거절" onKeyDown={(e) => { if (e.key === "Escape" && !action.pending) setRejecting(false); }}>

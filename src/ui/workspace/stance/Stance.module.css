@@ -104,9 +104,14 @@
 }
 .personFoldTitle {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   min-width: 0;
+}
+.personFoldName {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .otherFoldCard.otherFoldCard,
 .main > div:has(> div > .stepBody) {
@@ -124,10 +129,11 @@
 .main > div:has(> div > .stepBody) > div:first-child button {
   min-height: 44px;
   padding: 10px 0;
+  gap: 4px 10px;
 }
 .otherFoldCard > div:last-child,
 .main > div:has(> div > .stepBody) > div:last-child {
-  padding: 0 0 12px;
+  padding: 0 0 14px;
 }
 .main > div:has(> div > .stepBody) .stepBody {
   gap: 10px;
@@ -139,7 +145,8 @@
 }
 .otherFoldCard .cardRow.cardRow,
 .main > div:has(> div > .stepBody) .cardRow.cardRow {
-  padding: 12px 2px;
+  padding: 13px 10px;
+  margin-inline: -10px;
   background: transparent;
   border-radius: 0;
   box-shadow: none;
@@ -147,8 +154,8 @@
 .otherFoldCard .cardRow.cardRow + .cardRow.cardRow::before,
 .main > div:has(> div > .stepBody) .cardRow.cardRow + .cardRow.cardRow::before {
   display: block;
-  left: 0;
-  right: 0;
+  left: 10px;
+  right: 10px;
 }
 .otherFoldCard .cardRow.cardRow:hover,
 .otherFoldCard .cardRow.cardRow:focus-within,
@@ -250,8 +257,10 @@
   overflow: visible;
 }
 .cardRow.cardRow {
+  align-items: flex-start;
+  gap: 8px 12px;
   min-height: 52px;
-  padding: 12px 16px;
+  padding: 13px 16px;
   background: var(--surface);
   border: 0;
   border-radius: var(--r-inner, 14px);
@@ -271,14 +280,37 @@
 
 /* 목록 행 공용 */
 .kind { display: inline-block; width: 4.5em; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-body); white-space: nowrap; }
+.cardMeta {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  overflow-wrap: anywhere;
+}
+.cardMeta > span[aria-hidden="true"] { white-space: normal; }
+.cardMetaSelected {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline, var(--line-subtle));
+}
+.cardKind {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+.cardRow .quietState {
+  line-height: var(--lh-app);
+}
+.cardRow > [class*="List-module__"][class*="__actions"] {
+  margin-top: -4px;
+}
 .sentence { font-weight: var(--weight-regular); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .withdrawnRow .sentence { color: var(--muted); text-decoration: line-through; }
 /* 카드 행 아래 펼친 한 줄(받은 바꿔 말하기, 수정 폼): 동심원 순백 부상 카드(14px, 상자 깊이 최대 2) */
 .subRow {
   display: grid;
-  gap: var(--space-2);
+  gap: 8px;
   min-width: 0;
-  padding: 12px 16px;
+  padding: 13px 16px;
   background: var(--surface);
   border: 0;
   border-radius: var(--r-inner, 14px);
@@ -287,11 +319,17 @@
 }
 .subRow:focus { outline: none; }
 .subRow:focus-visible { outline: var(--focus); outline-offset: -2px; }
+.paraBlock { display: grid; gap: 6px; min-width: 0; padding-bottom: 10px; border-bottom: 1px solid var(--hairline, var(--line-subtle)); }
+.paraHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-width: 0; }
 .paraLine { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); min-width: 0; }
-.paraText { flex: 1 1 240px; min-width: 0; font-size: var(--text-app); line-height: var(--lh-app); white-space: pre-wrap; overflow-wrap: anywhere; }
-.paraWho { color: var(--muted); font-size: var(--text-meta); }
+.paraText { margin: 0; flex: 1 1 240px; min-width: 0; color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); white-space: pre-wrap; overflow-wrap: anywhere; }
+.paraWho { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
 @media (max-width: 420px) {
   .cardRow.cardRow { padding: 12px 14px; }
+  .otherFoldCard .cardRow.cardRow,
+  .main > div:has(> div > .stepBody) .cardRow.cardRow { padding: 12px 8px; margin-inline: -8px; }
+  .otherFoldCard .cardRow.cardRow + .cardRow.cardRow::before,
+  .main > div:has(> div > .stepBody) .cardRow.cardRow + .cardRow.cardRow::before { left: 8px; right: 8px; }
   .subRow { padding: 12px 14px; }
 }
 
@@ -327,12 +365,12 @@
 .cand:focus { outline: none; }
 .cand:focus-visible { outline: var(--focus); outline-offset: -2px; border-radius: var(--r-inner, 14px); }
 .candSelected, .candSelected:hover { background: var(--cta-wash); --muted: #515154; }
-.candMain { display: grid; min-width: 0; }
+.candMain { display: grid; gap: 4px; min-width: 0; }
 .candText { font-size: var(--text-app); line-height: var(--lh-app); white-space: pre-wrap; overflow-wrap: anywhere; }
-.candMeta { overflow-wrap: anywhere; }
+.candMeta { overflow-wrap: anywhere; line-height: var(--lh-meta); }
 .candState { display: inline-flex; align-items: center; padding-top: 1px; }
 .candDetail { grid-column: 2 / -1; display: grid; gap: var(--space-2); min-width: 0; padding-bottom: var(--space-1); }
-.cand .kind { line-height: var(--lh-body); }
+.cand .kind { display: inline-flex; align-items: center; min-height: var(--lh-app); font-weight: var(--weight-strong); line-height: var(--lh-meta); }
 @media (max-width: 420px) {
   .cand { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 14px; }
   .cand .kind { grid-column: 1 / -1; }
@@ -370,15 +408,13 @@
 .previewMeta { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .previewText { white-space: pre-wrap; overflow-wrap: anywhere; }
 .quoteBox { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--nested-bg, var(--sunken)); white-space: pre-wrap; overflow-wrap: anywhere; }
-.privateHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); min-width: 0; padding-bottom: 8px; border-bottom: 1px solid var(--hairline); }
+.privateHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-width: 0; padding-bottom: 8px; border-bottom: 1px solid var(--hairline); }
 .privateHead .lockMark { margin-left: 0; }
 .sentenceOpen { font-weight: var(--weight-regular); white-space: pre-wrap; overflow-wrap: anywhere; }
 .oneLine { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 @media (max-width: 420px) {
-  .cardRow.cardRow { flex-wrap: wrap; row-gap: 0; }
-  .cardRow.cardRow > :first-child { flex: 1 0 100%; }
+  .cardRow.cardRow { flex-wrap: wrap; gap: 8px 12px; }
   .cardRow .kind { width: auto; line-height: var(--lh-meta); }
-  .cardRow .sentence { -webkit-line-clamp: 1; line-clamp: 1; }
 }
 
 /* 준비 화면: 직접 작성(오목한 #f5f5f7 Private Vault 18px)과 제출된 답변(순백 #ffffff 부상 카드 18px) */
@@ -499,7 +535,7 @@
 .writeHeadRow > button { box-shadow: var(--shadow-tile); }
 .writeHeadRow > button:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--surface-soft); box-shadow: var(--shadow-card); }
 .writeHeadRow > button svg { flex: none; color: var(--cta-text); }
-.writeHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); min-width: 0; }
+.writeHead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
 .writeHead .lockMark { margin-left: 0; }
 .writeHead h2 { font-size: var(--text-body); line-height: 24px; font-weight: var(--weight-bold); }
 /* 추출 모드 상단 '직접 작성으로 돌아가기' ghost 버튼이 #f5f5f7 캔버스 위에서 호버·포커스 면이 선명히 보이도록 보정 */

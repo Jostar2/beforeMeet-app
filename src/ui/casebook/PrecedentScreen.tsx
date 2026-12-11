@@ -93,7 +93,7 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, canRead, hasLinks, isAdmin, links, code, retry]);
 
-  const back = <Link href={casebookPath()} className={styles.back}><ArrowLeft size={16} aria-hidden="true" />결정 노트로</Link>;
+  const back = <Link href={casebookPath()} className={styles.back}><ArrowLeft size={15} aria-hidden="true" />결정 노트로</Link>;
   // 받기 전·실패 머리도 받은 뒤 머리와 같은 눈썹 줄(결정 노트로 / 코드)이다. 결정 노트를 받은 뒤 제목이 내려가지 않게.
   const stampBadge = (
     <div className={styles.stampStage} aria-hidden="true">
@@ -102,7 +102,18 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
   );
   const header = (
     <div className={styles.sheetHead}>
-      <PageHeader className={styles.header} title={code} eyebrow={<>{back} / <span className={styles.mono}>{code}</span></>} divider={false} />
+      <PageHeader
+        className={styles.header}
+        title={code}
+        eyebrow={(
+          <span className={styles.eyebrowRow}>
+            {back}
+            {" "}<span aria-hidden="true" className={styles.eyebrowSep}>/</span>{" "}
+            <span className={styles.eyebrowCode}>{code}</span>
+          </span>
+        )}
+        divider={false}
+      />
       {stampBadge}
     </div>
   );
@@ -383,7 +394,13 @@ function Detail({ detail, token, demo, links, back, stampBadge }: {
         <div className={styles.sheetHead}>
           <PageHeader
             className={styles.header}
-            eyebrow={<>{back} / <span className={styles.mono}>{detail.code}</span></>}
+            eyebrow={(
+              <span className={styles.eyebrowRow}>
+                {back}
+                {" "}<span aria-hidden="true" className={styles.eyebrowSep}>/</span>{" "}
+                <span className={styles.eyebrowCode}>{detail.code}</span>
+              </span>
+            )}
             title={s.agendaQuestion}
             divider={false}
             status={detail.status === "active" ? undefined : (
@@ -424,25 +441,33 @@ function Detail({ detail, token, demo, links, back, stampBadge }: {
               화면 제목인 질문은 20) → 이유 → 결정 경로 → 근거 연결 */}
           <section className={styles.summary} aria-labelledby="precedent-decision">
             <h2 id="precedent-decision" className="sr-only">승인된 결정</h2>
-            <p className={styles.decisionLabel}>
-              <ApprovedMark code={detail.code} />
-              {detail.status !== "active" ? (
-                <span className={styles.superseded}>
-                  {PRECEDENT_STATUS_LABEL[detail.status]}{detail.supersededByCode ? <> → {codeLink(detail.supersededByCode)}</> : null}
-                </span>
-              ) : null}
-            </p>
-            <DecisionStatement as="p" text={cleanDisplayProse(d.statement)} size={approvedStatementSize(d.statement, 1)} label={`${detail.code} 결정 문장`} />
+            <div className={styles.statementHead}>
+              <p className={styles.decisionLabel}>
+                <ApprovedMark code={detail.code} />
+                {detail.status !== "active" ? (
+                  <span className={styles.superseded}>
+                    {PRECEDENT_STATUS_LABEL[detail.status]}{detail.supersededByCode ? <> → {codeLink(detail.supersededByCode)}</> : null}
+                  </span>
+                ) : null}
+              </p>
+              <DecisionStatement as="p" text={cleanDisplayProse(d.statement)} size={approvedStatementSize(d.statement, 1)} label={`${detail.code} 결정 문장`} />
+            </div>
             {d.rationale && cleanDisplayProse(d.rationale) ? (
               <p className={styles.rationale}><span className={styles.rationaleKey}>{DECISION_TEXT.reason}</span>{" "}{cleanDisplayProse(d.rationale)}</p>
             ) : null}
             {/* 결정 경로: AI는 초안까지, 확정은 결정권자(사람)의 승인 */}
             <ol className={styles.trail} aria-label="결정 경로">
-              <li className={styles.trailStep}><span className={styles.trailKey}>작성</span>{DECISION_TEXT.trailOrigin[d.origin]}</li>
               <li className={styles.trailStep}>
-                <ArrowRight size={14} className={styles.trailArrow} aria-hidden="true" />
+                <span className={styles.trailKey}>작성</span>
+                <span className={styles.trailVal}>{DECISION_TEXT.trailOrigin[d.origin]}</span>
+              </li>
+              <li className={styles.trailStep}>
+                <ArrowRight size={13} className={styles.trailArrow} aria-hidden="true" />
                 <span className={styles.trailKey}>확정</span>
-                <span><span className={styles.strong}>{personShort(s.owner.name, s.owner.roleLabel)} 승인</span><span className={styles.muted}> · {formatDateTime(s.approvedAt)}</span></span>
+                <span className={styles.trailVal}>
+                  <span className={styles.strong}>{personShort(s.owner.name, s.owner.roleLabel)} 승인</span>
+                  <span className={styles.trailMeta}> · <time dateTime={s.approvedAt}>{formatDateTime(s.approvedAt)}</time></span>
+                </span>
               </li>
             </ol>
             {/* 대체 관계는 승인 표시 옆("대체됨 → 코드")과 오른쪽 속성 열에만 둔다 */}

@@ -31,9 +31,25 @@
   .readingSheet > div:has(> .side) .props.props {
     grid-template-columns: minmax(0, 1fr);
   }
+  .readingSheet > div:has(> .side) .exports > button:not(:first-child) {
+    flex: 1 1 100%;
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 10px;
+  }
 }
-.sheetHead { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; padding-bottom: 16px; border-bottom: 1px solid var(--hairline, var(--line-subtle)); }
+.sheetHead { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; padding-bottom: 18px; border-bottom: 1px solid var(--hairline, var(--line-subtle)); }
 .sheetHead > header { flex: 1 1 auto; min-width: 0; }
+.eyebrowRow { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.eyebrowSep { color: var(--line-strong); font-weight: var(--weight-regular); }
+.eyebrowCode {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+  white-space: nowrap;
+}
 .stampStage {
   width: 52px; height: 52px; border-radius: var(--r-stage, 16px); background: var(--light-stage);
   box-shadow: inset 0 1px 0 #ffffff, inset 0 0 0 1px rgb(15 23 42 / 5%);
@@ -42,10 +58,14 @@
 .stampImg { width: 38px; height: 38px; object-fit: contain; filter: var(--shadow-obj); }
 
 .muted { color: var(--muted); }
-.strong { font-weight: 600; }
+.strong { font-weight: var(--weight-strong); color: var(--ink); }
 /* 결정 노트 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
-.mono { font-variant-numeric: tabular-nums; font-size: var(--text-meta); line-height: 1.5; color: var(--ink); white-space: nowrap; }
-.back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--muted); text-decoration: none; }
+.mono { font-variant-numeric: tabular-nums; font-size: var(--text-meta); line-height: 20px; font-weight: var(--weight-strong); color: var(--ink); white-space: nowrap; }
+.back {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 28px;
+  color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong);
+  text-decoration: none; transition: color var(--duration-hover) var(--ease-out);
+}
 .back:hover { color: var(--ink); }
 .link { color: var(--ink); overflow-wrap: anywhere; text-underline-offset: 3px; }
 .doc { min-width: 0; width: 100%; max-width: none; padding: 0; border: 0; background: transparent; box-shadow: none; }
@@ -94,22 +114,33 @@
 .block h3 { margin: 0; font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); font-weight: var(--weight-bold); color: var(--ink); }
 .block > p { margin: 0; font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); }
 .summary { display: grid; gap: 16px; min-width: 0; padding-bottom: 4px; }
-.decisionLabel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: -4px; }
-/* 대체된 결정 노트: 승인 표시 옆 중립 글자 + 대체한 결정 노트 링크 */
-.superseded { color: var(--muted); font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
+.statementHead { display: grid; gap: 12px; min-width: 0; }
+.decisionLabel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0; }
+/* 대체된 결정 노트: 승인 표시 옆 중립 배지 + 대체한 결정 노트 링크 */
+.superseded {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px;
+  padding: 2px 9px; border: 0; border-radius: 999px; background: var(--band);
+  color: var(--muted); font-size: var(--text-meta); line-height: 20px; font-weight: var(--weight-strong);
+}
 /* 결정 문장(DecisionStatement: 80자 이하 28/34·700, 넘으면 20/25·700, 540px 이하 20, 8줄에서 접음)이 이 화면의 가장 큰 위계.
    화면 제목(안건 질문)은 20으로 낮춰 28/700은 한 화면에 하나. */
 .header h1 { font-size: var(--text-section); line-height: var(--lh-section); }
 .rationale {
-  width: 100%; max-width: none; padding: 16px 20px; border-radius: var(--r-inner, 14px);
-  background: var(--band); border: 1px solid rgb(15 23 42 / 5%);
+  width: 100%; max-width: none; padding: 14px 18px; border-radius: var(--r-inner, 14px);
+  background: var(--band); border: 0;
   color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .rationaleKey { margin-right: 8px; color: var(--muted); font-weight: var(--weight-strong); }
-.trailKey { color: var(--muted); font-size: var(--text-meta); line-height: 18px; }
-.trail { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0 0; padding: 14px 0 0; border-top: 1px solid var(--hairline, var(--line-subtle)); list-style: none; font-size: var(--text-sub); line-height: var(--lh-sub); }
-.trailStep { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
-.trailArrow { align-self: center; margin-right: 4px; color: var(--line-strong); }
+.trailKey { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
+.trail {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  margin: 0; padding: 12px 0 0; border-top: 1px solid var(--hairline, var(--line-subtle));
+  list-style: none; font-size: var(--text-meta); line-height: var(--lh-meta); color: var(--muted);
+}
+.trailStep { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.trailArrow { flex: none; color: var(--line-strong); }
+.trailVal { color: var(--ink); min-width: 0; }
+.trailMeta { color: var(--muted); font-variant-numeric: tabular-nums; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-app); line-height: var(--lh-app); }
 .exports { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .side .exports { display: flex; flex-wrap: wrap; gap: 8px 6px; width: 100%; margin-top: 4px; }
@@ -196,6 +227,11 @@
   .side .exports > button:first-child { max-width: none; }
 }
 @media (max-width: 540px), (pointer: coarse) {
+  .back::before {
+    content: "";
+    position: absolute;
+    inset: -8px -4px;
+  }
   .side .exports > button:first-child,
   .side .exports > button:not(:first-child) {
     min-height: 44px;

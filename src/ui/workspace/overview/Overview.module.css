@@ -7,13 +7,14 @@
 @media (min-width: 1024px) { .cols { grid-template-columns: minmax(0, 1fr) 300px; } }
 
 /* 회색 꼬리 문장(요금제 인원, 복사함, 알림 결과, 기록 없음)은 목록보다 가볍게 메타 크기(검토 상위 9). 읽어야 하는 안내 문장은 아래 .sentence가 본문으로 덮는다 */
-.muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.muted { margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .strong { font-weight: var(--weight-strong); }
 /* 읽어야 하는 안내 문장(링크 보내기 알림·섹션 설명·수집 안내). 메타(13)는 메타와 칸 이름만이라 문장은 본문 17/27(ui-rules 글자).
    공통 부품(알림 줄·Section 설명)의 메타 크기 위에 덮으므로 두 번 쓴 클래스로 순서와 상관없이 이긴다. 색은 그 자리 것을 그대로 쓴다. */
+.scope { display: grid; gap: 6px; min-width: 0; }
 .sentence.sentence { font-size: var(--text-body); line-height: var(--lh-body); }
 /* 섹션 설명 문장 아래 메타 한 줄(예: 직접 답변 마감 시각). 문장(본문)과 줄을 나눠 메타 그대로 */
-.descMeta { display: block; font-size: var(--text-meta); line-height: var(--lh-meta); }
+.descMeta { margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 /* 목록 행 아래 그 행만의 안내(예: "제출자가 1명뿐이라…"). 행의 사실(메타 13)보다 크지 않게 같은 13 */
 .rowNote { display: block; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .prewrap { white-space: pre-wrap; }
@@ -100,8 +101,9 @@
 }
 .linkPassHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   min-width: 0;
 }
 .linkWho {
@@ -137,7 +139,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
-  gap: 4px;
+  gap: 6px 8px;
   margin-top: auto;
 }
 
@@ -168,9 +170,9 @@
 
 /* 고르면 동작이 보이는 행(ui-rules 6절): 고르지 않은 행의 ⋯ 칸은 그리지 않는다. 고른 행에서는 Tab으로 ⋯에 간다 */
 .pickRow:not([class*="__selected"]) > [class*="__actions"] { display: none; }
-.rowDetail { display: grid; gap: 2px; min-width: 0; margin-top: 2px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
-.rowCounts { font-variant-numeric: tabular-nums; }
-.titleMeta { margin-left: var(--space-1); color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); }
+.rowDetail { display: grid; gap: 6px; min-width: 0; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--hairline); color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.rowCounts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-variant-numeric: tabular-nums; }
+.titleMeta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-left: var(--space-1); color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); }
 .done { color: var(--success-text); }
 .repeat { color: var(--muted); font-variant-numeric: tabular-nums; }
 /* 타임라인 문장 속 판례 코드: 줄 끝에서 "BM-"와 번호로 갈리지 않게 */
@@ -490,7 +492,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: 6px 10px;
   min-width: 0;
   flex: 1 1 200px;
 }

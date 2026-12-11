@@ -37,7 +37,7 @@
 .trayDivider { height: 1px; background: var(--hairline); }
 .presetBlock { display: grid; gap: 6px; min-width: 0; }
 .presetLabel { color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
-.presets { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px; min-width: 0; }
+.presets { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 8px; min-width: 0; }
 .presets::-webkit-scrollbar { display: none; }
 .presetTab {
   flex: 0 0 auto; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-pill);
@@ -71,7 +71,7 @@
 .personMenu { display: inline-flex; align-items: center; justify-content: center; height: var(--control-h, 44px); align-self: end; }
 .meTag { display: inline-grid; place-items: center; width: 28px; height: 28px; background: var(--sunken); border-radius: 50%; color: var(--ink); font-size: var(--text-sm); line-height: 1.6; }
 .fold.fold { border-bottom: 0; border-top: 1px solid var(--line-subtle, var(--line)); padding-top: 4px; }
-.rowHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.rowHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 32px; }
 .rowLabel { color: var(--ink); font-size: var(--text-sm); line-height: 1.5; font-weight: 600; }
 .adder { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .submit { display: grid; gap: 16px; padding: 24px; background: var(--card-elevated, #ffffff); border: 0; box-shadow: var(--shadow-card); --nested-bg: var(--band); --field-bg: var(--band); border-radius: var(--r-card, 24px); }
@@ -82,9 +82,9 @@
 .summary { overflow: hidden; min-width: 0; background: var(--card-elevated, #ffffff); border: 0; box-shadow: var(--shadow-card); --nested-bg: var(--band); --field-bg: var(--band); border-radius: var(--r-card, 24px); }
 /* 요약 머리: 먹색 면 대신 옅은 면 + 먹색 글자(검토 상위 8) */
 .summaryTop { padding: 28px 24px; background: var(--sunken); color: var(--ink); }
-.summaryEyebrow { margin-bottom: 16px; color: var(--muted); font-size: var(--text-sm); }
-.summaryTop h2 { letter-spacing: var(--tracking-title); font-size: var(--text-lg); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
-.summaryFacts { display: grid; gap: 14px; padding: 20px 0 0; border-top: 1px solid var(--line); margin: 24px 0 0; font-size: var(--text-sm); line-height: 1.6; }
+.summaryEyebrow { margin: 0 0 8px; color: var(--muted); font-size: var(--text-sm); }
+.summaryTop h2 { margin: 0; letter-spacing: var(--tracking-title); font-size: var(--text-lg); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.summaryFacts { display: grid; gap: 12px; padding: 16px 0 0; border-top: 1px solid var(--line); margin: 18px 0 0; font-size: var(--text-sm); line-height: 1.6; }
 .summaryFacts > div { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; }
 .summaryFacts dt { color: var(--muted); }
 .summaryFacts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }

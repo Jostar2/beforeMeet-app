@@ -64,9 +64,12 @@ function Facts({ view, d, only, mergedTarget }: { view: MeetingView; d: Divergen
     return (
       <div className={styles.informTray}>
         <div className={styles.informHead}>
-          <RoleToken size="sm" tone={sender.tone} initial={sender.initial} avatarSrc={roleAvatarSrc(sender.tone)} />
           <span className={styles.informKicker}><Send size={12} aria-hidden="true" />정보 공유</span>
-          <span className={styles.informDir}><span className="sr-only">전달 방향: </span>{informPath(view, inform)}</span>
+          <span className={styles.metaSep} aria-hidden="true">·</span>
+          <span className={styles.informSender}>
+            <RoleToken size="sm" tone={sender.tone} initial={sender.initial} avatarSrc={roleAvatarSrc(sender.tone)} />
+            <span className={styles.informDir}><span className="sr-only">전달 방향: </span>{informPath(view, inform)}</span>
+          </span>
         </div>
         <p className={styles.informWhat}><span className="sr-only">전달할 내용: </span>{inform.what}</p>
       </div>
@@ -83,8 +86,15 @@ function Facts({ view, d, only, mergedTarget }: { view: MeetingView; d: Divergen
       <div className={styles.factCell}>
         <dt className={styles.factLabel}><GitBranch size={13} aria-hidden="true" />{d.status === "accepted" ? "경로" : "제안 경로"}</dt>
         <dd className={styles.factValue}>
-          <span className={styles.routeValue}>{ROUTE_LABEL[d.route]}</span>
-          {inform && only !== "list" ? <span className={styles.routeSub}> · {informPath(view, inform)}</span> : null}
+          <span className={styles.routeRow}>
+            <span className={styles.routeValue}>{ROUTE_LABEL[d.route]}</span>
+            {inform && only !== "list" ? (
+              <>
+                <span className={styles.metaSep} aria-hidden="true">·</span>
+                <span className={styles.routeSub}>{informPath(view, inform)}</span>
+              </>
+            ) : null}
+          </span>
         </dd>
       </div>
       {only !== "list" && inform ? (

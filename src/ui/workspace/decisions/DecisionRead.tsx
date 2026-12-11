@@ -249,7 +249,7 @@ export function DecisionRead({ decision, divergences, people, view, token, agend
               just={justApproved}
             />
             {/* 짧은 출처: 결정 경로는 접힌 "결정 기록" 안이라 AI가 확정하지 않았다는 것을 여기서 한 번 말한다 */}
-            <span className={styles.muted}> {DECISION_TEXT.approvedOrigin[d.origin]}</span>
+            <span className={styles.originMeta}>{DECISION_TEXT.approvedOrigin[d.origin]}</span>
           </p>
         ) : (
           <p className={styles.kicker}><Label tone={d.status === "draft" ? "attention" : "neutral"}>{draftLabelText(d)}</Label></p>
@@ -261,10 +261,16 @@ export function DecisionRead({ decision, divergences, people, view, token, agend
           label={`${label} 결정 문장`}
         />
         {approved ? (
-          <p className={styles.muted}>
+          <p className={styles.approvedMeta}>
             <span className={styles.trailWho}>{people.short(d.ownerId)} 확정</span>
-            <span>{` · 판 ${d.approvedRevision ?? d.revision}`}</span>
-            {d.approvedAt ? <>{" · "}<time dateTime={d.approvedAt}>{formatDateTime(d.approvedAt)}</time></> : null}
+            {" "}<span aria-hidden="true" className={styles.metaDot}>·</span>{" "}
+            <span className={styles.metaNum}>{`판 ${d.approvedRevision ?? d.revision}`}</span>
+            {d.approvedAt ? (
+              <>
+                {" "}<span aria-hidden="true" className={styles.metaDot}>·</span>{" "}
+                <time dateTime={d.approvedAt} className={styles.metaNum}>{formatDateTime(d.approvedAt)}</time>
+              </>
+            ) : null}
           </p>
         ) : null}
       </div>

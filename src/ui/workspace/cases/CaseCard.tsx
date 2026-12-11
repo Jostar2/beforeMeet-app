@@ -266,7 +266,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
   const split = splitSummaryParts(splits);
   const meta = [
     open ? null : clip(c.scenario, 32), // 펼치면 상황 전문이 본문에 있다(질문 바로 아래, 초안은 아래 한 덩어리)
-    c.status === "open" ? <span key="lock"><LockDots entries={lock} />제출 {formatRatio(progress.done, progress.total)}</span> : null,
+    c.status === "open" ? <span key="lock" className={styles.lockMeta}><LockDots entries={lock} /><span>제출 {formatRatio(progress.done, progress.total)}</span></span> : null,
     c.status === "revealed" && c.missingAtReveal.length > 0 ? `미제출 ${c.missingAtReveal.length}명` : null,
     c.status === "draft" ? <OriginTag key="origin" origin={c.origin} /> : null,
     // "판별력 낮음"은 초안을 고르는 여는 사람에게만(열린 뒤에는 고칠 수 없어 답하는 사람에게 쓸모가 없다. E4 6차: 메타 두 항목)

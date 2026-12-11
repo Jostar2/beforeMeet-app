@@ -2,11 +2,11 @@
 .panel { display: grid; gap: 24px; padding: 24px; background: var(--card-elevated, #ffffff); border: 0; box-shadow: var(--shadow-card); --nested-bg: var(--band); --field-bg: var(--band); border-radius: var(--r-card, 24px); min-width: 0; }
 .header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
 .manualStart { flex: 0 0 auto; font-size: var(--text-meta); padding-inline: 0; color: var(--muted); text-decoration: underline; text-underline-offset: 4px; }
-.eyebrow { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--text-meta); font-weight: 600; }
+.eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; color: var(--muted); font-size: var(--text-meta); font-weight: 600; }
 .stepMark { display: inline-grid; place-items: center; width: 26px; height: 26px; font-variant-numeric: tabular-nums; }
 /* 화면의 28/700은 머리 "새 회의" 하나(ui-rules 2절). 이 구역 제목은 섹션 크기 토큰(E4 4차, 일반 회의 비평 N1). */
 .header h2 { font-size: var(--text-section); line-height: var(--lh-section); letter-spacing: var(--tracking-title); }
-.note { color: var(--muted); font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); overflow-wrap: anywhere; }
+.note { margin: 0; color: var(--muted); font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); overflow-wrap: anywhere; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 248px; gap: 32px; align-items: start; min-width: 0; }
 .input { display: grid; gap: 12px; min-width: 0; }
 .input textarea { min-height: 148px; }
@@ -27,7 +27,7 @@
 @media (min-width: 640px) { .ghGrid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .sampleRow { display: flex; flex-wrap: wrap; gap: 8px; }
 /* 샘플로 바로 시험하기: 드롭 영역 아래의 옅은 면 한 줄(상자 안 상자 없음, 한쪽 색 막대 없음). */
-.sampleBar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 12px; background: var(--band); border-radius: var(--radius-control); }
+.sampleBar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 14px; background: var(--band); border-radius: var(--radius-control); }
 .sampleLabel { color: var(--muted); font-size: var(--text-meta); font-weight: 600; margin-right: 4px; }
 .sampleNote { flex-basis: 100%; color: var(--muted); font-size: var(--text-meta); line-height: 1.5; }
 .generating { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 16px 20px; background: var(--band); border-radius: var(--radius-control); }
@@ -38,10 +38,10 @@
 .files > li { display: flex; align-items: start; gap: 12px; padding: 14px 0; }
 .files > li + li { border-top: 1px solid var(--line-subtle); }
 .files > li > svg { margin-top: 2px; color: var(--ink); }
-.files > li > div { flex: 1; min-width: 0; }
-.fileName { overflow-wrap: anywhere; font-weight: 600; font-size: var(--text-app, 14px); }
-.preview { margin-top: 8px; }
-.preview summary, .evidence summary { min-height: 32px; cursor: pointer; color: var(--muted); font-size: var(--text-meta); line-height: 1.6; }
+.files > li > div { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.fileName { margin: 0; overflow-wrap: anywhere; font-weight: 600; font-size: var(--text-app, 14px); }
+.preview { margin-top: 4px; }
+.preview summary, .evidence summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; color: var(--muted); font-size: var(--text-meta); line-height: 1.6; }
 .preview summary:hover, .evidence summary:hover { color: var(--ink); }
 .preview pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font: inherit; font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); background: var(--sunken); padding: 12px; border-radius: var(--radius-sm); }
 /* 준비 안내: 화면에서 하나뿐이던 먹색 면을 옅은 면 + 먹색 글자로(검토 상위 8) */
@@ -61,10 +61,10 @@
 .facts dt { color: var(--muted); font-weight: 600; font-size: var(--text-app, 14px); }
 .facts dd { margin: 0; font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agenda { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
-.agenda li { padding: 16px 20px; border-radius: 14px; background: var(--band); }
-.agenda h4 { font-size: var(--text-body); font-weight: 600; line-height: 1.45; }
-.agenda p { margin-top: 6px; white-space: pre-wrap; font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); }
-.evidence { margin-top: 8px; }
+.agenda li { display: grid; gap: 8px; padding: 16px 20px; border-radius: 14px; background: var(--band); }
+.agenda h4 { margin: 0; font-size: var(--text-body); font-weight: 600; line-height: 1.45; }
+.agenda p { margin: 0; white-space: pre-wrap; font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); }
+.evidence { margin-top: 2px; }
 .evidence blockquote { margin: 8px 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--band); color: var(--muted); font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agenda li .evidence blockquote { padding: var(--space-2) 0; border-radius: 0; background: transparent; border-top: 1px solid var(--line); }
 .evidence cite { display: block; font-size: var(--text-meta); font-style: normal; margin-bottom: 4px; }
@@ -72,7 +72,7 @@
 .questions strong { color: var(--attention-text); font-size: var(--text-app, 14px); font-weight: 600; }
 .questions ul { margin: 8px 0 0; padding-left: 20px; padding-right: 16px; color: var(--ink); font-size: var(--text-app, 14px); line-height: var(--lh-app, 22px); }
 .estimate { display: grid; gap: 16px; }
-.estimate ul { padding-left: 20px; font-size: var(--text-app, 14px); overflow-wrap: anywhere; }
+.estimate ul { display: grid; gap: 4px; margin: 0; padding-left: 20px; font-size: var(--text-app, 14px); overflow-wrap: anywhere; }
 .estimate dl { display: grid; gap: 12px; margin: 0; padding-top: 16px; border-top: 1px solid var(--line-subtle); }
 .estimate dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: var(--text-app, 14px); }
 .estimate dt { color: var(--muted); }

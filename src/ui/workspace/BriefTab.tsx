@@ -256,7 +256,7 @@ function VersionSwitch({ view, showing, onMode }: { view: MeetingView; showing: 
   const { published } = view.brief;
   if (!published) return null;
   return (
-    <div className={styles.version}>
+    <div className={styles.versionSwitch}>
       <p className={styles.muted}>{showing === "draft" ? "게시 후 바뀐 것이 있습니다. 참석자는 게시본을 봅니다." : "게시 후 바뀐 초안이 있습니다."}</p>
       <button type="button" className={styles.switch} onClick={() => onMode(showing === "draft" ? "published" : "draft")}>
         {showing === "draft" ? `게시본 v${published.version} 보기` : "초안 보기"}

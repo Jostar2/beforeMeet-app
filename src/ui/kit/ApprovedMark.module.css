@@ -1,8 +1,51 @@
-/* 승인 표시: 선형 체크(20px) + 글자 16/600(성공색). 상자·채운 면 없음. */
-.mark { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; color: var(--success-text); font-size: var(--text-md); line-height: 24px; font-weight: var(--weight-strong); }
+/* 승인 표시: 선형 체크(16px) + 글자 14/20·600(성공색) + 판례 코드 배지. 도장·외곽 상자 없음. */
+.mark {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  color: var(--success-text);
+  font-size: var(--text-sub);
+  line-height: 20px;
+  font-weight: var(--weight-strong);
+}
 .icon { flex: none; }
-.sep { color: var(--success-text); font-weight: var(--weight-regular); }
+.text { white-space: nowrap; }
+.sep { color: var(--line-strong); font-weight: var(--weight-regular); }
 /* 판례 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
-.code { font-variant-numeric: tabular-nums; font-size: var(--text-md); color: inherit; text-underline-offset: 3px; white-space: nowrap; }
-a.code:hover { color: var(--ink); }
-.extra { color: var(--attention-text); font-weight: var(--weight-regular); }
+.code {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--band);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-meta);
+  line-height: 20px;
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+}
+a.code:hover {
+  background: var(--card-hover);
+  color: var(--cta-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.extra {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--attention-wash);
+  color: var(--attention-text);
+  font-size: var(--text-meta);
+  line-height: 20px;
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+}

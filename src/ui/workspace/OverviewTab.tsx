@@ -256,16 +256,16 @@ function CollectionSection({ view }: Pick<TabProps, "view">) {
     </List>
   );
   const scope = (
-    <>
-      <span className={styles.sentence}>{cardComparison ? COLLECTION_TEXT.scopeWithCards : COLLECTION_TEXT.scope}</span>
-      {closes ? <span className={styles.descMeta}>{closes}</span> : null}
-    </>
+    <div className={styles.scope}>
+      <p className={[styles.muted, styles.sentence].join(" ")}>{cardComparison ? COLLECTION_TEXT.scopeWithCards : COLLECTION_TEXT.scope}</p>
+      {closes ? <p className={styles.descMeta}>{closes}</p> : null}
+    </div>
   );
 
   if (allIn) {
     return (
       <Collapsible id="overview-collection" level={2} title="직접 답변 수집" summary={COLLECTION_TEXT.allIn(formatRatio(totalSubmit, totalPeople))} className={styles.peopleFold}>
-        <p className={styles.muted}>{scope}</p>
+        {scope}
         {rows}
       </Collapsible>
     );
@@ -274,7 +274,7 @@ function CollectionSection({ view }: Pick<TabProps, "view">) {
   return (
     <Collapsible id="overview-collection" level={2} title="직접 답변 수집" summary={COLLECTION_TEXT.total(formatRatio(totalSubmit, totalPeople))} className={styles.peopleFold}>
       {/* 집계 범위는 읽어야 하는 문장, 마감이 있어도 늘 그린다. 마감 시각은 메타라 그 아래 한 줄. */}
-      <p className={styles.muted}>{scope}</p>
+      {scope}
       {organizer && collecting ? (
           <Button
             size="sm"
