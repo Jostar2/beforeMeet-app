@@ -1,14 +1,15 @@
 "use client";
 // 1단계 작업물: 붙여넣기(add-artifact), 파일 고르기, 목록·지우기(remove-artifact, ⋯), 입장 후보 뽑기(run-extraction).
-import { FileArchive, FileSearch, FileUp, FolderUp, MessageSquareText, X, Check, Copy } from "lucide-react";
+import { FileArchive, FileSearch, FileUp, FolderGit2, FolderUp, MessageSquareText, X, Check, Copy } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import type { Artifact, ArtifactKind } from "@/domain/types";
 import type { TabProps } from "../types";
-import { ADMIN_TOKEN_HEADER, getAdminToken } from "../../api";
+import { ADMIN_TOKEN_HEADER, errorMessage, getAdminToken, importGithubFolder } from "../../api";
 import { latestRun } from "../../format";
 import { ARTIFACT_KIND_LABEL } from "../../labels";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
+import { Collapsible } from "../../kit/Collapsible";
 import { Dialog } from "../../kit/Dialog";
 import { DoneNote } from "../../kit/DoneNote";
 import { Select, TextArea, TextField } from "../../kit/Field";
@@ -19,7 +20,7 @@ import { useAction } from "../overview/hooks";
 import { UPLOAD_LIMITS } from "@/domain/plan";
 import type { PlanView } from "@/domain/view-types";
 import { ACCEPT_ATTR, TEXT_ACCEPT_ATTR, byteLength, formatBytes, lineLabel } from "./stance";
-import { TEXT_MAX_BYTES, batches, intake, type IntakeEntry, type IntakeItem } from "./intake";
+import { TEXT_MAX_BYTES, artifactName, batches, intake, type IntakeEntry, type IntakeItem } from "./intake";
 import { SAMPLE_AI_CHAT_STANCE, copySampleText, fetchSampleZipFile } from "../../samples/sample-kits";
 import styles from "./Stance.module.css";
 
@@ -89,6 +90,7 @@ export function ArtifactPanel({ view, token, send, ex, runStatus }: Pick<TabProp
       ) : null}
 
       {submitted ? null : <PasteForm send={send} compact={artifacts.length > 0} primary={artifacts.length === 0} extra={picker.trigger} onSampleZip={picker.addSampleZip} sampleBusy={picker.reading} />}
+      {submitted ? null : <GithubImportFold view={view} token={token} send={send} />}
       {submitted ? null : picker.list}
 
       <Dialog
@@ -166,6 +168,7 @@ function PasteForm({ send, compact, primary, extra, onSampleZip, sampleBusy }: P
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-label="붙여넣기로 올리기">
+      <p className={styles.help}>Claude·ChatGPT 대화(JSON·텍스트)나 에이전트 작업물을 넣으면 핵심 의도 후보만 뽑습니다. 원문은 제출 즉시 파기됩니다.</p>
       {/* 샘플로 바로 시험하기: 자료가 없어도 실제 ZIP·대화로 입장 후보 뽑기까지 해 본다(합성 예시). */}
       <div className={styles.actionsRow} role="group" aria-label="샘플로 바로 시험하기">
         <span className={styles.help}>샘플로 바로 시험하기</span>
@@ -189,8 +192,178 @@ function PasteForm({ send, compact, primary, extra, onSampleZip, sampleBusy }: P
         <Button type="submit" variant={primary ? "primary" : "secondary"} loading={action.pending}>올리기</Button>
         {extra}
       </div>
-      <p className={styles.help}>텍스트 파일당 2MB. 폴더·ZIP은 빌드 폴더·잠금·바이너리·중복 파일과 비밀 값이 든 설정 파일을 자동으로 뺍니다. 본문 속 키는 찾지 못하니 지우고 올리세요.</p>
+      <p className={styles.help}>텍스트 파일당 2MB. 폴더·ZIP은 빌드 폴더·잠금·바이너리·중복 파일과 비밀 값이 든 설정 파일을 자동으로 뺍니다. 알려진 API 키·개인키·주민번호 패턴은 본문에서도 자동 차단되지만, 그 외 민감정보는 직접 지우고 올리세요.</p>
     </form>
+  );
+}
+
+function GithubImportFold({ view, token, send }: Pick<TabProps, "view" | "token" | "send">) {
+  const id = useId();
+  const meetingRepo = view.meeting.githubRepo ?? "";
+  const meetingBranch = view.meeting.githubBaseBranch ?? "main";
+  const [repo, setRepo] = useState(meetingRepo);
+  const [repoTouched, setRepoTouched] = useState(false);
+  const [path, setPath] = useState("");
+  const [branch, setBranch] = useState(meetingBranch);
+  const [branchTouched, setBranchTouched] = useState(false);
+  const [repoError, setRepoError] = useState<string | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const [emptyNotice, setEmptyNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [excluded, setExcluded] = useState<Excluded[]>([]);
+
+  const [seenRepo, setSeenRepo] = useState(meetingRepo);
+  const [seenBranch, setSeenBranch] = useState(meetingBranch);
+  if (seenRepo !== meetingRepo) {
+    setSeenRepo(meetingRepo);
+    if (!repoTouched) setRepo(meetingRepo);
+  }
+  if (seenBranch !== meetingBranch) {
+    setSeenBranch(meetingBranch);
+    if (!branchTouched) setBranch(meetingBranch);
+  }
+
+  async function submitGithub(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const trimmedRepo = repo.trim();
+    if (!trimmedRepo) {
+      setRepoError("GitHub 저장소(owner/repo)를 입력하세요.");
+      document.getElementById(`${id}-gh-repo`)?.focus();
+      return;
+    }
+    setRepoError(undefined);
+    setDone(null);
+    setEmptyNotice(null);
+    setError(null);
+    setExcluded([]);
+    setBusy(true);
+    try {
+      const imported = await importGithubFolder(
+        {
+          repo: trimmedRepo,
+          path: path.trim() || undefined,
+          branch: branch.trim() || undefined,
+        },
+        { token },
+      );
+      setExcluded(imported.excluded);
+      if (imported.files.length === 0) {
+        setEmptyNotice(`${imported.repo} (${imported.branch})에서 가져올 수 있는 텍스트 작업물이 없습니다.`);
+        return;
+      }
+      const prepared = imported.files.map((f) => ({
+        name: artifactName(f.name),
+        kind: f.kind,
+        content: f.content,
+        bytes: byteLength(f.content),
+      }));
+      let addedCount = 0;
+      let skippedCount = 0;
+      let batchError: string | null = null;
+      for (const batch of batches(prepared)) {
+        try {
+          const r = await send<{ artifactIds: string[]; skipped: string[] }>({
+            type: "add-artifacts",
+            items: batch.map((f) => ({ name: f.name, kind: f.kind, content: f.content })),
+          });
+          addedCount += r.artifactIds.length;
+          skippedCount += r.skipped.length;
+        } catch (err) {
+          batchError = errorMessage(err);
+          break;
+        }
+      }
+      if (batchError) {
+        const prefix = addedCount > 0 || skippedCount > 0
+          ? `${addedCount}개를 올렸으나${skippedCount > 0 ? `(중복 ${skippedCount}개 건너뜀)` : ""} 나머지 묶음 전송 중 오류가 났습니다: `
+          : "";
+        setError(`${prefix}${batchError}`);
+        return;
+      }
+      setDone(
+        `${imported.repo} (${imported.branch})에서 작업물 ${addedCount}개를 올렸습니다.${
+          skippedCount > 0 ? ` 이미 올린 ${skippedCount}개는 건너뛰었습니다.` : ""
+        }`,
+      );
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div data-tour="stance-github-import">
+    <Collapsible
+      title="GitHub 폴더·파일에서 불러오기"
+      summary={view.meeting.githubRepo ? `연동됨 · ${view.meeting.githubRepo}` : "프로젝트 문서·코드 가져오기"}
+      defaultOpen={false}
+    >
+      <form className={styles.form} onSubmit={(e) => void submitGithub(e)} noValidate aria-label="GitHub 폴더·파일에서 불러오기">
+        <p className={styles.help}>공개 저장소는 토큰 없이 바로 읽고, 비공개 저장소는 서버에 등록된 GitHub 토큰으로 가져옵니다. 가져온 원문은 나만 보며 제출 즉시 파기됩니다.</p>
+        <TextField
+          id={`${id}-gh-repo`}
+          label="저장소 (owner/repo)"
+          required
+          value={repo}
+          error={repoError}
+          disabled={busy}
+          placeholder="예: owner/repo"
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => { setRepoTouched(true); setRepo(e.target.value); setRepoError(undefined); }}
+        />
+        <div className={styles.form2}>
+          <TextField
+            id={`${id}-gh-path`}
+            label="폴더/파일 경로"
+            optional
+            value={path}
+            disabled={busy}
+            placeholder="예: docs"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => setPath(e.target.value)}
+          />
+          <TextField
+            id={`${id}-gh-branch`}
+            label="브랜치"
+            optional
+            value={branch}
+            disabled={busy}
+            placeholder="기본 main"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => { setBranchTouched(true); setBranch(e.target.value); }}
+          />
+        </div>
+        <div className={styles.actionsRow}>
+          <Button
+            type="submit"
+            variant="secondary"
+            icon={<FolderGit2 size={14} aria-hidden="true" />}
+            loading={busy}
+            loadingLabel="불러오는 중…"
+          >
+            불러오기
+          </Button>
+        </div>
+        {done ? <DoneNote announce>{done}</DoneNote> : null}
+        {emptyNotice ? <Alert tone="warn" onDismiss={() => setEmptyNotice(null)}>{emptyNotice}</Alert> : null}
+        {error ? <Alert tone="error" onDismiss={() => setError(null)}>{error}</Alert> : null}
+        {excluded.length > 0 ? (
+          <Alert tone="warn" title={`자동으로 뺀 파일 ${excluded.length.toLocaleString("ko-KR")}개`} onDismiss={() => setExcluded([])}>
+            <ul className={styles.plainList}>
+              {excluded.slice(0, MAX_SHOWN).map((r, i) => <li key={`${r.path}:${i}`}>{r.path}: {r.reason}</li>)}
+              {excluded.length > MAX_SHOWN ? <li>외 {(excluded.length - MAX_SHOWN).toLocaleString("ko-KR")}개</li> : null}
+            </ul>
+          </Alert>
+        ) : null}
+      </form>
+    </Collapsible>
+    </div>
   );
 }
 
@@ -235,19 +408,29 @@ function useFilePicker(send: TabProps["send"], view: TabProps["view"], token: st
   const [files, setFiles] = useState<IntakeItem[]>([]);
   const [excluded, setExcluded] = useState<Excluded[]>([]);
   const [reading, setReading] = useState(false);
+  const readingRef = useRef(false);
   const [results, setResults] = useState<{ ok: number; skipped: number; failed: string | null } | null>(null);
   const action = useAction();
 
   /** 샘플 ZIP(public/samples)을 받아 직접 고른 ZIP과 같은 길로 올릴 파일 목록에 넣는다. */
   async function addSampleZip() {
-    if (reading) return;
+    if (readingRef.current || reading) return;
+    readingRef.current = true;
+    setReading(true);
     let zip: File;
-    try { zip = await fetchSampleZipFile("stance"); }
-    catch (e) { setExcluded([{ path: "sample-stance-pack.zip", reason: e instanceof Error ? e.message : "샘플을 받지 못했습니다." }]); return; }
+    try {
+      zip = await fetchSampleZipFile("stance");
+    } catch (e) {
+      setExcluded([{ path: "sample-stance-pack.zip", reason: e instanceof Error ? e.message : "샘플을 받지 못했습니다." }]);
+      readingRef.current = false;
+      setReading(false);
+      return;
+    }
     await take((out) => zipEntries(zip, plan, out));
   }
 
   async function take(get: (excluded: Excluded[]) => Promise<IntakeEntry[]>) {
+    readingRef.current = true;
     setResults(null);
     setReading(true);
     const out: Excluded[] = [];
@@ -261,6 +444,7 @@ function useFilePicker(send: TabProps["send"], view: TabProps["view"], token: st
       out.push({ path: "(전체)", reason: e instanceof Error ? e.message : "파일을 읽지 못했습니다." });
     } finally {
       setExcluded(out);
+      readingRef.current = false;
       setReading(false);
     }
   }

@@ -633,7 +633,7 @@ function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean
     case "compress": {
       // 압축 결과를 summaries 테이블에 저장한다. 본인의 해당 안건 response가 있어야 한다.
       const agendaId = run.targetId;
-      if (!agendaId) throw invalid("compress 실행에 안건 id가 없습니다.");
+      if (!agendaId) throw invalid("요약 대상 안건을 찾지 못했습니다.");
       const submission = get(ctx.db, "submissions", { participantId: run.actorId });
       const submittedDuringRun = Boolean(submission?.submittedAt && submission.submittedAt > run.startedAt);
       const pastePurged = query(ctx.db, "pastes", `"agendaId" = ? AND "participantId" = ? AND "purgedAt" IS NOT NULL`, [agendaId, run.actorId]).length > 0;
@@ -660,7 +660,7 @@ function saveRows(ctx: Ctx, run: AiRun, result: StageOutput, staleInput: boolean
     case "align": {
       // 정렬 결과를 alignments 테이블에 저장한다. agreed 포함 모든 bucket을 저장한다.
       const agendaId = run.targetId;
-      if (!agendaId) throw invalid("align 실행에 안건 id가 없습니다.");
+      if (!agendaId) throw invalid("정렬할 안건을 찾지 못했습니다.");
       // 유효 항목이 0개이고 탈락만 있었던 경우 기존 정렬 결과를 dismissed로 덮어쓰지 않고 보존한다.
       if (result.output.length === 0 && dropped > 0) {
         return { created: 0, skipped: 0 };

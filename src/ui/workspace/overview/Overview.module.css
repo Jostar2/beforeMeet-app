@@ -252,3 +252,311 @@
 .lockRow { min-width: 0; padding: var(--space-3) var(--space-4); }
 .lockRow + .lockRow { border-top: 1px solid var(--hairline); }
 @media (max-width: 420px) { .lockRow { padding: var(--space-3) 14px; } }
+
+/* 목적과 성공 기준(MeetingInfo): 순백 카드(.detailsGroup) 안 #F5F5F7 동심원 14px 소프트 틴트 트레이 그리드(상자 깊이 ≤ 3) */
+.purposeGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+}
+.purposePrimary,
+.purposeCard,
+.purposeWarn {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: var(--r-inner, 14px);
+}
+.purposePrimary,
+.purposeCard {
+  background: var(--band);
+  border: 0;
+}
+.purposePrimary {
+  grid-column: 1 / -1;
+}
+.purposeWarn {
+  grid-column: 1 / -1;
+  background: #fff8eb;
+  border: 1px solid rgb(180 120 20 / 18%);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.purposeTerm,
+.purposeWarnTerm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--hairline);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+}
+.purposeTerm {
+  color: var(--muted);
+}
+.purposeWarnTerm {
+  color: var(--attention-text);
+  border-bottom-color: rgb(180 120 20 / 16%);
+}
+.purposeIconAccent { flex: none; color: var(--accent-text); }
+.purposeIconMuted { flex: none; color: var(--muted); }
+.purposeIconSuccess { flex: none; color: var(--success-text); }
+.purposeIconWarn { flex: none; color: var(--attention); }
+.purposeValue,
+.purposeWarnValue {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-app);
+  line-height: var(--lh-app);
+  overflow-wrap: anywhere;
+}
+.purposeValue {
+  color: var(--ink);
+}
+.purposeWarnValue {
+  color: var(--attention-text);
+}
+@media (max-width: 639px) {
+  .purposeGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 420px) {
+  .purposePrimary,
+  .purposeCard {
+    padding: 12px 14px;
+  }
+}
+
+/* 주관자용 초대코드 · GitHub 저장소 연동 허브 카드(#F5F5F7 캔버스 위 순백 20px 부상 카드, 접힘 안에서는 #F5F5F7 동심원 14px 트레이) */
+.inviteHub {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px 20px;
+  background: #ffffff;
+  border: 0;
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+  --field-bg: var(--band);
+  --btn-secondary-bg: var(--band);
+}
+.peopleFold .inviteHub {
+  padding: 16px;
+  background: var(--band);
+  border-radius: var(--r-inner, 14px);
+  box-shadow: none;
+  --field-bg: var(--surface);
+  --btn-secondary-bg: var(--surface);
+}
+.inviteBlock {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.inviteHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+}
+.inviteTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-app);
+  line-height: 20px;
+  font-weight: var(--weight-strong);
+}
+.inviteIconAccent { flex: none; color: var(--accent-text); }
+.inviteIconMuted { flex: none; color: var(--muted); }
+.inviteStatusOpen,
+.inviteStatusClosed,
+.inviteStatusEmpty {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  white-space: nowrap;
+}
+.inviteStatusOpen {
+  color: var(--success-text);
+  font-weight: var(--weight-strong);
+}
+.inviteStatusClosed {
+  color: var(--attention-text);
+  font-weight: var(--weight-strong);
+}
+.inviteStatusEmpty {
+  color: var(--muted);
+  font-weight: var(--weight-regular);
+}
+.inviteStatusDotEmpty {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line-strong);
+  flex: none;
+}
+.inviteDialogCode {
+  font-family: var(--font-mono);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+}
+.inviteCodeRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  min-width: 0;
+}
+.inviteCodeValue {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  background: var(--field-bg, var(--band));
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px rgb(15 23 42 / 8%);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-section);
+  line-height: var(--lh-section);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: all;
+  cursor: pointer;
+  transition: background-color var(--duration-hover) var(--ease-out);
+}
+.inviteCodeValue:hover {
+  background: var(--card-hover);
+  text-decoration: none;
+}
+.inviteActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.inviteEmptyRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  min-width: 0;
+}
+.inviteHint {
+  margin: 0;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+}
+.repoSection {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+.repoSummaryRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.repoSummaryInfo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.repoLabel {
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+}
+.repoValue {
+  min-width: 0;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+.repoEmpty {
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+}
+.repoChevron,
+.repoChevronOpen {
+  flex: none;
+  color: var(--muted);
+  transition: transform var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+}
+.repoChevronOpen {
+  transform: rotate(90deg);
+  color: var(--ink);
+}
+.repoForm {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+.repoGrid {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 640px) {
+  .repoGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.repoFormActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+@media (max-width: 420px) {
+  .inviteHub {
+    padding: 12px 14px;
+  }
+  .inviteCodeValue {
+    font-size: var(--text-body);
+    line-height: var(--lh-body);
+    padding: 6px 12px;
+  }
+}

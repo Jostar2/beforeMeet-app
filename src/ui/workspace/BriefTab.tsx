@@ -1,9 +1,9 @@
 "use client";
 // 브리프 탭. 담당: B3. 명세: docs/spec/screens.md "브리프" (Linear project update, CodeRabbit plan viewer, Amazon 6-pager)
-// 화면 규칙: docs/spec/ui-rules.md 8절. 본문 한 열 문서(머리 경고 → 회의에서 정할 것 → 정보 공유로 풀림 → 아직 안 됨 → 이미 맞음 → 관련 판례)
+// 화면 규칙: docs/spec/ui-rules.md 8절. 본문 한 열 문서(머리 경고 → 회의에서 정할 것 → 정보 공유로 풀림 → 아직 안 됨 → 이미 맞음 → 관련 결정 노트)
 // → 문서 끝에 여는 사람의 게시(주 버튼 하나 + 문장 하나) → 접힌 "브리프 정보"(게시 판·시각, 준비도 숫자, 여는 사람 메모). E4 6차: 오른쪽 속성 열을 없앴다.
 // 내용은 서버가 조립한 BriefContent 그대로다. 화면은 순서만 바꿀 수 있다("나와 관련된 것 먼저", 첫 섹션 제목 줄 오른쪽).
-import { ArrowDown, CircleCheck, Copy, MessageSquare, Printer, Send } from "lucide-react";
+import { AlertTriangle, ArrowDown, CircleCheck, Copy, MessageSquare, Printer, Send, Share2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { briefToMarkdown, briefToSlackText, type BriefView } from "@/domain/brief-export";
@@ -77,9 +77,11 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
   );
   // 여는 사람 메모는 참석자에게 하는 말이라 접지 않고 문서 맨 위에 둔다(E4 6차에 속성 열이 접기 줄로 가며 옮겼다)
   const memo = showing === "published" && published?.organizerNote ? (
-    <PropertyPanel>
-      <PropertyField name="여는 사람 메모"><p className={styles.body}>{published.organizerNote}</p></PropertyField>
-    </PropertyPanel>
+    <div className={styles.memoSheet}>
+      <PropertyPanel>
+        <PropertyField name="여는 사람 메모"><p className={styles.body}>{published.organizerNote}</p></PropertyField>
+      </PropertyPanel>
+    </div>
   ) : null;
   const publishArea = isOrganizer && draft ? (
     <PublishField view={view} token={token} send={send} navigate={navigate}
@@ -148,7 +150,12 @@ export function BriefTab({ view, token, send, navigate, focusId }: TabProps) {
           // 게시 자리는 문서 끝(E4 6차): 게시할 것이 있으면 머리에서 그 자리로 옮기는 조용한 버튼(주 버튼이 아니다. 체험은 안내가 같은 이동을 든다)
           publishTarget={isOrganizer && draft && (!published || draftDiffersFromPublished) && !view.demo
             ? (published ? PUBLISH_OPEN_ID : PUBLISH_SUBMIT_ID) : null}
-          shareMenu={<Overflow label="브리프 공유 및 인쇄" size="sm" items={shareItems} />} />
+          shareMenu={(
+            <Overflow label="브리프 공유 및 인쇄" size="sm" items={shareItems}>
+              <Share2 size={14} aria-hidden="true" />
+              <span>공유 · 인쇄</span>
+            </Overflow>
+          )} />
       ) : null}
       <DocColumn className={styles.doc} as="div">
         {canSwitch && showing ? <VersionSwitch view={view} showing={showing} onMode={setMode} /> : null}
@@ -207,7 +214,7 @@ function BriefLead({ content, showing, notice, hasPublished, publishTarget, shar
             notice.ok ? (
               <><CircleCheck size={14} className={styles.noticeIcon} aria-hidden="true" /><span className={styles.noticeText}>{notice.text}</span></>
             ) : (
-              <span>{notice.text}</span>
+              <><AlertTriangle size={14} className={styles.noticeErrorIcon} aria-hidden="true" /><span className={styles.noticeErrorText}>{notice.text}</span></>
             )
           ) : showing === "draft" ? (hasPublished ? "게시 뒤 바뀐 초안" : "게시 전 초안") : null}
         </span>
@@ -329,7 +336,7 @@ function PublishField({ view, token, send, navigate, onPublished, onStart }: {
     </p>
   ) : published && !formOpen ? <p className={styles.muted}>{same ? "초안이 게시본과 같습니다." : "게시 후 바뀐 초안이 있습니다."}</p> : null;
   return (
-    <div className={styles.publishForm} role="group" aria-label="브리프 게시">
+    <div className={styles.publishSheet} role="group" aria-label="브리프 게시">
       {sentence}
       {published && !formOpen ? (
         <Button id={PUBLISH_OPEN_ID} size="sm" className={styles.publishOpen} aria-expanded={false} onClick={() => setFormOpen(true)}>새 판 게시</Button>
@@ -368,7 +375,7 @@ function BriefBody({ content, view, token, send, navigate, people, mineFirst, to
       concernNotice={{ text: concernNotice?.key === it.key ? concernNotice.text : null, set: (text) => setConcernNotice(text ? { key: it.key, text } : null) }} />
   );
   const warnings = [...ordered(s.goal, meId, mineFirst), ...ordered(s.owner, meId, mineFirst)];
-  // 체험 회의의 판례는 다른 회의와 연결할 수 없다(서버가 거부한다). 체험에서는 판례 연결 칸을 두지 않는다.
+  // 체험 회의의 결정 노트는 다른 회의와 연결할 수 없다(서버가 거부한다). 체험에서는 연결 칸을 두지 않는다.
   const canLink = view.me.isOrganizer && !view.demo;
   const showPrecedents = s.precedents.length > 0 || canLink;
 

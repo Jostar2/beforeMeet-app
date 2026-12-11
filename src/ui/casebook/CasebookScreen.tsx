@@ -20,13 +20,13 @@ import { Label } from "../kit/Label";
 import { List, ListRow } from "../kit/List";
 import { SelectControl } from "../kit/SelectControl";
 import { TooltipText, useTooltip } from "../kit/Tooltip";
-import { CASEBOOK_TEXT, CATEGORY_LABEL, DEMO_TEXT } from "../labels";
-import { useSavedLinks, type SavedLink } from "../store";
+import { CATEGORY_LABEL, DEMO_TEXT } from "../labels";
+import { useSavedLinks, useServerSettings, type SavedLink } from "../store";
 import buttonStyles from "../kit/Button.module.css";
 import { AppShell } from "../kit/AppShell";
 import { DemoBanner } from "../demo/DemoBanner";
 import { useCustomRoles } from "../roles-catalog";
-import { accessErrorMessage, firstAcceptedToken, NoValidLinkError, useHydrated, withSavedToken } from "./access";
+import { accessErrorMessage, firstAcceptedToken, getCasebookAsAdmin, NoValidLinkError, useHydrated, withSavedToken } from "./access";
 import styles from "./Casebook.module.css";
 
 const CATEGORIES: DivergenceCategory[] = ["term", "constraint", "priority", "goal", "owner"];
@@ -56,6 +56,9 @@ export function CasebookScreen({ testMode }: { testMode?: boolean } = {}) {
 function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) {
   const hydrated = useHydrated();
   const links = useSavedLinks();
+  const settings = useServerSettings();
+  const isAdmin = settings?.admin === true;
+  const settingsKnown = settings !== null;
   const [status, setStatus] = useState<StatusFilter>("active");
   const [category, setCategory] = useState<DivergenceCategory | "">("");
   const [role, setRole] = useState("");
@@ -69,7 +72,8 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
   const searchRef = useRef<HTMLInputElement>(null);
   const { anchorRef: roleHelpRef, triggerProps: roleHelpProps, tooltip: roleHelpTooltip } = useTooltip<HTMLInputElement>("역할명이 같은 결정 노트만 보여 줍니다.");
   const id = useId();
-  const requestKey = JSON.stringify([links.map((link) => link.token), status, category, q, retry]);
+  const importLinks = useMemo(() => links.filter((link) => !link.demoExpiresAt), [links]);
+  const requestKey = JSON.stringify([links.map((link) => link.token), isAdmin, status, category, q, retry]);
 
   async function onPickPrecedentJson(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -106,13 +110,18 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
   }, [qInput]);
 
   const hasLinks = links.length > 0;
+  const canRead = hasLinks || isAdmin;
   useEffect(() => {
-    if (!hydrated || !hasLinks) return;
+    if (!hydrated || !canRead) return;
     const ac = new AbortController();
-    firstAcceptedToken(links, (token) => getCasebook(token, { status, category: category || undefined, q: q || undefined }, ac.signal)).then(
+    const queryOpts = { status, category: category || undefined, q: q || undefined };
+    const loader = hasLinks
+      ? firstAcceptedToken(links, (token) => getCasebook(token, queryOpts, ac.signal))
+      : getCasebookAsAdmin(queryOpts, ac.signal).then((value) => ({ value, token: "" }));
+    loader.then(
       ({ value: items, token }) => {
         if (ac.signal.aborted) return;
-        const demoLink = links.find((l) => l.token === token && !!l.demoExpiresAt) ?? null;
+        const demoLink = token ? (links.find((l) => l.token === token && !!l.demoExpiresAt) ?? null) : null;
         setLoad({ state: "ready", key: requestKey, items, demo: !!demoLink });
         onDemo(demoLink);
       },
@@ -125,7 +134,7 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
     return () => ac.abort();
     // onDemo는 부모의 setState라 바뀌지 않는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated, hasLinks, links, status, category, q, requestKey]);
+  }, [hydrated, canRead, hasLinks, isAdmin, links, status, category, q, requestKey]);
 
   // 새 조건의 응답이 오기 전에는 지난 결과를 새 검색 결과처럼 보여 주지 않는다.
   // 디바운스 대기 중에도 입력은 유지하고 결과 영역만 갱신 상태로 전환한다.
@@ -183,16 +192,18 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
     searchRef.current?.focus();
   }
 
-  const importAction = (
+  const isDemoOnly = load.state === "ready" && load.demo && importLinks.length === 0;
+  const canImport = (importLinks.length > 0 || isAdmin) && !isDemoOnly;
+  const importAction = canImport ? (
     <>
       <input ref={fileRef} type="file" accept=".json,application/json" className="sr-only" aria-label="결정 노트 파일 선택" onChange={(e) => void onPickPrecedentJson(e)} />
       <Button size="sm" className={styles.importBtn} icon={<Upload size={14} aria-hidden="true" />} loading={importing} loadingLabel="가져오는 중" onClick={() => fileRef.current?.click()}>
         결정 노트 가져오기
       </Button>
     </>
-  );
+  ) : null;
 
-  if (!hydrated) {
+  if (!hydrated || (!hasLinks && !settingsKnown)) {
     return (
       <div className={styles.surfaceWrap}>
         <div className={styles.surfaceInner}>
@@ -203,28 +214,18 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
       </div>
     );
   }
-  if (!hasLinks) {
+  if (!canRead) {
     return (
       <div className={styles.surfaceWrap}>
         <div className={styles.surfaceInner}>
           <section className={styles.archiveWindow} aria-label="결정 노트">
             <HeroBanner />
-            <div className={styles.commandDeck}>
-              <div className={styles.emptyDeckRow}>
-                <p className={styles.emptyDeckNote}>받아 둔 결정 노트 파일이 있다면 바로 불러와 확인할 수 있습니다.</p>
-                <div className={styles.importControl}>{importAction}</div>
-              </div>
-            </div>
           </section>
           <div className={styles.body}>
-            <LiveRegion>
-              {importNotice?.tone === "success" ? <DoneNote>{importNotice.text}</DoneNote> : null}
-              {importNotice?.tone === "error" ? <Alert tone="error" announce={false} onDismiss={() => setImportNotice(null)}>{importNotice.text}</Alert> : null}
-            </LiveRegion>
             <EmptyState
               titleLevel={2}
               icon={<BookOpen size={20} />}
-              title="팀의 결정, 다음 회의의 출발점"
+              title="사람이 확정한 결정, 팀과 AI의 기준선"
               message="회의 링크가 있어야 결정 노트를 볼 수 있습니다. 받은 개인 링크로 회의를 한 번 열면 이 브라우저에 저장됩니다."
               action={<Link href="/" className={secondaryLink}>내 회의로</Link>}
             />
@@ -261,7 +262,7 @@ function CasebookBody({ onDemo }: { onDemo: (link: SavedLink | null) => void }) 
                     </button>
                   ) : null}
                 </div>
-                <div className={styles.importControl}>{importAction}</div>
+                {importAction ? <div className={styles.importControl}>{importAction}</div> : null}
               </div>
               <div className={styles.filterRow}>
                 <span className={styles.filter}>
@@ -352,9 +353,9 @@ function HeroBanner() {
   return (
     <div className={styles.heroBanner}>
       <div className={styles.heroCopy}>
-        <p className={styles.heroEyebrow}>확정된 합의 아카이브</p>
+        <p className={styles.heroEyebrow}>팀과 AI의 결정 기준선</p>
         <h1 className={styles.heroTitle}>결정 노트</h1>
-        <p className={styles.lead}>{CASEBOOK_TEXT.lead} 합의된 결정 이유와 역할별 근거가 함께 남아 다음 논의의 출발점이 됩니다.</p>
+        <p className={styles.lead}>사람이 승인한 결정과 역할별 근거를 고치지 않고 남겨 둡니다. 다음 회의와 AI 에이전트 작업의 기준선으로 바로 꺼내 쓰세요.</p>
       </div>
       <div className={styles.heroStage} aria-hidden="true">
         <Image src="/images/3d/book.webp" alt="" width={64} height={64} unoptimized className={styles.heroImg} />

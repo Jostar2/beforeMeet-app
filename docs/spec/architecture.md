@@ -3,7 +3,7 @@
 ## 실행
 - `npm run dev`, `npm run start`: `BM_ADMIN=1`, `-H 127.0.0.1 --port 3010`. 이 컴퓨터에서만 열리고, 들어오는 요청은 모두 관리자다.
 - `npm run start:lan`: 같은 네트워크의 팀원이 링크로 들어올 때. `BM_LAN=1`, `BM_ADMIN=0`, `0.0.0.0` 바인딩. 관리자는 `x-admin-token` 헤더로만 된다. 시작 뒤 첫 요청 때 서버 콘솔에 `관리자 토큰 파일: <경로>`를 한 번 남긴다(토큰 값은 출력하지 않는다).
-- 데이터: `.data/`(gitignore, 컨테이너에서는 `/app/.data` 볼륨) 아래 `beforemeet.sqlite` (`SCHEMA_VERSION = 10`, WAL + `PRAGMA secure_delete = ON`, 권한 600), `secret`(링크 서명 및 Slack 설정 암호화 파생 키, 권한 600), `admin-token`(관리자 토큰, runtime 시작 때 없으면 randomBytes로 만든다, 권한 600).
+- 데이터: `.data/`(gitignore, 컨테이너에서는 `/app/.data` 볼륨) 아래 `beforemeet.sqlite` (`SCHEMA_VERSION = 11`, WAL + `PRAGMA secure_delete = ON`, 권한 600), `secret`(링크 서명 및 Slack·GitHub 설정 암호화 파생 키, 권한 600), `admin-token`(관리자 토큰, runtime 시작 때 없으면 randomBytes로 만든다, 권한 600).
 - 컨테이너 배포: `Dockerfile`(Node 24 slim 멀티스테이지), `docker-compose.yml`(`beforemeet_data:/app/.data`), 온라인 백업 `scripts/backup-sqlite.mjs`(`VACUUM INTO`).
 - 백업 파일에는 원문 본문을 두지 않는다: `scripts/backup-sqlite.mjs`는 `VACUUM INTO`로 임시 사본을 만들고, 그 사본에서 `artifacts.content = ''`, `pastes.content = NULL`(`purgedAt`이 비었으면 백업 시각)로 바꾼 뒤 `VACUUM`해 백업 이름으로 옮긴다. 원본 DB는 바꾸지 않는다. VM 일일 백업(`scripts/vm-bootstrap.sh` cron, 14일 보관)과 `scripts/pull-vm-backup.sh` 회수본도 이 스크립트를 쓴다. 이유: 백업 시점에 제출하지 않은 참석자가 나중에 제출하면 원본에서는 원문이 지워지는데, 백업에는 보관 기간 동안 남는다(domain.md "제출과 원문 파기"). 대가: 이 백업으로 복원하면 백업 시점에 제출하지 않은 참석자의 작업물·붙여넣기 원문은 돌아오지 않고 "원문 지움"으로 보인다. 그 참석자는 자료를 다시 올리거나 붙여넣는다(같은 파일은 "원문 지움" 항목을 지운 뒤 올린다). 뽑아 둔 입장 후보, 초안 카드, 저장한 답변 초안은 복원된다. 앱의 회의 JSON 내보내기(`GET /api/meetings/export`)는 처음부터 원문·초안을 넣지 않는다.
 
@@ -31,7 +31,7 @@ src/domain/      순수 로직. DB·네트워크·Next를 모른다.
   backup.ts      회의·판례 JSON 내보내기/가져오기 검증 스키마 (순수)
   sensitive.ts   민감 파일 이름 및 본문 민감정보(주민등록번호·API 키·개인키) 스캐너 (순수)
 src/server/      서버 전용. UI에서 import 금지(eslint로 막음).
-  db.ts          node:sqlite 열기, 스키마 v10 마이그레이션, secure_delete, 권한 0600, purgeVacuum
+  db.ts          node:sqlite 열기, 스키마 v11 마이그레이션, secure_delete, 권한 0600, purgeVacuum
   auth.ts        링크 토큰 발급·검증(HMAC), Bearer 우선 + HttpOnly 세션 쿠키 해석
   backup.ts      회의·판례 JSON 백업 내보내기 및 ID 재매핑 복원
   brief-view.ts  게시 브리프 열람 계측(briefViews)
@@ -41,6 +41,9 @@ src/server/      서버 전용. UI에서 import 금지(eslint로 막음).
   casebook.ts    판례 목록·상세, 소속 회의·연결 판례 격리(casebookScope)
   settings.ts    단계별 모델 설정, 실행 모드(BM_ADMIN·BM_LAN), 테스트 모드
   slack.ts       Slack 설정 HKDF+AES-256-GCM 암호화 저장 및 서명 검증
+  github.ts      GitHub PAT AES-256-GCM 암호화 저장(원문·오류 마스킹), 저장소 폴더·파일 읽기(민감 파일·본문 비밀키 제외), 승인 결정 PR 생성 및 웹 fallback URL 조립
+  invite.ts      회의 초대코드(BM-XXXXXX) 생성·정규화, 비공개 격리 미리보기(lookupJoinPreview), 셀프 합류 및 서명 토큰 발급(joinMeetingByCode)
+  assistant.ts   작업공간 우측 맥락 패널용 회의 안내 도우미(행위자 뷰 범위 내 읽기 전용 안내, 확정 전이 없음)
   http.ts        route 공용: 응답·오류, 본문 읽기, 행위자 해석, 관리자 판정(adminAccess)
   limits.ts      작업물 크기·형식·민감 경로·민감 본문 검사, AI 호출 한도
   demo/          혼자 체험 회의: marker.ts(settings 표식·뷰·명령 거부), scenario.ts(합성 시나리오·재생 대본), answers.ts(open-case 뒤 합성 답), lifecycle.ts(만들기·한도·정리)
@@ -88,6 +91,12 @@ evals/           합성 시나리오, 평가 실행기
 | `POST /api/participant/stance` | Bearer(참석자) | MCP·외부 클라이언트용 안건별 답변(`responses`)·작업물(`artifacts`)·카드 일괄 제출 |
 | `GET`/`PUT`/`POST /api/slack` | 관리자 | Slack 연동 설정 조회·암호화 저장·연결 테스트 |
 | `POST /api/slack/interactions` | Slack 서명(`X-Slack-Signature`) | Slack 인터랙션(버튼·답변 모달 제출) 처리. `signingSecret` 미설정·서명 불일치 시 401 |
+| `GET /api/join?code=` | 없음 | 초대코드(`BM-XXXXXX`) 회의 사전 미리보기(제목·목적·안건 질문·주관자·인원·요금제 상한만, 원문·입장·토큰 비노출). 체험·닫힌 초대는 거부 |
+| `POST /api/join` | 없음(같은 출처 CSRF 검증) | 초대코드로 새 참석자 합류(`name`, `roleLabel`) 및 개인 서명 토큰 발급(`participant.joined`). 중복 이름 `conflict`, 인원 상한 `invalid` |
+| `GET`/`PUT`/`POST /api/settings/github` | 관리자 | GitHub 연동 상태 조회(토큰 원문 비노출)·PAT/기본 저장소 암호화 저장·토큰 연결 시험(`/user`) |
+| `POST /api/github/import` | 관리자 또는 유효 참석자 | GitHub 저장소 폴더·파일 텍스트 읽기(`.env*`·키·잠금·바이너리·본문 민감정보 자동 제외). 체험 링크는 `invalid` |
+| `POST /api/github/pr` | Bearer(여는 사람·결정권자·후속 작업 담당자) | 승인된 결정 노트 마크다운으로 GitHub 브랜치·커밋·PR 생성(`mode: "api"`, 후속 작업 지정 시 `action.reflected` 자동 기록) 또는 토큰 미설정 시 `mode: "web-fallback"` URL 반환. 체험 링크는 `invalid` |
+| `POST /api/assistant` | Bearer(참석자) | 행위자에게 허용된 회의 뷰 범위 안에서만 현재 단계·사용법을 안내하는 읽기 전용 도우미(확정 전이 없음) |
 | `GET /api/health` | 없음 | 컨테이너·배포 헬스체크(선택적 상태 점검 라우트) |
 
 오류 코드: `unauthorized`(401), `forbidden`(403), `not_found`(404), `conflict`(409, revision 불일치), `invalid`(422, 검증·불변 조건 위반), `rate_limited`(429), `ai_failed`(502), `internal`(500). 메시지는 한국어 사용자 문장. 회의 초안의 `ai_failed`는 `error.retryable`(다시 시도 가능 여부)을 함께 싣는다(ai.md "실패 분류와 재시도").
@@ -96,7 +105,7 @@ AI 명령(`run-extraction`, `generate-cases`, `run-comparison`, `draft-decision`
 
 ## 링크 토큰
 - 형식 `<participantId>.<mac>`, mac = base64url(HMAC-SHA256(secret, `${participantId}:${tokenVersion}`)). DB에는 토큰을 저장하지 않는다. 비교는 timingSafeEqual.
-- 링크는 발급 응답에서만 나간다: 회의 생성 응답의 `participants[].token`, `add-participant`·`rotate-link`·`rotate-own-link` 결과의 `token`. 뷰(`MeetingView`)에는 누구의 링크도 넣지 않는다.
+- 링크는 발급 응답에서만 나간다: 회의 생성 응답의 `participants[].token`, 초대코드 합류(`POST /api/join`) 응답의 `token`, `add-participant`·`rotate-link`·`rotate-own-link` 결과의 `token`. 뷰(`MeetingView`)에는 누구의 링크도 넣지 않는다.
 - 재발급 = tokenVersion+1, 옛 링크는 바로 무효. `rotate-link`는 여는 사람이 남의 링크를 재발급(공유 이벤트 `participant.link-rotated`), `rotate-own-link`는 본인이 자기 링크를 새로 받음(공유 이벤트 `participant.link-claimed`). 두 이벤트 모두 링크 값은 넣지 않는다.
 - 링크는 URL 경로(`/p/<token>`)에 있고, 클라이언트는 API 호출 때 Authorization 헤더로 보낸다. 서버 로그에 쿼리·헤더를 남기지 않는다.
 

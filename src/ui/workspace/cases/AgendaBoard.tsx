@@ -1,6 +1,7 @@
 "use client";
 // 안건 하나의 사례(Example Mapping): h2 안건 질문 + 메타 → (탭 맨 위 다음 행동이 이 안건이 아니면) 상태 한 줄과 보조 버튼
 // → 진행 중인 AI 실행 한 줄 → 사례 목록(테두리 1개 + 행 구분선) → 접힌 입장 카드(역할별). 여는 사람 도구는 안건 ⋯ 메뉴.
+import { ArrowRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { AgendaItem, AiRun } from "@/domain/types";
 import type { CaseView, MeetingView } from "@/domain/view-types";
@@ -134,7 +135,7 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
       )}
 
       {inline ? (
-        <div className={styles.inline}>
+        <div className={styles.agendaInline}>
           <p className={styles.inlineText}>{inline.text}</p>
           {inline.action}
         </div>
@@ -184,7 +185,7 @@ export function AgendaBoard({ view, token, send, navigate, agenda, index, step, 
 
       {/* 합친 사례 실행의 재생 표시("미리 준비한 AI 결과")·버린 근거 수는 사례 목록 바로 아래 한 줄(사례 화면 안에 한 번 눈에 보이게. #50 검토 낮음 5).
           목록 위에 두면 공개 순간 카드 줄 자리 계산의 기준(답 제출을 누를 때 카드 줄 위끝)이 바뀌어 다음 행동이 화면 밖으로 밀린다. */}
-      {runNote && cases.length > 0 ? <p className={styles.muted}>{runNote}</p> : null}
+      {runNote && cases.length > 0 ? <p className={styles.runNote}>{runNote}</p> : null}
       <StanceCards view={view} agendaId={agenda.id} />
     </section>
   );
@@ -222,7 +223,7 @@ function StanceCards({ view, agendaId }: { view: MeetingView; agendaId: string }
     .filter((x) => x.cards.length > 0);
   if (byPerson.length === 0) return null;
   return (
-    <Collapsible className={styles.stanceFold} title={`입장 카드 ${cards.length}개`} summary={`역할 ${byPerson.length}`}>
+    <Collapsible level={3} className={styles.stanceFold} title={`입장 카드 ${cards.length}개`} summary={`역할 ${byPerson.length}`}>
       <div className={styles.roles}>
         {byPerson.map(({ person, cards: list }) => {
           const who = rolePerson(view, person.id);
@@ -267,8 +268,9 @@ function StanceCards({ view, agendaId }: { view: MeetingView; agendaId: string }
 
 export function TriageLink({ token, navigate }: { token: string; navigate: TabProps["navigate"] }) {
   return (
-    <a href={meetingPath(token, "triage")} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); navigate("triage"); }}>
-      분류함으로 가기
+    <a className={styles.triageLink} href={meetingPath(token, "triage")} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); navigate("triage"); }}>
+      <span>분류함으로 가기</span>
+      <ArrowRight size={14} aria-hidden="true" />
     </a>
   );
 }

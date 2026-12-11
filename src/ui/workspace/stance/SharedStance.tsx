@@ -1,6 +1,6 @@
 "use client";
 // 3단계 제출(제출 전)과 제출 뒤 "내 카드". 목적 이해 카드(필수), 내 카드 목록, 직접 추가(create-card), 제출(submit-stance).
-import { Plus, Send } from "lucide-react";
+import { AlertTriangle, Plus, Send } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import type { CardKind } from "@/domain/types";
 import type { TabProps } from "../types";
@@ -122,10 +122,10 @@ function SubmitBar({ view, send, onSubmitted }: Pick<TabProps, "view" | "send"> 
   const lockId = useId();
 
   return (
-    <div className={styles.submitBar} id="stance-submit">
+    <div className={styles.submitBar} id="stance-submit" data-tour="stance-submit">
       {locked ? (
-        <div id={lockId}>
-          <p className={styles.humanText}>아직 제출할 수 없습니다</p>
+        <div id={lockId} className={styles.blockerCallout}>
+          <p className={styles.blockerTitle}><AlertTriangle size={15} aria-hidden="true" /><span>아직 제출할 수 없습니다</span></p>
           <ul className={styles.blockers}>{blockers.map((b) => <li key={b}>{b}</li>)}</ul>
         </div>
       ) : null /* 무엇이 공유되고 무엇이 열리는지는 확인 창이 말한다(같은 문장을 두 번 쓰지 않는다) */}

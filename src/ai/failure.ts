@@ -63,7 +63,7 @@ export const CLI_FAILURE_CODES = {
 } as const;
 
 /** 429로 오지만 다시 보내도 풀리지 않는 제공사 오류 코드(사용 한도·결제·계정 비활성). 운영자 조치로 분류한다. */
-const ACCOUNT_CODES = new Set<string>(["insufficient_quota", "billing_not_active", "billing_hard_limit_reached", "account_deactivated", CLI_FAILURE_CODES.usageLimit]);
+const ACCOUNT_CODES = new Set<string>(["insufficient_quota", "billing_not_active", "billing_hard_limit_reached", "account_deactivated", "billing_error", CLI_FAILURE_CODES.usageLimit]);
 
 /** 입력 때문에 나는 400의 제공사 오류 코드(컨텍스트 길이 초과·콘텐츠 정책·요청 크기). */
 const INPUT_CODES = new Set(["context_length_exceeded", "string_above_max_length", "content_policy_violation", "content_filter", "request_too_large"]);

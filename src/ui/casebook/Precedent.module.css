@@ -61,7 +61,7 @@
   min-width: 0; padding: 18px 20px;
   border: 1px solid rgb(15 23 42 / 5%);
   border-radius: var(--r-stage, 16px); background: var(--band);
-  --nested-bg: #ffffff; --field-bg: #ffffff;
+  --nested-bg: #ffffff; --field-bg: #ffffff; --btn-secondary-bg: #ffffff;
   display: grid; gap: 14px;
 }
 .sideTitle {
@@ -81,6 +81,11 @@
   gap: 4px;
   padding: 0;
   border-bottom: 0;
+}
+.side .props.props > div:last-child {
+  grid-column: 1 / -1;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline, var(--line-subtle));
 }
 .props.props dd { font-size: var(--text-sub); line-height: var(--lh-sub); }
 /* 펼친 결정 기록 칸: 14px 본문 위계에 맞춘 14/22·700 소제목과 14px 구분선 여백 */
@@ -106,8 +111,52 @@
 .trailStep { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
 .trailArrow { align-self: center; margin-right: 4px; color: var(--line-strong); }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-app); line-height: var(--lh-app); }
-.exports { display: flex; flex-wrap: wrap; gap: 8px; }
-.exports button { justify-content: flex-start; }
+.exports { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.side .exports { display: flex; flex-wrap: wrap; gap: 8px 6px; width: 100%; margin-top: 4px; }
+.side .exports > button:first-child {
+  flex: 1 1 100%;
+  width: 100%;
+  max-width: 320px;
+  min-height: 40px;
+  padding: 8px 14px;
+  justify-content: center;
+  background: #ffffff;
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+  box-shadow: var(--shadow-tile);
+  transition: background-color var(--duration-hover) var(--ease-out), box-shadow var(--duration-hover) var(--ease-out), color var(--duration-hover) var(--ease-out);
+}
+.side .exports > button:first-child:hover:not(:disabled) {
+  background: #ffffff;
+  color: var(--cta-text);
+  box-shadow: var(--shadow-card);
+}
+.side .exports > button:first-child:active:not(:disabled) {
+  background: var(--cta-wash);
+  color: var(--cta-text);
+}
+.side .exports > button:first-child svg { color: var(--cta-text); }
+.side .exports > button:not(:first-child) {
+  flex: 0 1 auto;
+  padding: 6px 10px;
+  justify-content: flex-start;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+}
+.side .exports > button:not(:first-child):hover:not(:disabled) {
+  background: rgb(15 23 42 / 5%);
+  color: var(--ink);
+}
+.agentExportHint {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline, var(--line-subtle));
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: 1.55;
+  word-break: keep-all;
+}
 .cases { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .cases > li { display: grid; gap: 8px; min-width: 0; padding: 2px 0; }
 .cases > li + li { border-top: 1px solid var(--hairline, var(--line-subtle)); padding-top: 16px; }
@@ -144,6 +193,16 @@
 }
 @media (max-width: 540px) {
   .surfaceWrap { margin-top: -8px; }
+  .side .exports > button:first-child { max-width: none; }
+}
+@media (max-width: 540px), (pointer: coarse) {
+  .side .exports > button:first-child,
+  .side .exports > button:not(:first-child) {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .side .exports > button:first-child { transition: none; }
 }
 
 @media print {
@@ -153,5 +212,5 @@
   .readingSheet { box-shadow: none; padding: 0; border-radius: 0; }
   .folds, .side { background: #ffffff; padding: 16px 0; border-radius: 0; }
   .summary, .block, .cases > li, .list > li, .table tr, .side { break-inside: avoid; }
-  .back, .exports, .stampStage { display: none; }
+  .back, .exports, .agentExportHint, .stampStage { display: none; }
 }

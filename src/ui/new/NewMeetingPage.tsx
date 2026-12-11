@@ -29,6 +29,7 @@ import { Overflow, type OverflowItem } from "../kit/Overflow";
 import { PageHeader } from "../kit/PageHeader";
 import { RoleCategoryBar } from "../kit/RoleCategoryBar";
 import { saveIssuedLinks, saveLink } from "../store";
+import { MEETING_TEAM_TEMPLATES, type MeetingTeamTemplate } from "../universal-presets";
 import { MeetingDraftPanel } from "./MeetingDraftPanel";
 import styles from "./NewMeeting.module.css";
 
@@ -47,6 +48,9 @@ interface StoredNewMeetingDraft {
   when: string;
   collectionOpens: string;
   collectionCloses: string;
+  githubRepo?: string;
+  githubBaseBranch?: string;
+  githubDocsPath?: string;
   goal: string;
   nonGoals: string;
   success: string;
@@ -75,7 +79,7 @@ function readNewMeetingDraft(): StoredNewMeetingDraft | null {
       typeof a === "object" && a !== null && typeof (a as AgendaRow).key === "string"
       && typeof (a as AgendaRow).question === "string" && typeof (a as AgendaRow).context === "string"
       && typeof (a as AgendaRow).ownerKey === "string" && isRev((a as AgendaRow).reversibility);
-    if (!isPerson(o.me) || !Array.isArray(o.others) || !o.others.every(isPerson) || o.others.length === 0) return null;
+    if (!isPerson(o.me) || !Array.isArray(o.others) || !o.others.every(isPerson)) return null;
     if (!Array.isArray(o.agenda) || !o.agenda.every(isAgenda) || o.agenda.length === 0) return null;
     return {
       v: 1,
@@ -83,6 +87,9 @@ function readNewMeetingDraft(): StoredNewMeetingDraft | null {
       when: o.when,
       collectionOpens: o.collectionOpens,
       collectionCloses: o.collectionCloses,
+      githubRepo: typeof o.githubRepo === "string" ? o.githubRepo : "",
+      githubBaseBranch: typeof o.githubBaseBranch === "string" ? o.githubBaseBranch : "main",
+      githubDocsPath: typeof o.githubDocsPath === "string" ? o.githubDocsPath : "docs/decisions",
       goal: o.goal,
       nonGoals: o.nonGoals,
       success: o.success,
@@ -113,21 +120,6 @@ function clearNewMeetingDraft(): void {
     // 무시
   }
 }
-
-interface TeamPreset {
-  readonly id: string;
-  readonly label: string;
-  readonly organizerRole: string;
-  readonly participantRoles: readonly string[];
-}
-
-const TEAM_PRESETS: readonly TeamPreset[] = [
-  { id: "ops", label: "부서·실무 협의", organizerRole: "기획", participantRoles: ["운영", "재무·회계", "현장 담당"] },
-  { id: "biz", label: "사업·정책·계약", organizerRole: "사업기획", participantRoles: ["마케팅", "법무·감사", "고객지원"] },
-  { id: "pub", label: "행정·교육·행사", organizerRole: "정책·행정", participantRoles: ["교수·교사", "홍보·브랜드", "안전·시설"] },
-  { id: "field", label: "연구·의료·현장", organizerRole: "운영", participantRoles: ["연구", "임상·의료", "물류·품질"] },
-  { id: "product", label: "서비스·제품", organizerRole: "서비스 기획", participantRoles: ["디자인", "개발", "QA"] },
-];
 
 /** 행을 한 칸 옮긴다. */
 function move<T>(list: T[], index: number, delta: number): T[] {
@@ -233,7 +225,7 @@ export function NewMeetingPage({ testMode }: { testMode?: boolean } = {}) {
               <Image src="/images/3d/document.webp" alt="" width={46} height={46} unoptimized />
             </span>
             <PageHeader title="새 회의" divider={false} className={styles.heroHeader}
-              meta={<p className={styles.intro}>가진 자료나 메모를 넣어 30초 만에 안건 초안을 잡으세요. 생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>} />
+              meta={<p className={styles.intro}>AI 대화·작업물이나 메모로 안건 초안을 열고 사람 정렬을 시작하세요. 생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.</p>} />
           </div>
           {access.state === "checking" ? <p className={styles.note} role="status">권한 확인 중…</p> : null}
           {access.state === "error" ? (
@@ -288,6 +280,10 @@ function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onFor
   const [collectionOpens, setCollectionOpens] = useState(() => initialDraft?.collectionOpens ?? "");
   const [collectionCloses, setCollectionCloses] = useState(() => initialDraft?.collectionCloses ?? "");
   const [collectionWindowOpen, setCollectionWindowOpen] = useState(() => Boolean(initialDraft?.collectionOpens || initialDraft?.collectionCloses));
+  const [githubOpen, setGithubOpen] = useState(() => Boolean(initialDraft?.githubRepo));
+  const [githubRepo, setGithubRepo] = useState(() => initialDraft?.githubRepo ?? "");
+  const [githubBaseBranch, setGithubBaseBranch] = useState(() => initialDraft?.githubBaseBranch ?? "main");
+  const [githubDocsPath, setGithubDocsPath] = useState(() => initialDraft?.githubDocsPath ?? "docs/decisions");
   // 목표·비목표·성공 기준 접힘(제어): AI 초안을 적용해 값이 채워지면 펼친다(#50 검토 중간 3, 처음 한 번만 보는 defaultOpen이 아니라).
   const [goalsOpen, setGoalsOpen] = useState(() => Boolean(initialDraft?.goal || initialDraft?.nonGoals || initialDraft?.success));
   const [goal, setGoal] = useState(() => initialDraft?.goal ?? "");
@@ -307,7 +303,7 @@ function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onFor
   const [draftApplied, setDraftApplied] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [sourceDirty, setSourceDirty] = useState(false);
-  const manualDirty = [title, when, collectionOpens, collectionCloses, goal, nonGoals, success, me.name, me.roleLabel].some(Boolean)
+  const manualDirty = [title, when, collectionOpens, collectionCloses, githubRepo, goal, nonGoals, success, me.name, me.roleLabel].some(Boolean)
     || others.length !== 1 || others.some(p => p.name || p.roleLabel)
     || agenda.length !== 1 || agenda.some(a => a.question || a.context || a.ownerKey || a.reversibility !== "unknown");
   useEffect(() => { onDirtyChange(manualDirty || sourceDirty || pending); }, [manualDirty, sourceDirty, pending, onDirtyChange]);
@@ -323,6 +319,9 @@ function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onFor
       when,
       collectionOpens,
       collectionCloses,
+      githubRepo,
+      githubBaseBranch,
+      githubDocsPath,
       goal,
       nonGoals,
       success,
@@ -331,7 +330,7 @@ function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onFor
       agenda,
       nextSeq: seq.current,
     });
-  }, [manualDirty, title, when, collectionOpens, collectionCloses, goal, nonGoals, success, me, others, agenda]);
+  }, [manualDirty, title, when, collectionOpens, collectionCloses, githubRepo, githubBaseBranch, githubDocsPath, goal, nonGoals, success, me, others, agenda]);
 
   function openForm() {
     setEditing(true);
@@ -423,7 +422,7 @@ function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onFor
     }
   }
 
-  function applyTeamPreset(preset: TeamPreset) {
+  function applyTeamPreset(preset: MeetingTeamTemplate) {
     setActivePreset(preset.id);
     setMe((m) => ({ ...m, roleLabel: preset.organizerRole }));
     clearError("me-role");
@@ -447,13 +446,13 @@ function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onFor
 
   function onPresetKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next = -1;
-    if (event.key === "ArrowRight") next = (index + 1) % TEAM_PRESETS.length;
-    else if (event.key === "ArrowLeft") next = (index - 1 + TEAM_PRESETS.length) % TEAM_PRESETS.length;
+    if (event.key === "ArrowRight") next = (index + 1) % MEETING_TEAM_TEMPLATES.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + MEETING_TEAM_TEMPLATES.length) % MEETING_TEAM_TEMPLATES.length;
     else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = TEAM_PRESETS.length - 1;
+    else if (event.key === "End") next = MEETING_TEAM_TEMPLATES.length - 1;
     if (next < 0) return;
     event.preventDefault();
-    const target = TEAM_PRESETS[next];
+    const target = MEETING_TEAM_TEMPLATES[next];
     applyTeamPreset(target);
     document.getElementById(`${presetBaseId}-${target.id}`)?.focus();
   }
@@ -496,6 +495,20 @@ function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onFor
     if (collectionOpens.trim() && !localInputToIso(collectionOpens)) e["collection-opens"] = "실제 날짜와 시각을 입력하세요.";
     if (collectionCloses.trim() && !localInputToIso(collectionCloses)) e["collection-closes"] = "실제 날짜와 시각을 입력하세요.";
     if (localInputToIso(collectionOpens) && localInputToIso(collectionCloses) && collectionCloses.trim() <= collectionOpens.trim()) e["collection-closes"] = "수집 마감은 시작보다 뒤여야 합니다.";
+    const trimmedRepo = githubRepo.trim();
+    if (trimmedRepo) {
+      const validDirect = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(trimmedRepo.replace(/\.git$/i, "")) && !trimmedRepo.includes("..");
+      const validUrl = /^https:\/\/(www\.)?github\.com\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+(\.git)?\/?$/i.test(trimmedRepo) && !trimmedRepo.includes("..");
+      if (!validDirect && !validUrl) e["github-repo"] = "owner/repo 또는 https://github.com/owner/repo 형식으로 입력하세요.";
+      const branch = githubBaseBranch.trim();
+      if (branch && (branch.includes("..") || branch.includes("\\") || /\s/.test(branch) || branch.startsWith("/") || branch.endsWith("/"))) {
+        e["github-base-branch"] = "기본 브랜치 이름이 올바르지 않습니다.";
+      }
+      const docsPath = githubDocsPath.trim();
+      if (docsPath && (docsPath.includes("..") || docsPath.includes("\\") || docsPath.startsWith("/"))) {
+        e["github-docs-path"] = "문서 저장 폴더에 '..' 또는 선행 '/'를 쓸 수 없습니다.";
+      }
+    }
     if (!me.name.trim()) e["me-name"] = "내 이름을 적으세요.";
     if (!me.roleLabel.trim()) e["me-role"] = "내 역할을 적으세요.";
     others.forEach((p, i) => {
@@ -515,7 +528,8 @@ function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onFor
     const found = validate();
     setErrors(found);
     if (found["collection-opens"] || found["collection-closes"]) setCollectionWindowOpen(true);
-    const order = ["title", "when", "collection-opens", "collection-closes", "me-name", "me-role", ...others.flatMap((p) => [`${p.key}-name`, `${p.key}-role`]), ...agenda.map((a) => `${a.key}-question`)];
+    if (found["github-repo"] || found["github-base-branch"] || found["github-docs-path"]) setGithubOpen(true);
+    const order = ["title", "when", "collection-opens", "collection-closes", "github-repo", "github-base-branch", "github-docs-path", "me-name", "me-role", ...others.flatMap((p) => [`${p.key}-name`, `${p.key}-role`]), ...agenda.map((a) => `${a.key}-question`)];
     const first = order.find((id) => found[id]);
     if (first) {
       focusLater(first);
@@ -523,11 +537,15 @@ function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onFor
     }
 
     const indexOfKey = new Map(people.map((p, i) => [p.key, i]));
+    const trimmedRepo = githubRepo.trim();
     const input: CreateMeetingInput = {
       title: title.trim(),
       scheduledAt: localInputToIso(when),
       collectionOpensAt: localInputToIso(collectionOpens),
       collectionClosesAt: localInputToIso(collectionCloses),
+      githubRepo: trimmedRepo || null,
+      githubBaseBranch: trimmedRepo ? (githubBaseBranch.trim() || "main") : null,
+      githubDocsPath: trimmedRepo ? (githubDocsPath.trim() || "docs/decisions") : null,
       goal: goal.trim() || null,
       nonGoals: nonGoals.trim() || null,
       successCriteria: success.trim() || null,
@@ -574,7 +592,19 @@ function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onFor
   const errorCount = Object.keys(errors).length;
 
   return (<>
-    <MeetingDraftPanel editing={editing} onApply={applyDraft} onManual={openForm} onForbidden={onForbidden} onDirtyChange={setSourceDirty} />
+    <MeetingDraftPanel
+      editing={editing}
+      onApply={applyDraft}
+      onManual={openForm}
+      onForbidden={onForbidden}
+      onDirtyChange={setSourceDirty}
+      onGithubSourceChange={(info) => {
+        setGithubRepo(info.repo);
+        if (info.branch) setGithubBaseBranch(info.branch);
+        setGithubOpen(true);
+        clearError("github-repo");
+      }}
+    />
     {applyError ? <Alert tone="error">{applyError}</Alert> : null}
     {editing ? (
     <form className={styles.form} onSubmit={onSubmit} noValidate aria-describedby="new-required-note">
@@ -603,6 +633,54 @@ function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onFor
             <DateTimeField id="collection-closes" label="수집 마감 (서울 시각)" optional value={collectionCloses}
               onValueChange={(nextValue) => { setCollectionCloses(nextValue); clearError("collection-closes"); }}
               error={errors["collection-closes"]} hint="비우면 기한 없음. 마감이 지나면 답변을 고칠 수 없습니다." />
+          </div>
+        </Collapsible>
+        <Collapsible
+          className={styles.fold}
+          title="GitHub 저장소 연결"
+          open={githubOpen}
+          onOpenChange={setGithubOpen}
+          summary={githubRepo.trim() ? `${githubRepo.trim()} · ${githubBaseBranch.trim() || "main"}` : "선택 · 결정 노트 PR 생성"}
+        >
+          <TextField
+            id="github-repo"
+            label="GitHub 저장소"
+            optional
+            maxLength={200}
+            value={githubRepo}
+            onChange={(e) => { setGithubRepo(e.target.value); clearError("github-repo"); }}
+            error={errors["github-repo"]}
+            placeholder="예: owner/repo 또는 https://github.com/owner/repo"
+            hint="연결하면 입장에서 저장소 폴더를 불러오고, 승인된 결정 노트로 PR을 바로 열 수 있습니다."
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <div className={styles.grid2}>
+            <TextField
+              id="github-base-branch"
+              label="기본 브랜치"
+              optional
+              maxLength={100}
+              value={githubBaseBranch}
+              onChange={(e) => { setGithubBaseBranch(e.target.value); clearError("github-base-branch"); }}
+              error={errors["github-base-branch"]}
+              placeholder="main"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <TextField
+              id="github-docs-path"
+              label="결정 노트 저장 폴더"
+              optional
+              maxLength={200}
+              value={githubDocsPath}
+              onChange={(e) => { setGithubDocsPath(e.target.value); clearError("github-docs-path"); }}
+              error={errors["github-docs-path"]}
+              placeholder="docs/decisions"
+              hint="승인된 결정 노트가 PR로 저장될 경로입니다."
+              autoComplete="off"
+              spellCheck={false}
+            />
           </div>
         </Collapsible>
       </Section>
@@ -650,11 +728,11 @@ function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onFor
       </Section>
 
       <Section title={<span className={styles.sectionTitle}><span className={styles.sectionNumber} aria-hidden="true">03</span>누가 함께하나요?</span>} className={styles.section}>
-        <div className={styles.rolePickerTray}>
+        <div className={styles.rolePickerTray} data-tour="new-people">
           <div className={styles.presetBlock}>
             <p className={styles.presetLabel}>빠른 참석 구성</p>
             <div className={styles.presets} role="tablist" aria-label="빠른 참석 구성">
-              {TEAM_PRESETS.map((preset, index) => {
+              {MEETING_TEAM_TEMPLATES.map((preset, index) => {
                 const selected = activePreset === preset.id;
                 return (
                   <button
@@ -719,14 +797,14 @@ function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onFor
         ) : null}
         <div className={styles.submitRow}>
           <Button type="submit" variant="primary" loading={pending} loadingLabel="만드는 중…">{draftApplied ? "확인하고 회의 만들기" : "회의 만들기"}<ArrowRight size={17} aria-hidden="true" /></Button>
-          <span className={styles.note}>만든 뒤 개인 링크로 참석자를 초대할 수 있습니다.</span>
+          <span className={styles.note}>만든 뒤 초대코드(BM-XXXXXX)와 참석자별 개인 링크가 자동 발급됩니다.</span>
         </div>
       </div>
       </div>
       <aside className={styles.summary} aria-label="작성 중인 회의 요약">
         <div className={styles.summaryTop}>
           <p className={styles.summaryEyebrow}>작성 중인 회의</p>
-          <h2>{title.trim() || "새로운 대화의 시작"}</h2>
+          <h2>{title.trim() || "새 회의 준비"}</h2>
           <dl className={styles.summaryFacts}>
             <div><dt>일시</dt><dd>{when ? when.replace("T", " · ") : "나중에 정하기"}</dd></div>
             <div><dt>참석자</dt><dd>{people.filter((p) => p.name.trim()).length}명 입력</dd></div>
@@ -747,7 +825,7 @@ function NewMeetingForm({ onForbidden, onDirtyChange, onBeforeCreated }: { onFor
           </ul>
           <div className={styles.inviteNote}>
             <Link2 size={19} aria-hidden="true" />
-            <p><strong>초대는 만든 다음에</strong>참석자마다 개인 링크가 생깁니다. 회의 개요에서 링크를 복사해 전달하세요.</p>
+            <p><strong>초대코드·링크는 만든 다음에</strong>회의를 만들면 초대코드(BM-XXXXXX)와 참석자별 개인 링크가 자동 발급됩니다. 개요에서 바로 복사해 전달하면 각자 비공개로 의도를 준비합니다.</p>
           </div>
         </div>
       </aside>

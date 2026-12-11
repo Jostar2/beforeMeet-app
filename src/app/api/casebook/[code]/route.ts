@@ -4,7 +4,8 @@ import { invalid, notFound } from "@/domain/errors";
 import { precedentToMarkdown } from "@/domain/precedent";
 import { bearerToken } from "@/server/auth";
 import { casebookScope, getPrecedent, type CasebookScope } from "@/server/casebook";
-import { adminAccess, handle, ok, requireActor, textResponse } from "@/server/http";
+import { isDemoMeeting } from "@/server/demo/marker";
+import { adminAccess, handle, ok, optionalActor, requireActor, textResponse } from "@/server/http";
 import { getRuntime } from "@/server/runtime";
 
 export const runtime = "nodejs";
@@ -17,12 +18,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     const { code } = await params;
     const ctx = getRuntime();
     const via = adminAccess(request);
-    const hasExplicitAdminHeader = via === "token";
+    const hasAuthHeader = Boolean(request.headers.get("authorization")?.trim());
+    const wantsAdminScope = via === "token" || (via !== null && request.headers.get("x-bm-admin-scope") === "1");
+    const cookieActor = !hasAuthHeader && bearerToken(request) ? optionalActor(ctx, request) : null;
     let scope: CasebookScope;
-    if (!bearerToken(request) && hasExplicitAdminHeader) {
+    if (!hasAuthHeader && wantsAdminScope && (!cookieActor || isDemoMeeting(ctx.db, cookieActor.meetingId))) {
       scope = { allMeetings: true, hiddenMeetingId: null };
     } else {
-      const actor = requireActor(ctx, request);
+      const actor = cookieActor ?? requireActor(ctx, request);
       scope = casebookScope(ctx.db, actor, { isAdmin: via !== null });
     }
     if (!CODE.test(code)) throw notFound("결정 노트");

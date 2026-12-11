@@ -2,6 +2,7 @@
 // 개요 오른쪽 "목적과 성공 기준": 목적 전문(목적·비목표·성공 기준)을 칸 목록(PropertyPanel)으로. 기본은 접고(머리 "회의 정보"에 목적 한 줄이 있다),
 // 펼치면 전문. 일시·여는 사람은 머리에만 둔다(ui-rules 7절).
 // 여는 사람 편집(update-meeting)은 머리 ⋯ 메뉴("회의 정보 고치기")로 연다.
+import { AlertTriangle, Ban, CheckCircle2, Target } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import type { TabProps } from "../types";
 import { isoToLocalInput, localInputToIso } from "../../format";
@@ -10,7 +11,6 @@ import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
 import { TextArea, TextField } from "../../kit/Field";
 import { DateTimeField } from "../../kit/DateTimeField";
-import { PropertyField, PropertyPanel } from "../../kit/PropertyPanel";
 import { MEETING_PURPOSE_TEXT as T } from "../../labels";
 import { useAction } from "./hooks";
 import { INTENT_EDIT_MEETING } from "./intents";
@@ -25,6 +25,7 @@ export function MeetingInfo({ view, send, editing, onEditingChange }: Pick<TabPr
   const m = view.meeting;
   const [open, setOpen] = useState(false);
   const isEditing = editing && view.me.isOrganizer;
+  const hasSecondaryPair = Boolean(m.nonGoals) && Boolean(m.successCriteria);
   return (
     <Collapsible
       id="overview-meeting"
@@ -39,11 +40,43 @@ export function MeetingInfo({ view, send, editing, onEditingChange }: Pick<TabPr
       {isEditing ? (
         <MeetingForm view={view} send={send} onDone={() => onEditingChange(false)} />
       ) : (
-        <PropertyPanel label="회의 목적">
-          <PropertyField name={T.goal} empty={NO_GOAL_RESULT}>{m.goal ? <span className={styles.prewrap}>{m.goal}</span> : null}</PropertyField>
-          <PropertyField name={T.nonGoals}>{m.nonGoals ? <span className={styles.prewrap}>{m.nonGoals}</span> : null}</PropertyField>
-          <PropertyField name={T.success}>{m.successCriteria ? <span className={styles.prewrap}>{m.successCriteria}</span> : null}</PropertyField>
-        </PropertyPanel>
+        <dl className={styles.purposeGrid} aria-label="회의 목적">
+          <div className={m.goal ? styles.purposePrimary : styles.purposeWarn}>
+            <dt className={m.goal ? styles.purposeTerm : styles.purposeWarnTerm}>
+              {m.goal ? (
+                <Target size={15} className={styles.purposeIconAccent} aria-hidden="true" />
+              ) : (
+                <AlertTriangle size={15} className={styles.purposeIconWarn} aria-hidden="true" />
+              )}
+              <span>{T.goal}</span>
+            </dt>
+            <dd className={m.goal ? styles.purposeValue : styles.purposeWarnValue}>
+              {m.goal ? <span className={styles.prewrap}>{m.goal}</span> : NO_GOAL_RESULT}
+            </dd>
+          </div>
+          {m.nonGoals ? (
+            <div className={hasSecondaryPair ? styles.purposeCard : styles.purposePrimary}>
+              <dt className={styles.purposeTerm}>
+                <Ban size={15} className={styles.purposeIconMuted} aria-hidden="true" />
+                <span>{T.nonGoals}</span>
+              </dt>
+              <dd className={styles.purposeValue}>
+                <span className={styles.prewrap}>{m.nonGoals}</span>
+              </dd>
+            </div>
+          ) : null}
+          {m.successCriteria ? (
+            <div className={hasSecondaryPair ? styles.purposeCard : styles.purposePrimary}>
+              <dt className={styles.purposeTerm}>
+                <CheckCircle2 size={15} className={styles.purposeIconSuccess} aria-hidden="true" />
+                <span>{T.success}</span>
+              </dt>
+              <dd className={styles.purposeValue}>
+                <span className={styles.prewrap}>{m.successCriteria}</span>
+              </dd>
+            </div>
+          ) : null}
+        </dl>
       )}
     </Collapsible>
   );

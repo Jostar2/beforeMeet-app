@@ -49,11 +49,15 @@ export function describeEvent(e: DomainEvent, view: Pick<MeetingView, "participa
   switch (e.type) {
     case "meeting.created": return "회의를 만들었습니다";
     case "meeting.updated": return "회의 정보를 고쳤습니다";
+    case "meeting.invite_rotated": return "회의 초대코드를 재발급했습니다";
+    case "meeting.invite_toggled": return p.open === false ? "초대코드 합류를 닫았습니다" : "초대코드 합류를 열었습니다";
+    case "meeting.github_updated": return p.repo ? `GitHub 저장소를 연결했습니다: ${str(p.repo)}` : "GitHub 저장소 연결을 해제했습니다";
     case "agenda.added": return `안건을 추가했습니다 ${quote(agenda?.question)}`.trim();
     case "agenda.updated": return p.ownerChanged ? `안건의 결정권자를 바꿨습니다 ${quote(agenda?.question)}`.trim() : `안건을 고쳤습니다 ${quote(agenda?.question)}`.trim();
     case "agenda.removed": return `안건을 지웠습니다 ${quote(str(p.question))}`.trim();
     case "agenda.reordered": return "안건 순서를 바꿨습니다";
     case "participant.added": return person ? `참석자를 추가했습니다: ${person.name} · ${person.roleLabel}` : "참석자를 추가했습니다";
+    case "participant.joined": return person ? `초대코드로 합류했습니다: ${person.name} · ${person.roleLabel}` : "초대코드로 참석자가 합류했습니다";
     case "participant.updated": return person ? `참석자 정보를 고쳤습니다: ${person.name}` : "참석자 정보를 고쳤습니다";
     case "participant.removed": return "참석자를 뺐습니다";
     case "participant.link-rotated": return person ? `참석자 링크를 재발급했습니다: ${person.name}` : "참석자 링크를 재발급했습니다";

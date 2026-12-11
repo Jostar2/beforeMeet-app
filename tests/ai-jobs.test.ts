@@ -5,7 +5,8 @@ import { createAiRunner, createRun, buildInput, loadSharedSnapshot, promptFor, t
 import type { AiCallRequest, AiCallResult, AiTransport } from "@/ai/transport";
 import type { Actor, Ctx } from "@/server/context";
 import { transaction } from "@/server/db";
-import { get, insert, list, update } from "@/server/repo";
+import { findMeetingByInviteCode, get, insert, list, update } from "@/server/repo";
+import { getMeetingView } from "@/server/view";
 import { setStageSettings } from "@/server/settings";
 import { DomainError } from "@/domain/errors";
 import { dispatch, parseCommand } from "@/server/commands/dispatch";
@@ -499,9 +500,9 @@ test("#6 공유 실행 실패: aiRuns.error·이벤트에 제공사 본문·원�
 });
 
 test("#28 DB 스키마 1 → 최신: aiRuns.skipped 열을 기본값 0으로 더하고, 새 DB는 처음부터 최신", () => {
-  assert.equal(SCHEMA_VERSION, 10);
+  assert.equal(SCHEMA_VERSION, 11);
   const fresh = openDb(":memory:");
-  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10);
+  assert.equal((fresh.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11);
   const freshCols = (fresh.prepare("PRAGMA table_info(aiRuns)").all() as { name: string }[]).map((c) => c.name);
   assert.ok(freshCols.includes("skipped"));
 
@@ -512,7 +513,7 @@ test("#28 DB 스키마 1 → 최신: aiRuns.skipped 열을 기본값 0으로 더
     PRAGMA user_version = 1;`);
   v1.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11);
   const row = get(db, "aiRuns", { id: "run_v1" })!;
   assert.equal(row.skipped, 0);
   assert.equal(row.created, 2);
@@ -531,7 +532,7 @@ test("DB 스키마 2인데 aiRuns.request가 없는 개발 DB(버전 1 중간에
     PRAGMA user_version = 2;`);
   old.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11);
   assert.deepEqual(get(db, "aiRuns", { id: "run_old" })!.request, {});
   insert(db, "aiRuns", { ...get(db, "aiRuns", { id: "run_old" })!, id: "run_new", request: { stage: "extract", artifactIds: ["art_1"] } });
   assert.deepEqual(get(db, "aiRuns", { id: "run_new" })!.request, { stage: "extract", artifactIds: ["art_1"] });
@@ -547,7 +548,7 @@ test("DB 스키마 3 → 4: meetings에 수집 창·정렬 상태 열을 더하�
   v3.close();
 
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11);
   const cols = (db.prepare("PRAGMA table_info(meetings)").all() as { name: string }[]).map((c) => c.name);
   assert.ok(cols.includes("collectionOpensAt") && cols.includes("collectionClosesAt") && cols.includes("alignState"));
   const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
@@ -574,7 +575,7 @@ test("DB 스키마 8(제출 기록은 있는데 purgedAt 열이 없다)을 열�
     PRAGMA user_version = 8;`);
   old.close();
   const db = openDb(path);
-  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10);
+  assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11);
   const done = get(db, "artifacts", { id: "art_done" })!;
   assert.equal(done.content, "", "이미 제출한 회의의 원문은 마이그레이션에서 지운다");
   assert.equal(done.purgedAt, "2026-11-02T00:00:00.000Z");
@@ -605,7 +606,7 @@ test("DB 스키마 9 → 10: 제출을 마친 참석자에게 남은 붙여넣�
     old.close();
 
     const db = openDb(path);
-    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 10);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11);
     const left = get(db, "pastes", { id: "paste_left" })!;
     assert.equal(left.content, null, "제출을 마친 참석자의 남은 원문은 지운다");
     assert.ok(left.purgedAt && left.purgedAt >= left.createdAt, `지운 시각은 붙인 시각 뒤다: ${left.purgedAt}`);
@@ -626,6 +627,70 @@ test("DB 스키마 9 → 10: 제출을 마친 참석자에게 남은 붙여넣�
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("DB 스키마 10 → 11: 초대코드·GitHub 컬럼, 유니크 인덱스, findMeetingByInviteCode, view 초대코드 비노출 검증", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bm-mig-v11-"));
+  const path = join(dir, "v10.sqlite");
+  try {
+    const old = new DatabaseSync(path);
+    old.exec(`CREATE TABLE meetings (id TEXT PRIMARY KEY, title TEXT NOT NULL, scheduledAt TEXT, goal TEXT, nonGoals TEXT, successCriteria TEXT, collectionOpensAt TEXT, collectionClosesAt TEXT, alignState TEXT NOT NULL DEFAULT 'manual', collectNotifiedAt TEXT, reminderNotifiedAt TEXT, createdAt TEXT NOT NULL);
+      INSERT INTO meetings VALUES ('mtg_v10', '기존 회의', NULL, NULL, NULL, NULL, NULL, NULL, 'manual', NULL, NULL, '2026-12-01T00:00:00.000Z');
+      PRAGMA user_version = 10;`);
+    old.close();
+
+    const db = openDb(path);
+    assert.equal((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 11);
+    const cols = (db.prepare("PRAGMA table_info(meetings)").all() as { name: string }[]).map((c) => c.name);
+    for (const col of ["inviteCode", "inviteOpen", "githubRepo", "githubBaseBranch", "githubDocsPath"]) {
+      assert.ok(cols.includes(col), col);
+    }
+    const migrated = get(db, "meetings", { id: "mtg_v10" })!;
+    assert.equal(migrated.inviteCode, null);
+    assert.equal(migrated.inviteOpen, true);
+    assert.equal(migrated.githubRepo, null);
+    assert.equal(migrated.githubBaseBranch, null);
+    assert.equal(migrated.githubDocsPath, null);
+
+    // optional 5필드를 생략한 insert도 기본값으로 저장·반환된다.
+    const inserted = insert(db, "meetings", {
+      id: "mtg_def", title: "기본 회의", scheduledAt: null, goal: null, nonGoals: null, successCriteria: null, createdAt: "2026-12-02T00:00:00.000Z",
+    });
+    assert.equal(inserted.inviteCode, null);
+    assert.equal(inserted.inviteOpen, true);
+    assert.equal(inserted.githubRepo, null);
+
+    // inviteCode가 null인 행은 여러 개 허용하고, 값이 있는 행은 중복을 막는다.
+    update(db, "meetings", { id: "mtg_v10" }, { inviteCode: "BM-ABC234", inviteOpen: false, githubRepo: "Jostar2/beforeMeet", githubBaseBranch: "main", githubDocsPath: "docs/decisions" });
+    assert.equal(findMeetingByInviteCode(db, "bm-abc234")?.id, "mtg_v10");
+    assert.equal(findMeetingByInviteCode(db, "BM-ABC234")?.inviteOpen, false);
+    assert.equal(findMeetingByInviteCode(db, "   "), null);
+    assert.throws(() => insert(db, "meetings", {
+      id: "mtg_dup", title: "중복 코드", scheduledAt: null, goal: null, nonGoals: null, successCriteria: null, inviteCode: "BM-ABC234", createdAt: "2026-12-03T00:00:00.000Z",
+    }));
+    db.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  // getMeetingView: 여는 사람만 inviteCode를 보고 일반 참석자는 null
+  const ctx = makeTestCtx();
+  insert(ctx.db, "meetings", {
+    id: "mtg_view_inv", title: "초대 테스트", scheduledAt: null, goal: null, nonGoals: null, successCriteria: null,
+    inviteCode: "BM-XYZ789", inviteOpen: true, githubRepo: "org/repo", githubBaseBranch: "main", githubDocsPath: "docs/decisions",
+    createdAt: ctx.now(),
+  });
+  insert(ctx.db, "participants", { id: "par_org", meetingId: "mtg_view_inv", name: "여는사람", roleLabel: "PM", isOrganizer: true, tokenVersion: 1, createdAt: ctx.now(), removedAt: null });
+  insert(ctx.db, "participants", { id: "par_mem", meetingId: "mtg_view_inv", name: "참석자", roleLabel: "개발", isOrganizer: false, tokenVersion: 1, createdAt: ctx.now(), removedAt: null });
+
+  const orgView = getMeetingView(ctx, { meetingId: "mtg_view_inv", participantId: "par_org", isOrganizer: true });
+  const memView = getMeetingView(ctx, { meetingId: "mtg_view_inv", participantId: "par_mem", isOrganizer: false });
+  assert.equal(orgView.meeting.inviteCode, "BM-XYZ789");
+  assert.equal(memView.meeting.inviteCode, null);
+  assert.equal(orgView.meeting.inviteOpen, true);
+  assert.equal(memView.meeting.githubRepo, "org/repo");
+  assert.equal(memView.meeting.githubBaseBranch, "main");
+  assert.equal(memView.meeting.githubDocsPath, "docs/decisions");
 });
 
 test("실패는 aiRuns에 오류 문장과 사용량으로 남고 throw하지 않는다", async () => {

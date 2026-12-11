@@ -92,7 +92,7 @@ function waitingLead(view: MeetingView): OverviewLead | null {
   return {
     todo: null,
     title: `${waiting}명이 아직 입장을 내지 않았습니다`,
-    description: "참석자에서 이미 보낸 링크를 다시 알리는 독촉 문구를 복사하세요. 링크를 잃어버린 사람만 재발급합니다.",
+    description: "초대코드를 단톡방에 공유하거나 참석자에서 독촉 문구를 복사하세요. 링크를 잃어버린 사람만 재발급합니다.",
     action: { text: "참석자 보기", tab: "overview", targetId: OVERVIEW_PEOPLE_ID },
   };
 }

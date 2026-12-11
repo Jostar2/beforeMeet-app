@@ -16,7 +16,8 @@ import {
 } from "react";
 import type { AgendaItem, Decision, Divergence } from "@/domain/types";
 import type { BriefItem, MeetingView } from "@/domain/view-types";
-import type { WorkspaceTab } from "../format";
+import { preferToken } from "../casebook/access";
+import { personShort, type WorkspaceTab } from "../format";
 import { RoleToken } from "../kit/RoleToken";
 import { roleAvatarSrc, rolePerson } from "../role";
 import { liveOpenConcerns } from "./lock";
@@ -84,8 +85,15 @@ function buildEntityLookup(view: MeetingView): Map<string, SpyMatch> {
     map.set(`${a.id}-tools`, match);
     map.set(`agenda-${a.id}`, match);
     map.set(`response-body-${a.id}`, match);
+    map.set(`decision-statement-new-${a.id}`, match);
     map.set(`decide:${a.id}`, match);
+    map.set(`decide:${a.id}-title`, match);
+    map.set(`decide-aln:${a.id}`, match);
+    map.set(`decide-aln:${a.id}-title`, match);
     map.set(`owner:${a.id}`, match);
+    map.set(`owner:${a.id}-title`, match);
+    map.set(`pending:agenda:${a.id}`, match);
+    map.set(`pending:agenda:${a.id}-title`, match);
   }
 
   for (const c of view.cases) {
@@ -95,6 +103,9 @@ function buildEntityLookup(view: MeetingView): Map<string, SpyMatch> {
     map.set(`${c.id}-cards`, match);
     map.set(`${c.id}-answer`, match);
     map.set(`aligned:${c.id}`, match);
+    map.set(`aligned:${c.id}-title`, match);
+    map.set(`pending:case:${c.id}`, match);
+    map.set(`pending:case:${c.id}-title`, match);
   }
 
   for (const d of view.divergences) {
@@ -103,17 +114,27 @@ function buildEntityLookup(view: MeetingView): Map<string, SpyMatch> {
     map.set(`${d.id}-q`, match);
     map.set(`${d.id}-title`, match);
     map.set(`inform:${d.id}`, match);
+    map.set(`inform:${d.id}-title`, match);
+    map.set(`owner-div:${d.id}`, match);
+    map.set(`owner-div:${d.id}-title`, match);
   }
 
   for (const dec of view.decisions) {
     const match: SpyMatch = { decisionId: dec.id, agendaId: dec.agendaId };
     map.set(dec.id, match);
     map.set(`decision-concerns-${dec.id}`, match);
+    map.set(`decision-statement-${dec.id}`, match);
+    map.set(`decision-approve-${dec.id}`, match);
   }
 
   for (const aln of view.alignments) {
-    map.set(aln.id, { agendaId: aln.agendaId });
-    map.set(`aligned:${aln.id}`, { agendaId: aln.agendaId });
+    const match: SpyMatch = { agendaId: aln.agendaId ?? undefined };
+    map.set(aln.id, match);
+    map.set(`aligned:${aln.id}`, match);
+    map.set(`aligned-aln:${aln.id}`, match);
+    map.set(`aligned-aln:${aln.id}-title`, match);
+    map.set(`inform-aln:${aln.id}`, match);
+    map.set(`inform-aln:${aln.id}-title`, match);
   }
 
   for (const card of view.myCards) {
@@ -418,6 +439,8 @@ export function WorkspaceInspector({
             <>
               <p className={styles.cardEyebrow}>
                 안건 {agendaIndex + 1}{view.agenda.length > 1 ? ` / ${view.agenda.length}` : ""}
+                {" · "}
+                {inspectorStageLabel(view, tab, activeAgenda.id)}
               </p>
               <p className={styles.cardTitle}>{activeAgenda.question}</p>
             </>
@@ -425,13 +448,14 @@ export function WorkspaceInspector({
             <p className={styles.emptyText}>등록된 안건 없음</p>
           )}
           <InspectorSummary
+            token={token}
             view={view}
             tab={tab}
             activeAgendaId={activeAgenda?.id ?? null}
             activeDivergence={activeDivergence}
             decisionMaker={activeAgenda ? (decisionMaker
-              ? `${decisionMaker.name}${decisionMaker.roleLabel ? ` · ${decisionMaker.roleLabel}` : ""}`
-              : "미지정") : null}
+              ? personShort(decisionMaker.name, decisionMaker.roleLabel)
+              : "결정권자 없음") : null}
           />
         </div>
 
@@ -468,19 +492,35 @@ export function WorkspaceInspector({
   );
 }
 
+/** 현재 탭·제출 상태를 사람 정렬(Human Alignment) 단계 꼬리표로 요약한다. */
+function inspectorStageLabel(view: MeetingView, tab: WorkspaceTab, agendaId: string): string {
+  if (!view.me.submitted) return "비공개 의도 준비";
+  if (tab === "cases" || tab === "align") return "의도 · 사례 대조";
+  if (tab === "triage") return "갈린 지점 사람 분류";
+  if (tab === "brief") return "사전 정렬 브리프";
+  if (tab === "decisions") {
+    const approved = view.decisions.some((d) => d.agendaId === agendaId && d.status === "approved");
+    return approved ? "사람 확정 완료" : "사람 결정 확정";
+  }
+  if (tab === "stance") return "공유된 역할별 의도";
+  return "의도 정렬 현황";
+}
+
 /** 섹션 ① 아래의 한 목록: 결정권자 + 지금 탭의 핵심 수치 두세 줄(따로 상자를 두지 않는다). */
 function InspectorSummary({
+  token,
   view,
   tab,
   activeAgendaId,
   activeDivergence,
   decisionMaker,
 }: {
+  token?: string;
   view: MeetingView;
   tab: WorkspaceTab;
   activeAgendaId: string | null;
   activeDivergence: Divergence | null;
-  /** 안건이 있을 때 결정권자 표기("이름 · 역할" 또는 "미지정"). 안건이 없으면 null. */
+  /** 안건이 있을 때 결정권자 표기("이름(역할)" 또는 "결정권자 없음"). 안건이 없으면 null. */
   decisionMaker: string | null;
 }): ReactElement {
   const row = (key: string, value: ReactNode, ok = false) => (
@@ -489,11 +529,73 @@ function InspectorSummary({
       <strong className={ok ? styles.kvValueOk : styles.kvValue}>{value}</strong>
     </div>
   );
+  const codeLinkRow = (key: string, codes: readonly string[]) => (
+    <div key={key} className={styles.kvRow}>
+      <span className={styles.kvKey}>{key}</span>
+      <div className={styles.kvLinks}>
+        {codes.map((code) => (
+          <Link
+            key={code}
+            href={`/casebook/${encodeURIComponent(code)}`}
+            onClick={token ? () => preferToken(token) : undefined}
+            className={styles.precedentLink}
+          >
+            {code}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+
   const rows: ReactElement[] = [];
   if (decisionMaker !== null) rows.push(row("결정권자", decisionMaker));
   let people: ReactElement | null = null;
-  let links: ReactElement | null = null;
+  const links: ReactElement[] = [];
   let hint: ReactElement | null = null;
+
+  const waiting = view.participants.filter((p) => !p.submittedAt);
+  const waitingLabel = waiting.length <= 2
+    ? waiting.map((p) => p.name).join(", ")
+    : `${waiting[0].name} 외 ${waiting.length - 1}명`;
+
+  // 제출 전 열람 차단 불변 조건(ui-rules 17.3절): 어느 탭을 눌러도 제출 전에는 타인의 사례·분류·승인·결정 노트를 노출하지 않는다.
+  if (!view.me.submitted) {
+    if (waiting.length === 1 && waiting[0].id === view.me.participantId) {
+      rows.push(row("입장 수집", `${view.readiness.submitted}/${view.readiness.participants}명 완료 · 내 차례`));
+    } else if (waiting.length > 0) {
+      rows.push(row("미제출", waitingLabel));
+    } else {
+      rows.push(row("입장 수집", "전원 제출 완료", true));
+    }
+    const activeCards = view.myCards.filter((c) => c.status !== "withdrawn").length;
+    const submittedResponses = view.myResponses.filter((r) => r.state === "submitted").length;
+    const myDraftStatus = activeCards > 0
+      ? `${activeCards}장 확인 중`
+      : submittedResponses > 0
+        ? `${submittedResponses}/${view.agenda.length}건 작성`
+        : "제출 전 · 비공개";
+    rows.push(row("내 입장", myDraftStatus));
+    hint = (
+      <p className={styles.privacyHint}>
+        AI 대화·작업물 원문은 본인만 보며 제출 즉시 파기됩니다. 남의 입장은 내 제출 뒤에 열립니다.
+      </p>
+    );
+    return (
+      <>
+        <div className={styles.kvList}>{rows}</div>
+        {hint}
+      </>
+    );
+  }
+
+  const approvedCodes = [...new Set(
+    view.decisions
+      .filter((d) => d.status === "approved" && typeof d.precedentCode === "string" && d.precedentCode.length > 0)
+      .map((d) => d.precedentCode as string),
+  )];
+  const linkedCodes = view.precedentLinks
+    .map((p) => p.code)
+    .filter((code, idx, arr) => !approvedCodes.includes(code) && arr.indexOf(code) === idx);
 
   if (tab === "triage") {
     const pendingCount = view.divergences.filter((d) => d.status === "candidate" || d.status === "snoozed").length;
@@ -514,46 +616,67 @@ function InspectorSummary({
           </div>
         );
       }
-      rows.push(row("연결 근거", `${activeDivergence.citations.length}건`));
+      if (activeDivergence.citations.length > 0) {
+        rows.push(row("연결 근거", `${activeDivergence.citations.length}건`));
+      }
     }
-    rows.push(row("남은 분류", `${pendingCount}건`));
+    rows.push(row("남은 분류", pendingCount > 0 ? `${pendingCount}건` : "분류 완료", pendingCount === 0 && view.divergences.length > 0));
+    hint = <p className={styles.privacyHint}>AI가 찾은 갈림은 후보일 뿐입니다. 사람이 수락한 항목만 브리프에 담깁니다.</p>;
   } else if (tab === "cases" || tab === "align") {
     const agendaCases = activeAgendaId ? view.cases.filter((c) => c.agendaId === activeAgendaId) : view.cases;
     const revealed = agendaCases.filter((c) => c.status === "revealed").length;
-    rows.push(row("공개된 사례", `${revealed}/${agendaCases.length}건`));
-    rows.push(row("제출 인원", `${view.readiness.submitted}/${view.readiness.participants}명`));
+    if (tab === "align" && agendaCases.length === 0) {
+      const alnCount = view.alignments.filter((a) => (!activeAgendaId || a.agendaId === activeAgendaId) && a.status !== "dismissed").length;
+      rows.push(row("정렬 항목", alnCount > 0 ? `${alnCount}건` : "정렬 실행 전"));
+    } else {
+      rows.push(row("공개된 사례", agendaCases.length > 0 ? `${revealed}/${agendaCases.length}건` : "생성 전", agendaCases.length > 0 && revealed === agendaCases.length));
+    }
+    rows.push(row("제출 인원", `${view.readiness.submitted}/${view.readiness.participants}명`, view.readiness.participants > 0 && view.readiness.submitted >= view.readiness.participants));
+    const hasOpenCase = agendaCases.some((c) => c.status === "open");
+    hint = (
+      <p className={styles.privacyHint}>
+        {hasOpenCase
+          ? "공개 전에는 여는 사람도 남의 답을 볼 수 없습니다. 모두 내면 한꺼번에 열립니다."
+          : "각자 확정한 의도를 구체 사례에 대조해 실제로 갈리는 지점만 추립니다."}
+      </p>
+    );
   } else if (tab === "brief" || tab === "decisions") {
     const approvedCount = view.agenda.filter((a) => view.decisions.some((d) => d.agendaId === a.id && d.status === "approved")).length;
+    const allApproved = view.agenda.length > 0 && approvedCount === view.agenda.length;
     const openConcerns = liveOpenConcerns(view.concerns);
-    rows.push(row("승인 완료", `${approvedCount}/${view.agenda.length}건`));
-    rows.push(row("열린 이의", `${openConcerns}건`, openConcerns === 0));
-    if (view.precedentLinks.length > 0) {
-      links = (
-        <div className={styles.kvRow}>
-          <span className={styles.kvKey}>연결 결정 노트</span>
-          <div className={styles.kvLinks}>
-            {view.precedentLinks.map((p) => (
-              <Link key={p.precedentId} href={`/casebook/${encodeURIComponent(p.code)}`} className={styles.precedentLink}>
-                {p.code}
-              </Link>
-            ))}
-          </div>
-        </div>
-      );
+    if (view.agenda.length > 0) {
+      rows.push(row("승인 완료", `${approvedCount}/${view.agenda.length}건`, allApproved));
     }
+    if (openConcerns > 0) {
+      rows.push(row("열린 이의", `${openConcerns}건`));
+    } else if (tab === "brief") {
+      const briefState = view.brief.published
+        ? (view.brief.draftDiffersFromPublished ? `v${view.brief.published.version} · 변경 초안` : `게시본 v${view.brief.published.version}`)
+        : "게시 전 초안";
+      rows.push(row("브리프 판", briefState, !!view.brief.published && !view.brief.draftDiffersFromPublished));
+    } else {
+      rows.push(row("확정 단계", allApproved ? "사람 승인 완료" : "결정권자 승인 대기", allApproved));
+    }
+    if (approvedCodes.length > 0) links.push(codeLinkRow("확정 결정 노트", approvedCodes));
+    if (linkedCodes.length > 0) links.push(codeLinkRow("연결 결정 노트", linkedCodes));
+    hint = (
+      <p className={styles.privacyHint}>
+        {allApproved
+          ? "사람이 승인한 결정 노트가 팀과 다음 AI 에이전트의 기준선으로 고정되었습니다."
+          : "AI는 초안만 작성합니다. 최종 결정과 결정 노트 발행은 결정권자가 확정합니다."}
+      </p>
+    );
   } else {
-    // overview · stance: 실제 의사결정에 필요한 미제출자 이름과 제출 상태 표시
-    const waiting = view.participants.filter((p) => !p.submittedAt);
+    // overview · stance (제출 완료 뒤)
     if (waiting.length > 0) {
-      const names = waiting.length <= 2
-        ? waiting.map((p) => p.name).join(", ")
-        : `${waiting[0].name} 외 ${waiting.length - 1}명`;
-      rows.push(row("미제출", names));
+      rows.push(row("미제출", waitingLabel));
     } else {
       rows.push(row("입장 수집", "전원 제출 완료", true));
     }
-    rows.push(row("내 입장", view.me.submitted ? "제출 완료" : `${view.myCards.length}장 작성 중`, view.me.submitted));
-    if (!view.me.submitted) hint = <p className={styles.privacyHint}>원본 자료는 본인만 보며, 제출하면 지워집니다.</p>;
+    const sharedCards = view.myCards.filter((c) => c.status === "shared").length;
+    rows.push(row("내 입장", sharedCards > 0 ? `제출 완료 · ${sharedCards}장` : "제출 완료", true));
+    if (approvedCodes.length > 0) links.push(codeLinkRow("확정 결정 노트", approvedCodes));
+    hint = <p className={styles.privacyHint}>제출 시 원본 자료는 파기되며, 본인이 확정한 의도만 팀 정렬에 쓰입니다.</p>;
   }
 
   return (
@@ -625,8 +748,8 @@ function decisionTarget(view: MeetingView, d: Decision): ComposeTarget {
     targetType: "decision",
     targetId: d.id,
     targetLine: `대상: ${agendaName(view, d.agendaId)} · 결정 초안`,
-    effect: "열린 이의가 있으면 승인이 보류됩니다.",
-    placeholder: "예: 이 결정에 더할 조건이나 반대 이유",
+    effect: "AI 초안은 확정 전입니다. 열린 이의가 있으면 결정권자의 승인이 보류됩니다.",
+    placeholder: "예: 사람 승인 전에 보완할 조건이나 반대 이유",
     jump: { tab: "decisions", targetId: d.id },
   };
 }
@@ -638,8 +761,8 @@ function divergenceTarget(view: MeetingView, d: Divergence): ComposeTarget {
     targetType: "divergence",
     targetId: d.id,
     targetLine: `대상: ${agendaName(view, d.agendaId)} · 갈린 지점`,
-    effect: "열린 이의가 있으면 관련 결정의 승인이 보류됩니다.",
-    placeholder: "예: 절충안이나 예외 조건",
+    effect: "열린 이의가 있으면 관련 결정의 사람 승인이 보류됩니다.",
+    placeholder: "예: 갈린 기준을 좁힐 절충안이나 예외 조건",
     jump: { tab: "brief", targetId: briefKeyOf(view, d.id) },
   };
 }
@@ -652,6 +775,7 @@ function divergenceTarget(view: MeetingView, d: Divergence): ComposeTarget {
  */
 function resolveComposeTarget(
   view: MeetingView,
+  tab: WorkspaceTab,
   activeAgenda: AgendaItem | null,
   activeDivergence: Divergence | null,
   activeDecision: Decision | null,
@@ -666,8 +790,8 @@ function resolveComposeTarget(
       agendaId,
       share: false,
       targetLine: `대상: ${where} · 내 입장 카드`,
-      effect: "제출 전까지 본인만 봅니다. 내 입장 탭에서 고치거나 지울 수 있습니다.",
-      placeholder: "예: 이 안건에서 지켜야 할 조건",
+      effect: "제출 전까지 본인만 보며, 내 입장 탭에서 확인·제출해 확정합니다(원문 파기).",
+      placeholder: "예: 내 AI 작업물에서 지켜야 할 제약이나 기준",
     };
   }
 
@@ -693,13 +817,19 @@ function resolveComposeTarget(
   const otherDivergence = view.divergences.find(accepted);
   if (otherDivergence) return divergenceTarget(view, otherDivergence);
 
+  const hasOpenCaseNeedingMe = tab === "cases" && view.cases.some(
+    (c) => c.status === "open" && c.answerTargets.includes(view.me.participantId) && !c.myAnswer,
+  );
+
   return {
     kind: "card",
     key: `share:${agendaId ?? "goal"}`,
     agendaId,
     share: true,
     targetLine: `대상: ${where} · 공유 카드`,
-    effect: "남기면 참석자 전원에게 바로 공유됩니다.",
+    effect: hasOpenCaseNeedingMe
+      ? "사례의 비공개 답은 왼쪽 사례 카드에 제출하세요. 이 칸의 공유 카드는 전원에게 바로 보입니다."
+      : "남기면 내가 확정한 추가 의도로 참석자 전원에게 바로 공유됩니다.",
     placeholder: "예: 회의 전에 함께 알아야 할 조건",
   };
 }
@@ -739,8 +869,8 @@ function InspectorComposeCard({
   const [pinned, setPinned] = useState<ComposeTarget | null>(null);
 
   const live = useMemo(
-    () => resolveComposeTarget(view, activeAgenda, activeDivergence, activeDecision),
-    [view, activeAgenda, activeDivergence, activeDecision],
+    () => resolveComposeTarget(view, tab, activeAgenda, activeDivergence, activeDecision),
+    [view, tab, activeAgenda, activeDivergence, activeDecision],
   );
   const target = pinned ?? live;
   const title = target.kind === "concern" ? CONCERN_TITLE : target.share ? SHARE_TITLE : CARD_TITLE;

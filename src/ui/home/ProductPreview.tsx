@@ -2,7 +2,7 @@
 // 첫 방문 홈의 제품 미리보기(합성 예시): Consumer Apple Craft v4.2 1040px 부상 쇼케이스 윈도우 + 좌측 3D 스튜디오 스테이지.
 // 기업·운영 / 공공·교육·행사 / 의료·연구·현장 / 서비스·IT 4개 범용 도메인 시나리오와 3단계 논리 흐름(비공개 제출 → 동시 공개 → 갈린 지점만 회의)을 전환해 본다.
 import Image from "next/image";
-import { ArrowRight, LockOpen } from "lucide-react";
+import { ArrowRight, LockOpen, Sparkles } from "lucide-react";
 import { useId, useState, type KeyboardEvent } from "react";
 import { DEMO_TEXT, LOCK_TEXT } from "../labels";
 import { PREVIEW_SCENARIOS, type PreviewScenario, type PreviewScenarioPerson } from "../universal-presets";
@@ -41,8 +41,8 @@ const STAGE_META: Record<PreviewTab, {
     status: "잠김 · 3/4 제출",
     statusTone: "lock",
     art: "/images/3d/lock_closed.webp",
-    title: "전원 제출 전까지 잠김",
-    sub: "여는 사람도 미리 볼 수 없음",
+    title: "AI 작업물 → 의도 잠김",
+    sub: "원문은 파기, 의도만 비공개 대기",
     progress: "75%",
     barTone: "blue",
   },
@@ -50,8 +50,8 @@ const STAGE_META: Record<PreviewTab, {
     status: "동시 공개 · 4/4",
     statusTone: "reveal",
     art: "/images/3d/lock_open.webp",
-    title: "4명의 답이 동시에 열림",
-    sub: "눈치 보지 않은 진짜 입장",
+    title: "4명의 작업 의도 동시 공개",
+    sub: "보고서 대신 진짜 기준만 대조",
     progress: "100%",
     barTone: "blue",
   },
@@ -59,8 +59,8 @@ const STAGE_META: Record<PreviewTab, {
     status: "핵심 쟁점 1건",
     statusTone: "split",
     art: "/images/3d/split_bridge.webp",
-    title: "갈린 지점만 회의에",
-    sub: "이미 같은 뜻은 미리 정리",
+    title: "충돌하는 기준만 회의에",
+    sub: "같은 전제는 정리, 결정은 사람",
     progress: "100%",
     barTone: "emerald",
   },
@@ -87,6 +87,7 @@ function RevealedAnswerRow({
           className={styles.previewCard}
           footer={p.split ? <em className={styles.splitMark} data-split-mark="">갈림</em> : undefined}
         >
+          <p className={styles.agentSource}><Sparkles size={11} aria-hidden="true" /><span>{p.agentWork}에서 추출</span></p>
           <p className={[styles.answer, p.split ? styles.splitAnswer : ""].filter(Boolean).join(" ")}>{p.answer}</p>
         </RoleCard>
       ))}
@@ -258,10 +259,10 @@ export function ProductPreview() {
                           />
                           <span><strong>{p.roleLabel}</strong> {p.name}</span>
                         </p>
-                        <p className={styles.lockRoleState}>비공개로 냈음</p>
+                        <p className={styles.lockRoleState}>의도 추출·잠김</p>
                       </div>
+                      <p className={styles.agentSource}><Sparkles size={11} aria-hidden="true" /><span>{p.agentWork}</span></p>
                       <div className={styles.skelLines} aria-hidden="true">
-                        <span />
                         <span />
                       </div>
                     </div>
@@ -279,8 +280,9 @@ export function ProductPreview() {
                         />
                         <span><strong>{scenario.me.roleLabel}</strong> · {scenario.me.name}</span>
                       </p>
-                      <p className={styles.lockRoleWait}>작성 중</p>
+                      <p className={styles.lockRoleWait}>확인 중</p>
                     </div>
+                    <p className={styles.agentSourceMe}><Sparkles size={11} aria-hidden="true" /><span>{scenario.me.agentWork}</span></p>
                     <div className={styles.stageAction}>
                       <Button size="sm" variant="primary" icon={<ArrowRight size={14} aria-hidden="true" />} onClick={() => setTab("reveal")}>
                         마지막 1명 제출해 보기
@@ -309,7 +311,7 @@ export function ProductPreview() {
             {tab === "split" ? (
               <div className={styles.splitStage}>
                 <div className={styles.agreedBar}>
-                  <p>✓ 뜻이 같은 안건은 회의 전에 정리 완료</p>
+                  <p>✓ AI 보고서 4건(원문 파기)을 다 읽는 대신, 같은 전제는 빼고 갈린 기준 1건만 회의에 올림</p>
                 </div>
                 <p className={styles.splitHead}>
                   <Label tone="coral">갈림</Label>
@@ -327,6 +329,7 @@ export function ProductPreview() {
                       />
                       <span><strong>{splitPair[0].roleLabel}</strong> {splitPair[0].name}</span>
                     </p>
+                    <p className={styles.agentSource}><Sparkles size={11} aria-hidden="true" /><span>{splitPair[0].agentWork}</span></p>
                     <p className={styles.stanceCore}>{splitPair[0].shortStance}</p>
                     <p className={styles.stanceReason}>{splitPair[0].answer}</p>
                   </div>
@@ -342,6 +345,7 @@ export function ProductPreview() {
                       />
                       <span><strong>{splitPair[1].roleLabel}</strong> {splitPair[1].name}</span>
                     </p>
+                    <p className={styles.agentSource}><Sparkles size={11} aria-hidden="true" /><span>{splitPair[1].agentWork}</span></p>
                     <p className={styles.stanceCore}>{splitPair[1].shortStance}</p>
                     <p className={styles.stanceReason}>{splitPair[1].answer}</p>
                   </div>

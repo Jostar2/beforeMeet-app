@@ -28,12 +28,12 @@ export function BentoGallery() {
   }, []);
 
   return (
-    <section ref={bandRef} className={styles.bentoBand} aria-labelledby="workflow-heading">
+    <section ref={bandRef} className={styles.bentoBand} aria-labelledby="principles-heading">
       <div className={styles.bentoInner}>
         <header className={styles.bentoHead}>
-          <p className={styles.bentoEyebrow}>에이전트 시대의 사람 정렬</p>
-          <h2 id="workflow-heading" className={styles.bentoHeading}>
-            AI 결과물이 부딪히기 전에, 사람의 의도부터 맞춥니다
+          <p className={styles.bentoEyebrow}>왜 각자 AI로 10배 빨라졌는데, 회의는 더 길어질까요?</p>
+          <h2 id="principles-heading" className={styles.bentoHeading}>
+            AI 결과물 핑퐁을 멈추고, 사람의 기준부터 맞춥니다
           </h2>
         </header>
 
@@ -55,10 +55,10 @@ export function BentoGallery() {
               </div>
             </div>
             <div className={styles.cardCopy}>
-              <p className={styles.cardEyebrow}>01 · 비공개 의도 추출</p>
-              <h3 className={styles.cardTitle}>AI와 나눈 대화·작업물은 나만 보고, 의도만 꺼냅니다</h3>
+              <p className={styles.cardEyebrow}>원문 제로 보관</p>
+              <h3 className={styles.cardTitle}>포장된 AI 보고서 대신, 대화 속 진짜 의도만 꺼냅니다</h3>
               <p className={styles.cardBody}>
-                각자 AI 에이전트와 나눈 대화나 작업물에서 핵심 의도 후보만 뽑고, 원문은 제출 즉시 파기됩니다.
+                각자 AI와 나눈 설익은 대화·작업물에서 핵심 의도와 제약 후보만 뽑고, 원문은 제출 즉시 파기됩니다.
               </p>
             </div>
           </article>
@@ -70,8 +70,8 @@ export function BentoGallery() {
               </div>
             </div>
             <div className={styles.cardCopy}>
-              <p className={styles.cardEyebrow}>02 · 동시 공개</p>
-              <h3 className={styles.cardTitle}>매끈한 보고서나 먼저 말한 의견에 쏠리지 않습니다</h3>
+              <p className={styles.cardEyebrow}>앵커링 원천 차단</p>
+              <h3 className={styles.cardTitle}>가장 매끈한 AI 문서나 먼저 말한 의견에 쏠리지 않습니다</h3>
               <p className={styles.cardBody}>
                 전원이 제출하기 전에는 여는 사람도 남의 답을 볼 수 없어, 각자의 작업물에서 꺼낸 진짜 기준이 동등하게 모입니다.
               </p>
@@ -85,10 +85,10 @@ export function BentoGallery() {
               </div>
             </div>
             <div className={styles.cardCopy}>
-              <p className={styles.cardEyebrow}>03 · 사람 확정</p>
-              <h3 className={styles.cardTitle}>AI는 갈린 지점 초안만, 결정은 사람이 찍습니다</h3>
+              <p className={styles.cardEyebrow}>AI 기본법 · 사람 확정</p>
+              <h3 className={styles.cardTitle}>AI 반박문 핑퐁은 끝내고, 결정은 사람이 찍습니다</h3>
               <p className={styles.cardBody}>
-                서로의 AI 결과물을 다 읽고 반박하는 대신, 기준이 갈린 지점만 회의에 올려 사람이 직접 승인합니다.
+                서로의 AI 문서를 다시 AI로 반박하는 대신, 기준이 갈린 지점만 회의에 올려 사람이 직접 승인합니다.
               </p>
             </div>
           </article>
@@ -110,7 +110,7 @@ export function BentoGallery() {
               </div>
             </div>
             <div className={styles.cardCopy}>
-              <p className={styles.cardEyebrow}>결정 노트 기록</p>
+              <p className={styles.cardEyebrow}>에이전트 기준선 자산화</p>
               <h3 className={styles.cardTitle}>사람이 확정한 기준이 다음 회의와 AI 작업의 출발점이 됩니다</h3>
               <p className={styles.cardBody}>
                 예산·운영, 고객 약관, 연구·학사, 제품 정책까지 합의의 근거가 결정 노트로 남아 팀과 다음 에이전트 작업의 기준이 됩니다.

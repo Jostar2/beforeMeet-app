@@ -1,19 +1,20 @@
 "use client";
 
-import { ArrowRight, Check, Copy, FileArchive, FileText, LockKeyhole, MessageSquareText, Upload, X } from "lucide-react";
+import { ArrowRight, Check, Copy, FileArchive, FileText, FolderGit2, LockKeyhole, MessageSquareText, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MEETING_DRAFT_LIMITS } from "@/domain/meeting-draft";
 import type { MeetingDraft, MeetingDraftInput, MeetingDraftEstimate } from "@/domain/meeting-draft";
 import type { SettingsView } from "@/domain/view-types";
-import { ADMIN_TOKEN_HEADER, ApiError, errorMessage, estimateMeetingDraft, getAdminToken, getSettings, isApiError } from "../api";
+import { ADMIN_TOKEN_HEADER, ApiError, errorMessage, estimateMeetingDraft, getAdminToken, getSettings, importGithubFolder, isApiError } from "../api";
 import { Alert } from "../kit/Alert";
 import { Button } from "../kit/Button";
 import { Collapsible } from "../kit/Collapsible";
 import { Dialog } from "../kit/Dialog";
+import { DoneNote } from "../kit/DoneNote";
 import { FailureNote } from "../kit/FailureNote";
-import { TextArea } from "../kit/Field";
+import { TextArea, TextField } from "../kit/Field";
 import { UPLOAD_LIMITS } from "@/domain/plan";
-import { intake, type IntakeEntry, type IntakeItem } from "../workspace/stance/intake";
+import { artifactName, intake, sha256Hex, type IntakeEntry, type IntakeItem } from "../workspace/stance/intake";
 import { SAMPLE_AI_CHAT_MEETING, copySampleText, fetchSampleZipFile } from "../samples/sample-kits";
 import styles from "./MeetingDraftPanel.module.css";
 
@@ -96,9 +97,10 @@ async function postGenerateDraft(input: MeetingDraftInput, estimate: MeetingDraf
   return body.draft;
 }
 
-export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onDirtyChange }: {
+export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onDirtyChange, onGithubSourceChange }: {
   editing: boolean; onApply: (draft: MeetingDraft) => boolean; onManual: () => void; onForbidden: (message: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onGithubSourceChange?: (info: { repo: string; branch: string; path: string }) => void;
 }) {
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const [settingsAttempt, setSettingsAttempt] = useState(0);
@@ -108,13 +110,20 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
   const [excluded, setExcluded] = useState<{ path: string; reason: string }[]>([]);
   const [paste, setPaste] = useState("");
   const [instruction, setInstruction] = useState("");
-  const [busy, setBusy] = useState<"read" | "estimate" | "generate" | null>(null);
+  const [busy, setBusy] = useState<"read" | "github" | "estimate" | "generate" | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
   const lock = useRef(false);
   const draftAbort = useRef<AbortController | null>(null);
   const [dragging, setDragging] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [ghRepo, setGhRepo] = useState("");
+  const ghRepoTouched = useRef(false);
+  const ghRepoRef = useRef<HTMLInputElement>(null);
+  const [ghPath, setGhPath] = useState("");
+  const [ghBranch, setGhBranch] = useState("");
+  const [ghRepoError, setGhRepoError] = useState<string | null>(null);
+  const [ghNotice, setGhNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<{ input: MeetingDraftInput; estimate: MeetingDraftEstimate } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -137,7 +146,11 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
     const ac = new AbortController();
     getSettings(ac.signal).then(s => {
       if (ac.signal.aborted) return;
-      setSettings(s); setSettingsLoading(false);
+      setSettings(s);
+      if (s.github?.defaultRepo && !ghRepoTouched.current) {
+        setGhRepo(prev => prev || s.github?.defaultRepo || "");
+      }
+      setSettingsLoading(false);
     }, e => {
       if (ac.signal.aborted) return;
       setSettingsError(errorMessage(e)); setSettingsLoading(false);
@@ -225,6 +238,70 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
     if (!ok) setError("클립보드에 복사하지 못했습니다. 「AI 대화 예시 채우기」를 눌러 칸에서 직접 복사하세요.");
   }
 
+  async function importFromGithub() {
+    if (lock.current || !settings) return;
+    const repo = ghRepo.trim();
+    if (!repo) {
+      setGhRepoError("GitHub 저장소(owner/repo)를 입력하세요.");
+      ghRepoRef.current?.focus();
+      return;
+    }
+    setGhRepoError(null);
+    setGhNotice(null);
+    setError(null);
+    lock.current = true;
+    setBusy("github");
+    try {
+      const res = await importGithubFolder(
+        {
+          repo,
+          path: ghPath.trim() || undefined,
+          branch: ghBranch.trim() || undefined,
+        },
+        { admin: true },
+      );
+      const available = Math.max(0, MEETING_DRAFT_LIMITS.files - sourceCount);
+      const known = new Set(files.map(f => f.sha256));
+      const accepted: IntakeItem[] = [];
+      const nextExcluded: { path: string; reason: string }[] = [...res.excluded];
+      for (const f of res.files) {
+        if (!f.content.trim()) {
+          nextExcluded.push({ path: f.name, reason: "내용이 비어 있음" });
+          continue;
+        }
+        const sha = await sha256Hex(f.content);
+        if (known.has(sha)) {
+          nextExcluded.push({ path: f.name, reason: "이미 추가한 자료와 같은 내용" });
+          continue;
+        }
+        if (accepted.length >= available) {
+          nextExcluded.push({ path: f.name, reason: `추가할 수 있는 자료 수(${MEETING_DRAFT_LIMITS.files}개)를 초과했습니다.` });
+          continue;
+        }
+        const name = artifactName(f.name);
+        const bytes = new TextEncoder().encode(f.content).length;
+        known.add(sha);
+        accepted.push({ key: `${name}:${sha.slice(0, 12)}`, name, kind: f.kind, content: f.content, bytes, sha256: sha });
+      }
+      if (accepted.length > 0) setFiles(prev => [...prev, ...accepted]);
+      if (nextExcluded.length > 0) setExcluded(prev => [...prev, ...nextExcluded]);
+      onGithubSourceChange?.({ repo: res.repo, branch: res.branch, path: ghPath.trim() });
+      setGhNotice({
+        tone: "success",
+        text: accepted.length > 0
+          ? `${res.repo} (${res.branch})에서 자료 ${accepted.length}개를 가져왔습니다.`
+          : `${res.repo} (${res.branch})에서 새로 추가할 자료가 없습니다.`,
+      });
+    } catch (e) {
+      const msg = errorMessage(e);
+      setGhNotice({ tone: "error", text: msg });
+      if (isApiError(e) && e.code === "forbidden") onForbidden(e.message);
+    } finally {
+      lock.current = false;
+      setBusy(null);
+    }
+  }
+
   function fail(e: unknown) {
     setError(errorMessage(e));
     if (isApiError(e) && e.code === "forbidden") onForbidden(e.message);
@@ -273,6 +350,8 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
   }
 
   const canGenerate = sourceCount > 0 && !overLimit;
+  const ghLoading = busy === "github";
+  const draftBusy = busy === "read" || busy === "estimate" || busy === "generate";
   if (collapsed && editing) return <section className={`${styles.panel} ${styles.compactPanel}`} aria-label={result?.applied ? "초안에 사용한 자료" : "자료로 회의 초안 준비"}>
     <div className={styles.collapsed} data-applied={result?.applied || false}>{result?.applied ? <Check size={20} aria-hidden="true" /> : <FileText size={20} aria-hidden="true" />}<p className={styles.note}>
       <strong>{stale ? "자료가 바뀌어 이전 초안이 남아 있습니다." : result?.applied ? `자료 ${result.input.files.length}개로 초안을 채웠습니다.` : result ? "검토할 초안이 있습니다." : "자료로 초안 만들기"}</strong>
@@ -282,7 +361,7 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
   </section>;
 
   return <div className={styles.stack}>
-    <section className={styles.panel} aria-labelledby="draft-panel-title">
+    <section className={styles.panel} aria-labelledby="draft-panel-title" data-tour="new-draft">
     {/* 큰 제목은 화면 머리의 "새 회의" 하나(E4 6차 덜어내기). 이 구역은 한 문장 제목 + 자료 칸 + 주 버튼 하나, "자료 없이 직접 작성"은 글자 링크. */}
     <div className={styles.header}>
       <h2 id="draft-panel-title" ref={sourceTitle} tabIndex={-1}>자료를 넣으면 안건 초안을 만듭니다</h2>
@@ -324,7 +403,7 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
           <Button variant="ghost" size="sm" aria-label={`${f.name} 제외`} disabled={!!busy} onClick={() => { setFiles(list => list.filter(x => x.key !== f.key)); setError(null); }}><X size={16} aria-hidden="true" /></Button>
         </li>)}</ul> : null}
         {excluded.length ? <Alert tone="warn" title={`자료 ${excluded.length}개를 가져오지 못했습니다`}><ul>{excluded.map((f, i) => <li key={i}>{f.path}: {f.reason}</li>)}</ul></Alert> : null}
-        <Collapsible className={styles.pasteFold} title="텍스트 붙여넣기" open={pasteOpen} onOpenChange={setPasteOpen} summary={paste.trim() ? `${paste.trim().length.toLocaleString("ko-KR")}자` : "회의 메모·대화 내용"}>
+        <Collapsible className={styles.pasteFold} title="텍스트 붙여넣기" open={pasteOpen} onOpenChange={setPasteOpen} summary={paste.trim() ? `${paste.trim().length.toLocaleString("ko-KR")}자` : "AI 대화·회의 메모 내용"}>
           <div className={styles.sampleRow}>
             {SAMPLE_MEMOS.map((sample) => (
               <Button key={sample.label} size="sm" variant="secondary" disabled={!!busy} onClick={() => { setPaste(sample.content); setError(null); }}>
@@ -334,6 +413,72 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
           </div>
           <TextArea id="draft-paste" label="회의 준비 자료" rows={5} value={paste} maxLength={100000} disabled={!!busy} onChange={e => setPaste(e.target.value)} placeholder="이미 정리한 메모나 논의 중인 대화 내용을 붙여 넣으세요." />
         </Collapsible>
+        <div data-tour="new-github">
+        <Collapsible
+          className={styles.pasteFold}
+          title="GitHub 저장소에서 가져오기"
+          summary={ghRepo.trim() ? ghRepo.trim() : settings?.github?.configured ? "토큰 연결됨 · 비공개 저장소도 읽기" : "공개 저장소는 토큰 없이 바로 읽기"}
+          defaultOpen={false}
+        >
+          <TextField
+            ref={ghRepoRef}
+            id="draft-gh-repo"
+            label="저장소 (owner/repo)"
+            value={ghRepo}
+            error={ghRepoError}
+            disabled={!!busy}
+            placeholder="예: owner/repo 또는 https://github.com/owner/repo"
+            hint="owner/repo 또는 https://github.com/owner/repo 형식으로 입력하세요."
+            autoComplete="off"
+            spellCheck={false}
+            onChange={e => { ghRepoTouched.current = true; setGhRepo(e.target.value); setGhRepoError(null); setGhNotice(null); }}
+            onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void importFromGithub(); } }}
+          />
+          <div className={styles.ghGrid2}>
+            <TextField
+              id="draft-gh-path"
+              label="폴더/파일 경로"
+              optional
+              value={ghPath}
+              disabled={!!busy}
+              placeholder="예: docs"
+              hint="비우면 저장소 루트의 문서·코드를 읽습니다."
+              autoComplete="off"
+              spellCheck={false}
+              onChange={e => { setGhPath(e.target.value); setGhNotice(null); }}
+              onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void importFromGithub(); } }}
+            />
+            <TextField
+              id="draft-gh-branch"
+              label="브랜치"
+              optional
+              value={ghBranch}
+              disabled={!!busy}
+              placeholder="기본 main"
+              hint="비우면 저장소 기본 브랜치(main)를 읽습니다."
+              autoComplete="off"
+              spellCheck={false}
+              onChange={e => { setGhBranch(e.target.value); setGhNotice(null); }}
+              onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void importFromGithub(); } }}
+            />
+          </div>
+          <div>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<FolderGit2 size={14} aria-hidden="true" />}
+              loading={ghLoading}
+              loadingLabel="불러오는 중…"
+              disabled={Boolean(busy && !ghLoading) || !settings}
+              onClick={() => void importFromGithub()}
+            >
+              불러오기
+            </Button>
+          </div>
+          {ghNotice?.tone === "success" ? <DoneNote announce>{ghNotice.text}</DoneNote> : null}
+          {ghNotice?.tone === "error" ? <Alert tone="error" onDismiss={() => setGhNotice(null)}>{ghNotice.text}</Alert> : null}
+        </Collapsible>
+        </div>
         <Collapsible title="추가로 알려줄 내용" summary={instruction.trim() ? "입력함" : "선택"}>
           <TextArea id="draft-instruction" label="이번에 논의할 범위" optional rows={2} maxLength={2000} value={instruction} disabled={!!busy} onChange={e => setInstruction(e.target.value)} placeholder="예: 예산 상한, 시행 시기, 부서별 역할 분담에 집중해 주세요." />
         </Collapsible>
@@ -357,7 +502,7 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
           </div>
         ) : null}
         <div className={styles.actions}>
-          <Button variant={editing || (result && !result.applied) ? "secondary" : "primary"} disabled={!canGenerate || !settings} aria-describedby="draft-source-count" loading={!!busy} loadingLabel={busy === "read" ? "자료 읽는 중…" : busy === "generate" ? "초안 작성 중…" : "처리량 확인 중…"} onClick={() => void estimate()}>{result ? "자료로 다시 초안 만들기" : "자료로 초안 만들기"}<ArrowRight size={16} aria-hidden="true" /></Button>
+          <Button variant={editing || (result && !result.applied) ? "secondary" : "primary"} disabled={!canGenerate || !settings || ghLoading} aria-describedby="draft-source-count" loading={draftBusy} loadingLabel={busy === "read" ? "자료 읽는 중…" : busy === "generate" ? "초안 작성 중…" : "처리량 확인 중…"} onClick={() => void estimate()}>{result ? "자료로 다시 초안 만들기" : "자료로 초안 만들기"}<ArrowRight size={16} aria-hidden="true" /></Button>
         </div>
         <p className={styles.privacy}><LockKeyhole size={14} aria-hidden="true" /><span>전송할 내용과 처리량을 확인한 뒤 AI가 작성합니다. 원문은 회의에 공유되지 않습니다.</span></p>
       </div>

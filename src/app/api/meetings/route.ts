@@ -23,6 +23,6 @@ export async function POST(request: Request) {
     const created = createMeeting(getRuntime(), input);
     limiter.record();
     const organizer = created.participants.find((p) => p.isOrganizer);
-    return ok({ meetingId: created.meetingId, organizerToken: organizer?.token ?? null, participants: created.participants });
+    return ok({ meetingId: created.meetingId, inviteCode: created.inviteCode, organizerToken: organizer?.token ?? null, participants: created.participants });
   });
 }

@@ -15,7 +15,7 @@ export function statementLength(statement: string): number {
 export type StatementSize = "large" | "section";
 
 /**
- * 승인된 결정 문장의 크기. approvedOnScreen은 그 화면에 보이는 승인된 결정 수(결정 탭은 모든 안건의 승인된 결정, 판례 상세는 1).
+ * 승인된 결정 문장의 크기. approvedOnScreen은 그 화면에 보이는 승인된 결정 수(결정 탭은 모든 안건의 승인된 결정, 결정 노트 상세는 1).
  * 하나이고 80자 이하면 large(28/700), 그 밖은 section(20/700).
  */
 export function approvedStatementSize(statement: string, approvedOnScreen: number): StatementSize {

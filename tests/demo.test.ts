@@ -646,8 +646,8 @@ test("정리: 보관 기간이 지난 체험 회의만 모든 행과 함께 지�
   assert.ok(listPrecedents(ctx.db, { status: "all" }, adminAll).some((p) => p.id === normalPrecedent.id), "일반 판례는 그대로 보인다");
   expectError(() => getPrecedent(ctx.db, code, adminAll), "not_found");
   assert.equal(getPrecedent(ctx.db, code, casebookScope(ctx.db, visitor)).code, code);
-  expectError(() => dispatch(ctx, org, { type: "link-precedent", precedentId, linked: true }), "invalid", /체험 회의의 판례/);
-  expectError(() => dispatch(ctx, visitor, { type: "link-precedent", precedentId: normalPrecedent.id, linked: true }), "invalid", /체험 회의의 판례/);
+  expectError(() => dispatch(ctx, org, { type: "link-precedent", precedentId, linked: true }), "invalid", /체험 회의의 결정 노트/);
+  expectError(() => dispatch(ctx, visitor, { type: "link-precedent", precedentId: normalPrecedent.id, linked: true }), "invalid", /체험 회의의 결정 노트/);
 
   // 회의 범위 테이블 전부에 실제 행을 채운다(체험 흐름이 만들지 않는 자료·붙여넣기·답변·정렬·브리프 열람·실행 항목·이의·
   // 바꿔 말하기·후보·판례 연결 포함). 일반 회의에도 같은 테이블에 행을 채워 정리 뒤 그대로인지 본다.
@@ -728,7 +728,7 @@ test("거부: 체험 회의의 합성 참석자는 링크 발급·정보 변경�
     { type: "update-participant", participantId: s0, name: "실명", roleLabel: "역할" },
     { type: "remove-participant", participantId: s0 },
   ] as Command[]) {
-    expectError(() => dispatch(ctx, visitor, c), "invalid", /합성 참석자/);
+    expectError(() => dispatch(ctx, visitor, c), "invalid", /예시 참석자/);
   }
   assert.equal(get(ctx.db, "participants", { id: s0 })!.tokenVersion, 1);
   // 방문자 자신의 링크는 새로 받을 수 있다.

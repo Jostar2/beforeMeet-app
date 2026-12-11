@@ -56,6 +56,16 @@ export interface Meeting {
   collectNotifiedAt?: IsoTime | null;
   /** D-1 리마인더를 보낸 시각. */
   reminderNotifiedAt?: IsoTime | null;
+  /** 초대코드(BM-XXXXXX). 체험 회의는 null. */
+  inviteCode?: string | null;
+  /** 초대코드 합류 허용 여부. 기본 true(체험 회의는 false). */
+  inviteOpen?: boolean;
+  /** 연결된 GitHub 저장소("owner/repo"). */
+  githubRepo?: string | null;
+  /** GitHub 기본 브랜치(기본 "main"). */
+  githubBaseBranch?: string | null;
+  /** 결정 노트 저장 경로(기본 "docs/decisions"). */
+  githubDocsPath?: string | null;
   createdAt: IsoTime;
 }
 

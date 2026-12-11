@@ -11,7 +11,7 @@ function textOf(content: unknown, depth = 0): string {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) return content.map((item) => textOf(item, depth + 1)).filter(Boolean).join("\n");
   if (isObj(content)) {
-    if (typeof content.text === "string") return content.text;
+    if (typeof content.text === "string" && content.text.trim()) return content.text;
     if (Array.isArray(content.parts)) return textOf(content.parts, depth + 1);
     if (content.content !== undefined) return textOf(content.content, depth + 1);
   }
@@ -26,7 +26,7 @@ function fromMessages(list: unknown[]): Turn[] {
     if (!isObj(m)) continue;
     const role = typeof m.role === "string" ? m.role : typeof m.sender === "string" ? m.sender : isObj(m.author) && typeof m.author.role === "string" ? m.author.role : null;
     if (!role) continue;
-    const text = textOf(m.text ?? m.content).trim();
+    const text = textOf(m.text).trim() || textOf(m.content).trim();
     if (text) turns.push({ role, text });
   }
   return turns;

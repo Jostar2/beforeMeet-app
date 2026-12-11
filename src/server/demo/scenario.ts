@@ -96,7 +96,7 @@ export const PAYMENT_DELAY_SCENARIO: DemoScenario = {
     roleLabel: "기획(PM)",
     cards: [
       { key: "visitor.goal", agenda: null, kind: "goal", text: "결제가 늦을 때 보여 줄 화면과 다시 결제 규칙을 출시 전에 하나로 정하는 자리다." },
-      { key: "visitor.priority", agenda: 0, kind: "priority", text: "출시 일정이 빠듯하니 10초 뒤 '결제 실패' 화면과 다시 결제 버튼을 보여 주는 지금 방식을 크게 바꾸지 않고 싶다." },
+      { key: "visitor.priority", agenda: 0, kind: "priority", text: "출시 일정이 빠듯하니 AI 초안으로 정리한 기존 10초 '결제 실패'·재결제 화면 방식을 크게 바꾸지 않고 싶다." },
     ],
   },
   synthetic: [
@@ -123,14 +123,14 @@ export const PAYMENT_DELAY_SCENARIO: DemoScenario = {
       cards: [
         { key: "cs.goal", agenda: null, kind: "goal", text: "'실패로 떴는데 돈이 빠져나갔다'는 문의를 줄이는 자리다." },
         { key: "cs.wording", agenda: 0, kind: "requirement", text: "결제 결과가 확정되지 않았으면 '실패'라고 쓰지 말고, 확인되는 대로 알림을 보낸다고 안내한다." },
-        { key: "cs.volume", agenda: 0, kind: "constraint", text: "예시 수치: 지난달 결제 문의 중 가장 많은 유형이 '실패 화면을 보고 다시 결제했더니 두 번 청구됐다'였다." },
+        { key: "cs.volume", agenda: 0, kind: "constraint", text: "지난달 결제 문의 중 가장 많은 유형이 '실패 화면을 보고 다시 결제했더니 두 번 청구됐다'였다." },
       ],
     },
   ],
   agenda: [
     {
       question: "결제 승인 응답이 10초 안에 오지 않으면 사용자에게 무엇을 보여 주고, 다시 결제는 어떻게 하나?",
-      context: "지금 앱은 10초가 지나면 '결제 실패' 화면과 다시 결제 버튼을 보여 준다. 체험 예시: 이 화면을 본 뒤 다시 결제해 두 번 청구됐다는 문의가 있었다.",
+      context: "지금 앱은 10초가 지나면 '결제 실패' 화면과 다시 결제 버튼을 보여 준다. 최근 이 화면을 본 뒤 다시 결제해 두 번 청구됐다는 문의가 반복됐다.",
       reversibility: "two-way",
       cases: [
         {
@@ -161,7 +161,7 @@ export const PAYMENT_DELAY_SCENARIO: DemoScenario = {
           ],
           answers: [
             { stance: "answer", answer: "다시 결제 대신 '결제 상태를 확인하고 있어요' 배너를 보인다.", reason: "같은 상품을 두 번 결제하게 두면 안 된다." },
-            { stance: "answer", answer: "결제사 조회 API로 다시 확인하기 전에는 같은 주문의 결제 요청을 막는다.", reason: "결제사 응답과 카드사 승인이 어긋나는 경우는 조회로만 가릴 수 있다." },
+            { stance: "answer", answer: "결제사 서버 조회로 다시 확인하기 전에는 같은 주문의 결제 요청을 막는다.", reason: "결제사 응답과 카드사 승인이 어긋나는 경우는 조회로만 가릴 수 있다." },
             { stance: "answer", answer: "다시 결제를 권하지 않고, 확인 결과를 24시간 안에 알려 드린다고 안내한다.", reason: "이중 청구 환불은 처리에 며칠이 걸려 문의가 더 길어진다." },
           ],
         },
@@ -205,7 +205,7 @@ export const PAYMENT_DELAY_SCENARIO: DemoScenario = {
         rationale: "디자인은 10초가 지나면 '결제 확인 중' 화면으로 바꾸고 결과가 나올 때까지 다시 결제 버튼을 숨기자고 했고, 백엔드는 10초에 실패로 끊으면 실제로 승인된 결제를 실패로 보여 주게 되므로 중복 승인을 막는 것이 먼저라고 했다. 두 입장 모두 10초에 '결제 실패'를 보여 주는 지금 화면을 바꾸는 쪽이다.",
         dissent: "실제로 실패한 결제도 최대 30초를 기다린 뒤에야 다시 결제할 수 있다. 확인 중 화면이 길어지면 이탈이 늘 수 있다.",
         consequences: "실제로 실패한 결제의 재시도가 늦어진다. 확인 중 화면과 결과 알림 문구를 새로 만들어야 한다.",
-        confirmation: "출시 뒤 2주 동안 이중 청구 문의 수와 확인 중 화면에서의 이탈률을 본다.",
+        confirmation: "출시 뒤 2주 동안 이중 청구 문의 수와 확인 중 화면 이탈률을 확인하고, 이 결정 노트를 팀과 다음 AI 작업의 기준선으로 삼는다.",
       },
     },
   ],
@@ -230,4 +230,4 @@ export function syntheticCardByKey(scenario: DemoScenario, key: string): { synth
 }
 
 /** 대본과 문구가 다른 사례(방문자가 열기 전에 고친 사례)에 합성 참석자가 내는 답의 이유. */
-export const FALLBACK_ANSWER_REASON = "미리 준비한 예시 답이 없는 사례라, 이 합성 참석자의 입장 카드를 그대로 답으로 냈습니다.";
+export const FALLBACK_ANSWER_REASON = "미리 준비한 예시 답이 없는 사례라, 이 예시 참석자의 입장 카드를 그대로 답으로 냈습니다.";

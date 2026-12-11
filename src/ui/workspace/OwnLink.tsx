@@ -52,7 +52,12 @@ export function OwnLinkNotice({ view, token, send }: Pick<TabProps, "view" | "to
   const dismissed = useOwnLinkNoticeDismissed(me);
   const justRotated = useOwnLinkJustRotated(me);
   const rotate = useRotateOwnLink(view, token, send);
-  if (view.me.isOrganizer || dismissed || justRotated) return null;
+  // 초대코드로 직접 합류(participant.joined)했거나 이미 본인 링크를 새로 받았으면 여는 사람에게 사본이 없다(타임라인 최신순).
+  const latestLinkEvent = view.timeline.find(
+    (e) => e.targetId === me && (e.type === "participant.joined" || e.type === "participant.link-claimed" || e.type === "participant.link-rotated"),
+  );
+  const selfOwned = latestLinkEvent?.type === "participant.joined" || latestLinkEvent?.type === "participant.link-claimed";
+  if (view.me.isOrganizer || dismissed || justRotated || selfOwned) return null;
   return (
     <section aria-label={OWN_LINK_TITLE} className={styles.notice}>
       <KeyRound size={16} className={styles.noticeIcon} aria-hidden="true" />

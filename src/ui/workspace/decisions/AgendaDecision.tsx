@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { coveredByLive, isContentDecision, uncoveredTargets } from "@/domain/decision-basis";
 import type { AgendaItem, Decision, Divergence } from "@/domain/types";
 import type { AiRunView, MeetingView, PrecedentListItem } from "@/domain/view-types";
-import { latestRun } from "../../format";
+import { cleanDisplayProse, latestRun } from "../../format";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
 import { Label } from "../../kit/Label";
@@ -24,6 +24,7 @@ import { ActionList } from "./ActionList";
 import { basisSummary, DivergenceList } from "./DecisionBasis";
 import { DecisionEditor, type DraftArrival } from "./DecisionEditor";
 import { DecisionFacts, DecisionRead, RecordRows, recordSummary, type AgendaFact } from "./DecisionRead";
+import { GithubPrDialog } from "./GithubPrDialog";
 import { blockingConcerns, decisionsOfAgenda, precedentCodeOf } from "./model";
 import styles from "./decisions.module.css";
 
@@ -37,6 +38,7 @@ export interface AgendaDecisionProps {
   agenda: AgendaItem;
   concernNotice: ConcernNoticeFor;
   view: MeetingView;
+  token?: string;
   send: TabProps["send"];
   navigate: TabProps["navigate"];
   people: People;
@@ -44,7 +46,7 @@ export interface AgendaDecisionProps {
   precedentsError: string | null;
 }
 
-export function AgendaDecision({ agenda, view, send, navigate, people, precedents, precedentsError, concernNotice }: AgendaDecisionProps) {
+export function AgendaDecision({ agenda, view, token, send, navigate, people, precedents, precedentsError, concernNotice }: AgendaDecisionProps) {
   const meId = view.me.participantId;
   const ownerPresent = !!agenda.ownerId && view.participants.some((p) => p.id === agenda.ownerId);
   const isOwner = ownerPresent && agenda.ownerId === meId;
@@ -140,6 +142,7 @@ export function AgendaDecision({ agenda, view, send, navigate, people, precedent
               index={index}
               agenda={agenda}
               view={view}
+              token={token}
               send={send}
               navigate={navigate}
               people={people}
@@ -208,10 +211,11 @@ function decisionLabel(decision: Decision, isOwner: boolean) {
 }
 
 interface DecisionBlockProps {
-  decision: Decision;
+  decision: Decision & { precedentCode?: string | null };
   index: number;
   agenda: AgendaItem;
   view: MeetingView;
+  token?: string;
   send: TabProps["send"];
   navigate: TabProps["navigate"];
   people: People;
@@ -240,11 +244,13 @@ interface DecisionBlockProps {
 }
 
 /** 결정 한 건: 작성(결정권자)·읽기, 이의, 후속 작업. 결정마다 따로 승인한다. */
-function DecisionBlock({ decision, index, agenda, view, send, navigate, people, precedents, precedentsError, isOwner, divergences, decisions, multiple, run, approvedOnScreen, label: agendaName, concernNotice, focusStatement, onDraftRequested, facts }: DecisionBlockProps) {
+function DecisionBlock({ decision, index, agenda, view, token, send, navigate, people, precedents, precedentsError, isOwner, divergences, decisions, multiple, run, approvedOnScreen, label: agendaName, concernNotice, focusStatement, onDraftRequested, facts }: DecisionBlockProps) {
   const [approved, setApproved] = useState<string | null>(null);
+  const [prOpen, setPrOpen] = useState(false);
   const readHeading = useRef<HTMLHeadingElement>(null);
   const approvedDecision = decision.status === "approved" ? decision : null;
   const code = approvedDecision ? precedentCodeOf(approvedDecision, view.timeline, precedents) ?? approved : null;
+  const canOpenDecisionPr = Boolean(approvedDecision) && !view.demo && Boolean(code) && Boolean(token) && (view.me.isOrganizer || isOwner);
   const supersedesCode = decision.supersedes
     ? precedents?.find((p) => p.id === decision.supersedes)?.code ?? view.precedentLinks.find((l) => l.precedentId === decision.supersedes)?.code ?? null
     : null;
@@ -305,12 +311,15 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
           divergences={divergences}
           people={people}
           view={view}
+          token={token}
+          agendaQuestion={agenda.question}
           code={code || null}
           supersedesCode={supersedesCode}
           headingRef={readHeading}
           approvedOnScreen={approvedOnScreen}
           label={name}
           justApproved={approved !== null && !!approvedDecision}
+          onOpenPr={canOpenDecisionPr ? () => setPrOpen(true) : undefined}
         />
       )}
 
@@ -322,13 +331,25 @@ function DecisionBlock({ decision, index, agenda, view, send, navigate, people, 
             <DecisionFacts decision={decision} linked={divergences.filter((x) => decision.divergenceIds.includes(x.id))} people={people} view={view} />
             <RecordRows decision={decision} supersedesCode={supersedesCode} facts={facts} />
           </Collapsible>
-          <ActionList decision={decision} view={view} send={send} people={people} isOwner={isOwner} folded />
+          <ActionList decision={decision} view={view} token={token} precedentCode={code} send={send} people={people} isOwner={isOwner} folded />
           <DecisionConcerns decision={decision} view={view} send={send} navigate={navigate} people={people} isOwner={isOwner} concernNotice={concernNotice} />
+          {canOpenDecisionPr && code && token ? (
+            <GithubPrDialog
+              open={prOpen}
+              onClose={() => setPrOpen(false)}
+              token={token}
+              precedentCode={code}
+              defaultRepo={view.meeting.githubRepo ?? null}
+              defaultBaseBranch={view.meeting.githubBaseBranch ?? "main"}
+              defaultDocsPath={view.meeting.githubDocsPath ?? "docs/decisions"}
+              defaultTitle={`[${code}] ${cleanDisplayProse(agenda.question)}`}
+            />
+          ) : null}
         </div>
       ) : (
         <>
           <DecisionConcerns decision={decision} view={view} send={send} navigate={navigate} people={people} isOwner={isOwner} concernNotice={concernNotice} />
-          <ActionList decision={decision} view={view} send={send} people={people} isOwner={isOwner} />
+          <ActionList decision={decision} view={view} token={token} send={send} people={people} isOwner={isOwner} />
         </>
       )}
     </section>

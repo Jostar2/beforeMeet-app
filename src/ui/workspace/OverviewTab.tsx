@@ -16,6 +16,7 @@ import { StageLead } from "../kit/StageLead";
 import { Timeline, TimelineItem } from "../kit/Timeline";
 import { TooltipText } from "../kit/Tooltip";
 import { AgendaSection } from "./overview/AgendaSection";
+import { InviteCodeCard } from "./overview/InviteCodeCard";
 import { MeetingInfo } from "./overview/MeetingInfo";
 import { ParticipantsSection } from "./overview/ParticipantsSection";
 import { SendLinks } from "./overview/SendLinks";
@@ -27,7 +28,7 @@ import { useFocusSeq, useFocusTarget } from "./overview/hooks";
 import { SyntheticMark } from "../demo/SyntheticMark";
 import { INTENT_ADD_AGENDA, INTENT_ADD_PERSON, INTENT_EDIT_MEETING, isOverviewIntent } from "./overview/intents";
 import { timelineLines } from "./overview/timeline";
-import { overviewLead } from "./overview/lead";
+import { allDecided, overviewLead } from "./overview/lead";
 import { PUBLISH_OPEN_ID, PUBLISH_SUBMIT_ID } from "./brief/shared";
 import type { TabProps } from "./types";
 import styles from "./overview/Overview.module.css";
@@ -53,17 +54,24 @@ export function OverviewTab({ view, token, send, navigate, focusId }: TabProps) 
   return (
     // E4 6차(한 화면에 말 하나): 한 열. 첫 화면은 탭 머리 + 안건 목록. 그 아래 보조 구역은 모두 접힘 한 줄(기본 접힘)로 차례로.
     <div className={[styles.overview, styles.main].join(" ")}>
-      <TodoLead view={view} navigate={navigate} />
+      {/* 체험을 마쳤으면 틀이 이 위에 "체험을 마쳤습니다" 완료 띠를 둔다(결정 탭과 동일하게 같은 완료 문장을 두 번 그리지 않는다). */}
+      {view.demo && view.readiness.agendas.length > 0 && allDecided(view) ? null : <TodoLead view={view} navigate={navigate} />}
       {/* 참석자의 내 링크 안내는 큰 문장 아래(첫 화면 안, 보안 안내, C #46). */}
       {view.demo || view.me.isOrganizer ? null : <OwnLinkNotice view={view} token={token} send={send} />}
       <AgendaSection view={view} send={send} adding={addingAgenda} onAddingChange={setAddingAgenda} />
+      {/* 여는 사람 전용 초대코드·GitHub 저장소 허브: 실제 회의 개요에서 바로 단톡방 초대 문구·초대코드·연결 저장소를 확인·복사한다. */}
+      {view.demo || !view.me.isOrganizer ? null : <InviteCodeCard view={view} send={send} />}
       <div className={styles.detailsGroup}>
         <LockSection view={view} />
         <OtherTodos view={view} navigate={navigate} />
-        {/* 체험 회의: 합성 참석자에게는 링크가 없고(발급·재발급은 서버가 거부한다) 방문자 혼자 진행하므로 링크 보내기를 두지 않는다.
-            링크 보내기는 참석자 접힘 안 맨 위(만든 직후처럼 이 탭에 발급 링크가 있으면 접힘을 펼쳐 둔다). */}
-        <ParticipantsSection view={view} send={send} adding={addingPerson} onAddingChange={setAddingPerson}
-          links={view.demo || !view.me.isOrganizer ? null : <SendLinks view={view} send={send} />} />
+        {/* 체험 회의: 합성 참석자에게는 링크가 없고(발급·재발급은 서버가 거부한다) 방문자 혼자 진행하므로 링크 보내기를 두지 않는다. */}
+        <ParticipantsSection
+          view={view}
+          send={send}
+          adding={addingPerson}
+          onAddingChange={setAddingPerson}
+          links={view.demo || !view.me.isOrganizer ? null : <SendLinks view={view} send={send} />}
+        />
         {/* 직접 답변 수집·정렬·Slack 알림은 체험 회의에서 쓰지 않는다(체험은 입장 카드와 사례로 진행). */}
         {view.demo ? null : <CollectionSection view={view} />}
         <MeetingInfo view={view} send={send} editing={editingMeeting} onEditingChange={setEditingMeeting} />
@@ -228,8 +236,9 @@ function CollectionSection({ view }: Pick<TabProps, "view">) {
   // 정렬 안내(여는 사람만): 모든 안건의 안내가 같으면(아직 아무도 안 냄, 모두 "1명이 제출하지 않아…") 목록 아래 한 번, 다르면 행마다
   const notes = organizer && !cardComparison ? c.agendas.map((a) => a.message) : [];
   const sharedNote = notes.length > 0 && notes.every((m) => m && m === notes[0]) ? notes[0] : null;
-  // 결정 단계부터는 수집을 재촉할 때가 지났다(Slack 수집 알림을 두지 않는다)
-  const collecting = !["deciding", "done"].includes(view.readiness.phase);
+  // 결정 단계부터이거나, 카드로 준비한 회의에서 이미 전원이 입장 카드를 제출했으면 수집을 재촉할 때가 지났다(Slack 수집 알림을 두지 않는다)
+  const collecting = !["deciding", "done"].includes(view.readiness.phase)
+    && !(cardComparison && view.readiness.submitted >= view.readiness.participants);
   const rows = (
     <List label="안건별 직접 답변 제출 현황">
       {c.agendas.map((a) => (

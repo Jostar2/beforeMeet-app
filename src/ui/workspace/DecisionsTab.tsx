@@ -48,8 +48,8 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
   const meId = view.me.participantId;
   const agenda = [...view.agenda].sort((a, b) => a.position - b.position);
 
-  // 판례 목록이 필요한 때: 내가 결정권자인 안건에 쓸 수 있는 결정이 있거나(대체할 판례 고르기),
-  // 승인된 결정의 판례 코드를 타임라인에서 못 찾을 때.
+  // 결정 노트 목록이 필요한 때: 내가 결정권자인 안건에 쓸 수 있는 결정이 있거나(대체할 결정 노트 고르기),
+  // 승인된 결정의 코드를 타임라인에서 못 찾을 때.
   const needsList = view.me.submitted && (
     agenda.some((a) => a.ownerId === meId)
     || view.decisions.some((d) => d.status === "approved" && !precedentCodeOf(d, view.timeline, null))
@@ -110,6 +110,7 @@ export function DecisionsTab({ view, token, send, navigate, focusId }: TabProps)
           key={a.id}
           agenda={a}
           view={view}
+          token={token}
           send={send}
           navigate={navigate}
           people={people}

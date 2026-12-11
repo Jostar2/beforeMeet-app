@@ -71,7 +71,7 @@ function requireNoBlockingApproved(ctx: Ctx, meetingId: Id, agendaId: Id, diverg
 function loadSupersedable(ctx: Ctx, meetingId: Id, precedentId: Id) {
   const p = get(ctx.db, "precedents", { id: precedentId });
   const linked = p ? get(ctx.db, "precedentLinks", { meetingId, precedentId: p.id }) : null;
-  if (!p || (p.meetingId !== meetingId && !linked)) throw notFound("대체할 판례");
+  if (!p || (p.meetingId !== meetingId && !linked)) throw notFound("대체할 결정 노트");
   return p;
 }
 
@@ -150,7 +150,7 @@ export const decisionHandlers: HandlerMap = {
     const link = get(ctx.db, "precedentLinks", { meetingId: actor.meetingId, precedentId: p.id });
     if (cmd.linked) {
       if (link) throw invalid("이미 이 회의에 연결된 결정 노트입니다.");
-      if (p.status !== "active") throw invalid("대체된 판례는 연결할 수 없습니다. 대체한 결정 노트를 연결하세요.");
+      if (p.status !== "active") throw invalid("대체된 결정 노트는 연결할 수 없습니다. 대체한 결정 노트를 연결하세요.");
       insert(ctx.db, "precedentLinks", { meetingId: actor.meetingId, precedentId: p.id, linkedBy: actor.participantId, linkedAt: ctx.now() });
     } else {
       if (!link) throw invalid("이 회의에 연결되지 않은 결정 노트입니다.");
@@ -164,7 +164,7 @@ export const decisionHandlers: HandlerMap = {
   "raise-concern": (ctx, actor, cmd) => {
     if (cmd.targetType === "decision") {
       const d = loadDecision(ctx, actor, cmd.targetId);
-      if (d.status === "approved") throw invalid("승인된 결정에는 이의를 걸 수 없습니다. 새 판례로 대체하세요");
+      if (d.status === "approved") throw invalid("승인된 결정에는 이의를 걸 수 없습니다. 새 결정 노트로 대체하세요.");
     } else if (cmd.targetType === "divergence") {
       const d = get(ctx.db, "divergences", { id: cmd.targetId });
       // 일반 참석자는 accepted 항목만 본다. 볼 수 없는 항목은 없는 것과 같은 문장으로 답한다.
@@ -235,7 +235,7 @@ export const decisionHandlers: HandlerMap = {
     if (divergenceIds.some((id) => !accepted.has(id))) throw invalid("결정에는 이 안건의 수락된 갈린 지점만 연결할 수 있습니다.");
     if (cmd.supersedes !== null) {
       const p = loadSupersedable(ctx, actor.meetingId, cmd.supersedes);
-      if (p.status !== "active") throw invalid("이미 대체된 판례는 다시 대체할 수 없습니다.");
+      if (p.status !== "active") throw invalid("이미 대체된 결정 노트는 다시 대체할 수 없습니다.");
     }
     const fields = {
       divergenceIds, ownerId: actor.participantId, statement: cmd.statement, rationale: cmd.rationale,

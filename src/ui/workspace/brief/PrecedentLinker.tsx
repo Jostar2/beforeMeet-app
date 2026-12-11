@@ -1,6 +1,6 @@
 "use client";
-// 여는 사람: 판례집에서 판례를 골라 이 회의 브리프에 연결·해제한다(link-precedent). 담당: B3.
-// 상자 없이 그린다. 브리프의 "관련 판례" 아래 접힌 줄(Collapsible) 안에 들어간다.
+// 여는 사람: 결정 노트에서 기록을 골라 이 회의 브리프에 연결·해제한다(link-precedent). 담당: B3.
+// 상자 없이 그린다. 브리프의 "관련 결정 노트" 아래 접힌 줄(Collapsible) 안에 들어간다.
 import Link from "next/link";
 import { useState } from "react";
 import type { PrecedentListItem } from "@/domain/view-types";

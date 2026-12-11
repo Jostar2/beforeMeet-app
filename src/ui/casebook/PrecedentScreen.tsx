@@ -3,7 +3,7 @@
 // 구조: 머리(결정 노트로 / 코드 → 질문 → 상태 1개) → 본문 한 열(DocColumn, 결정부터 MADR 순서, 빈 칸은 그리지 않음. 사례마다 역할별 답은 접힘)
 //       + 문서 끝 2열 메타데이터 원장 격자(PropertyPanel: 회의·분류·작업반영·대체 관계·내보내기).
 // 결정 노트 내용은 사용자가 쓴 글이다. JSX 텍스트로만 그린다(HTML로 해석하지 않는다).
-import { ArrowLeft, ArrowRight, Download } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Download, GitPullRequest, Sparkles } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -30,8 +30,10 @@ import { AppShell } from "../kit/AppShell";
 import { DemoBanner } from "../demo/DemoBanner";
 import { SyntheticMark } from "../demo/SyntheticMark";
 import { DecisionStatement } from "../workspace/decisions/DecisionStatement";
+import { GithubPrDialog } from "../workspace/decisions/GithubPrDialog";
 import { approvedStatementSize } from "../workspace/decisions/statement";
-import { accessErrorMessage, downloadText, firstAcceptedToken, NoValidLinkError, useHydrated } from "./access";
+import { accessErrorMessage, downloadText, firstAcceptedToken, getPrecedentAsAdmin, getPrecedentMarkdownAsAdmin, NoValidLinkError, useHydrated } from "./access";
+import { copySampleText } from "../samples/sample-kits";
 import buttonStyles from "../kit/Button.module.css";
 import styles from "./Precedent.module.css";
 
@@ -58,15 +60,27 @@ export function PrecedentScreen({ code, testMode }: { code: string; testMode?: b
 
 function PrecedentBody({ code, links, onToken }: { code: string; links: readonly SavedLink[]; onToken: (token: string | null) => void }) {
   const hydrated = useHydrated();
+  const settings = useServerSettings();
+  const isAdmin = settings?.admin === true;
+  const settingsKnown = settings !== null;
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [retry, setRetry] = useState(0);
   const hasLinks = links.length > 0;
+  const canRead = hasLinks || isAdmin;
 
   useEffect(() => {
-    if (!hydrated || !hasLinks) return;
+    if (!hydrated || !canRead) return;
     const ac = new AbortController();
-    firstAcceptedToken(links, (token) => getPrecedent(token, code, ac.signal), { nextOnNotFound: true }).then(
-      ({ value: detail, token }) => { if (!ac.signal.aborted) { setLoad({ state: "ready", detail, token }); onToken(token); } },
+    const loader = hasLinks
+      ? firstAcceptedToken(links, (token) => getPrecedent(token, code, ac.signal), { nextOnNotFound: true }).catch((e) => {
+          if (isAdmin && (e instanceof NoValidLinkError || (isApiError(e) && e.code === "not_found"))) {
+            return getPrecedentAsAdmin(code, ac.signal).then((value) => ({ value, token: "" }));
+          }
+          throw e;
+        })
+      : getPrecedentAsAdmin(code, ac.signal).then((value) => ({ value, token: "" }));
+    loader.then(
+      ({ value: detail, token }) => { if (!ac.signal.aborted) { setLoad({ state: "ready", detail, token }); onToken(token || null); } },
       (e) => {
         if (ac.signal.aborted) return;
         onToken(null);
@@ -77,7 +91,7 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
     return () => ac.abort();
     // onToken은 부모가 매번 새로 만든다. 다시 부를 조건에 넣지 않는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated, hasLinks, links, code, retry]);
+  }, [hydrated, canRead, hasLinks, isAdmin, links, code, retry]);
 
   const back = <Link href={casebookPath()} className={styles.back}><ArrowLeft size={16} aria-hidden="true" />결정 노트로</Link>;
   // 받기 전·실패 머리도 받은 뒤 머리와 같은 눈썹 줄(결정 노트로 / 코드)이다. 결정 노트를 받은 뒤 제목이 내려가지 않게.
@@ -93,14 +107,14 @@ function PrecedentBody({ code, links, onToken }: { code: string; links: readonly
     </div>
   );
 
-  if (!hydrated) {
+  if (!hydrated || (!hasLinks && !settingsKnown)) {
     return (
       <div className={styles.surfaceWrap}>
         <div className={styles.readingSheet}>{header}</div>
       </div>
     );
   }
-  if (!hasLinks) {
+  if (!canRead) {
     return (
       <div className={styles.surfaceWrap}>
         <div className={styles.readingSheet}>
@@ -217,12 +231,129 @@ function Detail({ detail, token, demo, links, back, stampBadge }: {
         : titleCandidate;
   const [busy, setBusy] = useState<"md" | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [agentCopied, setAgentCopied] = useState(false);
+  const [prOpen, setPrOpen] = useState(false);
+  const [prContext, setPrContext] = useState<{
+    key: string;
+    canCreatePr: boolean;
+    token: string;
+    repo: string | null;
+    baseBranch: string | null;
+    docsPath: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (demo || links.length === 0) return;
+    const ac = new AbortController();
+    const candidates = [
+      ...(matchedLink && !matchedLink.demoExpiresAt ? [matchedLink] : []),
+      ...links.filter((l) => l.token !== matchedLink?.token && !l.demoExpiresAt),
+    ];
+    (async () => {
+      let best: {
+        token: string;
+        isOrganizer: boolean;
+        isOwner: boolean;
+        repo: string | null;
+        baseBranch: string | null;
+        docsPath: string | null;
+      } | null = null;
+      for (const candidate of candidates) {
+        try {
+          const view = await getViewSummary(candidate.token, ac.signal);
+          if (ac.signal.aborted) return;
+          const matchedDecision = view.decisions.find(
+            (dec) => dec.precedentId === detail.id || dec.precedentCode === detail.code,
+          );
+          if (matchedDecision) {
+            const isOrganizer = view.me.isOrganizer;
+            const isOwner = matchedDecision.ownerId === view.me.participantId;
+            if (!isOrganizer && !isOwner) continue;
+            const found = {
+              token: candidate.token,
+              isOrganizer,
+              isOwner,
+              repo: view.meeting.githubRepo ?? null,
+              baseBranch: view.meeting.githubBaseBranch ?? null,
+              docsPath: view.meeting.githubDocsPath ?? null,
+            };
+            if (found.isOrganizer) {
+              best = found;
+              break;
+            }
+            best ??= found;
+          }
+        } catch {
+          if (ac.signal.aborted) return;
+        }
+      }
+      if (!ac.signal.aborted) {
+        setPrContext(best ? {
+          key: verifyKey,
+          canCreatePr: true,
+          token: best.token,
+          repo: best.repo,
+          baseBranch: best.baseBranch,
+          docsPath: best.docsPath,
+        } : {
+          key: verifyKey,
+          canCreatePr: false,
+          token,
+          repo: null,
+          baseBranch: null,
+          docsPath: null,
+        });
+      }
+    })();
+    return () => ac.abort();
+  }, [demo, links, matchedLink, verifyKey, detail.id, detail.code, token]);
+
+  useEffect(() => {
+    if (!agentCopied) return;
+    const timer = window.setTimeout(() => setAgentCopied(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [agentCopied]);
+
+  async function copyAgentContext() {
+    setExportError(null);
+    const inline = (v: string) => cleanDisplayProse(v).replace(/\s*\r?\n\s*/g, " ").trim();
+    const warnings: string[] = [];
+    if (demo) {
+      warnings.push("> ※ [체험 예시] 혼자 체험용 예시 회의에서 만든 결정 노트입니다. 실제 팀 기준이 아닙니다.");
+    }
+    if (detail.status !== "active") {
+      warnings.push(
+        detail.supersededByCode
+          ? `> 주의: 이 결정 노트는 후속 결정 노트(${detail.supersededByCode})로 대체된 이전 기준입니다.`
+          : "> 주의: 이 결정 노트는 대체된 이전 기준입니다.",
+      );
+    }
+    if (detail.evidenceChanged) {
+      warnings.push("> 참고: 승인 이후 인용된 입장 카드가 변경되었습니다(승인 시점 스냅샷).");
+    }
+    const lines = [
+      `# 확정된 팀 결정 기준 [${detail.code}]`,
+      "> beforeMeet에서 사람이 최종 승인한 합의 기준입니다. 이후 문서 작성·설계·코드 작업은 아래 결정을 전제로 진행하세요.",
+      ...warnings,
+      "",
+      `- **안건**: ${inline(s.agendaQuestion)}`,
+      `- **확정 결정**: ${inline(d.statement)}`,
+      ...(d.rationale && inline(d.rationale) ? [`- **결정 이유**: ${inline(d.rationale)}`] : []),
+      ...(d.dissent && inline(d.dissent) ? [`- **고려할 반대 의견**: ${inline(d.dissent)}`] : []),
+      ...(d.consequences && inline(d.consequences) ? [`- **영향·손해 보는 역할**: ${inline(d.consequences)}`] : []),
+      ...(d.confirmation && inline(d.confirmation) ? [`- **확인 방법**: ${inline(d.confirmation)}`] : []),
+      `- **최종 승인**: ${personShort(s.owner.name, s.owner.roleLabel)} (${formatDateTime(s.approvedAt)})`,
+    ];
+    const ok = await copySampleText(lines.join("\n"));
+    if (ok) setAgentCopied(true);
+    else setExportError("클립보드에 복사하지 못했습니다. 아래 'Markdown 받기'로 내려받아 사용하세요.");
+  }
 
   async function exportMarkdown() {
     setBusy("md");
     setExportError(null);
     try {
-      const md = await getPrecedentMarkdown(token, detail.code);
+      const md = token ? await getPrecedentMarkdown(token, detail.code) : await getPrecedentMarkdownAsAdmin(detail.code);
       downloadText(`${detail.code}.md`, md, "text/markdown;charset=utf-8");
     } catch (e) {
       setExportError(accessErrorMessage(e));
@@ -280,7 +411,7 @@ function Detail({ detail, token, demo, links, back, stampBadge }: {
                   ) : null}
                   {isAdmin ? (
                     <Link href="/new" className={styles.link}>
-                      /new에서 후속 회의 만들기 ›
+                      새 후속 회의 만들기 ›
                     </Link>
                   ) : null}
                 </span>
@@ -405,14 +536,36 @@ function Detail({ detail, token, demo, links, back, stampBadge }: {
             </PropertyField>
             <PropertyField name="내보내기">
               <span className={styles.exports}>
+                <Button size="sm" variant="secondary" icon={agentCopied ? <Check size={14} aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />} onClick={() => void copyAgentContext()}>
+                  {agentCopied ? "에이전트 기준 복사됨" : "에이전트 기준 복사"}
+                </Button>
+                {!demo && prContext?.key === verifyKey && prContext.canCreatePr ? (
+                  <Button size="sm" variant="ghost" icon={<GitPullRequest size={14} aria-hidden="true" />} onClick={() => setPrOpen(true)}>
+                    GitHub PR 올리기
+                  </Button>
+                ) : null}
                 <Button size="sm" variant="ghost" icon={<Download size={14} aria-hidden="true" />} onClick={exportMarkdown} loading={busy === "md"} loadingLabel="받는 중">Markdown 받기</Button>
                 <Button size="sm" variant="ghost" icon={<Download size={14} aria-hidden="true" />} onClick={exportJson}>결정 노트 파일 받기</Button>
               </span>
+              <p className={styles.agentExportHint}>복사한 기준을 Claude·ChatGPT·Cursor에 붙여넣거나 MCP로 연결해 다음 AI 작업의 출발점으로 씁니다.</p>
+              <span className="sr-only" role="status">{agentCopied ? "에이전트 기준을 클립보드에 복사했습니다." : ""}</span>
               <LiveRegion>{exportError ? <Alert tone="error" announce={false} onDismiss={() => setExportError(null)}>{exportError}</Alert> : null}</LiveRegion>
             </PropertyField>
           </PropertyPanel>
         </aside>
       </DocColumn>
+      {!demo && prContext?.key === verifyKey && prContext.canCreatePr ? (
+        <GithubPrDialog
+          open={prOpen}
+          onClose={() => setPrOpen(false)}
+          token={prContext.token}
+          precedentCode={detail.code}
+          defaultRepo={prContext.repo ?? settings?.github?.defaultRepo ?? null}
+          defaultBaseBranch={prContext.baseBranch ?? "main"}
+          defaultDocsPath={prContext.docsPath ?? "docs/decisions"}
+          defaultTitle={`[${detail.code}] ${cleanDisplayProse(s.agendaQuestion)}`}
+        />
+      ) : null}
       </div>
     </div>
   );

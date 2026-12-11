@@ -173,16 +173,17 @@
   margin: 0; color: var(--muted); font-size: var(--text-sub); line-height: var(--lh-sub);
 }
 
-/* Step 1: 2×2 비공개 제출 그리드(동심원 14px) */
+/* Step 1: 2×2 비공개 제출 그리드(동심원 14px, 상단 역할·추출 출처 결속 + 하단 잠금/행동 기준선 정렬) */
 .lockRoleGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; }
 .lockRoleCard {
-  display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
-  min-height: 92px; padding: 14px 16px; border-radius: 14px; background: #f6f7fb; min-width: 0;
+  display: flex; flex-direction: column; justify-content: flex-start; gap: 8px;
+  min-height: 104px; padding: 14px 16px; border-radius: 14px; background: #f6f7fb;
+  box-shadow: inset 0 0 0 1px rgb(15 23 42 / 4%); min-width: 0;
 }
-.lockRolePending { background: var(--surface); border: 1.5px dashed var(--line-dashed); }
-.lockRoleHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.lockRolePending { background: var(--surface); border: 1.5px dashed var(--line-dashed); box-shadow: none; }
+.lockRoleHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; min-width: 0; }
 .lockRoleWho {
-  display: inline-flex; align-items: center; gap: 9px; margin: 0;
+  display: inline-flex; align-items: center; gap: 9px; margin: 0; min-width: 0;
   color: var(--muted); font-size: var(--text-sub); line-height: var(--lh-sub);
 }
 .personAvatar.personAvatar {
@@ -190,12 +191,24 @@
   height: 30px;
 }
 .lockRoleWho strong { color: var(--ink); font-weight: var(--weight-strong); }
-.lockRoleState { margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
-.lockRoleWait { margin: 0; color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
-.skelLines { display: grid; gap: 7px; }
-.skelLines > span { display: block; height: 7px; width: 82%; border-radius: var(--r-pill); background: var(--line); }
-.skelLines > span:last-child { width: 54%; }
-.stageAction { display: flex; justify-content: flex-start; }
+.lockRoleState { margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); white-space: nowrap; }
+.lockRoleWait { margin: 0; color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); white-space: nowrap; }
+.agentSource,
+.agentSourceMe {
+  display: flex; align-items: flex-start; gap: 5px; width: 100%; max-width: 100%; margin: 0; min-width: 0;
+  font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular);
+  color: var(--seg-ink);
+}
+.agentSource svg,
+.agentSourceMe svg { flex: none; margin-top: 3.5px; color: var(--cta-text); }
+.agentSource svg { opacity: 0.78; }
+.agentSource span,
+.agentSourceMe span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agentSourceMe { color: var(--cta-text); font-weight: var(--weight-strong); }
+.skelLines { display: grid; gap: 7px; margin-top: auto; padding-top: 4px; }
+.skelLines > span { display: block; height: 6px; width: 78%; border-radius: var(--r-pill); background: var(--line); }
+.skelLines > span:nth-child(2) { width: 54%; }
+.stageAction { display: flex; justify-content: flex-start; margin-top: auto; padding-top: 4px; }
 
 /* Step 2: 한꺼번에 공개(아이브로우 → 6px → 17px 갈림 요약 → 14px → 3열 역할 카드 → 14px → 다음 버튼) */
 .revealStage { display: grid; gap: 14px; min-width: 0; }
@@ -214,6 +227,11 @@
   font-style: normal; font-weight: var(--weight-strong); white-space: nowrap;
 }
 .previewCard.previewCard { gap: var(--space-2); padding: 14px 16px; border-radius: 14px; }
+.previewCard .agentSource { margin-bottom: 6px; color: var(--muted); }
+.previewCard .agentSource span {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  white-space: normal; word-break: keep-all; overflow-wrap: anywhere;
+}
 
 /* Step 3: 에메랄드 정리 완료 바(12px) → 12px → 질문 머리 → 12px → 동심원 트레이(16px) & 순백 대칭 타일(12px) */
 .splitStage { display: grid; gap: 12px; min-width: 0; }
@@ -242,6 +260,7 @@
   color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong);
 }
 .stanceWho strong { color: var(--ink); font-weight: var(--weight-strong); }
+.stanceTile .agentSource { margin-top: -4px; margin-bottom: 2px; color: var(--muted); }
 .stanceCore {
   margin: 0; color: var(--ink); font-size: var(--text-section); line-height: var(--lh-section);
   font-weight: var(--weight-bold); letter-spacing: var(--tracking-section);
@@ -277,9 +296,15 @@
   .winBody { padding: 16px; gap: 16px; }
   .question { font-size: var(--text-body); line-height: var(--lh-body); }
   .segTab { min-height: 40px; padding: 0 14px; }
+  .domainTab { min-height: 36px; padding: 0 11px; }
+  .lockRoleCard { min-height: 0; }
+  .agentSource span,
+  .agentSourceMe span { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
 }
 @media (max-width: 420px) {
   .winDots { display: none; }
+  .segTab { padding: 0 10px; font-size: var(--text-meta); }
+  .domainTab { padding: 0 9px; font-size: var(--text-xs); }
 }
 @media (prefers-reduced-motion: reduce) {
   .segTab, .domainTab, .studioBarFill { transition: none; }

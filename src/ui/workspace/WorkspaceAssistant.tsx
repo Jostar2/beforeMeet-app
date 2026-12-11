@@ -20,11 +20,28 @@ type Turn =
   | { id: number; role: "user"; content: string }
   | { id: number; role: "assistant"; content: string; reply: AssistantReply };
 
-/** 대화가 비었을 때의 상황별 추천 질문(최대 3개). */
-export function assistantSuggestions(tab: AssistantTab): readonly string[] {
-  if (tab === "overview" || tab === "stance") return ["이 안건 핵심 쟁점 정리", "내 입장 문장 다듬기", "놓친 리스크 점검"];
-  if (tab === "cases") return ["답변 포인트 제안", "놓친 리스크 점검", "이 안건 핵심 쟁점 정리"];
-  return ["갈린 지점 핵심 요약", "절충안·예외 조건 제안", "승인 전 확인할 점"];
+/** 단계별 빠른 질문 칩(최대 3개): 의도 정리 · 충돌 기준 점검 · 사람 승인 전 체크. */
+export const QUICK_PROMPTS: Record<AssistantTab, readonly string[]> = {
+  overview: ["내 AI 작업 의도 다듬기", "숨은 제약·충돌 기준 점검", "이 안건 핵심 쟁점 정리"],
+  stance: ["내 AI 작업 의도 다듬기", "숨은 제약·충돌 기준 점검", "이 안건 핵심 쟁점 정리"],
+  cases: ["내 기준 답변 초안", "역할 간 충돌 기준 점검", "이 안건 핵심 쟁점 정리"],
+  triage: ["갈린 지점 핵심 요약", "절충안·예외 조건 초안", "사람 승인 전 확인할 점"],
+  align: ["갈린 지점 핵심 요약", "절충안·예외 조건 초안", "사람 승인 전 확인할 점"],
+  brief: ["갈린 지점 핵심 요약", "절충안·예외 조건 초안", "사람 승인 전 확인할 점"],
+  decisions: ["사람 승인 전 확인할 점", "절충안·반대 의견 초안", "갈린 지점 핵심 요약"],
+};
+
+/** 대화가 비었을 때의 단계별 한 줄 안내. 제출 전에는 어느 탭에서 열어도 내 의도 준비에 집중한다. */
+export function assistantEmptyLead(tab: AssistantTab, submitted = true): string {
+  if (!submitted || tab === "overview" || tab === "stance") return "AI 작업물에서 꺼낸 의도를 다듬고 제출 전 숨은 제약을 점검합니다.";
+  if (tab === "cases") return "공개된 맥락만 근거로 충돌 기준을 짚고 답변 초안을 정리합니다.";
+  if (tab === "decisions") return "사람이 최종 승인하기 전 빠진 제약과 반대 의견을 점검합니다.";
+  return "갈린 기준을 짚고 사람 승인 전 확인할 조건을 점검합니다.";
+}
+
+/** 대화가 비었을 때의 상황별 추천 질문(최대 3개). 제출 전에는 의도 정리 질문을 우선한다. */
+export function assistantSuggestions(tab: AssistantTab, submitted = true): readonly string[] {
+  return QUICK_PROMPTS[submitted ? tab : "stance"];
 }
 
 /** 화면의 대화를 서버에 보낼 기록으로(최근 8개, 한 턴 1500자까지). 순수 함수. */
@@ -135,7 +152,7 @@ export function WorkspaceAssistant({ className, token, view, tab, activeAgendaId
   }
 
   const lastAi = [...turns].reverse().find((t): t is Extract<Turn, { role: "assistant" }> => t.role === "assistant") ?? null;
-  const suggestions = turns.length === 0 && !pending ? assistantSuggestions(tab) : [];
+  const suggestions = turns.length === 0 && !pending ? assistantSuggestions(tab, view.me.submitted) : [];
   const followUps = !pending && !error && lastAi && turns[turns.length - 1]?.id === lastAi.id ? lastAi.reply.followUps.slice(0, 2) : [];
   const hasText = draft.trim().length > 0;
 
@@ -151,11 +168,14 @@ export function WorkspaceAssistant({ className, token, view, tab, activeAgendaId
       </div>
 
       {suggestions.length > 0 ? (
-        <ul className={styles.suggestList} aria-label="추천 질문">
-          {suggestions.map((q) => (
-            <li key={q}><a href={`#${ASSISTANT_INPUT_ID}`} className={styles.suggest} onClick={askLink(q)}>{q}</a></li>
-          ))}
-        </ul>
+        <>
+          <p className={styles.sourceNote}>{assistantEmptyLead(tab, view.me.submitted)}</p>
+          <ul className={styles.suggestList} aria-label="추천 질문">
+            {suggestions.map((q) => (
+              <li key={q}><a href={`#${ASSISTANT_INPUT_ID}`} className={styles.suggest} onClick={askLink(q)}>{q}</a></li>
+            ))}
+          </ul>
+        </>
       ) : null}
 
       {turns.length > 0 || pending ? (
@@ -216,14 +236,14 @@ export function WorkspaceAssistant({ className, token, view, tab, activeAgendaId
           className={styles.input}
           value={draft}
           maxLength={1000}
-          placeholder="이 안건에 대해 AI에게 물어보세요…"
+          placeholder="의도 정리·충돌 기준·승인 전 체크를 물어보세요…"
           autoComplete="off"
           enterKeyHint="send"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKeyDown}
         />
         <div className={styles.formFoot}>
-          <p className={styles.footNote}>AI 초안 보조 · 최종 판단과 확정은 사람이 합니다.</p>
+          <p className={styles.footNote}>공개된 맥락만 참조 · AI는 초안만, 확정은 사람이 합니다.</p>
           {hasText ? (
             <button type="submit" className={styles.send} disabled={pending}>{pending ? "전송 중" : "전송"}</button>
           ) : (

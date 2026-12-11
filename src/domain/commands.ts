@@ -27,6 +27,10 @@ export const CreateMeetingSchema = z.strictObject({
   collectionOpensAt: z.string().datetime({ offset: true }).nullable().optional(),
   /** 답변 수집 창 마감. null이면 기한 없음. */
   collectionClosesAt: z.string().datetime({ offset: true }).nullable().optional(),
+  /** 선택적 GitHub 저장소 연동 ("owner/repo" 또는 GitHub URL). */
+  githubRepo: optText(200).optional(),
+  githubBaseBranch: optText(100).optional(),
+  githubDocsPath: optText(200).optional(),
   organizer: person,
   participants: z.array(person).max(LIMITS.participants - 1),
   agenda: z.array(z.strictObject({
@@ -52,6 +56,15 @@ export const CommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("rotate-link"), participantId: id }),
   // 본인이 자기 링크를 새로 받는다(여는 사람이 가진 사본을 무효로). 결과 { token }.
   z.strictObject({ type: z.literal("rotate-own-link") }),
+  // 초대코드·GitHub 저장소 연동 (여는 사람)
+  z.strictObject({ type: z.literal("rotate-invite-code") }),
+  z.strictObject({ type: z.literal("set-invite-open"), open: z.boolean() }),
+  z.strictObject({
+    type: z.literal("set-github-repo"),
+    repo: z.string().trim().max(200).nullable(),
+    baseBranch: z.string().trim().max(100).nullable().optional(),
+    docsPath: z.string().trim().max(200).nullable().optional(),
+  }),
 
   // 내 작업물과 입장 (본인)
   z.strictObject({ type: z.literal("add-artifact"), name: text(200), kind: z.enum(["doc", "code", "config", "design-note", "ai-chat", "other"]), content: z.string().min(1) }),
@@ -133,6 +146,7 @@ export const AI_COMMANDS = ["run-extraction", "run-compress", "run-align", "gene
 export const ORGANIZER_COMMANDS = [
   "update-meeting", "add-agenda", "update-agenda", "remove-agenda", "reorder-agenda",
   "add-participant", "update-participant", "remove-participant", "rotate-link",
+  "rotate-invite-code", "set-invite-open", "set-github-repo",
   "generate-cases", "create-case", "update-case", "delete-case", "open-case", "reveal-case", "mark-case",
   "run-comparison", "triage-divergence", "create-divergence", "publish-brief", "link-precedent",
   "run-align",

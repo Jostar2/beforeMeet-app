@@ -796,8 +796,7 @@ export class AnthropicApiTransport implements AiTransport {
       ...(this.fetchImpl ? { fetch: this.fetchImpl } : {}),
     });
 
-    let message: Anthropic.Beta.Messages.BetaMessage;
-    try {
+    const runStream = async (useFallbacks: boolean): Promise<Anthropic.Beta.Messages.BetaMessage> => {
       // 긴 입력·출력과 9분 제한 때문에 스트리밍으로 받고 finalMessage()로 모은다.
       const stream = client.beta.messages.stream({
         model: targetModel,
@@ -806,9 +805,27 @@ export class AnthropicApiTransport implements AiTransport {
         messages: [{ role: "user", content: req.user }],
         thinking: { type: "adaptive" },
         output_config: { effort: req.effort, format: { type: "json_schema", schema: req.jsonSchema } },
-        ...(this.fallbacks ? { betas: [ANTHROPIC_FALLBACK_BETA], fallbacks: "default" as const } : {}),
+        ...(useFallbacks ? { betas: [ANTHROPIC_FALLBACK_BETA], fallbacks: "default" as const } : {}),
       }, { signal, ...(req.timeoutMs > 0 ? { timeout: req.timeoutMs } : {}) });
-      message = await stream.finalMessage();
+      return stream.finalMessage();
+    };
+
+    let message: Anthropic.Beta.Messages.BetaMessage;
+    try {
+      try {
+        message = await runStream(this.fallbacks);
+      } catch (err) {
+        const betaUnenrolled = this.fallbacks
+          && !signal.aborted
+          && err instanceof Anthropic.APIError
+          && err.status === 400
+          && (
+            providerErrorCode(err.error) === "organization_not_enrolled_in_beta"
+            || /organization_not_enrolled_in_beta|server-side-fallback/i.test(err.message)
+          );
+        if (!betaUnenrolled) throw err;
+        message = await runStream(false);
+      }
     } catch (err) {
       throw anthropicFailure(err, req, deadline.signal.aborted, key);
     } finally {

@@ -5,6 +5,7 @@ export interface PreviewScenarioPerson {
   readonly id: string;
   readonly name: string;
   readonly roleLabel: string;
+  readonly agentWork: string;
   readonly answer: string;
   readonly split: boolean;
   readonly shortStance: string;
@@ -16,7 +17,7 @@ export interface PreviewScenario {
   readonly question: string;
   readonly splitSummary: string;
   readonly people: readonly [PreviewScenarioPerson, PreviewScenarioPerson, PreviewScenarioPerson];
-  readonly me: { readonly id: string; readonly name: string; readonly roleLabel: string };
+  readonly me: { readonly id: string; readonly name: string; readonly roleLabel: string; readonly agentWork: string };
 }
 
 export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
@@ -30,6 +31,7 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         id: "fin",
         name: "서진",
         roleLabel: "재무·회계",
+        agentWork: "Claude 대화 · 환불 정산 초안",
         answer: "다음 주부터 바로 새 기준을 적용해 환불 정산 누수를 막는다.",
         split: true,
         shortStance: "다음 주 즉시 시행",
@@ -38,6 +40,7 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         id: "ops",
         name: "하람",
         roleLabel: "운영",
+        agentWork: "ChatGPT 정리 · 현장 운영안",
         answer: "신규 신청건부터 새 기준을 적용하고 기존 건은 현행대로 마무리한다.",
         split: false,
         shortStance: "신규 건부터 적용",
@@ -46,12 +49,13 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         id: "cs",
         name: "도윤",
         roleLabel: "고객지원",
+        agentWork: "Gemini 요약 · 민원 데이터",
         answer: "민원 폭주를 막기 위해 2주 사전 공지와 유예 기간을 둔 뒤 전환한다.",
         split: true,
         shortStance: "2주 유예 후 전환",
       },
     ],
-    me: { id: "lead", name: "나", roleLabel: "기획" },
+    me: { id: "lead", name: "나", roleLabel: "기획", agentWork: "내 AI 대화 14턴 · 의도 2건 추출" },
   },
   {
     id: "public",
@@ -63,6 +67,7 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         id: "safety",
         name: "서진",
         roleLabel: "안전·시설",
+        agentWork: "AI 안전 점검표 · 위험 분석",
         answer: "추가 안전 요원 배치가 확보되지 않으면 동시 입장 인원을 줄여야 한다.",
         split: true,
         shortStance: "안전 인력 우선",
@@ -71,6 +76,7 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         id: "pr",
         name: "하람",
         roleLabel: "홍보·브랜드",
+        agentWork: "ChatGPT 초안 · 모집 안내",
         answer: "이미 안내된 모집 규모는 유지하고 안내 동선만 재배치한다.",
         split: false,
         shortStance: "동선 재배치 유지",
@@ -79,12 +85,13 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         id: "admin",
         name: "도윤",
         roleLabel: "행정·기획",
+        agentWork: "Claude 대화 · 예비비 검토",
         answer: "예비비를 전용하더라도 안전 인력 확보와 참가 규모를 함께 지킨다.",
         split: true,
         shortStance: "규모 유지·예비비 배정",
       },
     ],
-    me: { id: "lead", name: "나", roleLabel: "총괄" },
+    me: { id: "lead", name: "나", roleLabel: "총괄", agentWork: "내 AI 대화 11턴 · 의도 2건 추출" },
   },
   {
     id: "field",
@@ -96,6 +103,7 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         id: "qa",
         name: "서진",
         roleLabel: "품질·안전",
+        agentWork: "Claude 검토 · 규정 초안",
         answer: "이중 기록으로 인한 누락 위험을 없애려면 새 양식으로 즉시 일원화해야 한다.",
         split: true,
         shortStance: "즉시 일원화",
@@ -104,6 +112,7 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         id: "support",
         name: "하람",
         roleLabel: "행정·지원",
+        agentWork: "ChatGPT 정리 · 전환 일정표",
         answer: "전산 반영 일정에 맞춰 주간 조부터 순차적으로 전환한다.",
         split: false,
         shortStance: "주간 조 순차 전환",
@@ -112,12 +121,13 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         id: "field",
         name: "도윤",
         roleLabel: "현장 실무",
+        agentWork: "Gemini 메모 · 교대 기록",
         answer: "교대 시간 지연과 오기를 막기 위해 1개월 병행 시범 운영이 필요하다.",
         split: true,
         shortStance: "1개월 병행 운영",
       },
     ],
-    me: { id: "lead", name: "나", roleLabel: "운영" },
+    me: { id: "lead", name: "나", roleLabel: "운영", agentWork: "내 AI 대화 9턴 · 의도 2건 추출" },
   },
   {
     id: "product",
@@ -129,6 +139,7 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         id: "dev",
         name: "서진",
         roleLabel: "개발",
+        agentWork: "Cursor·Claude 코드 분석",
         answer: "취약한 구버전 결제 요청은 즉시 차단하고 최신 환경 업데이트만 허용한다.",
         split: true,
         shortStance: "즉시 제한",
@@ -137,6 +148,7 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         id: "design",
         name: "하람",
         roleLabel: "디자인",
+        agentWork: "AI UX 시안 · 전환 흐름",
         answer: "결제만 막고 나머지 조회 기능은 유지한 채 전환 안내 배너를 띄운다.",
         split: false,
         shortStance: "조회 유지·배너 안내",
@@ -145,12 +157,13 @@ export const PREVIEW_SCENARIOS: readonly PreviewScenario[] = [
         id: "cs",
         name: "도윤",
         roleLabel: "고객지원",
+        agentWork: "ChatGPT 정리 · 이탈 문의",
         answer: "이용자 이탈을 막기 위해 14일간 웹 결제 우회 링크를 함께 안내한다.",
         split: true,
         shortStance: "웹 우회 경로 안내",
       },
     ],
-    me: { id: "lead", name: "나", roleLabel: "기획" },
+    me: { id: "lead", name: "나", roleLabel: "기획", agentWork: "내 AI 대화 16턴 · 의도 2건 추출" },
   },
 ] as const;
 

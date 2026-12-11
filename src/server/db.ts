@@ -6,7 +6,7 @@ import { dirname } from "node:path";
 
 export type Db = DatabaseSync;
 
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 /** 버전 n → n+1 마이그레이션. 새 DB는 SCHEMA로 바로 최신 버전을 만든다. */
 /**
@@ -19,6 +19,7 @@ export const SCHEMA_VERSION = 10;
  * 7 → 8: 회의 생성 전 초안 실행의 계량·중복 방지 메타데이터(원문·초안 미저장).
  * 8 → 9: 브리프 열람 계측(briefViews) + 작업물 원문 파기(artifacts.purgedAt) 및 기제출 참석자 백필 파기.
  * 9 → 10: 제출을 마친 참석자(submissions.submittedAt)에게 남은 붙여넣기 원문 백필 파기(제출 뒤 add-paste가 열려 있던 동안 붙인 것).
+ * 10 → 11: 초대코드 합류(inviteCode·inviteOpen) 및 GitHub 저장소 연동(githubRepo·githubBaseBranch·githubDocsPath) 컬럼과 유니크 인덱스.
  */
 const MEETING_DRAFT_RUNS = `
 CREATE TABLE IF NOT EXISTS meetingDraftRuns (id TEXT PRIMARY KEY, inputHash TEXT NOT NULL, model TEXT NOT NULL, effort TEXT NOT NULL, status TEXT NOT NULL, inputChars INTEGER NOT NULL DEFAULT 0, usage TEXT, startedAt TEXT NOT NULL, finishedAt TEXT);
@@ -94,6 +95,17 @@ const MIGRATIONS: Record<number, (db: Db) => void> = {
         .run(new Date().toISOString());
     } catch { /* pastes·submissions 테이블이 없는 부분 개발 DB는 건너뛴다 */ }
   },
+  10: (db) => {
+    addColumnIfMissing(db, "meetings", "inviteCode", "TEXT");
+    addColumnIfMissing(db, "meetings", "inviteOpen", "INTEGER NOT NULL DEFAULT 1");
+    addColumnIfMissing(db, "meetings", "githubRepo", "TEXT");
+    addColumnIfMissing(db, "meetings", "githubBaseBranch", "TEXT");
+    addColumnIfMissing(db, "meetings", "githubDocsPath", "TEXT");
+    const hasMeetings = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meetings'").get();
+    if (hasMeetings) {
+      db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_meetings_invite_code ON meetings(inviteCode) WHERE inviteCode IS NOT NULL;");
+    }
+  },
 };
 
 /** 테이블이 없으면(마이그레이션 테스트가 일부 테이블만 만든 DB) 그대로 둔다. */
@@ -119,7 +131,8 @@ CREATE INDEX IF NOT EXISTS alignments_meeting ON alignments(meetingId);
 `;
 
 const SCHEMA = `
-CREATE TABLE meetings (id TEXT PRIMARY KEY, title TEXT NOT NULL, scheduledAt TEXT, goal TEXT, nonGoals TEXT, successCriteria TEXT, collectionOpensAt TEXT, collectionClosesAt TEXT, alignState TEXT NOT NULL DEFAULT 'manual', collectNotifiedAt TEXT, reminderNotifiedAt TEXT, createdAt TEXT NOT NULL);
+CREATE TABLE meetings (id TEXT PRIMARY KEY, title TEXT NOT NULL, scheduledAt TEXT, goal TEXT, nonGoals TEXT, successCriteria TEXT, collectionOpensAt TEXT, collectionClosesAt TEXT, alignState TEXT NOT NULL DEFAULT 'manual', collectNotifiedAt TEXT, reminderNotifiedAt TEXT, inviteCode TEXT, inviteOpen INTEGER NOT NULL DEFAULT 1, githubRepo TEXT, githubBaseBranch TEXT, githubDocsPath TEXT, createdAt TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_meetings_invite_code ON meetings(inviteCode) WHERE inviteCode IS NOT NULL;
 CREATE TABLE participants (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL REFERENCES meetings(id), name TEXT NOT NULL, roleLabel TEXT NOT NULL, isOrganizer INTEGER NOT NULL, tokenVersion INTEGER NOT NULL, slackUserId TEXT, createdAt TEXT NOT NULL, removedAt TEXT);
 CREATE INDEX participants_meeting ON participants(meetingId);
 CREATE TABLE agenda (id TEXT PRIMARY KEY, meetingId TEXT NOT NULL REFERENCES meetings(id), position INTEGER NOT NULL, question TEXT NOT NULL, context TEXT, ownerId TEXT, reversibility TEXT NOT NULL);
@@ -235,10 +248,11 @@ export function purgeVacuum(db: Db, options: { force?: boolean } = {}): void {
   }
 }
 
-/** 기존 v10 DB를 포함한 모든 DB에 누락 인덱스를 안전하게 보강한다(부분 테이블 테스트 DB에서는 존재하는 테이블만 생성). */
+/** 기존 DB를 포함한 모든 DB에 누락 인덱스를 안전하게 보강한다(부분 테이블 테스트 DB에서는 존재하는 테이블만 생성). */
 function ensureIndexes(db: Db): void {
   const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name));
   const specs: readonly [string, string][] = [
+    ["meetings", "CREATE UNIQUE INDEX IF NOT EXISTS idx_meetings_invite_code ON meetings(inviteCode) WHERE inviteCode IS NOT NULL;"],
     ["actions", "CREATE INDEX IF NOT EXISTS actions_meeting ON actions(meetingId);"],
     ["pastes", "CREATE INDEX IF NOT EXISTS pastes_meeting ON pastes(meetingId);"],
     ["alignments", "CREATE INDEX IF NOT EXISTS alignments_meeting ON alignments(meetingId);"],

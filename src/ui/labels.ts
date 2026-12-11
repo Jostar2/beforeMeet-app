@@ -118,9 +118,9 @@ export const LOCK_TEXT = {
  */
 export const DEMO_TEXT = {
   /** 홈 */
-  homeHeading: ["에이전트보다 먼저,", "사람의 의도부터 맞춥니다"] as const,
-  homeEyebrow: "AI 에이전트 시대의 회의 전 조율",
-  homeDescription: "각자 AI와 나눈 대화·작업물에서 사람의 의도를 뽑아 비공개로 맞추고, 갈린 지점만 회의에 올립니다.",
+  homeHeading: ["AI가 쓰고 AI가 반박하는 시대,", "숨겨진 사람의 의도부터 맞춥니다"] as const,
+  homeEyebrow: "미팅 전 사전 조율 · beforeMeet",
+  homeDescription: "그럴싸한 AI 결과물만 주고받다 겉도는 미팅은 이제 그만. 각자 AI와 나눈 대화·작업물에서 사람의 진짜 의도를 뽑아, 갈린 지점만 미팅에 올립니다.",
   start: "혼자 체험해 보기",
   starting: "체험 회의 만드는 중…",
   resume: "하던 체험 이어서 하기",
@@ -191,7 +191,7 @@ export const DEMO_TEXT = {
     "결정 승인과 결정 노트",
   ] as const,
   detail: {
-    submit: (cards: number) => `내 입장 카드 ${cards}장을 읽고 고친 뒤 '제출'을 누르세요.`,
+    submit: (cards: number) => `AI 대화에서 뽑힌 내 입장 카드 ${cards}장을 확인·수정한 뒤 '제출'을 누르세요 (원문은 제출 시 파기).`,
     generate: "'AI로 사례 만들기'를 누르면 사례 초안이 들어옵니다.",
     open: "사례를 '열기'로 열면 예시 참석자가 답을 비공개로 냅니다.",
     // 몇 명이 냈는지(n/m)는 바로 아래 상태판이 보인다. 안내는 할 일만 말한다.
@@ -200,7 +200,7 @@ export const DEMO_TEXT = {
       : "내 답을 비공개로 내면, 답할 사람이 모두 낸 뒤 한꺼번에 열립니다.",
     wait: () => "답할 사람이 모두 내면 한꺼번에 열립니다.",
     // 열렸다는 상태는 바로 아래 사례 탭 머리(CASES_LEAD_TEXT.revealed)가 말한다. 안내는 무엇을 볼지만.
-    compare: "역할별 답이 어떻게 다른지 보고 'AI로 갈린 지점 찾기'를 누르세요.",
+    compare: "각자의 AI 작업물에서 나온 답이 어디서 갈리는지 보고 'AI로 갈린 지점 찾기'를 누르세요.",
     // AI 결정 초안의 입력은 경로가 '회의에서 정함'인 항목이다(decision-basis). 결정 저장은 경로를 가리지 않고 수락된 항목을 근거로 받는다.
     triage: (n: number) => `갈린 지점 후보 ${n}개를 하나씩 수락하거나 기각하세요.`,
     reopen: "결정할 항목을 기각해 결정 초안을 받을 수 없으니, 분류함 '처리됨'에서 ⋯ '되돌리기'로 되살려 수락하세요.",
@@ -211,7 +211,7 @@ export const DEMO_TEXT = {
     write: "미리 준비한 AI 결정 초안을 받을 수 없으니 아래에 결정과 이유를 직접 써서 저장하세요.",
     resave: "근거나 내용이 바뀐 결정을 확인해 다시 저장한 뒤 승인하세요.",
     concern: "열린 이의를 '해결'로 닫거나 사유를 남겨 기각한 뒤 승인하세요.",
-    approve: "결정 초안을 확인하고 승인하면 결정 노트로 남습니다.",
+    approve: "AI는 초안만 냅니다. 결정과 이유를 사람이 승인하면 다음 회의·AI 작업의 기준인 결정 노트로 남습니다.",
   },
   goTab: (tab: string) => `${tab} 탭으로 가기`,
   jump: "바로 가기",
@@ -471,7 +471,7 @@ export const TRIAGE_TEXT = {
   emptyAfterCompare: "갈린 지점 찾기에서 나온 것이 없었습니다. 공개된 사례가 늘면 사례 탭에서 다시 찾아 보세요.",
   waiting: "갈린 지점을 찾는 중입니다. 끝나면 후보가 여기에 들어옵니다.",
   failedTitle: "갈린 지점을 찾지 못했습니다",
-  failedNoMessage: "실패 원인 문장이 없습니다.",
+  failedNoMessage: "일시적인 오류가 발생했습니다. 잠시 뒤 다시 시도해 주세요.",
   retryInCases: "사례 탭에서 다시 찾기",
   goCases: "사례 탭으로 가기",
   unavailable: (n: number) => `근거 ${n}개를 볼 수 없음`,
@@ -545,8 +545,8 @@ export const STANCE_CARD_TEXT = {
   /** 쓰는 곳 제목 */
   writeTitle: "내 입장 쓰기",
   writeMark: "나만 보임",
-  /** 자료에서 추출(보조 도구)은 고르는 상자 대신 쓰는 곳 아래 한 줄 버튼으로 연다(E4 6차 덜어내기) */
-  toExtract: "자료에서 추출해 입장 후보 뽑기",
+  /** 자료에서 추출: 내 입장 머리 우측에서 바로 여는 AI 대화·작업물 기반 의도 추출 경로 */
+  toExtract: "AI 대화·자료에서 추출하기",
   backToWrite: "직접 작성으로 돌아가기",
 } as const;
 

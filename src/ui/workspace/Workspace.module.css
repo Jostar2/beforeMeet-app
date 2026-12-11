@@ -70,7 +70,8 @@
   padding: 20px 28px 28px;
 }
 .appFrame[data-inspector="collapsed"] .wsMain {
-  --doc-w: min(100%, 920px);
+  --doc-w: min(100%, 1040px);
+  --ws-body-w: min(100%, 1040px);
 }
 @media (min-width: 1560px) {
   .wsMain {

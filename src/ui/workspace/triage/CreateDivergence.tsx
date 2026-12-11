@@ -99,11 +99,11 @@ export function CreateDivergence({ view, send, onDone, onCancel, initial }: {
     <form className={styles.form} onSubmit={submit} noValidate aria-labelledby={`${id}-title`}>
       <p id={`${id}-title`} className={styles.formTitle}>{initial ? "같은 말, 다른 뜻으로 직접 추가" : "분류 항목 직접 추가"}</p>
       {initial ? <p className={styles.muted}>바꿔 말하기 거절 신호로 채운 초안입니다. 요지와 경로를 확인한 뒤 추가하세요.</p> : null}
+      <Select ref={first} id={`${id}-agenda`} label="안건" value={agendaId} placeholder="회의 목적(안건 없음)"
+        options={view.agenda.map((a, i) => ({ value: a.id, label: `안건 ${i + 1}. ${a.question}` }))}
+        onValueChange={(nextValue) => { setAgendaId(nextValue); setPicked([]); }}
+        hint="안건을 바꾸면 고른 인용이 비워집니다." />
       <div className={styles.row2}>
-        <Select ref={first} id={`${id}-agenda`} label="안건" value={agendaId} placeholder="회의 목적(안건 없음)"
-          options={view.agenda.map((a, i) => ({ value: a.id, label: `안건 ${i + 1}. ${a.question}` }))}
-          onValueChange={(nextValue) => { setAgendaId(nextValue); setPicked([]); }}
-          hint="안건을 바꾸면 고른 인용이 비워집니다." />
         <Select id={`${id}-cat`} label="분류" required placeholder="고르세요" value={category} error={show("category")} options={CATEGORY_OPTIONS}
           onValueChange={(nextValue) => setCategory(nextValue as DivergenceCategory | "")} />
         <Select id={`${id}-route`} label="경로" required placeholder="고르세요" value={route} error={show("route")} options={ROUTE_OPTIONS}

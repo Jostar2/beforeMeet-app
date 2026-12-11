@@ -36,6 +36,7 @@ export const DEMO_REJECTED_COMMANDS: ReadonlySet<Command["type"]> = new Set<Comm
   "add-participant",
   "add-agenda", "update-agenda", "remove-agenda", "reorder-agenda",
   "create-case", "create-divergence",
+  "rotate-invite-code", "set-invite-open", "set-github-repo",
   // 재생할 결과가 없는 AI 명령(추출·압축·정렬)
   "run-extraction", "run-compress", "run-align",
 ]);
@@ -137,7 +138,7 @@ export function guardDemoCommand(db: Db, actor: Actor, command: Command): void {
   if (command.type === "link-precedent" && command.linked) {
     const p = get(db, "precedents", { id: command.precedentId });
     if (p && p.meetingId !== actor.meetingId && (isDemoMeeting(db, actor.meetingId) || isDemoMeeting(db, p.meetingId))) {
-      throw invalid("체험 회의의 판례는 다른 회의와 연결할 수 없습니다.");
+      throw invalid("체험 회의의 결정 노트는 다른 회의와 연결할 수 없습니다.");
     }
   }
   if (!isDemoMeeting(db, actor.meetingId)) return;
@@ -148,7 +149,7 @@ export function guardDemoCommand(db: Db, actor: Actor, command: Command): void {
     case "remove-participant": {
       const marker = getDemoMarker(db, actor.meetingId);
       if (!marker || marker.syntheticParticipantIds.includes(command.participantId)) {
-        throw invalid("체험 회의의 합성 참석자는 바꾸거나 빼거나 링크를 발급할 수 없습니다.");
+        throw invalid("체험 회의의 예시 참석자는 바꾸거나 빼거나 링크를 발급할 수 없습니다.");
       }
       return;
     }

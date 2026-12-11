@@ -5,10 +5,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarDays, Compass, Link2, LockKeyhole, ShieldCheck, Upload, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronDown, ChevronUp, Compass, GitBranch, Link2, ListChecks, LockKeyhole, ShieldCheck, Ticket, Upload, UserCheck, Users } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from "react";
 import type { MeetingView } from "@/domain/view-types";
-import { errorMessage, getView, importMeetingJson, isApiError } from "../api";
+import { errorMessage, getJoinPreview, getView, importMeetingJson, isAbortError, isApiError, joinByInviteCode, type JoinPreviewResponse } from "../api";
 import { formatDateTime, meetingPath, readinessLabel, tokenFromLink } from "../format";
 import { AppShell } from "../kit/AppShell";
 import { Alert } from "../kit/Alert";
@@ -19,6 +19,7 @@ import { Dialog } from "../kit/Dialog";
 import { TextField } from "../kit/Field";
 import { Label } from "../kit/Label";
 import { Overflow } from "../kit/Overflow";
+import { RoleCategoryBar } from "../kit/RoleCategoryBar";
 import { getViewSummary, refreshLinkMeta, removeLink, saveLink, useDemoAvailability, useSavedLinks, useServerSettings, type SavedLink } from "../store";
 import { BACKUP_TEXT, DEMO_TEXT } from "../labels";
 import { savedDemoState } from "../demo/model";
@@ -27,17 +28,31 @@ import buttonStyles from "../kit/Button.module.css";
 import { BentoGallery } from "./BentoGallery";
 import { DemoActions, useDemoEntry, type DemoEntryState } from "./DemoEntry";
 import { ProductPreview } from "./ProductPreview";
+import { WorkflowDiagram } from "./WorkflowDiagram";
 import styles from "./Home.module.css";
 
 const primaryLink = [buttonStyles.button, buttonStyles.primary].join(" ");
 const ghostLink = [buttonStyles.button, buttonStyles.ghost, styles.textAction].join(" ");
-// 제목 둘째 줄은 끝 낱말("맞춥니다")만 강조(E4 3차 진단 4·10번). 문장은 labels.ts 그대로, 마지막 띄어쓰기에서 나눈다.
-// 자를 곳(띄어쓰기)이 없으면 줄 전체를 강조 없이 그린다.
+// 제목 둘째 줄은 끝 낱말("맞춥니다")만 애플 블루(--cta-text) 강조(E4 3차 진단 4·10번).
 const HEADING_SECOND = DEMO_TEXT.homeHeading[1];
 const HEADING_CUT = HEADING_SECOND.lastIndexOf(" ");
 const headingSecond = HEADING_CUT > 0
   ? <>{HEADING_SECOND.slice(0, HEADING_CUT)}{" "}<span>{HEADING_SECOND.slice(HEADING_CUT + 1)}</span></>
   : HEADING_SECOND;
+
+// 부제 1행의 단절 어구("이제 그만.")를 브랜드 코랄(--coral-text)로 강조하고, 2행(해결책)과 시각 호흡을 나눈다.
+const STOP_PHRASE = "이제 그만.";
+const STOP_AT = DEMO_TEXT.homeDescription.indexOf(STOP_PHRASE);
+const heroDescription = STOP_AT >= 0 ? (
+  <>
+    <span className={styles.descLead}>
+      {DEMO_TEXT.homeDescription.slice(0, STOP_AT)}
+      <strong className={styles.stopEmphasis}>{STOP_PHRASE}</strong>
+    </span>
+    <br className={styles.descBreak} />
+    <span className={styles.descSolve}>{DEMO_TEXT.homeDescription.slice(STOP_AT + STOP_PHRASE.length).trim()}</span>
+  </>
+) : DEMO_TEXT.homeDescription;
 
 const noop = () => () => {};
 /** 첫 hydration이 끝났는지. 저장된 링크는 브라우저에만 있어서, 그 전에는 빈 상태 문장을 보이지 않는다. */
@@ -109,6 +124,8 @@ export function HomePage({ testMode }: { testMode?: boolean } = {}) {
             </ul>
           </section>
         ) : null}
+
+        <WorkflowDiagram />
 
         <BentoGallery />
 
@@ -194,7 +211,7 @@ function WelcomeHero({ demo, admin, settingsKnown, ready, joinOpen, headingRef }
         <div className={styles.welcomeMessage}>
           <p className={styles.welcomeEyebrow}>{DEMO_TEXT.homeEyebrow}</p>
           <h1 id="welcome-heading" ref={headingRef}>{DEMO_TEXT.homeHeading[0]}<br />{headingSecond}</h1>
-          <p className={styles.welcomeDescription}>{DEMO_TEXT.homeDescription}</p>
+          <p className={styles.welcomeDescription}>{heroDescription}</p>
         </div>
         {/* 주 행동 클러스터(메시지 묶음과 28px 분리, 아래 쇼케이스와 44px 분리): 채우기 전·후 같은 최소 높이로 위치를 고정한다. */}
         <div className={styles.actionArea}>{actions}</div>
@@ -295,39 +312,202 @@ function SavedRow({ link, index, onRemove, titleElement }: { link: SavedLink; in
   );
 }
 
-/** 받은 링크를 붙여 넣어 연다. 서버가 링크를 받아 줘야(getView 성공) 저장한다. */
+/** 공백·하이픈을 빼고 초대코드(6자 또는 BM+6자)나 /?code=... URL에서 "BM-XXXXXX"를 꺼낸다. */
+function inviteCodeFromInput(raw: string): string | null {
+  let candidate = raw.trim();
+  if (!candidate) return null;
+  if (/^https?:\/\//i.test(candidate) || candidate.includes("?code=") || candidate.includes("&code=")) {
+    try {
+      const parsed = new URL(candidate, "http://beforemeet.local");
+      const q = parsed.searchParams.get("code");
+      if (!q) return null;
+      candidate = q.trim();
+    } catch {
+      return null;
+    }
+  }
+  const prefixMatch = /^\s*bm[\s-]+(.*)$/i.exec(candidate);
+  if (prefixMatch) {
+    const body = prefixMatch[1].replace(/[\s-]+/g, "").toUpperCase();
+    return /^[A-Z0-9]{6}$/.test(body) ? `BM-${body}` : null;
+  }
+  const compact = candidate.replace(/[\s-]+/g, "").toUpperCase();
+  if (/^[A-Z0-9]{6}$/.test(compact)) return `BM-${compact}`;
+  if (/^BM[A-Z0-9]{6}$/.test(compact)) return `BM-${compact.slice(2)}`;
+  return null;
+}
+
+/** 받은 개인 링크 또는 공유된 초대코드로 참여한다. ?code= 쿼리가 있으면 자동으로 회의 미리보기를 연다. */
 /** folded: 저장된 회의가 있으면 한 줄로 접어 둔다(보조 진입). 없으면 바로 보인다. */
 function OpenByLink({ folded }: { folded: boolean }) {
   const router = useRouter();
+  const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const roleRef = useRef<HTMLInputElement>(null);
+  const [foldOpen, setFoldOpen] = useState(false);
   const [value, setValue] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  const [preview, setPreview] = useState<JoinPreviewResponse | null>(null);
+  const [agendaExpanded, setAgendaExpanded] = useState(false);
+  const [name, setName] = useState("");
+  const [roleLabel, setRoleLabel] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [roleError, setRoleError] = useState<string | null>(null);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
+  const [now] = useState(() => Date.now());
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get("code")?.trim();
+    if (!raw) return;
+    const normalized = inviteCodeFromInput(raw) ?? raw;
+    const ac = new AbortController();
+    let settled = false;
+    void Promise.resolve().then(() => {
+      if (ac.signal.aborted || settled) return;
+      setValue(normalized);
+      setFoldOpen(true);
+      setFieldError(null);
+      setServerError(null);
+      setJoinError(null);
+      setPreview(null);
+      setPending(true);
+    });
+    getJoinPreview(normalized, ac.signal).then(
+      (data) => {
+        if (ac.signal.aborted) return;
+        settled = true;
+        setValue(data.code);
+        setFoldOpen(true);
+        setFieldError(null);
+        setServerError(null);
+        setPreview(data);
+        setAgendaExpanded(false);
+        setPending(false);
+        requestAnimationFrame(() => {
+          const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          containerRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+          if (!data.plan.limitReached) nameRef.current?.focus({ preventScroll: true });
+        });
+      },
+      (err: unknown) => {
+        if (ac.signal.aborted || isAbortError(err)) return;
+        settled = true;
+        setValue(normalized);
+        setFoldOpen(true);
+        setServerError(errorMessage(err));
+        setPending(false);
+        requestAnimationFrame(() => {
+          const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          containerRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+        });
+      },
+    );
+    return () => ac.abort();
+  }, []);
+
+  function resetPreview() {
+    setPreview(null);
+    setAgendaExpanded(false);
+    setValue("");
+    setFieldError(null);
+    setServerError(null);
+    setNameError(null);
+    setRoleError(null);
+    setJoinError(null);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setServerError(null);
-    const token = tokenFromLink(value);
-    if (!token) {
-      setFieldError(value.trim() ? "회의 링크 형식이 아닙니다. 받은 링크 전체(…/p/…)를 붙여 넣으세요." : "받은 링크를 붙여 넣으세요.");
+    setJoinError(null);
+    const trimmed = value.trim();
+    if (!trimmed) {
+      setFieldError("받은 링크를 붙여 넣으세요.");
       inputRef.current?.focus();
       return;
     }
+
+    const token = tokenFromLink(trimmed);
+    if (token) {
+      setFieldError(null);
+      setPreview(null);
+      setPending(true);
+      try {
+        const view = await getView(token);
+        saveLink({ token, meetingId: view.meeting.id, title: view.meeting.title, roleLabel: view.me.roleLabel });
+        router.push(meetingPath(token));
+      } catch (err) {
+        setServerError(errorMessage(err));
+        setPending(false);
+      }
+      return;
+    }
+
+    const code = inviteCodeFromInput(trimmed);
+    if (!code) {
+      setFieldError("초대코드(예: BM-7K2P9M)나 받은 개인 링크(…/p/…) 형식이 아닙니다.");
+      inputRef.current?.focus();
+      return;
+    }
+
     setFieldError(null);
+    setPreview(null);
     setPending(true);
     try {
-      const view = await getView(token);
-      saveLink({ token, meetingId: view.meeting.id, title: view.meeting.title, roleLabel: view.me.roleLabel });
-      router.push(meetingPath(token));
+      const data = await getJoinPreview(code);
+      setValue(data.code);
+      setPreview(data);
+      setAgendaExpanded(false);
+      setNameError(null);
+      setRoleError(null);
+      setPending(false);
+      if (!data.plan.limitReached) {
+        requestAnimationFrame(() => nameRef.current?.focus());
+      }
     } catch (err) {
       setServerError(errorMessage(err));
       setPending(false);
     }
   }
 
+  async function onJoinSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!preview || preview.plan.limitReached) return;
+    setJoinError(null);
+    const trimmedName = name.trim();
+    const trimmedRole = roleLabel.trim();
+    const nextNameError = !trimmedName ? "이름을 입력하세요." : trimmedName.length > 60 ? "이름은 60자 이내로 입력하세요." : null;
+    const nextRoleError = !trimmedRole ? "역할을 입력하세요." : trimmedRole.length > 40 ? "역할은 40자 이내로 입력하세요." : null;
+    setNameError(nextNameError);
+    setRoleError(nextRoleError);
+    if (nextNameError) { nameRef.current?.focus(); return; }
+    if (nextRoleError) { roleRef.current?.focus(); return; }
+
+    setJoining(true);
+    try {
+      const joined = await joinByInviteCode({ code: preview.code, name: trimmedName, roleLabel: trimmedRole });
+      saveLink({
+        token: joined.token,
+        meetingId: joined.meetingId,
+        title: joined.title,
+        roleLabel: joined.roleLabel,
+      });
+      router.push(meetingPath(joined.token));
+    } catch (err) {
+      setJoinError(errorMessage(err));
+      setJoining(false);
+    }
+  }
+
   const form = (
-    <>
+    <div ref={containerRef} className={styles.joinStack}>
       <form className={styles.openForm} onSubmit={onSubmit} noValidate>
         <TextField
           ref={inputRef}
@@ -335,8 +515,17 @@ function OpenByLink({ folded }: { folded: boolean }) {
           label="받은 링크"
           name="link"
           value={value}
-          onChange={(e) => { setValue(e.target.value); setFieldError(null); }}
-          placeholder="http://…/p/…"
+          onChange={(e) => {
+            const next = e.target.value;
+            setValue(next);
+            setFieldError(null);
+            setServerError(null);
+            if (!next.trim()) {
+              setPreview(null);
+              setAgendaExpanded(false);
+            }
+          }}
+          placeholder="초대코드(BM-7K2P9M) 또는 http://…/p/…"
           autoComplete="off"
           spellCheck={false}
           error={fieldError}
@@ -345,18 +534,161 @@ function OpenByLink({ folded }: { folded: boolean }) {
         <Button type="submit" loading={pending} loadingLabel="확인 중…">열기</Button>
       </form>
       {serverError ? <Alert tone="error">{serverError}</Alert> : null}
-    </>
+
+      {preview ? (
+        <>
+          <div className={styles.previewTray} aria-label="초대받은 회의 미리보기">
+            <div className={styles.previewHead}>
+              <span className={styles.previewCode}>
+                <Ticket size={14} aria-hidden="true" className={styles.previewIcon} />
+                초대코드 {preview.code}
+              </span>
+              <Button type="button" size="sm" variant="ghost" onClick={resetPreview} disabled={joining}>다른 코드 입력</Button>
+            </div>
+            <h3 className={styles.previewTitle}>{preview.meeting.title}</h3>
+            {preview.meeting.goal ? <p className={styles.previewGoal}>{preview.meeting.goal}</p> : null}
+            <div className={styles.previewMeta}>
+              {preview.meeting.organizerName ? (
+                <span><UserCheck size={14} aria-hidden="true" />여는 사람 {preview.meeting.organizerName}</span>
+              ) : null}
+              <span>
+                <Users size={14} aria-hidden="true" />
+                현재 참여 {preview.participantCount}명
+                {preview.plan.maxParticipants !== null ? ` / 최대 ${preview.plan.maxParticipants}명` : ""}
+              </span>
+              {preview.meeting.scheduledAt ? (
+                <span><CalendarDays size={14} aria-hidden="true" />{formatDateTime(preview.meeting.scheduledAt, now)}</span>
+              ) : null}
+              {preview.meeting.githubRepo ? (
+                <span><GitBranch size={14} aria-hidden="true" />GitHub {preview.meeting.githubRepo}</span>
+              ) : null}
+            </div>
+            {preview.agenda.length > 0 ? (
+              <div className={styles.previewAgenda}>
+                <p className={styles.previewAgendaLabel}>
+                  <ListChecks size={14} aria-hidden="true" className={styles.previewIcon} />
+                  <span>안건 {preview.agenda.length}개</span>
+                </p>
+                <ol className={styles.previewAgendaList}>
+                  {(agendaExpanded ? preview.agenda : preview.agenda.slice(0, 3)).map((item, idx) => (
+                    <li key={`${idx}-${item.question}`} className={styles.previewAgendaItem}>
+                      <span className={styles.previewAgendaNo}>{idx + 1}</span>
+                      <span className={styles.previewAgendaQuestion}>{item.question}</span>
+                    </li>
+                  ))}
+                </ol>
+                {preview.agenda.length > 3 ? (
+                  <button
+                    type="button"
+                    className={styles.previewAgendaToggle}
+                    aria-expanded={agendaExpanded}
+                    onClick={() => setAgendaExpanded((open) => !open)}
+                  >
+                    {agendaExpanded ? (
+                      <>
+                        <ChevronUp size={14} aria-hidden="true" />
+                        <span>안건 접기</span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown size={14} aria-hidden="true" />
+                        <span>안건 {preview.agenda.length - 3}개 더 보기</span>
+                      </>
+                    )}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          <div className={styles.joinPanel}>
+            {preview.plan.limitReached ? (
+              <Alert tone="warn" title="참석자 인원 상한에 도달했습니다">
+                {preview.plan.label} 요금제의 참석자 상한({preview.plan.maxParticipants ?? preview.participantCount}명)에 도달해 새 참석자로 합류할 수 없습니다. 회의를 연 사람에게 문의해 주세요.
+              </Alert>
+            ) : null}
+
+            <form className={styles.joinForm} onSubmit={onJoinSubmit} noValidate aria-label="초대코드로 회의 합류">
+              <div className={styles.joinFields}>
+                <TextField
+                  ref={nameRef}
+                  id="join-name"
+                  label="이름"
+                  name="name"
+                  required
+                  value={name}
+                  onChange={(e) => { setName(e.target.value); setNameError(null); }}
+                  placeholder="예: 김서진"
+                  maxLength={60}
+                  autoComplete="name"
+                  disabled={preview.plan.limitReached || joining}
+                  error={nameError}
+                />
+                <TextField
+                  ref={roleRef}
+                  id="join-role"
+                  label="역할"
+                  name="roleLabel"
+                  required
+                  value={roleLabel}
+                  onChange={(e) => { setRoleLabel(e.target.value); setRoleError(null); }}
+                  placeholder="예: 기획, 운영, 재무, 고객지원, 연구, 개발"
+                  maxLength={40}
+                  autoComplete="organization-title"
+                  disabled={preview.plan.limitReached || joining}
+                  error={roleError}
+                />
+              </div>
+              <RoleCategoryBar
+                compact
+                selectedRole={roleLabel}
+                onSelectRole={(picked) => {
+                  if (preview.plan.limitReached || joining) return;
+                  setRoleLabel(picked);
+                  setRoleError(null);
+                }}
+              />
+              {joinError ? <Alert tone="error" onDismiss={() => setJoinError(null)}>{joinError}</Alert> : null}
+              <div className={styles.joinFooter}>
+                <p className={styles.joinTrustCue}>
+                  <LockKeyhole size={14} aria-hidden="true" />
+                  <span>로그인 없이 본인 전용 링크로 합류하며, 제출 전 내 자료는 비공개입니다.</span>
+                </p>
+                <div className={styles.joinSubmitRow}>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    disabled={preview.plan.limitReached}
+                    loading={joining}
+                    loadingLabel="합류하는 중…"
+                  >
+                    회의 합류하고 내 입장 준비하기
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </>
+      ) : null}
+    </div>
   );
-  const desc = "받은 개인 링크를 붙여 넣으면 바로 이어서 준비할 수 있습니다.";
+  const desc = "받은 개인 링크를 붙여 넣으면 바로 이어서 준비할 수 있고, 공유된 초대코드(예: BM-7K2P9M)를 입력하면 새 참석자로 합류합니다.";
   if (folded) {
     return (
-      <Collapsible level={2} title="초대 링크로 참여" summary="받은 개인 링크로 회의를 엽니다" className={styles.openFold}>
+      <Collapsible
+        level={2}
+        open={foldOpen}
+        onOpenChange={setFoldOpen}
+        title="초대 코드·링크로 참여"
+        summary="초대코드(BM-XXXXXX) 또는 받은 개인 링크로 회의를 엽니다"
+        className={styles.openFold}
+      >
         <p className={styles.note}>{desc}</p>
         {form}
       </Collapsible>
     );
   }
-  return <Section title="초대 링크로 참여" description={<span className={styles.joinDesc}>{desc}</span>} className={styles.joinSection}>{form}</Section>;
+  return <Section title="초대 코드·링크로 참여" description={<span className={styles.joinDesc}>{desc}</span>} className={styles.joinSection}>{form}</Section>;
 }
 
 /** 내보낸 회의 JSON 번들을 불러와 새 회의와 개인 링크로 복원한다. */

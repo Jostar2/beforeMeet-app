@@ -1,7 +1,7 @@
 "use client";
 // 제출 전 세 단계(1 작업물 → 2 후보 확인 → 3 제출)를 세로로. 지금 단계만 펼치고 끝난 단계는 한 줄 요약.
 // 제출 뒤에는 작업물·후보를 "작업물 n · 후보 n개 처리함" 한 줄로 접는다(PrivateWork).
-import { Lock } from "lucide-react";
+import { Lock, MessageSquareText } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { TabProps } from "../types";
 import { Collapsible } from "../../kit/Collapsible";
@@ -47,11 +47,49 @@ export function PrepSteps({ view, token, send, ex, step, onSubmitted }: Pick<Tab
         <p className={styles.help}>화면 공유 중이라 가렸습니다. 다시 보려면 &quot;비공개 영역 가리기&quot;를 끄세요.</p>
       ) : (
       <div className={styles.steps}>
-        {demo ? null : (<>
+        {demo ? (
+          <Collapsible
+            id="demo-agent-origin"
+            level={3}
+            className={styles.demoOriginFold}
+            title={(
+              <span className={styles.demoOriginTitle}>
+                <MessageSquareText size={14} aria-hidden="true" />
+                <span>AI 대화에서 뽑은 의도 근거 (체험 예시)</span>
+              </span>
+            )}
+            summary="Claude 대화 14턴 → 의도 2건 · 제출 시 원문 파기"
+            defaultOpen={false}
+          >
+            <div className={styles.demoOriginBody}>
+              <p className={styles.demoOriginLead}>
+                회의 전에 각자 AI 에이전트와 나눈 대화·작업물에서 핵심 의도만 뽑아 본인이 확인한 예시입니다.
+              </p>
+              <dl className={styles.demoOriginTurns}>
+                <div>
+                  <dt>{`나 (${view.me.roleLabel})`}</dt>
+                  <dd>&ldquo;출시 일정이 빠듯해서 결제 지연 시 10초 뒤 실패 화면과 다시 결제 버튼을 두는 현행 구조를 크게 안 바꾸고 싶어.&rdquo;</dd>
+                </div>
+                <div>
+                  <dt>AI 에이전트</dt>
+                  <dd>&ldquo;출시 일정 우선순위와 현행 10초 실패 기준을 입장 후보로 정리했습니다. 원문 대화는 비공개로 보관할까요?&rdquo;</dd>
+                </div>
+                <div>
+                  <dt>{`나 (${view.me.roleLabel})`}</dt>
+                  <dd>&ldquo;응, 아래 의도 카드 2장만 내가 확인해서 제출할게. 원문 대화는 제출할 때 바로 지워 줘.&rdquo;</dd>
+                </div>
+              </dl>
+              <p className={styles.demoOriginNote}>
+                <Lock size={12} aria-hidden="true" />
+                <span>제출을 누르면 이 대화 원문은 즉시 파기되고, 아래에서 내가 확인한 의도 카드만 팀과 정렬됩니다.</span>
+              </p>
+            </div>
+          </Collapsible>
+        ) : (<>
         <Collapsible
           id="stance-artifacts"
           level={3}
-          title={<StepTitle n={1}>작업물</StepTitle>}
+          title={<StepTitle n={1}>AI 대화·작업물 올리기</StepTitle>}
           summary={step === 1 ? undefined : artifacts > 0 ? `작업물 ${artifacts}개` : "작업물 없음"}
           open={open[1]}
           onOpenChange={set(1)}
@@ -62,7 +100,7 @@ export function PrepSteps({ view, token, send, ex, step, onSubmitted }: Pick<Tab
         <Collapsible
           id="stance-candidates"
           level={3}
-          title={<StepTitle n={2}>후보 확인</StepTitle>}
+          title={<StepTitle n={2}>추출된 의도 후보 확인</StepTitle>}
           summary={candidateSummary(view.candidates) || undefined}
           open={open[2]}
           onOpenChange={set(2)}
@@ -74,7 +112,7 @@ export function PrepSteps({ view, token, send, ex, step, onSubmitted }: Pick<Tab
         <Collapsible
           id="stance-share"
           level={3}
-          title={demo ? "제출" : <StepTitle n={3}>제출</StepTitle>}
+          title={demo ? "내 의도 확인 후 제출" : <StepTitle n={3}>확정 후 제출 · 원문 파기</StepTitle>}
           summary={cards > 0 ? `공유될 카드 ${cards}개` : undefined}
           open={open[3]}
           onOpenChange={set(3)}

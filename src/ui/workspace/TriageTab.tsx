@@ -303,7 +303,7 @@ function Triage({ view, token, send, navigate, focusId }: TabProps) {
         {runs.active.length > 0 ? <Skeleton shape="doc" label={TRIAGE_TEXT.waiting} /> : runs.failed.length > 0 ? null : (
           <EmptyState title={runs.compared ? TRIAGE_TEXT.emptyAfterTitle : TRIAGE_TEXT.emptyBeforeTitle}
             message={runs.compared ? TRIAGE_TEXT.emptyAfterCompare : TRIAGE_TEXT.emptyBeforeCompare}
-            action={guideTab === "cases" ? undefined : <span className={styles.actions}><Button variant="primary" size="sm" onClick={() => navigate("cases")}>{TRIAGE_TEXT.goCases}</Button>{addButton}</span>} />
+            action={guideTab === "cases" ? undefined : <span className={styles.actions}><Button variant="primary" onClick={() => navigate("cases")}>{TRIAGE_TEXT.goCases}</Button>{addButton}</span>} />
         )}
       </div>
     );

@@ -3,6 +3,7 @@
 // → (정보 공유면 전달 문장) → 바닥(주 버튼 "수락", 보조 "기각", ⋯ 병합·보류. "수락한 것만 브리프에 들어간다"는 탭 머리 받침 한 곳, E4 6차,
 // 그 아래 "자세히" 접힘: 관련 참석자·제안 경로, 분류·경로 선택칸, 단축키. E4 6차).
 // 카드 아래 접기 줄 "관련 사례의 답"(사례 탭으로 가는 링크 포함). 처리됨 항목은 상태 Label, 고치기·되돌리기.
+import { ArrowRight, GitBranch, GitMerge, Send, Users, XCircle } from "lucide-react";
 import { useState } from "react";
 import type { Divergence } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
@@ -11,8 +12,10 @@ import { Collapsible } from "../../kit/Collapsible";
 import { Label } from "../../kit/Label";
 import { KeyHint } from "../../kit/KeyHint";
 import { Overflow } from "../../kit/Overflow";
+import { RoleToken } from "../../kit/RoleToken";
 import { formatDateTime, meetingPath } from "../../format";
 import { DIVERGENCE_STATUS_LABEL, ROUTE_LABEL } from "../../labels";
+import { roleAvatarSrc, rolePerson } from "../../role";
 import { RevealedAnswers } from "../cases/RevealedAnswers";
 import { namesOf, personLabel, personOf } from "../cases/model";
 import { useAction } from "../cases/hooks";
@@ -48,22 +51,61 @@ function informPath(view: MeetingView, inform: NonNullable<Divergence["inform"]>
 }
 
 /**
- * 인용 아래 사실 줄(12px 메타): 관련 참석자, 경로(후보면 "제안 경로")와 정보 공유의 전달 방향. 서버 값 그대로.
- * 정보 공유의 전달 문장(무엇을 알릴지)은 접지 않고 14px 문장으로 늘 보인다: 여는 사람이 수락으로 확정하는 대상이 그 문장이다
+ * 인용 아래 사실 트레이(Apple Inset 정보 트레이: #f5f5f7 반경 14px, 2열 속성 격자 + 헤어라인 구분선):
+ * 관련 참석자, 경로(후보면 "제안 경로"), 정보 공유의 전달 방향·내용, 처리됨의 기각 사유·병합 대상. 서버 값 그대로.
+ * 정보 공유의 전달 문장(무엇을 알릴지)은 접지 않고 본문 크기 문장으로 늘 보인다: 여는 사람이 수락으로 확정하는 대상이 그 문장이다
  * (보지 않고 확정하지 않게. 지휘 결정 2026-12-08). 접는 것은 근거 출처뿐이다.
  */
-function Facts({ view, d, only }: { view: MeetingView; d: Divergence; only?: "list" | "what" }) {
+function Facts({ view, d, only, mergedTarget }: { view: MeetingView; d: Divergence; only?: "list" | "what"; mergedTarget?: Divergence | null }) {
   const inform = d.route === "inform" ? d.inform : null;
+  if (only === "what") {
+    if (!inform) return null;
+    const sender = rolePerson(view, inform.fromId);
+    return (
+      <div className={styles.informTray}>
+        <div className={styles.informHead}>
+          <RoleToken size="sm" tone={sender.tone} initial={sender.initial} avatarSrc={roleAvatarSrc(sender.tone)} />
+          <span className={styles.informKicker}><Send size={12} aria-hidden="true" />정보 공유</span>
+          <span className={styles.informDir}><span className="sr-only">전달 방향: </span>{informPath(view, inform)}</span>
+        </div>
+        <p className={styles.informWhat}><span className="sr-only">전달할 내용: </span>{inform.what}</p>
+      </div>
+    );
+  }
   return (
-    <>
-      {only === "what" ? null : <dl className={styles.facts}>
-        {d.participantIds.length > 0 ? <div><dt>관련 참석자</dt><dd><People view={view} ids={d.participantIds} /></dd></div> : null}
-        <div><dt>{d.status === "accepted" ? "경로" : "제안 경로"}</dt><dd>{ROUTE_LABEL[d.route]}{inform && only !== "list" ? ` · ${informPath(view, inform)}` : ""}</dd></div>
-      </dl>}
-      {/* 카드에 늘 보이는 것(E4 6차 검토 중간): 누가 누구에게(13px 메타 한 줄) + 무엇을. 수락으로 확정하는 대상이라 "자세히"에 접지 않는다 */}
-      {only === "what" && inform ? <p className={styles.facts}><span className="sr-only">전달 방향: </span>{informPath(view, inform)}</p> : null}
-      {only !== "list" && inform ? <p className={styles.informWhat}><span className="sr-only">전달할 내용: </span>{inform.what}</p> : null}
-    </>
+    <dl className={[styles.facts, styles.factsTray].join(" ")}>
+      {d.participantIds.length > 0 ? (
+        <div className={styles.factCell}>
+          <dt className={styles.factLabel}><Users size={13} aria-hidden="true" />관련 참석자</dt>
+          <dd className={styles.factValue}><People view={view} ids={d.participantIds} /></dd>
+        </div>
+      ) : null}
+      <div className={styles.factCell}>
+        <dt className={styles.factLabel}><GitBranch size={13} aria-hidden="true" />{d.status === "accepted" ? "경로" : "제안 경로"}</dt>
+        <dd className={styles.factValue}>
+          <span className={styles.routeValue}>{ROUTE_LABEL[d.route]}</span>
+          {inform && only !== "list" ? <span className={styles.routeSub}> · {informPath(view, inform)}</span> : null}
+        </dd>
+      </div>
+      {only !== "list" && inform ? (
+        <div className={[styles.factCell, styles.factFull].join(" ")}>
+          <dt className={styles.factLabel}><Send size={13} aria-hidden="true" />전달할 내용</dt>
+          <dd className={styles.informWhat}><span className="sr-only">전달할 내용: </span>{inform.what}</dd>
+        </div>
+      ) : null}
+      {only !== "list" && d.status === "declined" ? (
+        <div className={[styles.factCell, styles.factFull].join(" ")}>
+          <dt className={styles.factLabel}><XCircle size={13} aria-hidden="true" />기각 사유</dt>
+          <dd className={styles.outcome}><span className="sr-only">기각 사유: </span>{d.declineReason ?? "없음"}</dd>
+        </div>
+      ) : null}
+      {only !== "list" && d.status === "merged" ? (
+        <div className={[styles.factCell, styles.factFull].join(" ")}>
+          <dt className={styles.factLabel}><GitMerge size={13} aria-hidden="true" />병합 대상</dt>
+          <dd className={styles.outcome}><span className="sr-only">병합 대상: </span>{mergedTarget ? mergedTarget.summary : "찾을 수 없는 항목"}</dd>
+        </div>
+      ) : null}
+    </dl>
   );
 }
 
@@ -77,11 +119,12 @@ function RelatedCases({ view, token, navigate, d }: Pick<DetailProps, "view" | "
       <div className={styles.relatedBody}>
         {related.map((c) => (
           <div key={c.id} className={styles.caseBlock}>
-            <p className={styles.caseQ}>{c.question}</p>
-            {c.status === "revealed" ? <RevealedAnswers view={view} c={c} title="관련 사례의 답" only={d} showSplits={false} /> : <p className={styles.muted}>아직 공개되지 않은 사례입니다.</p>}
+            <h4 className={styles.caseQ}>{c.question}</h4>
+            {c.status === "revealed" ? <RevealedAnswers view={view} c={c} title="공개된 답" titleHidden only={d} showSplits={false} /> : <p className={styles.muted}>아직 공개되지 않은 사례입니다.</p>}
             <p className={styles.muted}>
               <a href={meetingPath(token, "cases")} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); navigate("cases", c.id); }}>
-                사례 탭에서 보기
+                <span>사례 탭에서 보기</span>
+                <ArrowRight size={13} aria-hidden="true" />
               </a>
             </p>
           </div>
@@ -125,7 +168,7 @@ export function Detail({ view, token, send, navigate, d, mode, setMode, onSnooze
       data-enter={enter ? "playing" : undefined} onAnimationEnd={(e) => { if (enter && e.target === e.currentTarget) onEntered?.(); }}>
       <DivergenceCard view={view} d={d} size="lg" level={2} headingId={headingId}
         status={snoozed ? <Label>{DIVERGENCE_STATUS_LABEL.snoozed}</Label> : null} footer={footer}>
-        <Facts view={view} d={d} only="what" />
+        {d.route === "inform" && d.inform ? <Facts view={view} d={d} only="what" /> : null}
       </DivergenceCard>
       <RelatedCases view={view} token={token} navigate={navigate} d={d} />
     </section>
@@ -165,9 +208,7 @@ export function DoneDetail({ view, token, send, navigate, d, onDone, onUndone }:
             <AcceptForm mode="edit" view={view} send={send} d={d} onCancel={() => setEditing(false)} onDone={(m) => { setEditing(false); onDone(m); }} />
           </div>
         ) : null}>
-        <Facts view={view} d={d} />
-        {d.status === "declined" ? <p className={styles.outcome}>기각 사유: {d.declineReason ?? "없음"}</p> : null}
-        {d.status === "merged" ? <p className={styles.outcome}>병합 대상: {target ? target.summary : "찾을 수 없는 항목"}</p> : null}
+        <Facts view={view} d={d} mergedTarget={target} />
         {reopen.error ? <Note tone="error" onDismiss={reopen.clearError}>{reopen.error}</Note> : null}
       </DivergenceCard>
       <RelatedCases view={view} token={token} navigate={navigate} d={d} />

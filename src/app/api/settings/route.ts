@@ -7,6 +7,7 @@ import { getRuntime } from "@/server/runtime";
 import { claudeCliPresent, getStageSettings, isLan, isTestMode, setPlan, setStageSettings } from "@/server/settings";
 import { planView } from "@/server/usage";
 import { AI_STAGES, SELECTABLE_MODELS } from "@/ai/models";
+import { getGithubConfig, type GithubConfigView } from "@/server/github";
 import type { Db } from "@/server/db";
 
 export const runtime = "nodejs";
@@ -27,7 +28,16 @@ function activeAiProvider(): "claude-cli" | "anthropic" | "openai" {
   return "claude-cli";
 }
 
-function settingsView(db: Db, adminVia: AdminVia | null): SettingsView & { aiProvider: "claude-cli" | "anthropic" | "openai" } {
+function settingsView(
+  db: Db,
+  secret: Buffer,
+  adminVia: AdminVia | null,
+): SettingsView & { aiProvider: "claude-cli" | "anthropic" | "openai"; github: GithubConfigView } {
+  const rawGithub = getGithubConfig(db, secret);
+  // 비관리자 요청에는 내부 저장소명(defaultRepo)과 토큰 출처(via)를 노출하지 않는다.
+  const github: GithubConfigView = adminVia !== null
+    ? rawGithub
+    : { configured: rawGithub.configured, via: null, defaultRepo: null };
   return {
     stages: getStageSettings(db),
     cliPresent: claudeCliPresent(),
@@ -38,13 +48,14 @@ function settingsView(db: Db, adminVia: AdminVia | null): SettingsView & { aiPro
     testMode: isTestMode(),
     plan: planView(db, null, new Date().toISOString()),
     selectableModels: [...SELECTABLE_MODELS],
+    github,
   };
 }
 
 export async function GET(request: Request) {
   return handle(() => {
-    const db = getRuntime().db;
-    return ok({ settings: settingsView(db, adminAccess(request)) });
+    const ctx = getRuntime();
+    return ok({ settings: settingsView(ctx.db, ctx.secret, adminAccess(request)) });
   });
 }
 
@@ -52,9 +63,9 @@ export async function PUT(request: Request) {
   return handle(async () => {
     const via = requireAdmin(request);
     const body = parseWith(PutSchema, await readJson(request, 64 * 1024));
-    const db = getRuntime().db;
-    if (body.stages) setStageSettings(db, body.stages);
-    if (body.plan) setPlan(db, body.plan);
-    return ok({ settings: settingsView(db, via) });
+    const ctx = getRuntime();
+    if (body.stages) setStageSettings(ctx.db, body.stages);
+    if (body.plan) setPlan(ctx.db, body.plan);
+    return ok({ settings: settingsView(ctx.db, ctx.secret, via) });
   });
 }

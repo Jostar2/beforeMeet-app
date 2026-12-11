@@ -1,11 +1,25 @@
 /* 브리프: 본문 한 열(DocColumn). 섹션·머리 경고는 순백(#FFFFFF) 부상 시트(반경 20, --shadow-card), 속성 열은 문서 끝 접기 줄 "브리프 정보". */
-.tab { display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; }
-.doc { gap: 10px; }
+.tab { display: grid; gap: 6px; min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.doc { gap: 6px; }
 .doc > aside[aria-label="브리프 정보"] {
   background: #ffffff;
-  border: 1px solid rgb(15 23 42 / 6%);
-  border-radius: 18px;
-  padding: 2px 20px;
+  border: 0;
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+  padding: 0 18px;
+}
+.memoSheet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 6px 18px;
+  background: #ffffff;
+  border: 0;
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+  --nested-bg: var(--tray);
+  --field-bg: var(--band);
 }
 .doc > aside[aria-label="브리프 정보"] > div {
   border-bottom: 0;
@@ -15,17 +29,35 @@
 .leadStatus { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; vertical-align: top; }
 .noticeIcon { flex: none; color: var(--success-text); }
 .noticeText { color: var(--success-text); font-weight: var(--weight-strong); }
+.noticeErrorIcon { flex: none; color: var(--danger-text); }
+.noticeErrorText { color: var(--danger-text); font-weight: var(--weight-strong); }
 
 /* 회색 안내 문장(빈 섹션·게시 안내·판 안내). 문장이라 본문 크기(ui-rules 글자: 메타 13은 메타와 칸 이름만) */
 .muted { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-app); line-height: var(--lh-app); }
-/* 판례 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
+/* 결정 노트 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
 .code { font-variant-numeric: tabular-nums; font-weight: var(--weight-strong); color: var(--ink); text-underline-offset: 3px; }
 .tabLink { color: var(--ink); text-decoration: none; }
 .tabLink:hover { text-decoration: underline; text-underline-offset: 2px; }
-.metaButton { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; }
-.metaButton:hover { text-decoration: underline; text-underline-offset: 2px; }
+.metaButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+.metaButton:hover { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
 .metaButton[aria-expanded="true"] { color: var(--ink); }
+.chevron { flex: none; color: var(--muted); transition: transform var(--duration-hover) var(--ease-out); }
+.chevronOpen { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .chevron { transition: none; }
+}
 /* 항목 메타 줄: 줄이 넘치면 구분점(" · ")은 앞 낱말 뒤에 남고 다음 줄은 낱말로 시작한다(다음 줄 맨 앞에 "·"가 오지 않게). 부품(Meta)은 그대로 */
 .metaLine > span[aria-hidden="true"] { white-space: normal; }
 
@@ -43,23 +75,32 @@
 @media (max-width: 1199px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.publishSheet {
+  display: grid; gap: var(--space-1); padding: 6px 18px;
+  background: #ffffff; border: 0; border-radius: 20px; box-shadow: var(--shadow-card);
+  --nested-bg: var(--tray); --field-bg: var(--band);
+}
+.publishSheet:has(> .publishOpen) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .publishForm { display: grid; gap: var(--space-1); }
-.publishForm:has(> .publishOpen) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .publishForm textarea { min-height: 0; }
 .publishRow { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 /* 머리 경고와 각 브리프 섹션: 순백(#FFFFFF) 부상 시트 (동심원 20px -> 내부 12px/14px) */
 .warnings {
-  display: grid; gap: var(--gap-tight, 8px); padding: 18px 22px;
+  display: grid; gap: 4px; padding: 8px 18px;
   border: 0; border-radius: 20px; background: #ffffff; box-shadow: var(--shadow-card);
   --nested-bg: var(--tray); --field-bg: var(--band);
 }
-.warn { padding-bottom: var(--gap-tight, 8px); border-bottom: 1px solid var(--hairline, var(--line-subtle)); }
-.warn:last-child { padding-bottom: 0; border-bottom: 0; }
+.warn {
+  padding: 6px 14px;
+  background: #fff8eb;
+  border: 1px solid rgb(180 120 20 / 18%);
+  border-radius: 12px;
+}
 
 /* 섹션 */
 .section {
-  display: grid; gap: var(--gap-micro, 4px); min-width: 0; padding: 15px 20px;
+  display: grid; gap: 4px; min-width: 0; padding: 8px 18px;
   border: 0; border-radius: 20px; background: #ffffff; box-shadow: var(--shadow-card);
   --nested-bg: var(--tray); --field-bg: var(--band);
 }
@@ -75,25 +116,164 @@
 .items > li:last-child > .item { padding-bottom: 0; }
 
 /* 항목 */
-.item { display: grid; gap: var(--gap-micro, 4px); min-width: 0; }
+.item { display: grid; gap: 4px; min-width: 0; }
 .item:focus-visible { outline: var(--focus); outline-offset: 2px; }
-.itemHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gap-micro, 4px) var(--gap-tight, 8px); min-width: 0; }
+.itemHead { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; min-width: 0; }
+.itemIcon { display: inline-flex; align-items: center; flex: none; margin-top: 5px; }
+.itemIconDecide { margin-top: 6px; }
+.sectionIconWarn { color: var(--attention); }
+.sectionIconDecide { color: var(--coral-text); }
+.sectionIconInform { color: var(--accent-text); }
+.sectionIconAligned { color: var(--success-text); }
+.sectionIconMuted { color: var(--muted); }
 /* 메타 낱말은 줄 끝에서 갈리지 않게 한 덩어리로. 긴 이름이면 줄 폭에서 말줄임(390에서 가로 넘침 0, 검토 B10) */
 .nowrap { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
-.originLine { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
-.itemTitle { min-width: 0; margin: 0; font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
-/* "회의에서 정할 것" 항목 제목: 이 화면의 한 메시지라 섹션 제목 크기(20/25·700). 상자는 두지 않는다 */
+.originLine { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
+.itemTitle { flex: 1 1 200px; min-width: 0; margin: 0; font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+/* "회의에서 정할 것" 항목 제목: 이 화면의 한 메시지라 섹션 제목 크기(21/27·700). 상자는 두지 않는다 */
 .itemTitle.itemTitleDecide { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
-.informWho { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
-.refs { display: grid; gap: var(--space-2); margin-top: var(--space-2); padding-left: var(--space-3); }
-.goalList { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.goalRow { display: grid; gap: 2px; min-width: 0; }
-.goalWho { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
-.related { display: grid; gap: 2px; font-size: var(--text-app); line-height: var(--lh-app); }
-.related ul { margin: 0; padding-left: 1.1em; }
-.textLink { padding: 0; border: 0; background: none; color: var(--ink); text-align: left; text-decoration: underline; text-underline-offset: 3px; font-size: var(--text-app); }
 
-/* 판례 연결(여는 사람) */
+/* 본문 소프트 틴트 트레이(상자 깊이 ≤ 3: .section > .bodyTray / .informTray) */
+.bodyTray {
+  min-width: 0;
+  padding: 9px 14px;
+  background: var(--band);
+  border-radius: 12px;
+}
+.informTray {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 14px;
+  background: var(--band);
+  border-radius: 12px;
+}
+.informWho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+}
+.personInline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.personName {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+.flowArrow { flex: none; color: var(--accent-text); }
+.recipientGroup {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.informWhat {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+/* 펼친 근거·상세 트레이(.section > .refs 깊이 2, .warn 안에서는 투명 처리해 깊이 ≤ 2 유지) */
+.refs {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 6px;
+  padding: 12px 14px;
+  background: var(--band);
+  border-radius: var(--r-inner, 14px);
+}
+.warn .refs {
+  padding: 10px 0 0;
+  background: transparent;
+  border-radius: 0;
+  border-top: 1px solid rgb(180 120 20 / 16%);
+}
+.refBlock { min-width: 0; }
+.refBlock + .refBlock {
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+.warn .refBlock + .refBlock {
+  border-top-color: rgb(180 120 20 / 16%);
+}
+.factGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  min-width: 0;
+  margin: 0;
+}
+.factItem {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.factLabel {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+}
+.factValue {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-app);
+  line-height: var(--lh-app);
+}
+.refHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.refIcon { flex: none; color: var(--muted); }
+.goalList { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.goalRow { display: grid; gap: 4px; min-width: 0; padding: 8px 0; }
+.goalRow:first-child { padding-top: 0; }
+.goalRow:last-child { padding-bottom: 0; }
+.goalRow + .goalRow { border-top: 1px solid var(--hairline); }
+.warn .goalRow + .goalRow { border-top-color: rgb(180 120 20 / 16%); }
+.goalPerson { display: flex; align-items: center; gap: 8px; margin: 0; min-width: 0; }
+.goalWho { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
+.related { display: grid; gap: 6px; font-size: var(--text-app); line-height: var(--lh-app); }
+.related ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.related li + li { border-top: 1px solid var(--hairline); }
+.textLink {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 5px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  font-size: var(--text-app);
+  line-height: var(--lh-app);
+  cursor: pointer;
+}
+.textLink:hover { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+.relatedArrow { flex: none; margin-top: 4px; color: var(--muted); }
+@media (max-width: 540px) {
+  .factGrid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* 결정 노트 연결(여는 사람) */
 .linker { display: grid; gap: var(--space-2); }
 .linkedList { display: grid; margin: 0; padding: 0; list-style: none; font-size: var(--text-app); line-height: var(--lh-app); }
 .linkedList li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 36px; }
@@ -112,12 +292,12 @@
 }
 
 @media (max-width: 540px) {
-  .warnings, .section { padding: 16px 18px; border-radius: var(--r-panel, 18px); }
-  .doc > aside[aria-label="브리프 정보"] { padding: 2px 16px; }
+  .warnings, .section, .memoSheet, .publishSheet { padding: 14px 16px; border-radius: var(--r-panel, 18px); }
+  .doc > aside[aria-label="브리프 정보"] { padding: 2px 16px; border-radius: var(--r-panel, 18px); }
 }
 
 @media print {
-  .warnings, .section, .item, .warn { break-inside: avoid; box-shadow: none; border-radius: 0; }
+  .warnings, .section, .memoSheet, .item, .warn { break-inside: avoid; box-shadow: none; border-radius: 0; }
   .doc > aside[aria-label="브리프 정보"] { box-shadow: none; border-radius: 0; padding: 0; border: 0; }
-  .switch, .publishForm, .linkForm, .sectionAside { display: none; }
+  :global(#brief-lead) button, .switch, .publishSheet, .publishForm, .linkForm, .sectionAside { display: none; }
 }

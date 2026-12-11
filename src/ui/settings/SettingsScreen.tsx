@@ -2,12 +2,16 @@
 // /settings 화면. 명세: docs/spec/screens.md "/settings", docs/spec/ai.md. 규칙: docs/spec/ui-rules.md 8절(칸 목록, 카드 없음).
 // 서버에 설정된 AI 서비스(기본: 로컬 Claude 구독 CLI, 배포 서버: Anthropic/OpenAI API) 연결 상태를 확인한다.
 // 관리자가 아니면(BM_ADMIN=1 실행이 아님) 관리자 토큰을 넣고 다시 확인할 수 있다. 토큰은 api.ts가 x-admin-token으로 보낸다.
-import { CircleCheck, KeyRound, PlugZap, Save, ShieldCheck, TriangleAlert } from "lucide-react";
+import { CircleCheck, KeyRound, PlugZap, Save, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { AiStage, Effort } from "@/domain/types";
 import type { SettingsView, StageSetting } from "@/domain/view-types";
 import { PLANS, formatChars, formatKRW, type PlanId } from "@/domain/plan";
-import { errorMessage, getSettings, getSlack, isApiError, putSettings, putSlack, testClaudeAuth, testSlack, type ClaudeAuthStatus, type SlackStatusView } from "../api";
+import {
+  errorMessage, getSettings, getSlack, isApiError, putSettings, putSlack,
+  saveGithubSettings, testClaudeAuth, testGithubSettings, testSlack,
+  type ClaudeAuthStatus, type GithubStatusView, type SlackStatusView,
+} from "../api";
 import { AdminTokenForm, ForgetAdminToken } from "../admin/AdminToken";
 import { formatLatency } from "../format";
 import { Alert, LiveRegion } from "../kit/Alert";
@@ -135,12 +139,14 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
           <a href="#settings-models">AI 모델</a>
           <a href="#settings-connection">연결과 권한</a>
           <a href="#settings-privacy">자료와 공유</a>
+          <a href="#settings-slack">Slack 연결</a>
+          <a href="#settings-github">GitHub 연결</a>
         </nav>
         <div className={styles.sections}>
           {!settings.admin || askToken ? (
             <AdminTokenForm
               title={settings.admin ? "관리자 토큰을 다시 확인하세요" : "읽기 전용: 바꾸려면 관리자 토큰"}
-              reason={askToken ?? "설정은 관리자만 바꿉니다. 이 서버는 관리자 모드(npm run start)로 떠 있지 않습니다."}
+              reason={askToken ?? "설정은 관리자만 바꿉니다. 관리자 토큰을 입력해 잠금을 해제하세요."}
               onAdmin={(s) => { setAskToken(null); onSaved(s); }}
             />
           ) : null}
@@ -229,8 +235,28 @@ function SettingsBody({ settings, onSaved }: { settings: SettingsView; onSaved: 
               </div>
             </div>
           </Section>
-          <Collapsible title="Slack 연결" summary="알림 채널과 연결 정보" level={2} className={styles.advanced}>
+          <Collapsible id="settings-slack" title="Slack 연결" summary="알림 채널과 연결 정보" level={2} className={styles.advanced}>
             <SlackSection admin={settings.admin} onForbidden={setAskToken} />
+          </Collapsible>
+          <Collapsible
+            id="settings-github"
+            title="GitHub 연결"
+            summary={
+              settings.admin && settings.github?.defaultRepo
+                ? `${settings.github.defaultRepo}${settings.github.configured ? " · 토큰 연결됨" : ""}`
+                : settings.github?.configured
+                  ? "토큰 연결됨"
+                  : "후속 작업 PR 자동 생성·비공개 저장소 연동"
+            }
+            level={2}
+            className={styles.advanced}
+          >
+            <GithubSection
+              admin={settings.admin}
+              github={settings.github ?? { configured: false, via: null, defaultRepo: null }}
+              onGithubChange={(github) => onSaved({ ...settings, github })}
+              onForbidden={setAskToken}
+            />
           </Collapsible>
         </div>
       </div>
@@ -549,6 +575,185 @@ function SlackSection({ admin, onForbidden }: { admin: boolean; onForbidden: (me
               연결 시험
             </Button>
             <span className={styles.muted}>{!status?.configured ? "Webhook URL이나 Bot Token을 넣어야 시험할 수 있습니다." : ""}</span>
+          </div>
+          <LiveRegion>
+            {saveMessage?.tone === "success" ? <DoneNote>{saveMessage.text}</DoneNote> : null}
+            {saveMessage?.tone === "error" ? <Alert tone="error" announce={false} onDismiss={() => setSaveMessage(null)}>{saveMessage.text}</Alert> : null}
+            {testMessage?.tone === "success" ? <DoneNote>{testMessage.text}</DoneNote> : null}
+            {testMessage?.tone === "error" ? <Alert tone="error" announce={false} onDismiss={() => setTestMessage(null)}>{testMessage.text}</Alert> : null}
+          </LiveRegion>
+        </div>
+      ) : null}
+    </Section>
+  );
+}
+
+function GithubSection({ admin, github, onGithubChange, onForbidden }: {
+  admin: boolean;
+  github: GithubStatusView;
+  onGithubChange: (next: GithubStatusView) => void;
+  onForbidden: (message: string) => void;
+}) {
+  const savedRepo = github.defaultRepo ?? "";
+  const [tokenInput, setTokenInput] = useState("");
+  const [repoInput, setRepoInput] = useState(savedRepo);
+  const [seenRepo, setSeenRepo] = useState(savedRepo);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [testMessage, setTestMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+
+  if (seenRepo !== savedRepo) {
+    setSeenRepo(savedRepo);
+    setRepoInput(savedRepo);
+  }
+
+  const tokenChanged = tokenInput.trim().length > 0;
+  const repoChanged = repoInput.trim() !== savedRepo;
+  const canSave = tokenChanged || repoChanged;
+  const canTest = tokenChanged || github.configured;
+  const canClearToken = github.configured && github.via !== "env";
+  const busyAny = saving || testing || clearing;
+
+  async function save() {
+    if (!canSave || busyAny) return;
+    setSaving(true);
+    setSaveMessage(null);
+    try {
+      const patch: { token?: string | null; defaultRepo?: string | null } = {};
+      if (tokenChanged) patch.token = tokenInput.trim();
+      if (repoChanged) patch.defaultRepo = repoInput.trim() || null;
+      const next = await saveGithubSettings(patch);
+      onGithubChange(next);
+      setTokenInput("");
+      setRepoInput(next.defaultRepo ?? "");
+      setSeenRepo(next.defaultRepo ?? "");
+      setSaveMessage({ tone: "success", text: "GitHub 설정을 저장했습니다." });
+    } catch (e) {
+      setSaveMessage({ tone: "error", text: errorMessage(e) });
+      if (isApiError(e) && e.code === "forbidden") onForbidden(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function runTest() {
+    if (!canTest || busyAny) return;
+    setTesting(true);
+    setTestMessage(null);
+    try {
+      const { login } = await testGithubSettings(tokenChanged ? tokenInput.trim() : undefined);
+      setTestMessage({
+        tone: "success",
+        text: login ? `@${login} 연결 확인됨` : "GitHub 연결 확인됨",
+      });
+    } catch (e) {
+      setTestMessage({ tone: "error", text: errorMessage(e) });
+      if (isApiError(e) && e.code === "forbidden") onForbidden(e.message);
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  async function clearToken() {
+    if (!canClearToken || busyAny) return;
+    setClearing(true);
+    setSaveMessage(null);
+    setTestMessage(null);
+    try {
+      const next = await saveGithubSettings({ token: null });
+      onGithubChange(next);
+      setTokenInput("");
+      setSaveMessage({
+        tone: "success",
+        text: next.via === "env"
+          ? "관리자 저장 토큰을 지웠습니다(서버 환경변수 토큰이 계속 사용됩니다)."
+          : "저장된 GitHub 토큰을 지웠습니다.",
+      });
+    } catch (e) {
+      setSaveMessage({ tone: "error", text: errorMessage(e) });
+      if (isApiError(e) && e.code === "forbidden") onForbidden(e.message);
+    } finally {
+      setClearing(false);
+    }
+  }
+
+  const statusText = !github.configured
+    ? <span className={styles.muted}>미설정</span>
+    : !admin
+      ? <span className={styles.inlineStatus}><CircleCheck size={16} aria-hidden="true" />설정됨</span>
+      : github.via === "env"
+        ? <span className={styles.inlineStatus}><CircleCheck size={16} aria-hidden="true" />설정됨 (서버 환경변수)</span>
+        : <span className={styles.inlineStatus}><CircleCheck size={16} aria-hidden="true" />설정됨 (관리자 저장)</span>;
+
+  return (
+    <Section title="GitHub" level={3} description="비공개 저장소 폴더 읽기 및 결정 노트 후속 작업 Pull Request 자동 생성을 위한 GitHub 토큰과 기본 저장소를 관리합니다. 토큰이 없어도 공개 저장소 읽기와 웹 PR 작성 링크는 동작합니다.">
+      <PropertyPanel label="GitHub 현재 상태" className={styles.panel}>
+        <PropertyField name="토큰 상태">{statusText}</PropertyField>
+        {admin ? (
+          <PropertyField name="기본 저장소">
+            {github.defaultRepo ? <code className={styles.code}>{github.defaultRepo}</code> : <span className={styles.muted}>없음</span>}
+          </PropertyField>
+        ) : null}
+      </PropertyPanel>
+      {admin ? (
+        <div className={styles.githubFields}>
+          <TextField
+            type="password"
+            label="Personal Access Token (ghp_… / github_pat_…)"
+            hint="repo(Contents·Pull requests 쓰기) 권한이 있는 토큰을 넣습니다. 비워 두고 저장하면 기존 토큰을 유지합니다."
+            value={tokenInput}
+            onChange={(e) => { setTokenInput(e.target.value); setSaveMessage(null); setTestMessage(null); }}
+            placeholder="ghp_… 또는 github_pat_…"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <TextField
+            label="기본 저장소 (owner/repo)"
+            optional
+            hint="새 회의에서 GitHub 자료를 불러올 때 기본값으로 채워집니다. 비우고 저장하면 해제됩니다."
+            value={repoInput}
+            onChange={(e) => { setRepoInput(e.target.value); setSaveMessage(null); setTestMessage(null); }}
+            placeholder="예: owner/repo"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <div className={styles.saveRow}>
+            <Button
+              variant="secondary"
+              icon={<Save size={14} aria-hidden="true" />}
+              onClick={() => void save()}
+              loading={saving}
+              loadingLabel="저장 중"
+              disabled={!canSave || busyAny}
+            >
+              저장
+            </Button>
+            <Button
+              icon={<PlugZap size={14} aria-hidden="true" />}
+              onClick={() => void runTest()}
+              loading={testing}
+              loadingLabel="시험 중"
+              disabled={!canTest || busyAny}
+            >
+              연결 시험
+            </Button>
+            <Button
+              variant="danger"
+              icon={<Trash2 size={14} aria-hidden="true" />}
+              onClick={() => void clearToken()}
+              loading={clearing}
+              loadingLabel="지우는 중"
+              disabled={!canClearToken || busyAny}
+            >
+              토큰 지우기
+            </Button>
+            {github.via === "env" ? (
+              <span className={styles.muted}>서버 환경변수로 설정된 토큰은 서버 환경에서 변경·해제합니다.</span>
+            ) : !canTest ? (
+              <span className={styles.muted}>토큰을 입력하거나 먼저 저장하면 연결을 시험할 수 있습니다.</span>
+            ) : null}
           </div>
           <LiveRegion>
             {saveMessage?.tone === "success" ? <DoneNote>{saveMessage.text}</DoneNote> : null}

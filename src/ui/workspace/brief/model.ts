@@ -15,7 +15,7 @@ export function ordered(items: BriefItem[], meId: string, mineFirst: boolean): B
 
 /**
  * "나와 관련된 것 먼저"를 켰을 때 실제로 순서가 바뀌는 목록이 있는지(관련 없는 항목 뒤에 관련 항목이 있는 목록).
- * 없으면 켜도 화면이 그대로라 토글을 두지 않는다. 목록은 화면에서 따로 정렬하는 단위(목적·결정권자 경고, 본문 섹션, 판례)다.
+ * 없으면 켜도 화면이 그대로라 토글을 두지 않는다. 목록은 화면에서 따로 정렬하는 단위(목적·결정권자 경고, 본문 섹션, 결정 노트)다.
  */
 export function mineFirstChangesOrder(content: BriefContent, meId: string): boolean {
   const s = content.sections;

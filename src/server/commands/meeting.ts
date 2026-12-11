@@ -1,16 +1,95 @@
 // 회의·안건·참석자 명령과 회의 생성. 담당: A1. 명세: docs/spec/domain.md, docs/spec/architecture.md
 import { CreateMeetingSchema, LIMITS, type CreateMeetingInput } from "@/domain/commands";
-import { invalid, notFound } from "@/domain/errors";
+import { DomainError, invalid, notFound } from "@/domain/errors";
 import type { AgendaItem, Id } from "@/domain/types";
 import { transaction, purgeVacuum } from "../db";
-import { get, insert, list, query, remove, update, type ParticipantRow } from "../repo";
+import { findMeetingByInviteCode, get, insert, list, query, remove, update, type ParticipantRow } from "../repo";
 import { emit, type Ctx, type HandlerMap } from "../context";
 import { issueToken } from "../auth";
+import { generateInviteCode } from "../invite";
 import { getPlan } from "../settings";
 import { participantLimitMessage } from "@/domain/plan";
 
 /** 빈 문자열은 값 없음으로 저장한다. */
 const orNull = (value: string | null): string | null => (value === null || value === "" ? null : value);
+
+const MAX_INVITE_CODE_ATTEMPTS = 5;
+const GITHUB_REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+
+/** 중복 없는 회의 초대코드를 생성한다(최대 5회 재시도). */
+function allocateInviteCode(db: Ctx["db"]): string {
+  for (let i = 0; i < MAX_INVITE_CODE_ATTEMPTS; i++) {
+    const code = generateInviteCode();
+    if (!findMeetingByInviteCode(db, code)) return code;
+  }
+  throw new DomainError("internal", "초대코드를 생성하지 못했습니다. 잠시 후 다시 시도하세요.");
+}
+
+/** GitHub 저장소 입력을 "owner/repo"로 정규화한다. 비어 있으면 null, 형식 오류면 invalid. */
+function normalizeGithubRepo(raw: string | null | undefined): string | null {
+  if (raw === undefined || raw === null) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  let candidate = trimmed;
+  if (/^https?:\/\//i.test(trimmed)) {
+    let url: URL;
+    try {
+      url = new URL(trimmed);
+    } catch {
+      throw invalid("GitHub 저장소 형식이 올바르지 않습니다. owner/repo 또는 https://github.com/owner/repo 형식으로 입력하세요.");
+    }
+    const host = url.hostname.toLowerCase();
+    if (url.protocol !== "https:" || (host !== "github.com" && host !== "www.github.com") || url.search || url.hash) {
+      throw invalid("GitHub 저장소 URL은 https://github.com/owner/repo 형식이어야 합니다.");
+    }
+    const parts = url.pathname.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
+    if (parts.length !== 2) {
+      throw invalid("GitHub 저장소 URL은 https://github.com/owner/repo 형식이어야 합니다.");
+    }
+    candidate = `${parts[0]}/${parts[1].replace(/\.git$/i, "")}`;
+  } else {
+    candidate = trimmed.replace(/\.git$/i, "");
+  }
+  if (!GITHUB_REPO_RE.test(candidate)) {
+    throw invalid("GitHub 저장소 형식이 올바르지 않습니다. owner/repo 또는 https://github.com/owner/repo 형식으로 입력하세요.");
+  }
+  const [owner, repo] = candidate.split("/");
+  if (owner === "." || owner === ".." || repo === "." || repo === ".." || owner.includes("..") || repo.includes("..")) {
+    throw invalid("GitHub 저장소 형식이 올바르지 않습니다.");
+  }
+  return candidate;
+}
+
+/** GitHub 기본 브랜치 이름을 정규화한다. 연결 해제 시 null, 비어 있으면 "main". */
+function normalizeGithubBaseBranch(raw: string | null | undefined, connected: boolean): string | null {
+  if (!connected) return null;
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return "main";
+  if (trimmed.includes("..") || trimmed.includes("\\") || /\s/.test(trimmed) || trimmed.startsWith("/") || trimmed.endsWith("/")) {
+    throw invalid("GitHub 기준 브랜치 이름이 올바르지 않습니다.");
+  }
+  return trimmed;
+}
+
+/** GitHub 결정 문서 폴더 경로를 정규화하고 '..' 경로 탈출을 차단한다. */
+function normalizeGithubDocsPath(raw: string | null | undefined, connected: boolean): string | null {
+  if (raw !== undefined && raw !== null) {
+    const trimmed = raw.trim();
+    if (trimmed) {
+      if (trimmed.includes("..") || trimmed.includes("\\") || trimmed.startsWith("/") || trimmed.includes("\0")) {
+        throw invalid("문서 저장 경로에 '..' 또는 허용되지 않는 경로 표기를 쓸 수 없습니다.");
+      }
+      const cleaned = trimmed.replace(/\/+$/, "");
+      const segments = cleaned.split("/");
+      if (!cleaned || segments.some((s) => !s || s === "." || s === "..")) {
+        throw invalid("문서 저장 경로에 '..' 또는 허용되지 않는 경로 표기를 쓸 수 없습니다.");
+      }
+      if (!connected) return null;
+      return cleaned;
+    }
+  }
+  return connected ? "docs/decisions" : null;
+}
 
 /** 이 회의의 삭제되지 않은 참석자. 없으면 notFound. */
 function requireActiveParticipant(ctx: Ctx, meetingId: Id, participantId: Id): ParticipantRow {
@@ -227,6 +306,49 @@ export const meetingHandlers: HandlerMap = {
     emit(ctx, { meetingId: actor.meetingId, actorId: me.id, type: "participant.link-claimed", targetType: "participant", targetId: me.id });
     return { result: { token: issueToken(ctx.secret, me.id, tokenVersion) } };
   },
+
+  "rotate-invite-code": (ctx, actor) => {
+    const meeting = get(ctx.db, "meetings", { id: actor.meetingId });
+    if (!meeting) throw notFound("회의");
+    const inviteCode = allocateInviteCode(ctx.db);
+    update(ctx.db, "meetings", { id: meeting.id }, { inviteCode });
+    emit(ctx, { meetingId: meeting.id, actorId: actor.participantId, type: "meeting.invite_rotated", targetType: "meeting", targetId: meeting.id });
+    return { result: { meetingId: meeting.id, inviteCode } };
+  },
+
+  "set-invite-open": (ctx, actor, cmd) => {
+    const meeting = get(ctx.db, "meetings", { id: actor.meetingId });
+    if (!meeting) throw notFound("회의");
+    update(ctx.db, "meetings", { id: meeting.id }, { inviteOpen: cmd.open });
+    emit(ctx, {
+      meetingId: meeting.id, actorId: actor.participantId, type: "meeting.invite_toggled", targetType: "meeting", targetId: meeting.id,
+      payload: { open: cmd.open },
+    });
+    return { result: { meetingId: meeting.id, inviteOpen: cmd.open } };
+  },
+
+  "set-github-repo": (ctx, actor, cmd) => {
+    const meeting = get(ctx.db, "meetings", { id: actor.meetingId });
+    if (!meeting) throw notFound("회의");
+    const githubRepo = normalizeGithubRepo(cmd.repo);
+    const connected = githubRepo !== null;
+    const githubBaseBranch = !connected
+      ? null
+      : cmd.baseBranch === undefined
+        ? (meeting.githubBaseBranch ?? "main")
+        : normalizeGithubBaseBranch(cmd.baseBranch, true);
+    const githubDocsPath = !connected
+      ? normalizeGithubDocsPath(cmd.docsPath, false)
+      : cmd.docsPath === undefined
+        ? (meeting.githubDocsPath ?? "docs/decisions")
+        : normalizeGithubDocsPath(cmd.docsPath, true);
+    update(ctx.db, "meetings", { id: meeting.id }, { githubRepo, githubBaseBranch, githubDocsPath });
+    emit(ctx, {
+      meetingId: meeting.id, actorId: actor.participantId, type: "meeting.github_updated", targetType: "meeting", targetId: meeting.id,
+      payload: { githubRepo },
+    });
+    return { result: { meetingId: meeting.id, githubRepo, githubBaseBranch, githubDocsPath } };
+  },
 };
 
 /**
@@ -306,6 +428,7 @@ function revealCasesWaitingOnly(ctx: Ctx, meetingId: Id, removedId: Id): Id[] {
 
 export interface CreatedMeeting {
   meetingId: string;
+  inviteCode: string | null;
   participants: { participantId: string; name: string; roleLabel: string; isOrganizer: boolean; token: string }[];
 }
 
@@ -334,9 +457,12 @@ export function createMeeting(ctx: Ctx, input: CreateMeetingInput): CreatedMeeti
   if (overPlan) throw invalid(overPlan);
 
   return transaction(ctx.db, () => {
-    const rows = insertMeetingRows(ctx, data);
+    const rows = insertMeetingRows(ctx, data, { isDemo: false });
+    const meetingId = rows[0].meetingId;
+    const meeting = get(ctx.db, "meetings", { id: meetingId });
     return {
-      meetingId: rows[0].meetingId,
+      meetingId,
+      inviteCode: meeting?.inviteCode ?? null,
       participants: rows.map((row) => ({
         participantId: row.id,
         name: row.name,
@@ -351,11 +477,18 @@ export function createMeeting(ctx: Ctx, input: CreateMeetingInput): CreatedMeeti
 /**
  * 트랜잭션 안에서 부른다. 검증을 마친 입력으로 회의·참석자·안건·제출 행·이벤트를 넣고 참석자 행(여는 사람 먼저)을 돌려준다.
  * 링크는 만들지 않는다(부르는 쪽이 내보낼 링크만 발급한다).
+ * options.isDemo 기본값은 true(체험 회의 생성 경로 호환)이며, 일반 회의 생성(createMeeting)은 false를 넘긴다.
  */
-export function insertMeetingRows(ctx: Ctx, data: CreateMeetingInput): ParticipantRow[] {
+export function insertMeetingRows(ctx: Ctx, data: CreateMeetingInput, options: { isDemo?: boolean } = {}): ParticipantRow[] {
+  const isDemo = options.isDemo ?? true;
   const people = [{ ...data.organizer, isOrganizer: true }, ...data.participants.map((p) => ({ ...p, isOrganizer: false }))];
   const createdAt = ctx.now();
   const meetingId = ctx.newId("meeting");
+  const inviteCode = isDemo ? null : allocateInviteCode(ctx.db);
+  const inviteOpen = !isDemo;
+  const githubRepo = isDemo ? null : normalizeGithubRepo(data.githubRepo);
+  const githubBaseBranch = githubRepo ? normalizeGithubBaseBranch(data.githubBaseBranch, true) : null;
+  const githubDocsPath = isDemo ? null : normalizeGithubDocsPath(data.githubDocsPath, githubRepo !== null);
   insert(ctx.db, "meetings", {
     id: meetingId,
     title: data.title,
@@ -365,6 +498,11 @@ export function insertMeetingRows(ctx: Ctx, data: CreateMeetingInput): Participa
     successCriteria: orNull(data.successCriteria),
     collectionOpensAt: data.collectionOpensAt ?? null,
     collectionClosesAt: data.collectionClosesAt ?? null,
+    inviteCode,
+    inviteOpen,
+    githubRepo,
+    githubBaseBranch,
+    githubDocsPath,
     createdAt,
   });
 

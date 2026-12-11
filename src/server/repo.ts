@@ -49,7 +49,7 @@ export type TableName = keyof Tables;
 
 interface Spec { key: string[]; json: string[]; bool: string[] }
 const SPECS: Record<TableName, Spec> = {
-  meetings: { key: ["id"], json: [], bool: [] },
+  meetings: { key: ["id"], json: [], bool: ["inviteOpen"] },
   participants: { key: ["id"], json: [], bool: ["isOrganizer"] },
   agenda: { key: ["id"], json: [], bool: [] },
   artifacts: { key: ["id"], json: [], bool: [] },
@@ -97,17 +97,27 @@ function decode<T extends TableName>(table: T, row: Record<string, unknown>): Ta
   const out: Record<string, unknown> = {};
   for (const [column, value] of Object.entries(row)) {
     if (spec.json.includes(column)) out[column] = value === null ? null : JSON.parse(value as string);
-    else if (spec.bool.includes(column)) out[column] = value === 1;
+    else if (spec.bool.includes(column)) out[column] = value === null && table === "meetings" && column === "inviteOpen" ? true : value === 1;
     else out[column] = value;
   }
   return out as unknown as Tables[T];
 }
 
 export function insert<T extends TableName>(db: Db, table: T, row: Tables[T]): Tables[T] {
-  const columns = Object.keys(row);
+  const normalized = table === "meetings"
+    ? ({
+        inviteCode: null,
+        inviteOpen: true,
+        githubRepo: null,
+        githubBaseBranch: null,
+        githubDocsPath: null,
+        ...Object.fromEntries(Object.entries(row as unknown as Record<string, unknown>).filter(([, v]) => v !== undefined)),
+      } as unknown as Tables[T])
+    : row;
+  const columns = Object.keys(normalized);
   const sql = `INSERT INTO ${ident(table)} (${columns.map(ident).join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`;
-  db.prepare(sql).run(...columns.map((c) => encode(table, c, (row as unknown as Record<string, unknown>)[c])));
-  return row;
+  db.prepare(sql).run(...columns.map((c) => encode(table, c, (normalized as unknown as Record<string, unknown>)[c])));
+  return normalized;
 }
 
 /** 키 열로 한 행을 고친다. 바뀐 행이 없으면 오류. */
@@ -173,4 +183,12 @@ export function getSetting(db: Db, key: string): string | null {
 
 export function setSetting(db: Db, key: string, value: string): void {
   db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+}
+
+/** 초대코드(대소문자 무시, 공백 제거)로 회의를 찾는다. 없으면 null. */
+export function findMeetingByInviteCode(db: Db, code: string): Meeting | null {
+  const normalized = code.trim().toUpperCase();
+  if (!normalized) return null;
+  const row = db.prepare("SELECT * FROM meetings WHERE UPPER(inviteCode) = ?").get(normalized) as Record<string, unknown> | undefined;
+  return row ? decode("meetings", row) : null;
 }

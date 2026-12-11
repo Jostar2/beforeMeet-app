@@ -2,9 +2,9 @@
    카드 안의 상자는 NextAction·후속 작업 List·Alert·실패 한 줄 1단만(중첩 깊이 2). */
 .tab { display: grid; gap: 20px; min-width: 0; }
 .tab > :first-child { padding-bottom: 0; }
-.muted { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.muted { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-app); line-height: var(--lh-app); }
-/* 판례 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
+/* 결정 노트 코드는 사용자가 읽는 글이라 본문 글꼴 + 고정폭 숫자(검토 상위 5. 키 표시만 고정폭) */
 .code { font-variant-numeric: tabular-nums; font-weight: var(--weight-regular); color: inherit; text-underline-offset: 3px; white-space: nowrap; }
 .link { color: var(--ink); overflow-wrap: anywhere; text-underline-offset: 3px; }
 .textLink { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 2px; }
@@ -47,8 +47,10 @@
    패딩·배경을 바깥 블록에 둬 .rationaleClamped(-webkit-line-clamp: 2)가 패딩 영역으로 3번째 줄을 새게 하지 않는다. */
 .rationaleBlock {
   display: grid; justify-items: start; gap: var(--gap-tight, 8px); width: 100%; min-width: 0;
-  padding: 14px 16px; border-radius: 12px; background: var(--band); border: 1px solid rgb(15 23 42 / 5%);
+  padding: 14px 16px; border-radius: 12px; background: var(--band); border: 0;
 }
+.approvedActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.copyError { color: var(--danger-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .rationaleBlock > .textLink { font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
 .rationale { max-width: none; width: 100%; margin: 0; color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rationaleClamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
@@ -76,18 +78,31 @@
 .trailDone { color: var(--ink); }
 .trailWho { color: var(--ink); font-weight: var(--weight-strong); }
 .trailMeta { color: var(--muted); }
-.readList { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; font-size: var(--text-sub); line-height: var(--lh-sub); }
+.readList { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; font-size: var(--text-sub); line-height: var(--lh-sub); }
 @media (min-width: 640px) {
-  .readList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .readList { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .readList > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
-.readList > div {
-  display: grid; gap: var(--gap-micro, 4px); align-content: start;
-  padding: 12px 14px; border-radius: var(--r-inner, 14px); background: var(--band);
+.readList > div,
+.readCard {
+  display: grid; gap: 6px; align-content: start; min-width: 0;
+  padding: 12px 14px; border-radius: 12px; background: var(--band); border: 0;
 }
-.readList dt { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
-.readList dd { margin: 0; color: var(--ink); font-size: var(--text-sub); line-height: var(--lh-sub); white-space: pre-wrap; overflow-wrap: anywhere; }
-.partName { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
+.readList dt,
+.readTerm {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong);
+}
+.readIcon { flex: 0 0 auto; color: var(--muted); }
+.readList dd,
+.readValue {
+  margin: 0; color: var(--ink); font-size: var(--text-sub); line-height: var(--lh-sub);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.partName {
+  display: flex; align-items: center; gap: 6px; margin: 0;
+  color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong);
+}
 
 /* 결정 양식 */
 .editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-group, 16px); min-width: 0; }
@@ -132,6 +147,19 @@
 .addAction { display: grid; gap: var(--space-2); grid-template-columns: minmax(0, 1fr); align-items: end; }
 @media (min-width: 720px) { .addAction { grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto; } }
 .reflectForm { display: grid; gap: var(--space-2); max-width: 560px; }
+/* GitHub PR 올리기 대화상자 */
+.prDialogBody { display: grid; gap: var(--space-3); min-width: 0; }
+.prActionMeta { margin: 0; color: var(--ink); font-size: var(--text-sub); line-height: var(--lh-sub); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.prForm { display: grid; gap: var(--space-3); min-width: 0; }
+.prFormGrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; }
+@media (min-width: 480px) { .prFormGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.prPreflight { margin: 0; padding-top: 10px; border-top: 1px solid var(--line-subtle); color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
+.prPreflightStrong { color: var(--ink); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+.prResultBody { display: grid; gap: var(--space-2); min-width: 0; }
+.prResultText { margin: 0; font-size: var(--text-sub); line-height: var(--lh-sub); overflow-wrap: anywhere; }
+.prResultHint { margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); overflow-wrap: anywhere; }
+.prResultActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
+.prSettingsLink { color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 420px) {
   .agenda { --card-pad: 16px; padding: 16px; border-radius: var(--r-panel, 18px); }
   .actionItem { padding: var(--space-2) var(--space-3); }
@@ -152,7 +180,7 @@
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button:not([class*="__primary"]) { padding-inline: 12px; }
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button:not([class*="__primary"]) > svg { display: none; }
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .actionsRow > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); padding-inline: 14px; gap: 6px; box-shadow: none; }
-  /* 승인 줄의 안내 문장은 누르면 뜨는 확인 창이 같은 말(판례가 되고 고칠 수 없다)을 하므로 이 폭에서는 숨긴다(줄 높이 112 → 68, 검토 B2). */
+  /* 승인 줄의 안내 문장은 누르면 뜨는 확인 창이 같은 말(결정 노트가 되고 고칠 수 없다)을 하므로 이 폭에서는 숨긴다(줄 높이 112 → 68, 검토 B2). */
   .approve:has(> .actionsRow > button[class*="__primary"]:not(:disabled)) > .muted { display: none; }
   /* 탭 머리의 건너뛰기 "초안 읽고 승인하기"는 고정 승인 줄이 이미 첫 화면에 있으므로 숨긴다(Tab 순서에서도 빠진다. 승인 버튼·고쳐 쓰기·⋯는 그대로 닿는다). */
   .tab:has(.approve > .actionsRow > button[class*="__primary"]:not(:disabled)) .leadReview { display: none; }
@@ -166,7 +194,7 @@
 
 @media print {
   .agenda { break-inside: avoid; background: #ffffff; box-shadow: none; padding: 16px 0; border-bottom: 1px solid var(--line-subtle); border-radius: 0; }
-  .rationaleBlock { background: transparent; border: 0; padding: 0; }
+  .rationaleBlock, .readCard { background: transparent; border: 0; padding: 0; }
   .block, .newBlock, .read, .actionItem { break-inside: avoid; }
-  .actionsRow, .basisSeedRow, .approve, .addAction, .reflectForm { display: none; }
+  .actionsRow, .approvedActions, .basisSeedRow, .approve, .addAction, .reflectForm { display: none; }
 }

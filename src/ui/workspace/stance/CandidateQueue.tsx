@@ -204,6 +204,7 @@ function CandidateRow({ c, view, selected, where, artifactName, mode, busy, erro
         aria-labelledby={textId}
         aria-current={selected ? "true" : undefined}
         aria-keyshortcuts="1 E 2 H J K"
+        onClick={() => onFocus()}
         onFocus={(e) => { if (e.target === e.currentTarget) onFocus(); }}
       >
         <span className={styles.kind}>{CARD_KIND_LABEL[c.kind]}</span>

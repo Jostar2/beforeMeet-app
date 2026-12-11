@@ -206,7 +206,7 @@ function AgendaForm({ id: formId, view, title, submitLabel, initial, onCancel, o
       <TextArea label="배경" optional rows={2} maxLength={2000} value={context} onChange={(e) => setContext(e.target.value)} />
       <div className={styles.form2}>
         <Select label="결정권자" value={ownerId} placeholder="결정권자 없음" onValueChange={(nextValue) => setOwnerId(nextValue)}
-          options={view.participants.map((p) => ({ value: p.id, label: `${p.name} · ${p.roleLabel}` }))}
+          options={view.participants.map((p) => ({ value: p.id, label: personShort(p.name, p.roleLabel) }))}
           hint={ownerId ? undefined : "결정권자가 없으면 '누가 정하나'가 안건이 됩니다."} />
         <Select label="되돌림 가능성" value={rev} options={REV_OPTIONS} onValueChange={(nextValue) => setRev(nextValue as Reversibility)} />
       </div>

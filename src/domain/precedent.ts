@@ -95,7 +95,7 @@ export function precedentToMarkdown(detail: PrecedentDetail): string {
   out.push("## 대체 관계", "");
   if (!detail.supersedesCode && !detail.supersededByCode) out.push("_없음_");
   if (detail.supersedesCode) out.push(`- 이 결정 노트가 대체한 결정 노트: ${inline(detail.supersedesCode)}`);
-  if (detail.supersededByCode) out.push(`- 이 판례를 대체한 판례: ${inline(detail.supersededByCode)}`);
+  if (detail.supersededByCode) out.push(`- 이 결정 노트를 대체한 결정 노트: ${inline(detail.supersededByCode)}`);
   out.push("");
 
   if (detail.evidenceChanged) {

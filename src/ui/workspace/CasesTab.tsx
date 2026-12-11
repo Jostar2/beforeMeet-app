@@ -60,7 +60,14 @@ export function CasesTab(props: TabProps) {
       </div>
     );
   }
-  if (view.agenda.length === 0) return <EmptyState message="안건이 없습니다. 개요 탭에서 안건을 추가하세요." />;
+  if (view.agenda.length === 0) {
+    return (
+      <EmptyState
+        message="안건이 없습니다. 개요 탭에서 안건을 추가하세요."
+        action={<Button onClick={() => navigate("overview")}>개요 탭으로 가기</Button>}
+      />
+    );
+  }
   return <Cases {...props} />;
 }
 
@@ -253,7 +260,7 @@ function GoalComparison({ view, token, send, navigate }: Pick<TabProps, "view" |
     <section className={styles.agenda} aria-labelledby="cases-meeting-title">
       <h2 id="cases-meeting-title" className={styles.agendaQuestion}>회의 전체</h2>
       {/* 0은 쓰지 않는다(ui-rules 5절. E4 4차): 카드가 없으면 수 대신 "아직 없음"(요약이 비면 접힌 줄이 무엇을 담는지 모른다. #47 검토 낮음 8). */}
-      <Collapsible title="회의 목적 이해 비교" summary={[goalOwners > 0 ? `목적 이해 카드 ${goalOwners}명` : CASES_LEAD_TEXT.goalNone, compared ? "비교함" : null].filter(Boolean).join(" · ")}
+      <Collapsible level={3} className={styles.stanceFold} title="회의 목적 이해 비교" summary={[goalOwners > 0 ? `목적 이해 카드 ${goalOwners}명` : CASES_LEAD_TEXT.goalNone, compared ? "비교함" : null].filter(Boolean).join(" · ")}
         defaultOpen={busy || (run?.status === "failed" && showRun)}>
         <p id="cases-goal-note" className={styles.muted}>참석자들이 쓴 목적 이해 카드끼리 비교합니다. 차이가 있으면 분류함에 후보로 들어갑니다.</p>
         <div className={styles.actions}>

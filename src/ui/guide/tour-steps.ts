@@ -2,14 +2,15 @@
 // 순수 데이터 + 순수 함수(DOM은 resolveTourSteps에서 넘겨받은 찾기 함수로만 본다).
 // 문장 원칙: AI는 초안·제안만 만들고 확정은 사람이 한다. 원문은 본인만 보고 제출하면 지운다(product.md 원칙).
 
-/** 화면별 첫 진입 가이드 저장 구역(홈 · 새 회의 · 작업공간 · 결정 노트마다 각각 1회 자동 노출). */
-export type GuideArea = "home" | "new" | "workspace" | "casebook" | "other";
+/** 화면별 첫 진입 가이드 저장 구역(홈 · 새 회의 · 작업공간 · 결정 노트 목록 · 결정 노트 상세마다 각각 1회 자동 노출). */
+export type GuideArea = "home" | "new" | "workspace" | "casebook" | "precedent" | "other";
 
 export function guideAreaFor(pathname: string): GuideArea {
   if (pathname === "/") return "home";
   if (pathname === "/new" || pathname.startsWith("/new/")) return "new";
   if (pathname.startsWith("/p/")) return "workspace";
-  if (pathname === "/casebook" || pathname.startsWith("/casebook/")) return "casebook";
+  if (pathname === "/casebook") return "casebook";
+  if (pathname.startsWith("/casebook/")) return "precedent";
   return "other";
 }
 
@@ -33,26 +34,32 @@ const FLOW_MEDIA: Partial<Record<GuideArea, GuideFlowMedia>> = {
   home: {
     src: "/guides/flow-home.webp",
     poster: "/guides/flow-home-poster.webp",
-    alt: "비공개 제출 → 한꺼번에 공개 → 갈린 지점만 회의에 올리는 3단계 흐름",
-    caption: "핵심 흐름 · 비공개 제출 → 동시 공개 → 갈린 지점",
+    alt: "AI 대화·작업물에서 의도 추출 → 비공개 제출·동시 공개 → 갈린 지점만 회의에 올리는 흐름",
+    caption: "핵심 흐름 · 의도 추출 → 동시 공개 → 갈린 지점 → 결정 노트",
   },
   new: {
     src: "/guides/flow-new.webp",
     poster: "/guides/flow-new-poster.webp",
-    alt: "자료·ZIP 투입 → AI 초안 구성 → 사람 확인 후 개인 링크 발급 흐름",
-    caption: "새 회의 흐름 · 자료 투입 → AI 초안 → 사람 확인·발급",
+    alt: "AI 대화·문서·GitHub 폴더 투입 → AI 안건 초안 → 사람 확인 후 초대코드·개인 링크 발급 흐름",
+    caption: "새 회의 흐름 · 자료·GitHub 투입 → AI 초안 → 초대코드·링크 발급",
   },
   workspace: {
     src: "/guides/flow-workspace.webp",
     poster: "/guides/flow-workspace-poster.webp",
-    alt: "내 입장 제출 → 사례 동시 공개 → 분류·AI 회의 도우미 → 결정권자 최종 승인 흐름",
-    caption: "작업공간 흐름 · 좌측 진행 · 중앙 작업 · 우측 AI 도우미",
+    alt: "내 입장 제출 → 사례 동시 공개 → 분류·AI 회의 도우미 → 결정권자 승인·GitHub PR 흐름",
+    caption: "작업공간 흐름 · 좌측 진행 · 중앙 작업 · 우측 AI 회의 도우미",
   },
   casebook: {
     src: "/guides/flow-casebook.webp",
     poster: "/guides/flow-casebook-poster.webp",
-    alt: "결정권자 승인 → 결정 노트 아카이브 보존 → 다음 회의 출발점으로 연결되는 흐름",
-    caption: "결정 노트 흐름 · 사람 승인 → 대체 이력 보존 → 재참조",
+    alt: "결정권자 승인 → 결정 노트 아카이브 보존 → 에이전트 기준 복사·GitHub PR 연결 흐름",
+    caption: "결정 노트 흐름 · 사람 승인 → 대체 이력 보존 → 기준 재사용",
+  },
+  precedent: {
+    src: "/guides/flow-casebook.webp",
+    poster: "/guides/flow-casebook-poster.webp",
+    alt: "결정 노트 상세에서 승인 문장·결정 경로·근거 사례를 확인하고 에이전트 기준 복사·GitHub PR로 연결하는 흐름",
+    caption: "결정 노트 상세 · 승인 문장 → 근거 확인 → 에이전트 기준·PR",
   },
 };
 
@@ -63,13 +70,15 @@ export function guideFlowMediaFor(pathname: string): GuideFlowMedia | null {
 /**
  * 화면 가이드를 자동으로 펼칠지 판정한다.
  * - `?guide=1`: 언제나 즉시 펼침("forced", 이미 본 브라우저·테스트 모드 포함).
- * - `?guide=0`: 자동 펼침 생략.
+ * - `?guide=0` 또는 `?code=...`(초대코드 바로 합류 진입): 자동 펼침 생략.
  * - `autoOpen && !seen`: 실제 사용자 각 주요 화면(홈·새 회의·작업공간·결정 노트) 첫 진입 시 1회 자동 펼침("first-visit").
  */
 export function shouldAutoOpenGuide(opts: { autoOpen: boolean; search: string; seen: boolean }): "forced" | "first-visit" | null {
-  const param = new URLSearchParams(opts.search).get("guide");
+  const params = new URLSearchParams(opts.search);
+  const param = params.get("guide");
   if (param === "1") return "forced";
   if (param === "0") return null;
+  if (params.get("code")?.trim()) return null;
   if (opts.autoOpen && !opts.seen) return "first-visit";
   return null;
 }
@@ -110,31 +119,47 @@ const HOME: readonly TourStep[] = [
   {
     id: "home-value",
     targets: ["[data-tour=\"home-hero\"]", "#welcome-heading"],
-    title: "에이전트보다 먼저, 사람의 의도부터 맞춥니다",
-    body: "각자 AI와 나눈 대화·작업물에서 사람의 의도를 뽑아 비공개로 내고, 모두 낸 뒤 한꺼번에 엽니다. 회의에는 이미 맞는 것을 빼고 갈린 지점만 올라갑니다.",
-    tip: "‘혼자 체험해 보기’로 약 3분 만에 전 과정을 겪어 보세요.",
+    title: "AI가 쓰고 AI가 반박하는 시대, 숨겨진 사람의 의도부터 맞춥니다",
+    body: "그럴싸한 AI 결과물 핑퐁을 멈춥니다. 각자 AI와 나눈 대화·작업물에서 사람의 진짜 의도만 뽑아 비공개로 내고, 갈린 지점만 미팅에 올립니다.",
+    tip: "‘혼자 체험해 보기’로 미리 준비한 예시와 함께 약 3분 만에 전 과정을 겪어 보세요.",
   },
   {
     id: "home-domain",
     targets: ["[role=\"tablist\"][aria-label=\"적용 분야 예시\"]"],
     optional: true,
     title: "어떤 조직의 회의에도 씁니다",
-    body: "기업 운영, 공공·교육, 의료·현장, 서비스·IT처럼 역할과 이해관계가 다른 회의라면 같은 방식으로 미리 맞출 수 있습니다.",
-    tip: "분야를 바꾸면 해당 시나리오의 1단계(비공개 제출)부터 바로 살펴볼 수 있습니다.",
+    body: "기업 운영, 공공·교육, 의료·현장, 서비스·IT처럼 역할과 이해관계가 다른 회의라면 같은 방식으로 회의 전에 기준을 맞출 수 있습니다.",
+    tip: "분야를 바꾸면 해당 체험 예시의 1단계(비공개 제출)부터 바로 살펴볼 수 있습니다.",
   },
   {
     id: "home-showcase",
     targets: ["section[aria-labelledby=\"welcome-heading\"] figure", "figure[aria-labelledby=\"home-preview-caption\"]"],
     title: "비공개 제출 → 한꺼번에 공개 → 갈린 지점",
-    body: "미리보기 안의 진행 단계를 눌러 보세요. 공개 전에는 여는 사람도 남의 답을 볼 수 없고, 모두 내면 답이 한꺼번에 열립니다.",
+    body: "미리보기 안의 진행 단계를 눌러 보세요. 공개 전에는 여는 사람도 남의 답을 볼 수 없고, 전원이 내면 답이 한꺼번에 열립니다.",
     tip: "‘2. 한꺼번에 공개’를 눌러 답이 열리는 모습을 확인해 보세요.",
   },
   {
+    id: "home-workflow",
+    targets: ["[data-tour=\"home-workflow\"]", "section[aria-labelledby=\"workflow-heading\"]"],
+    optional: true,
+    title: "의도 추출 → 동시 공개 → 사람 확정 → 결정 노트",
+    body: "AI 대화·자료에서 의도를 추출해 원문은 제출 시 파기하고, 동시 공개로 앵커링을 막은 뒤 사람이 확정한 기준만 결정 노트로 쌓습니다.",
+  },
+  {
     id: "home-continue",
-    targets: ["section[aria-labelledby=\"saved-meetings-heading\"]", { selector: "#join-link", closest: "section" }, { selector: "#join-link", closest: "details" }],
-    title: "이어서 준비하거나 초대 링크로 참여",
-    body: "받은 개인 링크를 붙여 넣으면 그 회의를 이 브라우저에 저장하고 바로 이어서 준비합니다. 링크를 가진 사람이 그 참석자로 행동하니 남과 나누지 마세요.",
-    tip: "저장된 회의의 ‘다음 할 일’을 누르면 그 자리로 바로 갑니다.",
+    targets: ["section[aria-labelledby=\"saved-meetings-heading\"]"],
+    optional: true,
+    title: "저장된 회의를 바로 이어서 준비",
+    body: "한 번 연 회의는 이 브라우저에 자동 저장되어 제출 현황과 다음 할 일을 한눈에 보여 줍니다.",
+    tip: "회의 카드의 ‘다음 할 일’을 누르면 지금 처리할 자리로 바로 이동합니다.",
+  },
+  {
+    id: "home-join",
+    targets: ["#join-by-code", { selector: "#join-link", closest: "section" }, "#join-link"],
+    optional: true,
+    title: "초대코드 · 개인 링크로 바로 합류",
+    body: "공유받은 초대코드(예: BM-7K2P9M)를 입력하면 회의 미리보기 확인 뒤 로그인 없이 바로 합류하고, 받은 개인 링크를 붙여 넣으면 내 입장을 이어서 준비합니다.",
+    tip: "개인 링크를 가진 사람이 그 참석자로 행동하니 각자 본인 링크만 사용하세요.",
   },
 ];
 
@@ -142,22 +167,31 @@ const NEW_MEETING: readonly TourStep[] = [
   {
     id: "new-source",
     targets: ["section[aria-labelledby=\"draft-panel-title\"]", "section[aria-label=\"자료로 회의 초안 준비\"]", "section[aria-label=\"초안에 사용한 자료\"]"],
-    title: "AI 대화나 작업물로 회의 초안을 만듭니다",
-    body: "AI와 나눈 대화나 문서를 넣으면 제목·목표·안건 질문을 초안으로 채웁니다. 초안은 사람이 확인하기 전까지 회의가 되지 않고, 원문은 이 기능에서 저장하지 않습니다.",
-    tip: "‘샘플 ZIP 바로 올리기’나 ‘AI 대화 예시 채우기’로 바로 시험해 보세요.",
+    title: "AI 대화·자료·GitHub 폴더로 회의 초안 만들기",
+    body: "AI와 나눈 대화, 문서·ZIP, 또는 GitHub 저장소 폴더를 넣으면 제목·목표·안건 질문을 초안으로 채웁니다. 초안은 사람이 확인하기 전까지 회의가 되지 않으며 원문은 저장하지 않습니다.",
+    tip: "‘샘플 ZIP 바로 올리기’나 ‘GitHub 폴더 불러오기’로 바로 시험해 보세요.",
+  },
+  {
+    id: "new-github",
+    targets: ["[data-tour=\"new-github\"]"],
+    optional: true,
+    title: "GitHub 폴더·파일 바로 불러오기",
+    body: "저장소 주소(owner/repo)와 폴더 경로를 넣으면 팀 문서·스펙 파일을 한 번에 읽어 회의 안건 초안에 반영합니다.",
+    tip: "공개 저장소는 토큰 없이 바로 읽고, 비공개 저장소는 설정에서 GitHub 토큰을 연결하면 사용할 수 있습니다.",
   },
   {
     id: "new-people",
     targets: ["[role=\"tablist\"][aria-label=\"빠른 참석 구성\"]", "#add-person", "[class*=\"manualStart\"]"],
     title: "참석자와 역할은 직접 고릅니다",
-    body: "빠른 참석 구성으로 범용 팀을 한 번에 채우고, 조직에만 있는 역할은 직접 추가해 보존할 수 있습니다. 자료에 나온 사람을 참석자로 자동 등록하지 않습니다.",
-    tip: "양식이 안 보이면 ‘자료 없이 직접 작성’을 눌러 여세요.",
+    body: "빠른 참석 구성으로 팀 역할을 한 번에 채우고, 조직에만 있는 역할은 직접 추가해 재사용할 수 있습니다. 회의를 만든 뒤 초대코드(BM-XXXXXX)로 추가 합류도 가능합니다.",
+    tip: "양식이 닫혀 있으면 ‘자료 없이 직접 작성’을 눌러 바로 여세요.",
   },
   {
     id: "new-create",
     targets: ["form[aria-describedby=\"new-required-note\"] button[type=\"submit\"]", "aside[aria-label=\"작성 중인 회의 요약\"]"],
-    title: "확인한 뒤 회의를 만들고 개인 링크를 받습니다",
-    body: "회의를 만들면 참석자마다 개인 링크가 한 번만 발급됩니다. 링크를 가진 사람이 그 참석자로 행동하니 각자에게 따로 보내세요.",
+    optional: true,
+    title: "확인한 뒤 회의를 만들고 초대코드·개인 링크 발급",
+    body: "회의를 만들면 팀에 공유할 초대코드와 참석자별 개인 링크가 발급됩니다. 개인 링크를 가진 사람이 그 참석자로 행동하니 각자에게 따로 보내세요.",
     tip: "결정권자와 되돌림 가능성은 ‘결정 방식’에서 나중에 정해도 됩니다.",
   },
 ];
@@ -174,55 +208,72 @@ const WORKSPACE: readonly TourStep[] = [
     id: "ws-tabs",
     targets: ["[role=\"tablist\"][aria-label=\"회의 작업공간\"]"],
     title: "단계 탭: 개요부터 결정까지",
-    body: "개요 → 내 입장 → 사례 → 분류함 → 브리프 → 결정 순서로 진행합니다. 숫자가 붙은 탭에 내 할 일이 있습니다.",
+    body: "개요 → 내 입장 → 사례 → 분류함 → 브리프 → 결정 순서로 진행합니다. 숫자가 붙은 탭에 지금 내가 처리할 일이 있습니다.",
     tip: "탭에 포커스를 두고 ←/→ 키로도 옮길 수 있습니다.",
   },
   {
     id: "ws-panel",
     targets: ["[id^=\"ws-panel-\"]"],
     title: "지금 단계의 작업",
-    body: "맨 위 큰 문장이 지금 상태와 다음 행동 하나를 알려 줍니다. AI가 만든 것은 모두 제안이고, 확정은 사람이 합니다.",
+    body: "맨 위 큰 문장이 지금 상태와 다음 행동 하나를 알려 줍니다. AI가 만든 것은 모두 초안·제안이고, 확정은 사람이 합니다.",
     byTab: {
       overview: {
-        title: "개요: 지금 내 할 일 하나",
-        body: "맨 위 큰 문장이 지금 할 일 하나를 알려 주고, 버튼이 그 자리로 데려갑니다. 안건·참석자·타임라인은 아래에 접혀 있습니다.",
-        tip: "주 버튼을 눌러 다음 할 일로 가 보세요.",
+        title: "개요: 지금 내 할 일 · 초대코드 · GitHub 허브",
+        body: "맨 위 큰 문장이 지금 할 일 하나를 알려 주고, 아래에서 초대코드(BM-XXXXXX) 합류 관리와 GitHub 저장소 연결, 안건·참석자·타임라인을 관리합니다.",
+        tip: "주 버튼을 눌러 다음 할 일로 가거나, 초대코드를 복사해 팀원을 바로 합류시켜 보세요.",
       },
       stance: {
-        title: "내 입장: AI 대화·작업물에서 의도 뽑기",
-        body: "안건마다 내 생각을 직접 적거나, AI와 나눈 대화·작업물에서 의도 후보를 뽑아 직접 확정합니다. 원문과 후보는 나만 보고, 제출하면 원문은 지워집니다.",
-        tip: "제출해야 다른 사람의 입장이 열립니다(앵커링 방지).",
+        title: "내 입장: AI 대화·작업물·GitHub에서 의도 뽑기",
+        body: "안건마다 내 생각을 직접 적거나, AI 대화·문서·GitHub 폴더에서 의도 후보를 뽑아 직접 확정합니다. 원문과 후보는 나만 보고, 제출하면 원문은 즉시 파기됩니다.",
+        tip: "내 입장을 제출해야 다른 사람의 입장이 열립니다(앵커링 방지).",
       },
       cases: {
         title: "사례: 답을 비공개로 내고 한꺼번에 공개",
-        body: "역할마다 답이 갈릴 상황에 각자 답합니다. 공개 전에는 여는 사람도 남의 답을 볼 수 없고, 모두 내면 한꺼번에 열립니다.",
+        body: "역할마다 답이 갈릴 구체적 상황에 각자 답합니다. 공개 전에는 여는 사람도 남의 답을 볼 수 없고, 전원이 내면 한꺼번에 열립니다.",
         tip: "‘내 소관 아님’도 답으로 셉니다.",
       },
       triage: {
-        title: "분류함: AI 후보를 사람이 확정",
-        body: "AI가 찾은 갈린 지점 후보를 여는 사람이 하나씩 수락·기각·병합·보류합니다. 수락하기 전에는 브리프에 들어가지 않습니다.",
+        title: "분류함: AI 갈린 지점 후보를 사람이 확정",
+        body: "AI가 찾은 갈린 지점 후보를 여는 사람이 하나씩 수락·기각·병합·보류합니다. 사람이 수락하기 전에는 브리프에 들어가지 않습니다.",
         tip: "A 수락 · D 기각 · M 병합 · S 보류 · J/K 이동",
       },
       align: {
-        title: "정렬: 직접 답변을 나란히",
-        body: "안건에 직접 쓴 답변을 모아 이미 맞는 것과 회의에서 정할 것을 제안합니다. 제안을 확정하는 것은 여는 사람입니다.",
+        title: "정렬: 직접 답변을 나란히 비교",
+        body: "안건에 직접 쓴 답변을 모아 이미 맞는 것과 회의에서 정할 것을 제안합니다. 최종 확정은 여는 사람이 합니다.",
       },
       brief: {
         title: "브리프: 회의 전에 읽을 한 장",
-        body: "수락한 항목으로 이미 맞는 것, 정보 공유로 풀리는 것, 회의에서 정할 것을 정리합니다. 게시하면 판이 고정되고 참석자는 항목에 이의를 걸 수 있습니다.",
+        body: "수락한 항목으로 이미 맞는 것, 정보 공유로 풀리는 것, 회의에서 정할 것을 정리합니다. 게시하면 판이 고정되고 참석자는 항목에 이의를 제기할 수 있습니다.",
       },
       decisions: {
-        title: "결정: 결정권자가 쓰고 승인",
-        body: "AI 초안은 제안일 뿐이고, 결정권자가 고쳐 승인해야 결정 노트가 됩니다. 열린 이의가 있으면 승인할 수 없습니다.",
+        title: "결정: 결정권자 승인 · 에이전트 기준 · GitHub PR",
+        body: "AI 초안은 제안일 뿐이며, 결정권자가 직접 승인해야 결정 노트가 됩니다. 승인된 결정 노트는 ‘에이전트 기준 복사’로 AI에 전달하거나 ‘GitHub PR 올리기’로 저장소에 바로 반영할 수 있습니다.",
+        tip: "열린 이의가 남아 있으면 승인할 수 없습니다.",
       },
     },
   },
   {
-    id: "ws-inspector",
-    targets: ["aside[aria-label=\"안건 맥락 및 실시간 근거\"]"],
+    id: "ws-invite-hub",
+    targets: ["#overview-invite-hub"],
     optional: true,
-    title: "할 일 바로가기·안건 맥락·빠른 메모",
-    body: "지금 할 일로 바로 이동하거나, 스크롤하는 안건에 맞춰 입장 메모·보완 의견·이의를 그 자리에서 바로 남길 수 있습니다.",
+    title: "초대코드 합류 · GitHub 저장소 허브",
+    body: "초대코드(BM-XXXXXX)나 합류 링크를 공유해 참석자를 즉시 초대하고, 연결된 GitHub 저장소에서 자료를 불러오거나 승인된 결정 노트를 PR로 올릴 수 있습니다.",
+    tip: "합류 열림/닫힘 전환과 코드 재발급으로 접근을 언제든 통제할 수 있습니다.",
+  },
+  {
+    id: "ws-inspector",
+    targets: ["aside[aria-label=\"안건 맥락 및 실시간 근거\"]", "#ws-inspector-toggle"],
+    optional: true,
+    title: "할 일 바로가기·안건 맥락·AI 회의 도우미",
+    body: "오른쪽 맥락 패널(좁은 화면에서는 ‘맥락·도우미’ 버튼)을 열면 지금 할 일로 바로 이동하거나 안건별 빠른 메모·이의 작성, AI 회의 도우미 질문을 한곳에서 처리할 수 있습니다.",
+  },
+  {
+    id: "ws-assistant",
+    targets: ["section[aria-labelledby=\"ws-assistant-title\"]"],
+    optional: true,
+    title: "AI 회의 도우미",
+    body: "현재 회의의 공유된 입장·사례·결정 맥락을 바탕으로 막힌 지점을 질문하고 다음 행동을 안내받습니다. 도우미 답변은 참고용이며 확정은 사람이 합니다.",
+    tip: "추천 질문을 눌러 지금 단계에서 확인할 핵심을 바로 물어보세요.",
   },
 ];
 
@@ -230,15 +281,66 @@ const CASEBOOK: readonly TourStep[] = [
   {
     id: "casebook-archive",
     targets: [{ selector: "section[aria-label=\"결정 노트\"] h1", closest: "section > div" }, "section[aria-label=\"결정 노트\"] h1"],
-    title: "사람이 확정한 결정만 쌓입니다",
-    body: "결정권자가 승인한 결정과 이유, 역할별 근거가 결정 노트로 남습니다. 고치지 않고, 바꾸려면 새 결정 노트로 대체합니다.",
+    title: "사람이 확정한 결정 노트만 쌓입니다",
+    body: "결정권자가 승인한 결정과 이유, 역할별 근거가 결정 노트로 남습니다. 기존 노트를 임의로 고치지 않고, 기준을 바꿀 때는 새 결정 노트로 대체해 이력을 보존합니다.",
   },
   {
     id: "casebook-search",
     targets: ["form[role=\"search\"][aria-label=\"결정 노트 거르기\"]"],
-    title: "검색·역할 필터·가져오기",
-    body: "비슷한 안건을 다시 논의하기 전에 지난 기준을 먼저 찾아봅니다. 상태·분류·역할로 거르고, 받아 둔 결정 노트 파일을 가져올 수 있습니다.",
+    optional: true,
+    title: "검색·역할 필터·결정 노트 가져오기",
+    body: "비슷한 안건을 다시 논의하기 전에 지난 기준을 먼저 찾아봅니다. 상태·분류·역할 탭으로 거르고, 저장해 둔 결정 노트 JSON 파일을 바로 가져올 수 있습니다.",
     tip: "‘예산’, ‘일정’처럼 안건의 낱말로 검색해 보세요.",
+  },
+];
+
+const PRECEDENT: readonly TourStep[] = [
+  {
+    id: "precedent-decision",
+    targets: ["section[aria-labelledby=\"precedent-decision\"]", "#main h1"],
+    title: "사람이 확정한 결정 문장과 결정 경로",
+    body: "결정권자가 승인한 결정 문장, 이유, 작성·확정 이력이 읽기 전용 결정 노트로 보존됩니다. 기준이 바뀌면 기존 노트를 고치지 않고 새 결정으로 대체합니다.",
+  },
+  {
+    id: "precedent-evidence",
+    targets: ["#precedent-cases", "#precedent-divergences", "ol[aria-label=\"결정 경로\"]"],
+    optional: true,
+    title: "근거 사례·갈린 지점·후속 작업",
+    body: "이 결정의 바탕이 된 사례별 역할 답변, 갈린 지점, 후속 작업 반영 상태를 접힘 목록에서 언제든 다시 확인할 수 있습니다.",
+    tip: "사례나 갈린 지점 줄을 펼쳐 당시 역할별 관점을 확인해 보세요.",
+  },
+  {
+    id: "precedent-export",
+    targets: ["aside[aria-label=\"결정 노트 속성\"]"],
+    optional: true,
+    title: "에이전트 기준 복사 · GitHub PR 올리기",
+    body: "‘에이전트 기준 복사’로 승인된 결정을 AI 도구에 바로 넘기거나, ‘GitHub PR 올리기’로 팀 저장소 문서에 바로 반영할 수 있습니다.",
+    tip: "대체 이력과 Markdown·JSON 내보내기도 이 속성 열에서 바로 쓸 수 있습니다.",
+  },
+];
+
+const SETTINGS: readonly TourStep[] = [
+  {
+    id: "settings-overview",
+    targets: ["[aria-label=\"현재 설정 요약\"]", "nav[aria-label=\"설정 항목\"]"],
+    title: "AI 실행 모드 · 요금제 · 관리자 권한",
+    body: "현재 연결된 AI 실행 방식(Claude 구독 CLI 또는 API 키), 이번 달 처리량, 관리자 권한 상태를 한눈에 확인합니다.",
+  },
+  {
+    id: "settings-models",
+    targets: ["#settings-models", "#settings-plan"],
+    optional: true,
+    title: "단계별 모델·추론 강도와 요금제",
+    body: "회의 초안·입장 추출·사례·비교·결정 초안 단계마다 사용할 모델과 추론 강도를 고르고, 팀 규모에 맞는 요금제를 관리합니다.",
+    tip: "기본값은 로컬 Claude 구독 CLI이며, 관리자 권한이 있을 때만 설정을 바꿀 수 있습니다.",
+  },
+  {
+    id: "settings-integrations",
+    targets: ["#settings-connection", "#settings-privacy"],
+    optional: true,
+    title: "AI · Slack · GitHub 연동과 비공개 원칙",
+    body: "AI 연결 시험, Slack 알림, 비공개 저장소 읽기 및 결정 노트 GitHub PR 생성을 위한 토큰과 기본 저장소를 관리합니다.",
+    tip: "GitHub 토큰이 없어도 공개 저장소 읽기와 웹 PR 작성 링크는 그대로 동작합니다.",
   },
 ];
 
@@ -263,6 +365,8 @@ export function tourStepsFor(pathname: string): readonly TourStep[] {
   if (pathname === "/new" || pathname.startsWith("/new/")) return NEW_MEETING;
   if (pathname.startsWith("/p/")) return WORKSPACE;
   if (pathname === "/casebook") return CASEBOOK;
+  if (pathname.startsWith("/casebook/")) return PRECEDENT;
+  if (pathname === "/settings" || pathname.startsWith("/settings/")) return SETTINGS;
   return GENERIC;
 }
 

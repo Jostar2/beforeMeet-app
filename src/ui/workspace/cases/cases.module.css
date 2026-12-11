@@ -16,6 +16,36 @@
 .top { display: grid; gap: var(--space-2); min-width: 0; }
 .inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
 .inlineText { color: var(--muted); }
+/* 보조 안건 상태 줄(#f5f5f7 캔버스 위 순백 인셋 행: 버튼 동색 묻힘 방지, 상자 깊이 1) */
+.agendaInline {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-2) var(--space-3); min-width: 0; padding: 10px 16px;
+  background: #ffffff; border: 1px solid rgb(15 23 42 / 6%); border-radius: var(--r-inner, 14px);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%); --muted: #515154;
+}
+/* 사례 행(#ffffff 카드) 안 상태·복구 콜아웃 소프트 트레이(상자 깊이 2 <= 3) */
+.calloutNote {
+  margin: 0; padding: 10px 14px; border-radius: 12px;
+  background: var(--band); border: 1px solid rgb(15 23 42 / 5%);
+  color: #515154; font-size: var(--text-app); line-height: var(--lh-app);
+}
+.calloutRow {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-2) var(--space-3); min-width: 0; padding: 10px 14px;
+  border-radius: 12px; background: var(--band); border: 1px solid rgb(15 23 42 / 5%);
+  --muted: #515154;
+}
+.calloutText { color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); }
+.runNote { padding-inline: 4px; color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
+.triageLink {
+  display: inline-flex; align-items: center; gap: 4px; min-height: var(--control-h-sm); padding: 0 14px;
+  border-radius: var(--radius-pill); background: #ffffff; box-shadow: var(--shadow-tile);
+  color: var(--cta-text); font-size: var(--text-sub); line-height: var(--lh-sub); font-weight: var(--weight-strong);
+  text-decoration: none; transition: background-color var(--duration-hover) var(--ease-out);
+}
+.triageLink:hover { background: var(--cta-wash); text-decoration: none; }
+.agendaInline .triageLink, .stanceFold .triageLink { background: var(--band); box-shadow: none; }
+.agendaInline .triageLink:hover, .stanceFold .triageLink:hover { background: var(--cta-wash); }
 
 /* 사례 목록: 바깥 List는 투명(상자 깊이 0), 머리 줄은 #f5f5f7 소프트 트레이(18px), 각 사례 행(.row)은 순백 부상 카드(20px) */
 .agenda > div:has(> ul[aria-label$="의 사례"]) {
@@ -58,10 +88,12 @@
 .row:focus { outline: none; }
 .row:focus-visible { outline: var(--focus); outline-offset: -2px; }
 .collapse.collapse { border-bottom: 0; }
-.collapse > div:last-child { padding: 4px 0 18px; }
-/* 펼침 화살표 옆에 제목 덩이가 줄어들며 붙게(좁은 화면에서 화살표만 한 줄을 차지하지 않게) */
+.collapse > div:last-child { padding: 4px 0 12px; }
+/* 펼침 화살표와 우측 상태 배지가 여러 줄 질문에서도 늘 첫 줄에 정렬되게 고정 */
+.collapse > div:first-child { align-items: flex-start; }
+.collapse > div:first-child > span:last-child { padding-top: 14px; }
 .collapse > div > h3 > button[aria-expanded] { flex-wrap: nowrap; align-items: flex-start; padding-inline: 0; }
-.collapse > div > h3 > button[aria-expanded] > svg { margin-top: 3px; }
+.collapse > div > h3 > button[aria-expanded] > svg { align-self: flex-start; margin-top: 4px; }
 .collapse > div > h3 > button[aria-expanded] > span:first-of-type { flex: 1 1 auto; min-width: 0; }
 .collapse > div > h3 > button[aria-expanded]:hover { --muted: #515154; }
 .rowTitle { display: grid; min-width: 0; }
@@ -75,19 +107,128 @@
 /* 펼친 사례: 역할 카드 격자 · 상태 알림 · 상황/판별 이유 블록 사이 14px 간격(비어 있는 aria-live 슬롯은 숨겨 간격 왜곡 방지) */
 .body { display: grid; gap: 14px; min-width: 0; padding-bottom: 0; }
 .body > [aria-live]:empty { display: none; }
-.facts { display: grid; gap: var(--space-2); margin: 0; }
+.facts { display: grid; gap: var(--space-2); margin: 0; min-width: 0; }
+/* 초안 사례의 상황 · 판별 이유 Apple Inset 트레이 */
+.factsCard {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--band);
+  border: 1px solid rgb(15 23 42 / 5%);
+  min-width: 0;
+}
+.factItem {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.factItem + .factItem {
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+.factTerm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+}
+.factIcon {
+  flex: none;
+  color: var(--cta-text);
+}
+.factDesc {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-app);
+  line-height: var(--lh-app);
+  font-weight: var(--weight-regular);
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 /* 카드 줄 아래의 상황·판별 이유 한 덩어리(소프트 트레이 구획 + 안쪽 접힘 하단 선 제거) */
 .factsAfter {
-  padding: 12px 16px;
-  border-radius: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
   background: var(--band);
-  border-top: 0;
-  gap: 6px;
+  border: 1px solid rgb(15 23 42 / 5%);
+  gap: 8px;
+  --surface-hover: var(--card-hover);
+}
+.factsAfter > dl + div {
+  padding-top: 6px;
+  border-top: 1px solid var(--hairline);
 }
 .factsAfter > div:last-child { border-bottom: 0; }
 .factsAfter > div:last-child > div:first-child { min-height: 36px; }
 .factsAfter > div:last-child > div:first-child button { min-height: 36px; padding: 6px 0; }
 .factsAfter > div:last-child > div:last-child { padding: 2px 0 4px; }
+/* 판별력 낮음 주의 콜아웃(초안 · 여는 사람 전용, 부드러운 앰버 틴트) */
+.lowDiscBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 2px 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff8eb;
+  border: 1px solid rgb(180 120 20 / 18%);
+  color: var(--attention-text);
+  font-size: var(--text-meta);
+  line-height: 20px;
+  font-weight: var(--weight-strong);
+  min-width: 0;
+}
+.lowDiscIcon {
+  order: -1;
+  flex: none;
+  margin-top: 2px;
+  color: var(--attention);
+}
+.lowDiscText {
+  flex: 1 1 240px;
+  min-width: 0;
+  color: var(--ink);
+  font-weight: var(--weight-regular);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+/* 답 양식 상단 상황 컨텍스트 콜아웃(RoleCard 내부이므로 depth 3 유지) */
+.scenarioBox {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--band);
+  border: 1px solid rgb(15 23 42 / 5%);
+}
+.scenarioLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+}
+.scenarioText {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-app);
+  line-height: var(--lh-app);
+  font-weight: var(--weight-regular);
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 /* 사례 행의 공개된 답(제목 줄 없이 질문 바로 아래): 갈린 지점 요지 → 카드 줄 */
 .revealed { display: grid; gap: 10px; min-width: 0; }
 .fact { display: grid; gap: 3px; min-width: 0; }
@@ -98,15 +239,21 @@
 .sectionTitle { font-size: var(--text-body); line-height: var(--lh-body); font-weight: var(--weight-strong); }
 .muted { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.body > .actions { margin-top: -4px; }
+.body > .actions { margin-top: -2px; padding-top: 8px; border-top: 1px solid var(--hairline); }
 .spacer { flex: 1 1 auto; }
 
 /* 상자 없는 알림 한 줄(목록 안에서 쓴다) */
 .note { display: flex; align-items: flex-start; gap: 6px; min-width: 0; font-size: var(--text-app); line-height: var(--lh-app); }
-.note svg { margin-top: 3px; }
+.note > svg { flex: none; margin-top: 4px; }
 .noteSuccess { color: var(--success-text); }
 .noteError { color: var(--danger-text); }
-.noteClose { display: inline-flex; padding: 2px; margin-left: auto; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; }
+.noteClose {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  min-width: var(--control-h-sm); min-height: var(--control-h-sm); margin: -7px -8px -7px auto; padding: 0;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit;
+  transition: background-color var(--duration-hover) var(--ease-out);
+}
+.noteClose:hover { background: var(--surface-hover); }
 
 /* 입장 카드(접힌 참고 자료): 순백 그룹 카드 안 2열 역할 카드 격자 + 실제 프로필 아바타 */
 .stanceFold.stanceFold {
@@ -200,13 +347,87 @@
 @media (max-width: 540px) {
   .stanceFold.stanceFold { padding: 2px 14px; border-radius: var(--r-stage, 16px); }
   .role { padding: 12px 14px; }
+  .factsCard, .factsAfter { padding: 12px 14px; }
+  .lowDiscBanner { padding: 10px 12px; }
+  .predictedCard { padding: 11px 12px; }
+  .scenarioBox { padding: 10px 12px; }
 }
 
-/* AI 예측(여는 사람만) */
-.predicted { display: grid; gap: var(--space-1); margin: 0; }
-.predictedRow { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); gap: var(--space-1) var(--space-3); }
-.predictedRow dt { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); padding-top: 2px; }
-.predictedRow dd { margin: 0; overflow-wrap: anywhere; }
+/* AI 예측(여는 사람만): 역할별 미니 카드 자동 격자 + 실물 아바타(상자 깊이 2) */
+.predictedHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.predictedTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sub);
+  line-height: var(--lh-sub);
+  font-weight: var(--weight-strong);
+}
+.predictedGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.predictedCard {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--band);
+  border: 1px solid rgb(15 23 42 / 5%);
+}
+.predictedWho {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+.predictedPerson {
+  display: grid;
+  gap: 1px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.predictedRole {
+  color: var(--ink);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+.predictedName {
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-regular);
+  overflow-wrap: anywhere;
+}
+.predictedAnswer {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-app);
+  line-height: var(--lh-app);
+  font-weight: var(--weight-regular);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 
 /* 양식 */
 .form { display: grid; gap: var(--space-3); min-width: 0; }
@@ -236,7 +457,6 @@
   transition: background-color var(--duration-hover) var(--ease-out);
 }
 .more:hover { background: var(--surface-hover); }
-@media (max-width: 560px) { .predictedRow { grid-template-columns: minmax(0, 1fr); } }
 
 /* 갈린 사례 행(접힌 때): 옅은 코랄 워시 면 + 요지 수 표시. 펼치면 순백 카드로 돌아가고 안의 갈린 답 칸만 강조한다. */
 .row.rowSplit { background: var(--coral-wash); box-shadow: var(--shadow-tile); --muted: #595150; }
@@ -253,6 +473,7 @@
 .dialogNote { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
 
 .answers.answers:focus { outline: none; }
+.answers.answers:focus-visible { outline: var(--focus); outline-offset: 4px; border-radius: var(--r-inner, 14px); }
 .answers.answers { overflow-anchor: none; }
 /* 안건이 하나일 때 사례 목록 머리 트레이: "안건 1 · 질문" + 오른쪽 "사례 n개"와 도구 */
 .boxHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); width: 100%; min-width: 0; }
@@ -271,20 +492,21 @@
   .boxSide > .count { margin-left: var(--space-2); white-space: normal; }
   .boxTools.boxTools { position: absolute; top: -4px; right: 0; }
 }
-.rationale { color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
+.rationale { margin: 0; color: var(--muted); font-size: var(--text-app); line-height: var(--lh-app); white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
 
-/* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 내 카드(#ffffff) 안에서 화면 아래에 붙는다(그림자 본문 번짐 차단 + 입력 포커스 시 sticky 완화) */
+/* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 답·이유가 준비된 때만 내 카드(#ffffff) 안에서 화면 아래에 붙는다(초기 상황 상자 가림·그림자 번짐 차단 + 입력 포커스 시 sticky 완화) */
 @media (max-width: 540px) {
-  .actions:has(> button[class*="__primary"]) {
+  .actions[data-ready="true"]:has(> button[class*="__primary"]) {
     position: sticky; bottom: 0; z-index: 6; row-gap: var(--space-1);
     padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
-    background: var(--surface); box-shadow: none;
-    border-image: linear-gradient(to bottom, var(--line-subtle) 1px, var(--surface) 1px) fill 0 / 0 / 0 var(--space-4);
+    background: var(--surface); box-shadow: none; border-top: 1px solid var(--hairline);
+    border-image: linear-gradient(to bottom, var(--hairline) 1px, var(--surface) 1px) fill 0 / 0 / 0 12px;
   }
   .actions:has(> button[class*="__primary"]) > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); box-shadow: none; }
   .actions:has(> button[class*="__primary"]) > .muted { flex: 1 1 100%; font-size: var(--text-meta); line-height: var(--lh-meta); }
-  .form:has(textarea:focus, input:focus) .actions:has(> button[class*="__primary"]) {
+  .form:has(textarea:focus, input:focus) .actions[data-ready="true"]:has(> button[class*="__primary"]) {
     position: static;
+    border-top: 0;
     border-image: none;
   }
 }
@@ -293,4 +515,7 @@
 @media (max-width: 540px), (pointer: coarse) {
   .more { position: relative; }
   .more::before { content: ""; position: absolute; inset: -4px 0; }
+  .noteClose { min-width: var(--control-h); min-height: var(--control-h); margin: -11px -10px -11px auto; }
+  .triageLink { min-height: var(--control-h); }
+  .factsAfter > div:last-child > div:first-child button { min-height: var(--control-h); }
 }

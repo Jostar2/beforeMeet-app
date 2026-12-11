@@ -53,7 +53,7 @@
 .heroImg { width: 64px; height: 64px; object-fit: contain; filter: var(--shadow-obj); flex-shrink: 0; }
 .heroCaption { display: grid; gap: 3px; min-width: 0; }
 .heroCaptionTitle { color: var(--ink); font-size: var(--text-sub); line-height: var(--lh-sub); font-weight: var(--weight-bold); }
-.heroCaptionSub { margin: 0; color: var(--seg-ink); font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: var(--weight-regular); }
+.heroCaptionSub { margin: 0; color: var(--seg-ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); }
 
 /* Zone B — 함몰형 #FAFAFD Spotlight 검색·필터 명령 덱 (border-top-radius 0 으로 상자 중첩 깊이 억제) */
 .commandDeck {
@@ -93,11 +93,12 @@
 }
 .search:has(.searchClear) > input { padding-right: 38px; }
 .searchClear {
-  position: absolute; right: 8px; width: 28px; height: 28px; padding: 0;
+  position: absolute; right: 6px; width: 32px; height: 32px; padding: 0;
   border: 0; border-radius: 999px;
   background: var(--seg-track); color: var(--seg-ink, #48484c);
   display: grid; place-items: center;
 }
+.searchClear::after { content: ""; position: absolute; inset: -6px; }
 .searchClear:hover { background: var(--card-hover); color: var(--ink); }
 .importControl { display: flex; align-items: center; flex: 0 0 auto; }
 .importBtn.importBtn {
@@ -152,7 +153,7 @@
   background: var(--cta-wash); border-color: rgb(0 113 227 / 32%); color: var(--cta-text); font-weight: var(--weight-strong); box-shadow: none;
 }
 @media (max-width: 540px), (pointer: coarse) {
-  .roleTab { min-height: 36px; }
+  .roleTab { min-height: 44px; }
 }
 
 .body { display: grid; gap: 20px; width: 100%; min-width: 0; }

@@ -11,7 +11,7 @@ import { Label } from "../../kit/Label";
 import { Meta } from "../../kit/Meta";
 import { QuoteCard } from "../../kit/QuoteCard";
 import { RoleToken } from "../../kit/RoleToken";
-import { CARD_ORIGIN_LABEL, CATEGORY_LABEL, ORIGIN_LABEL, TRIAGE_TEXT } from "../../labels";
+import { CARD_ORIGIN_LABEL, CATEGORY_LABEL, ORIGIN_LABEL, ROUTE_LABEL, TRIAGE_TEXT } from "../../labels";
 import { roleAvatarSrc, rolePerson } from "../../role";
 import { cardConfirmedBy, citedCard } from "../confirm";
 import { agendaLabel } from "../cases/model";
@@ -50,12 +50,13 @@ export function DivergenceCard({ view, d, size = "lg", headingId, level, quoteLi
   const hasDetail = quotes.hidden.length > 0 || [...quotes.shown, ...quotes.hidden].some((q) => !!quoteOrigin(view, q));
   const H = level ? (`h${level}` as const) : "p";
   const contextHint = size === "lg" ? categoryContextHint(d) : null;
+  const routeHint = size === "lg" && (d.status === "candidate" || d.status === "snoozed") && d.route !== "inform" ? ROUTE_LABEL[d.route] : null;
   return (
     <div className={[styles.card, size === "lg" ? styles.lg : styles.md].join(" ")} data-divergence={d.id}>
       <div className={styles.top}>
         {mark ? <Label tone="coral">{mark}</Label> : null}
         <span className={styles.category}>{CATEGORY_LABEL[d.category]}</span>
-        <Meta as="span" className={styles.meta} items={[contextHint, ORIGIN_LABEL[d.origin], agendaLabel(view, d.agendaId), d.evidenceChanged ? "근거 변경됨" : null, ...meta]} />
+        <Meta as="span" className={styles.meta} items={[routeHint, contextHint, ORIGIN_LABEL[d.origin], agendaLabel(view, d.agendaId), d.evidenceChanged ? "근거 변경됨" : null, ...meta]} />
         {status ? <span className={styles.status}>{status}</span> : null}
       </div>
       <div className={styles.titleRow}>

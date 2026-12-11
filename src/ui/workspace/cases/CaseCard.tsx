@@ -3,6 +3,7 @@
 // 공개 뒤: 역할별 답)이 먼저 오고, 상황 전문·판별 이유는 그 아래 한 덩어리(펼친 줄의 메타에서는 상황 앞부분을 빼서 겹치지 않게).
 // 여는 사람 도구(편집·삭제·강제 공개·이미 맞음)는 펼친 행의 ⋯ 메뉴. 대화상자(열기·강제 공개·삭제)는 안건이 하나씩 그린다.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { AlertTriangle, Compass, Scale, Sparkles } from "lucide-react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Alert } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
@@ -14,8 +15,11 @@ import { Label } from "../../kit/Label";
 import { Meta } from "../../kit/Meta";
 import { Overflow, type OverflowItem } from "../../kit/Overflow";
 import { OriginTag } from "../../kit/OriginTag";
+import { RoleToken } from "../../kit/RoleToken";
+import { SyntheticMark } from "../../demo/SyntheticMark";
 import { formatRatio } from "../../format";
 import { CASE_CARD_TEXT, CASE_OUTCOME_LABEL, CASE_STATUS_LABEL, CASES_LEAD_TEXT, LOCK_TEXT } from "../../labels";
+import { roleAvatarSrc, rolePerson } from "../../role";
 import type { TabProps } from "../types";
 import { CaseEditor } from "./CaseEditor";
 import { clearCaseAnswerDraft, readCaseAnswerDraft, type StoredAnswerDraft } from "./AnswerPanel";
@@ -138,9 +142,23 @@ export interface CaseRowProps {
 
 function CaseFacts({ c }: { c: CaseView }) {
   return (
-    <dl className={styles.facts}>
-      <div className={styles.fact}><dt>상황</dt><dd>{c.scenario}</dd></div>
-      {c.rationale ? <div className={styles.fact}><dt>판별 이유</dt><dd className={styles.rationale}>{c.rationale}</dd></div> : null}
+    <dl className={styles.factsCard}>
+      <div className={styles.factItem}>
+        <dt className={styles.factTerm}>
+          <Compass size={14} aria-hidden="true" className={styles.factIcon} />
+          <span>상황</span>
+        </dt>
+        <dd className={styles.factDesc} data-case-scenario="">{c.scenario}</dd>
+      </div>
+      {c.rationale ? (
+        <div className={styles.factItem}>
+          <dt className={styles.factTerm}>
+            <Scale size={14} aria-hidden="true" className={styles.factIcon} />
+            <span>판별 이유</span>
+          </dt>
+          <dd className={styles.rationale}>{c.rationale}</dd>
+        </div>
+      ) : null}
     </dl>
   );
 }
@@ -306,17 +324,19 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
                   onOpenChange(true);
                 }}
                 afterSubmit={(revealed) => { if (!revealed) { anchorTop.current = null; stopWatchingScroll(); } }} />
-              {isTarget ? null : <p className={styles.muted}>{notTargetReason(c, view.participants.find((p) => p.id === me)?.submittedAt ?? null, view.timeline)}</p>}
+              {isTarget ? null : <p className={styles.calloutNote}>{notTargetReason(c, view.participants.find((p) => p.id === me)?.submittedAt ?? null, view.timeline)}</p>}
             </>
           ) : null}
           {c.status === "revealed" ? <RevealedAnswers view={view} c={c} titleHidden ownCitations cardsId={cardsId} groupId={answersId} unveil={unveil} onUnveilEnd={() => setUnveil("done")} /> : null}
           {c.status === "revealed" && orphanedDraft ? (
-            <div className={styles.inline} role="status">
-              <span className={styles.inlineText}>공개되기 전 작성 중이던 미제출 초안이 있습니다.</span>
-              <Button size="sm" variant="ghost" onClick={() => void copyOrphan("orphan", orphanedDraft)}>
-                {copiedOrphan === "orphan" ? "초안 복사함" : "초안 복사"}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setOrphanedDraft(null)}>닫기</Button>
+            <div className={styles.calloutRow} role="status">
+              <span className={styles.calloutText}>공개되기 전 작성 중이던 미제출 초안이 있습니다.</span>
+              <div className={styles.actions}>
+                <Button size="sm" variant="ghost" onClick={() => void copyOrphan("orphan", orphanedDraft)}>
+                  {copiedOrphan === "orphan" ? "초안 복사함" : "초안 복사"}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setOrphanedDraft(null)}>닫기</Button>
+              </div>
             </div>
           ) : null}
 
@@ -335,7 +355,17 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
             // 공개 순간 자리 보정 다음 프레임에 문서 높이를 바꿔 카드 줄이 12px 밀렸다(1440×1300 체험 e2e 흔들림의 원인).
             c.status === "draft" ? <CaseFacts c={c} /> : (c.status === "revealed" || !(isTarget && !c.myAnswer) || c.rationale) ? (
               <div className={[styles.facts, styles.factsAfter].join(" ")}>
-                {c.status === "revealed" || !(isTarget && !c.myAnswer) ? <dl className={styles.facts}><div className={styles.fact}><dt>상황</dt><dd data-case-scenario="">{c.scenario}</dd></div></dl> : null}
+                {c.status === "revealed" || !(isTarget && !c.myAnswer) ? (
+                  <dl className={styles.facts}>
+                    <div className={styles.factItem}>
+                      <dt className={styles.factTerm}>
+                        <Compass size={14} aria-hidden="true" className={styles.factIcon} />
+                        <span>상황</span>
+                      </dt>
+                      <dd className={styles.factDesc} data-case-scenario="">{c.scenario}</dd>
+                    </div>
+                  </dl>
+                ) : null}
                 {c.rationale ? (
                   <Collapsible title={CASE_CARD_TEXT.factsFold}>
                     <dl className={styles.facts}><div className={styles.fact}><dt className="sr-only">판별 이유</dt><dd className={styles.rationale}>{c.rationale}</dd></div></dl>
@@ -344,7 +374,7 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
               </div>
             ) : null
           )}
-          {!c.discriminating && org && c.status === "draft" ? <p className={styles.muted}>판별력 낮음: 역할마다 답이 비슷하게 나올 수 있습니다. 상황을 더 구체적으로 고치거나 지우세요.</p> : null}
+          {!c.discriminating && org && c.status === "draft" ? <p className={styles.lowDiscBanner} role="note">판별력 낮음: <AlertTriangle size={15} aria-hidden="true" className={styles.lowDiscIcon} /><span className={styles.lowDiscText}>역할마다 답이 비슷하게 나올 수 있습니다. 상황을 더 구체적으로 고치거나 지우세요.</span></p> : null}
 
           {c.status === "draft" && org && c.predicted && c.predicted.length > 0 ? <Predicted view={view} c={c} /> : null}
 
@@ -362,17 +392,42 @@ export function CaseRow({ view, send, c, index, agendaNo, open, onOpenChange, on
 }
 
 function Predicted({ view, c }: { view: MeetingView; c: CaseView }) {
+  const me = view.me.participantId;
   return (
     <div className={styles.section}>
-      <h4 className={styles.sectionTitle}>AI 예측 <span className={styles.count}>참석자에게 보이지 않음</span></h4>
-      <dl className={styles.predicted}>
-        {(c.predicted ?? []).map((p) => (
-          <div key={p.participantId} className={styles.predictedRow}>
-            <dt>{personLabel(personOf(view, p.participantId))}</dt>
-            <dd>{p.answer}</dd>
-          </div>
-        ))}
-      </dl>
+      <div className={styles.predictedHead}>
+        <h4 className={styles.predictedTitle}>
+          <Sparkles size={14} aria-hidden="true" className={styles.factIcon} />
+          <span>AI 예측</span>
+        </h4>
+        <span className={styles.count}>참석자에게 보이지 않음</span>
+      </div>
+      <ul className={styles.predictedGrid} aria-label="AI 예측">
+        {(c.predicted ?? []).map((p) => {
+          const who = rolePerson(view, p.participantId);
+          const isMe = p.participantId === me;
+          const primaryLabel = who.roleLabel || who.name;
+          const secondaryName = who.roleLabel ? who.name : "";
+          return (
+            <li key={p.participantId} className={styles.predictedCard}>
+              <div className={styles.predictedWho}>
+                <RoleToken size="sm" tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} />
+                <div className={styles.predictedPerson}>
+                  <span className={styles.predictedRole}>{primaryLabel}</span>
+                  {secondaryName || isMe || who.synthetic ? (
+                    <span className={styles.predictedName}>
+                      {secondaryName}
+                      {isMe ? <>{secondaryName ? " · " : ""}나</> : null}
+                      {who.synthetic ? <SyntheticMark /> : null}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              <p className={styles.predictedAnswer}>{p.answer}</p>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

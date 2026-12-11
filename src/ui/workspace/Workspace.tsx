@@ -6,7 +6,7 @@ import { Check, RotateCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import type { FrameHint, MeetingView } from "@/domain/view-types";
 import type { ApiError } from "../api";
-import type { WorkspaceTab } from "../format";
+import { cleanDisplayTitle, type WorkspaceTab } from "../format";
 import { DEMO_TEXT, FRAME_TEXT, TAB_LABEL, TAB_ORDER } from "../labels";
 import { AppShell } from "../kit/AppShell";
 import { Alert } from "../kit/Alert";
@@ -35,7 +35,8 @@ import { FocusSeqContext } from "./overview/hooks";
 import { OwnLinkRotated } from "./OwnLink";
 import { DemoBanner } from "../demo/DemoBanner";
 import { DemoGuide } from "../demo/DemoGuide";
-import { demoProgress } from "../demo/model";
+import { SyntheticMark } from "../demo/SyntheticMark";
+import { demoProgress, isSynthetic } from "../demo/model";
 import { LeadSlotProvider } from "../kit/LeadSlot";
 import type { TabProps } from "./types";
 import styles from "./Workspace.module.css";
@@ -65,7 +66,8 @@ export function Workspace({ token, frame }: { token: string; frame?: FrameHint }
   // 뷰가 오면 이 브라우저의 "내 회의"에 저장(처음 연 참석자 링크도 저장된다). 제목·역할이 바뀌면 메타를 고친다.
   // 체험 회의면 보관 기한도 함께 저장한다(홈의 "이어서 하기"와 목록의 "체험" 표시).
   const meetingId = view?.meeting.id;
-  const title = view?.meeting.title;
+  const rawTitle = view?.meeting.title;
+  const title = rawTitle !== undefined && view?.demo ? cleanDisplayTitle(rawTitle) : rawTitle;
   const roleLabel = view?.me.roleLabel;
   const demoExpiresAt = view?.demo?.expiresAt;
   useEffect(() => {
@@ -314,7 +316,15 @@ function WorkspaceSidebar({
       case "stance":
         return { done: view.me.submitted, meta: view.me.submitted ? "제출됨" : todos > 0 ? `할 일 ${todos}` : `${view.myCards.length}장` };
       case "cases":
-        return { done: view.cases.length > 0 && revealedCases === view.cases.length, meta: view.cases.length > 0 ? `${revealedCases}/${view.cases.length}` : todos > 0 ? `할 일 ${todos}` : null };
+        return {
+          done: view.cases.length > 0 && revealedCases > 0 && (
+            revealedCases === view.cases.length
+            || view.divergences.length > 0
+            || !!view.brief.published
+            || approvedCount === view.agenda.length
+          ),
+          meta: view.cases.length > 0 ? `${revealedCases}/${view.cases.length}` : todos > 0 ? `할 일 ${todos}` : null,
+        };
       case "triage":
         return { done: view.divergences.length > 0 && pendingTriage === 0, meta: pendingTriage > 0 ? `${pendingTriage}건` : view.divergences.length > 0 ? "완료" : null };
       case "align":
@@ -414,6 +424,7 @@ function WorkspaceSidebar({
           <div className={styles.rosterList}>
             {view.participants.map((p) => {
               const who = rolePerson(view, p.id);
+              const synthetic = isSynthetic(view, p.id);
               const destTab: WorkspaceTab = view.me.submitted ? "stance" : "overview";
               const destTarget = view.me.submitted ? null : "overview-people";
               return (
@@ -421,6 +432,7 @@ function WorkspaceSidebar({
                   key={p.id}
                   href={`#${destTarget ?? "ws-tab-stance"}`}
                   className={styles.rosterRow}
+                  title={`${p.name}${p.roleLabel ? ` · ${p.roleLabel}` : ""}${synthetic ? ` (${DEMO_TEXT.synthetic})` : ""}`}
                   onClick={(e) => {
                     e.preventDefault();
                     navigate(destTab, destTarget);
@@ -429,6 +441,7 @@ function WorkspaceSidebar({
                   <RoleToken tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} size="sm" hollow={!p.submittedAt} />
                   <span className={styles.rosterPerson}>
                     {p.name}{p.roleLabel ? ` · ${p.roleLabel}` : ""}
+                    {synthetic ? <SyntheticMark /> : null}
                     <span className="sr-only">{p.submittedAt ? " (제출 완료)" : " (미제출)"}</span>
                   </span>
                   <i aria-hidden="true" className={p.submittedAt ? styles.dotDone : styles.dotWait} />

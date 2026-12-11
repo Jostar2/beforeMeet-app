@@ -36,7 +36,7 @@ async function check(page: Page, label: string, textCheck = true) {
 
 test("첫 방문 홈의 접근성과 회의 시작·초대 링크 진입", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /에이전트보다 먼저,\s*사람의 의도부터 맞춥니다/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /AI가 쓰고 AI가 반박하는 시대,\s*숨겨진 사람의 의도부터 맞춥니다/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "혼자 체험해 보기" })).toBeVisible();
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });

@@ -60,6 +60,7 @@
 .dots span { transition: width 220ms var(--ease-out), background-color 220ms var(--ease-out); }
 
 .close {
+  position: relative;
   display: inline-grid; place-items: center; flex: none;
   width: 32px; height: 32px; padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 50%;
@@ -149,9 +150,20 @@
   .title { font-size: 21px; line-height: 28px; }
   .body { font-size: 14px; line-height: 22px; }
   .tip { font-size: 13px; line-height: 19px; padding: 9px 11px; }
+  .close { width: 40px; height: 40px; }
+  .close::after { content: ""; position: absolute; inset: -4px; }
+  .skip, .prev, .next { min-height: 44px; }
+}
+@media (max-width: 360px) {
+  .dots { display: none; }
+  .stepMeta { margin-right: auto; }
+  .foot { flex-wrap: wrap; gap: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .layer[data-anim="true"] .hole,
+  .layer[data-anim="true"] .ring,
+  .layer[data-anim="true"] .note[data-placed="true"],
   .leader, .note[data-placed="true"], .dots span, .close, .skip, .prev, .next { transition: none; }
 }
 

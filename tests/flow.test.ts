@@ -795,7 +795,7 @@ test("흐름 전체(dispatch): 등록부터 판례 대체까지, 매 단계 모�
   assert.equal(approved2.code, "BM-0002");
   const prc2 = approved2.precedentId as string;
   rejects(() => run(ctx, B.PM, { type: "approve-decision", decisionId: dB, expectedRevision: 1 }), "invalid", /이미 대체되었습니다/);
-  rejects(() => run(ctx, B.PM, saveDecision(b2, { decisionId: dB, expectedRevision: 1, statement: "s", rationale: "r", supersedes: prc1 })), "invalid", /이미 대체된 판례/);
+  rejects(() => run(ctx, B.PM, saveDecision(b2, { decisionId: dB, expectedRevision: 1, statement: "s", rationale: "r", supersedes: prc1 })), "invalid", /이미 대체된 결정 노트/);
   {
     const old = get(ctx.db, "precedents", { id: prc1 })!;
     assert.equal(old.status, "superseded");
@@ -809,7 +809,7 @@ test("흐름 전체(dispatch): 등록부터 판례 대체까지, 매 단계 모�
     assert.deepEqual(listPrecedents(ctx.db).map((p) => p.code), ["BM-0002"]);
     assert.deepEqual(listPrecedents(ctx.db, { status: "superseded" }).map((p) => p.code), ["BM-0001"]);
     assert.deepEqual(listPrecedents(ctx.db, { status: "all" }).map((p) => p.code), ["BM-0002", "BM-0001"]);
-    assert.match(precedentToMarkdown(getPrecedent(ctx.db, "BM-0001")), /이 판례를 대체한 판례: BM-0002/);
+    assert.match(precedentToMarkdown(getPrecedent(ctx.db, "BM-0001")), /이 결정 노트를 대체한 결정 노트: BM-0002/);
     assert.ok(list(ctx.db, "events", { meetingId: m2.meetingId, type: "precedent.superseded" }).length === 1);
   }
   {
@@ -818,7 +818,7 @@ test("흐름 전체(dispatch): 등록부터 판례 대체까지, 매 단계 모�
     assert.deepEqual(v2.brief.draft?.sections.precedents, [], "대체된 판례는 브리프에서 빠진다");
     rejects(() => run(ctx, B.PM, { type: "link-precedent", precedentId: prc2, linked: false }), "invalid", /연결되지 않은/);
     run(ctx, B.PM, { type: "link-precedent", precedentId: prc1, linked: false });
-    rejects(() => run(ctx, B.PM, { type: "link-precedent", precedentId: prc1, linked: true }), "invalid", /대체된 판례는 연결할 수 없습니다/);
+    rejects(() => run(ctx, B.PM, { type: "link-precedent", precedentId: prc1, linked: true }), "invalid", /대체된 결정 노트는 연결할 수 없습니다/);
     run(ctx, B.PM, { type: "link-precedent", precedentId: prc2, linked: true });
   }
   // 다른 회의 참석자에게도, 판례집에도 첫 회의의 원문·후보·인용이 없다.

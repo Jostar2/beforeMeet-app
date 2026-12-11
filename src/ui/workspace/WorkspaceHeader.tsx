@@ -10,7 +10,7 @@ import { useId, useState, useSyncExternalStore } from "react";
 import type { MeetingView } from "@/domain/view-types";
 import { errorMessage, exportMeetingJson } from "../api";
 import { downloadText } from "../casebook/access";
-import { formatDateTime, formatRefreshedAgo, headPhase } from "../format";
+import { cleanDisplayTitle, formatDateTime, formatRefreshedAgo, headPhase } from "../format";
 import { BACKUP_TEXT, FRAME_TEXT } from "../labels";
 import { Alert } from "../kit/Alert";
 import { Label } from "../kit/Label";
@@ -65,6 +65,7 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
   const [rotating, setRotating] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const organizer = view.participants.find((p) => p.isOrganizer);
+  const displayTitle = view.demo ? cleanDisplayTitle(meeting.title) : meeting.title;
   const goal = meeting.goal?.trim() ?? "";
   // 메타·목적은 "회의 정보"로 접는다(누르면 펼침, 정보는 그대로). 머리를 한 줄로 두어 탭 내용이 화면 위쪽에서 시작하게 한다.
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -74,7 +75,7 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
     setExportError(null);
     try {
       const bundle = await exportMeetingJson(token);
-      const safeName = meeting.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || "meeting";
+      const safeName = displayTitle.replace(/[\\/:*?"<>|]+/g, "-").trim() || "meeting";
       downloadText(`${safeName}.beforemeet.json`, `${JSON.stringify(bundle, null, 2)}\n`, "application/json;charset=utf-8");
     } catch (e) {
       setExportError(errorMessage(e));
@@ -104,7 +105,7 @@ export function WorkspaceHeader({ view, token, send, navigate, loadedAt = null, 
           <div className={styles.titleFlow}>
             {/* 좁은 화면에서는 바로 위 주 메뉴의 "내 회의"가 같은 일을 해서 경로를 숨긴다 */}
             <span className={styles.breadcrumb}><Link href="/">내 회의</Link><ChevronRight size={12} aria-hidden="true" /></span>
-            <h1 className={styles.title}>{meeting.title}</h1>
+            <h1 className={styles.title}>{displayTitle}</h1>
             <PhaseLabel view={view} />
             {/* 목적은 "회의 정보" 안(전문). 없으면 접지 않고 여기 늘 보인다. */}
             {goal ? null : <p className={styles.noGoal}>목적 미정</p>}

@@ -12,7 +12,7 @@ const pretendard = localFont({
   weight: "45 920",
 });
 
-const DESCRIPTION = "AI 에이전트 시대의 회의 전 사람 정렬 서비스. 각자 AI와 나눈 대화·작업물에서 사람의 의도를 뽑아 비공개로 맞추고, 갈린 지점만 회의에 올립니다.";
+const DESCRIPTION = "AI가 쓰고 AI가 반박하는 시대, 각자 AI와 나눈 대화·작업물에서 숨겨진 사람의 진짜 의도를 뽑아 갈린 지점만 미팅에 올리는 사람 정렬 서비스.";
 
 function resolveMetadataBase(): URL {
   const raw = process.env.BM_URL?.trim();
@@ -28,14 +28,14 @@ function resolveMetadataBase(): URL {
 
 export const metadata: Metadata = {
   metadataBase: resolveMetadataBase(),
-  title: "beforeMeet — 에이전트보다 먼저, 사람의 의도부터 맞춥니다",
+  title: "beforeMeet — AI가 쓰고 AI가 반박하는 시대, 숨겨진 사람의 의도부터 맞춥니다",
   description: DESCRIPTION,
   icons: { icon: "/brand/favicon.svg" },
   openGraph: {
     type: "website",
     locale: "ko_KR",
     siteName: "beforeMeet",
-    title: "beforeMeet — AI 에이전트 시대의 회의 전 조율",
+    title: "beforeMeet — AI가 쓰고 AI가 반박하는 시대, 숨겨진 사람의 의도부터 맞춥니다",
     description: DESCRIPTION,
   },
 };

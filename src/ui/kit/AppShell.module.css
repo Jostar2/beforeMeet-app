@@ -112,6 +112,12 @@
   .aside { padding-inline: 16px; }
   .footer { padding-inline: 16px; }
 }
+/* 좁은 화면·손가락 기기의 누름 44(ui-rules 13·14절): 보이는 높이(32)는 두고 위아래 투명 누름 영역만 늘린다. */
+@media (max-width: 540px), (pointer: coarse) {
+  .navLink, .guideLink { position: relative; }
+  .navLink::before { content: ""; position: absolute; inset: -6px 0; }
+  .guideLink::before { content: ""; position: absolute; inset: -6px; }
+}
 @media (max-width: 359px) { .main { padding-inline: 16px; } .sidebar { padding-inline: 12px; } .navLink { padding-inline: 8px; } }
 /* 오른쪽 속성 열이 있는 화면: 넓으면 본문(최대 980 − 속성 열)과 속성 열을 나란히 가운데에 */
 @media (min-width: 1200px) {

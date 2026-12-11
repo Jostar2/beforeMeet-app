@@ -23,6 +23,8 @@
 .privacy { display: flex; align-items: flex-start; gap: 8px; padding-top: 4px; color: var(--muted); font-size: var(--text-meta); line-height: 1.65; }
 .privacy svg { margin-top: 3px; }
 .pasteFold > div:last-child { gap: 12px; }
+.ghGrid2 { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .ghGrid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .sampleRow { display: flex; flex-wrap: wrap; gap: 8px; }
 /* 샘플로 바로 시험하기: 드롭 영역 아래의 옅은 면 한 줄(상자 안 상자 없음, 한쪽 색 막대 없음). */
 .sampleBar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 12px; background: var(--band); border-radius: var(--radius-control); }
@@ -95,6 +97,7 @@
   .header h2 { letter-spacing: var(--tracking-title); }
   .drop { padding: 16px; min-height: 156px; gap: 8px; }
   .actions > button { width: 100%; }
+  .sampleLabel { flex-basis: 100%; margin-right: 0; margin-bottom: 2px; }
   .facts > div { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 }
 @media (max-width: 360px) { .panel { padding-inline: 16px; } }

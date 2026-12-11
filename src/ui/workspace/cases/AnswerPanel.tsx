@@ -2,6 +2,7 @@
 // 열린 사례의 내 카드(answer-case). 역할 카드 줄 안의 "내 카드" 자리에서 답을 쓰고, 낸 뒤에는 같은 자리에 내 답이 남는다.
 // 공개 전에는 몇 번이든 고쳐 다시 낼 수 있다. 남의 답은 서버가 내려주지 않는다(남의 카드에는 칸이 없다).
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { Compass } from "lucide-react";
 import type { CaseView, MeetingView } from "@/domain/view-types";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
@@ -143,6 +144,7 @@ function AnswerForm({ view, send, c, onDone, onCancel, primary, beforeSubmit, af
   }, [c.status, c.id, participantId, stance, answer, reason, cardIds, baseStance, baseAnswer, baseReason, baseCardsKey]);
 
   const isAnswer = stance === "answer";
+  const ready = !isAnswer || (Boolean(answer.trim()) && Boolean(reason.trim()));
   const answerError = tried && isAnswer && !answer.trim() ? "답을 적으세요." : null;
   const reasonError = tried && isAnswer && !reason.trim() ? "이유를 적으세요." : null;
 
@@ -173,7 +175,13 @@ function AnswerForm({ view, send, c, onDone, onCancel, primary, beforeSubmit, af
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-label="내 답 내기">
       {/* 답을 쓰는 동안 상황 문장은 양식 맨 위(질문은 상황 없이는 뜻을 알 수 없다. #50 검토 높음). 행의 상황 줄은 이때 두지 않는다(CaseRow). */}
-      <div className={styles.fact}><p className={styles.legend}>상황</p><p data-case-scenario="">{c.scenario}</p></div>
+      <div className={styles.scenarioBox}>
+        <p className={styles.scenarioLabel}>
+          <Compass size={14} aria-hidden="true" className={styles.factIcon} />
+          <span>상황</span>
+        </p>
+        <p className={styles.scenarioText} data-case-scenario="">{c.scenario}</p>
+      </div>
       <fieldset>
         {/* 선택지(답한다·내 소관 아님)는 그대로 두고 그 위 제목 줄은 보이지 않게(E4 6차: 보이는 입력은 답·이유 둘). 보조기기에는 읽힌다. */}
         <legend className="sr-only">답하는 방식</legend>
@@ -211,7 +219,7 @@ function AnswerForm({ view, send, c, onDone, onCancel, primary, beforeSubmit, af
         <TextArea id={`${id}-reason-nm`} label="이유" optional rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} />
       )}
       {action.error ? <Note tone="error" onDismiss={action.clearError}>{action.error}</Note> : null}
-      <div className={styles.actions}>
+      <div className={styles.actions} data-ready={ready ? "true" : undefined}>
         <Button type="submit" variant={primary ? "primary" : "secondary"} loading={action.pending}>{mine ? "다시 제출" : "답 제출"}</Button>
         {onCancel ? <Button variant="ghost" onClick={() => { clearCaseAnswerDraft(participantId, c.id); onCancel(); }} disabled={action.pending}>취소</Button> : null}
         {/* "공개 전까지 다른 사람은 내 답을 보지 못합니다"는 낸 뒤 내 카드 바닥(비공개로 냈음 · 공개 전까지 나만 봅니다)과

@@ -5,17 +5,21 @@
 //   결정 기록·후속 작업·이의는 그 아래 조용한 접힘(DecisionBlock이 둔다).
 // 승인 전: "AI 초안 · 아직 확정 아님" Label → 결정 문장(20/25·600) → 이유(접지 않음) → 결정자·근거 → 결정 기록(펼친 채).
 //   사람이 읽지 않은 내용을 승인하게 하지 않는다: AI가 쓴 칸은 모두 펼쳐 두고 승인 버튼은 그 아래에 둔다.
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarDays, Check, ChevronRight, CircleCheck, FileText, GitPullRequest, Hash, MessageSquareWarning, RotateCcw, SlidersHorizontal, Sparkles, Users } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode, Ref } from "react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Decision, Divergence } from "@/domain/types";
 import type { MeetingView } from "@/domain/view-types";
+import { buildAgentContextMarkdown } from "../../agent-context";
+import { preferToken } from "../../casebook/access";
 import { casebookPath, cleanDisplayProse, formatDate, formatDateTime } from "../../format";
 import { ApprovedMark } from "../../kit/ApprovedMark";
+import { Button } from "../../kit/Button";
 import { Label } from "../../kit/Label";
 import { useOverflow } from "../../kit/useOverflow";
 import { DECISION_ORIGIN_LABEL, DECISION_STATUS_LABEL, DECISION_TEXT } from "../../labels";
+import { copySampleText } from "../../samples/sample-kits";
 import type { People } from "../brief/shared";
 import { basisSummary, DivergenceList } from "./DecisionBasis";
 import { DecisionStatement } from "./DecisionStatement";
@@ -102,7 +106,7 @@ export function DecisionFacts({ decision, linked, people, view }: { decision: De
   );
 }
 
-/** 반대 의견·손해 보는 역할·확인 방법·재검토일·적용 조건·대체할 판례 중 적은 칸. */
+/** 반대 의견·손해 보는 역할·확인 방법·재검토일·적용 조건·대체할 결정 노트 중 적은 칸. */
 export function recordRows(d: Decision): [string, string][] {
   return ([
     ["반대 의견", d.dissent],
@@ -116,6 +120,17 @@ export function recordRows(d: Decision): [string, string][] {
 /** 결정 기록 앞에 두는 안건의 사실(E4 6차: 카드 머리의 맥락 줄을 여기로). [이름, 값] */
 export type AgendaFact = [string, string];
 
+const RECORD_ICONS: Record<string, typeof FileText> = {
+  "안건": Hash,
+  "되돌림": RotateCcw,
+  "반대 의견": MessageSquareWarning,
+  "손해 보는 역할": Users,
+  "확인 방법": CircleCheck,
+  "재검토일": CalendarDays,
+  "적용 조건": SlidersHorizontal,
+  "대체할 결정 노트": BookOpen,
+};
+
 /** 결정 기록 칸(안건의 사실 + 값이 있는 기록만). 비면 null. */
 export function RecordRows({ decision, supersedesCode, facts = [] }: { decision: Decision; supersedesCode: string | null; facts?: readonly AgendaFact[] }): ReactNode {
   const rows = [...facts, ...recordRows(decision)];
@@ -123,16 +138,25 @@ export function RecordRows({ decision, supersedesCode, facts = [] }: { decision:
   if (rows.length === 0 && !hasSupersedes) return null;
   return (
     <dl className={styles.readList}>
-      {rows.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
+      {rows.map(([label, value]) => {
+        const Icon = RECORD_ICONS[label] ?? FileText;
+        return (
+          <div key={label} className={styles.readCard}>
+            <dt className={styles.readTerm}>
+              <Icon size={14} className={styles.readIcon} aria-hidden="true" />
+              <span>{label}</span>
+            </dt>
+            <dd className={styles.readValue}>{value}</dd>
+          </div>
+        );
+      })}
       {hasSupersedes ? (
-        <div>
-          <dt>대체할 결정 노트</dt>
-          <dd>{supersedesCode ? <Link href={casebookPath(supersedesCode)} className={styles.code}>{supersedesCode}</Link> : "결정 노트 1건"}</dd>
+        <div className={styles.readCard}>
+          <dt className={styles.readTerm}>
+            <BookOpen size={14} className={styles.readIcon} aria-hidden="true" />
+            <span>대체할 결정 노트</span>
+          </dt>
+          <dd className={styles.readValue}>{supersedesCode ? <Link href={casebookPath(supersedesCode)} className={styles.code}>{supersedesCode}</Link> : "결정 노트 1건"}</dd>
         </div>
       ) : null}
     </dl>
@@ -141,7 +165,7 @@ export function RecordRows({ decision, supersedesCode, facts = [] }: { decision:
 
 /**
  * 승인 뒤 접힌 "결정 기록" 줄의 요약: "판 n · 첫 항목 외 k". 항목은 접힘 안에 실제로 그리는 것(결정 경로 · 근거(연결한 갈린 지점이 있을 때) ·
- * 안건 사실 · 적은 기록 칸 · 대체할 판례)이고 k는 그 수 - 1이다.
+ * 안건 사실 · 적은 기록 칸 · 대체할 결정 노트)이고 k는 그 수 - 1이다.
  */
 export function recordSummary(decision: Decision, supersedesCode: string | null, facts: readonly AgendaFact[] = []): string {
   const names = [
@@ -154,13 +178,17 @@ export function recordSummary(decision: Decision, supersedesCode: string | null,
   return `판 ${decision.approvedRevision ?? decision.revision} · ${names[0]}${names.length > 1 ? ` 외 ${names.length - 1}` : ""}`;
 }
 
-export function DecisionRead({ decision, divergences, people, view, code, supersedesCode, headingRef, approvedOnScreen, label, justApproved = false, afterStatement, facts = [] }: {
+export function DecisionRead({ decision, divergences, people, view, token, agendaQuestion, code, supersedesCode, headingRef, approvedOnScreen, label, justApproved = false, afterStatement, facts = [], onOpenPr }: {
   decision: Decision;
   /** 이 안건의 수락된 갈린 지점·정렬 항목(연결한 것만 근거로 쓴다) */
   divergences: Divergence[];
   people: People;
   view: MeetingView;
-  /** 승인된 결정의 판례 코드(알면) */
+  /** 현재 회의 참여 토큰(결정 노트 링크 이동 시 preferToken으로 우선 지정) */
+  token?: string;
+  /** 안건 질문 원문(에이전트 기준 마크다운에 사용) */
+  agendaQuestion?: string;
+  /** 승인된 결정의 결정 노트 코드(알면) */
   code?: string | null;
   supersedesCode: string | null;
   headingRef?: Ref<HTMLHeadingElement>;
@@ -174,18 +202,52 @@ export function DecisionRead({ decision, divergences, people, view, code, supers
   afterStatement?: ReactNode;
   /** 결정 기록 앞에 두는 안건의 사실(안건 n · 되돌림) */
   facts?: readonly AgendaFact[];
+  /** 실제 회의의 여는 사람·결정권자일 때 결정 단위 GitHub PR 대화상자를 연다 */
+  onOpenPr?: () => void;
 }) {
   const d = decision;
   const linked = divergences.filter((x) => d.divergenceIds.includes(x.id));
   const approved = d.status === "approved";
   const record = approved ? null : <RecordRows decision={d} supersedesCode={supersedesCode} facts={facts} />;
+  const [agentCopied, setAgentCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+
+  useEffect(() => {
+    if (!agentCopied) return;
+    const timer = window.setTimeout(() => setAgentCopied(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [agentCopied]);
+
+  async function copyAgentContext() {
+    setCopyFailed(false);
+    const md = buildAgentContextMarkdown({
+      code,
+      agendaQuestion: agendaQuestion ?? label,
+      statement: d.statement,
+      rationale: d.rationale,
+      dissent: d.dissent,
+      consequences: d.consequences,
+      confirmation: d.confirmation,
+      ownerLabel: people.short(d.ownerId),
+      approvedAt: d.approvedAt,
+    });
+    const ok = await copySampleText(md);
+    if (ok) setAgentCopied(true);
+    else setCopyFailed(true);
+  }
 
   return (
     <div className={styles.read}>
       <div className={styles.statementBlock}>
         {approved ? (
           <p className={styles.kicker}>
-            <ApprovedMark code={code} href={code ? casebookPath(code) : undefined} extra={d.evidenceChanged ? "근거 변경됨" : null} just={justApproved} />
+            <ApprovedMark
+              code={code}
+              href={code ? casebookPath(code) : undefined}
+              onNavigate={token ? () => preferToken(token) : undefined}
+              extra={d.evidenceChanged ? "근거 변경됨" : null}
+              just={justApproved}
+            />
             {/* 짧은 출처: 결정 경로는 접힌 "결정 기록" 안이라 AI가 확정하지 않았다는 것을 여기서 한 번 말한다 */}
             <span className={styles.muted}> {DECISION_TEXT.approvedOrigin[d.origin]}</span>
           </p>
@@ -193,7 +255,7 @@ export function DecisionRead({ decision, divergences, people, view, code, supers
           <p className={styles.kicker}><Label tone={d.status === "draft" ? "attention" : "neutral"}>{draftLabelText(d)}</Label></p>
         )}
         <DecisionStatement
-          text={d.statement}
+          text={cleanDisplayProse(d.statement)}
           size={approved ? approvedStatementSize(d.statement, approvedOnScreen) : "draft"}
           headingRef={headingRef}
           label={`${label} 결정 문장`}
@@ -208,12 +270,40 @@ export function DecisionRead({ decision, divergences, people, view, code, supers
       </div>
       {afterStatement}
       {d.rationale.trim() ? <Rationale text={d.rationale} clamp={approved} label={label} /> : null}
-      {/* 승인 뒤: 결정 경로(판 n)·근거는 카드 아래 "결정 기록" 접힘 안(AgendaDecision). 승인 표시 + 결정 문장 + 판례 코드만 먼저(E4 6차) */}
+      {approved ? (
+        <div className={styles.approvedActions}>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={agentCopied ? <Check size={14} aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
+            aria-label={agentCopied ? `${label} 에이전트 기준 복사됨` : `${label} 에이전트 기준 복사`}
+            onClick={() => void copyAgentContext()}
+          >
+            {agentCopied ? "에이전트 기준 복사됨" : "에이전트 기준 복사"}
+          </Button>
+          {onOpenPr ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<GitPullRequest size={14} aria-hidden="true" />}
+              aria-label={`${label} GitHub PR 올리기`}
+              onClick={onOpenPr}
+            >
+              GitHub PR 올리기
+            </Button>
+          ) : null}
+          {copyFailed ? (
+            <span className={styles.copyError}>클립보드 복사에 실패했습니다. 결정 노트 상세에서 Markdown을 내려받으세요.</span>
+          ) : null}
+          <span className="sr-only" role="status">{agentCopied ? "에이전트 기준을 클립보드에 복사했습니다." : ""}</span>
+        </div>
+      ) : null}
+      {/* 승인 뒤: 결정 경로(판 n)·근거는 카드 아래 "결정 기록" 접힘 안(AgendaDecision). 승인 표시 + 결정 문장 + 결정 노트 코드만 먼저(E4 6차) */}
       {approved ? null : <DecisionFacts decision={d} linked={linked} people={people} view={view} />}
       {/* 승인 전: AI가 쓴 나머지 칸도 펼친 채(승인 버튼은 이 아래) */}
       {record ? (
         <section className={styles.recordOpen} aria-label={DECISION_TEXT.record}>
-          <p className={styles.partName}>{DECISION_TEXT.record}</p>
+          <p className={styles.partName}><FileText size={13} aria-hidden="true" /><span>{DECISION_TEXT.record}</span></p>
           {record}
         </section>
       ) : null}

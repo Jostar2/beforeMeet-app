@@ -39,7 +39,7 @@ export function blockingConcerns(
   return { decision, divergence, briefItem, total: decision.length + divergence.length + briefItem.length };
 }
 
-/** 승인된 결정의 판례 코드. 타임라인의 decision.approved 이벤트, 없으면 판례집 목록에서 찾는다. */
+/** 승인된 결정의 결정 노트 코드. 타임라인의 decision.approved 이벤트, 없으면 결정 노트 목록에서 찾는다. */
 export function precedentCodeOf(d: Decision & { precedentCode?: string | null }, timeline: readonly DomainEvent[], casebook: readonly PrecedentListItem[] | null): string | null {
   if (d.precedentCode) return d.precedentCode; // 뷰가 내려주는 값이 먼저
   const ev = timeline.find((e) => e.type === "decision.approved" && e.targetId === d.id);

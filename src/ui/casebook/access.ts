@@ -1,7 +1,8 @@
 "use client";
-// 판례집 접근: 이 브라우저에 저장된 회의 링크 중 서버가 받아 주는 첫 토큰을 쓴다(docs/spec/screens.md "/casebook").
+// 결정 노트 접근: 이 브라우저에 저장된 회의 링크 중 서버가 받아 주는 첫 토큰을 쓰고, 저장 링크가 없어도 관리자는 관리자 범위로 조회한다.
 import { useSyncExternalStore } from "react";
-import { ApiError, isApiError } from "../api";
+import type { PrecedentDetail, PrecedentListItem } from "@/domain/view-types";
+import { ADMIN_TOKEN_HEADER, ApiError, casebookQuery, filterByRole, getAdminToken, isApiError, type CasebookFilters } from "../api";
 import type { SavedLink } from "../store";
 
 /** 이 토큰으로는 안 되니 다음 링크로 넘어가야 하는 오류(링크 무효·재발급됨·회의 삭제). */
@@ -82,4 +83,46 @@ export function downloadText(filename: string, text: string, type: string): void
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+async function adminCasebookRequest(path: string, accept: "json" | "text", signal?: AbortSignal): Promise<unknown> {
+  const headers: Record<string, string> = {
+    Accept: accept === "text" ? "text/markdown, text/plain" : "application/json",
+    "x-bm-admin-scope": "1",
+  };
+  const adminToken = getAdminToken();
+  if (adminToken) headers[ADMIN_TOKEN_HEADER] = adminToken;
+
+  let res: Response;
+  try {
+    res = await fetch(path, { method: "GET", headers, cache: "no-store", credentials: "same-origin", signal });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new ApiError("network", "서버에 연결하지 못했습니다. 네트워크 연결을 확인하고 다시 시도하세요.", 0);
+  }
+  const isJson = (res.headers.get("content-type") ?? "").includes("application/json");
+  if (!res.ok) {
+    const body = isJson ? ((await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null) : null;
+    throw new ApiError(
+      (body?.error?.code as ApiError["code"]) ?? "internal",
+      body?.error?.message ?? `요청에 실패했습니다(HTTP ${res.status}).`,
+      res.status,
+    );
+  }
+  if (accept === "text") return res.text();
+  return res.json();
+}
+
+export async function getCasebookAsAdmin(filters: CasebookFilters = {}, signal?: AbortSignal): Promise<PrecedentListItem[]> {
+  const body = (await adminCasebookRequest(`/api/casebook${casebookQuery(filters)}`, "json", signal)) as { items?: PrecedentListItem[] };
+  return filterByRole(Array.isArray(body?.items) ? body.items : [], filters.role);
+}
+
+export async function getPrecedentAsAdmin(code: string, signal?: AbortSignal): Promise<PrecedentDetail> {
+  const body = (await adminCasebookRequest(`/api/casebook/${encodeURIComponent(code)}`, "json", signal)) as { detail: PrecedentDetail };
+  return body.detail;
+}
+
+export async function getPrecedentMarkdownAsAdmin(code: string, signal?: AbortSignal): Promise<string> {
+  return (await adminCasebookRequest(`/api/casebook/${encodeURIComponent(code)}?format=md`, "text", signal)) as string;
 }

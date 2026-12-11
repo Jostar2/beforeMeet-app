@@ -52,27 +52,197 @@
 .tokens { display: inline-flex; align-items: center; gap: 2px; }
 .tokensMore { margin-left: 2px; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 .people { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.person { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+.person { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: var(--text-sub); line-height: var(--lh-sub); font-weight: var(--weight-regular); }
+
+/* 목록 행 앞 거절 신호 배지(span이라 상자 깊이·Label 수 증가 0) */
+.signalBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff8eb;
+  box-shadow: inset 0 0 0 1px rgb(180 120 20 / 22%);
+  color: var(--attention-text);
+  flex: none;
+}
 
 /* 상세(카드 한 장) */
 .detail { display: grid; gap: var(--space-3); min-width: 0; scroll-margin-top: calc(var(--sticky-top, 0px) + var(--space-4)); }
 .detail:focus { outline: none; }
 .detail:focus-visible { outline: var(--focus); outline-offset: 4px; border-radius: var(--radius-panel); }
-.head { display: grid; gap: var(--space-1); min-width: 0; }
+.head { display: grid; gap: 6px; min-width: 0; }
 .summary { font-size: var(--text-section); line-height: var(--lh-section); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); overflow-wrap: anywhere; }
 .warn { color: var(--attention-text); font-size: var(--text-meta); line-height: var(--lh-meta); }
-.facts { display: grid; gap: 6px; margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+
+/* Apple Inset 정보 트레이: 텍스트만 덩그러니 놓이지 않도록 #f5f5f7(--band) 반경 14px 2열 속성 격자 + 헤어라인 구분선(상자 깊이 2) */
+.facts { display: grid; gap: 6px; margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); min-width: 0; }
 .facts > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
 .facts dt { flex: 0 0 auto; font-weight: var(--weight-strong); }
 .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-/* 정보 공유의 전달 문장: "근거 출처 보기"를 펼쳤을 때만, 문장이라 본문 크기 */
-.informWhat { margin-top: var(--space-1); color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
-.outcome { overflow-wrap: anywhere; }
+
+.factsTray.factsTray {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 10px 18px;
+  align-items: start;
+  padding: 12px 16px;
+  border-radius: var(--r-inner, 14px);
+  background: var(--band);
+  --muted: #515154;
+}
+.factsTray > .factCell {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+}
+.factsTray > .factFull {
+  grid-column: 1 / -1;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+.factLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+}
+.factLabel svg { flex: none; color: var(--muted); }
+.factValue {
+  margin: 0;
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--text-sub);
+  line-height: var(--lh-sub);
+  overflow-wrap: anywhere;
+}
+.routeValue { color: var(--ink); font-weight: var(--weight-strong); }
+.routeSub { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-regular); }
+
+/* 후보 카드 안 정보 공유 전달 트레이(수락 버튼 첫 화면 기준을 지키도록 컴팩트 유지, 상자 깊이 2) */
+.informTray {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: var(--band);
+  --muted: #515154;
+}
+.informHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+}
+.informKicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cta-text);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+}
+.informKicker svg { flex: none; color: var(--cta-text); }
+.informDir { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.informWhat { margin: 0; color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
+.outcome { margin: 0; color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); overflow-wrap: anywhere; }
+
+/* 바꿔 말하기 거절 신호 상세(SignalDetail): 2열 대조 트레이 + 앰버 거절/옛 판 경고 콜아웃(최대 상자 깊이 3 <= 3) */
+.signalHeadMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.signalKicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--attention-text);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+}
+.signalKicker svg { flex: none; color: var(--attention-text); }
+.signalTray.signalTray {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  align-items: start;
+  padding: 14px 16px;
+  border-radius: var(--r-inner, 14px);
+  background: var(--band);
+  --muted: #515154;
+}
+.signalTray > .signalCol {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+.signalDt {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+}
+.signalTray > .signalReasonBox {
+  grid-column: 1 / -1;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff8eb;
+  border: 1px solid rgb(180 120 20 / 18%);
+}
+.signalReasonDt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--attention-text);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-strong);
+}
+.signalReasonDt svg { flex: none; color: var(--attention-text); }
+.signalWarnCallout {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff8eb;
+  border: 1px solid rgb(180 120 20 / 18%);
+  color: var(--ink);
+  font-size: var(--text-sub);
+  line-height: var(--lh-sub);
+}
+.signalWarnCallout svg { flex: none; margin-top: 3px; color: var(--attention-text); }
+.signalWarnLabel { color: var(--attention-text); font-weight: var(--weight-strong); margin-right: 6px; }
+.signalFootNote {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: var(--text-sub);
+  line-height: var(--lh-sub);
+}
+
 .caseBlock { display: grid; gap: var(--space-3); min-width: 0; }
+.caseBlock + .caseBlock { padding-top: var(--space-4); border-top: 1px solid var(--hairline); }
 .caseBlock > .muted:last-child { padding-top: 8px; border-top: 1px solid var(--hairline, var(--line-subtle)); }
-.caseBlock a { color: var(--ink); font-weight: var(--weight-strong); text-underline-offset: 3px; }
-.caseQ { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
-.quote { white-space: pre-wrap; overflow-wrap: anywhere; }
+.caseBlock a { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-weight: var(--weight-strong); text-underline-offset: 3px; }
+.caseQ { font-size: var(--text-app); line-height: var(--lh-app); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.quote { margin: 0; color: var(--ink); font-size: var(--text-app); line-height: var(--lh-app); white-space: pre-wrap; overflow-wrap: anywhere; }
 .related { border-bottom: 0; }
 .detail > .related.related {
   background: #ffffff;
@@ -94,7 +264,17 @@
 .decideRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); min-width: 0; }
 .decideRow > .row2 { flex: 1 1 420px; max-width: 560px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+}
 /* 단축키 줄은 키보드가 있는 기기에서만(손가락 기기에서는 누를 키가 없다, 검토 상위 4) */
 @media (pointer: coarse) { .keys { display: none; } }
 .form { display: grid; gap: 10px; min-width: 0; }
@@ -112,9 +292,28 @@
 
 /* 다른 모양 상세(바꿔 말하기 거절 신호, 직접 추가): 순백 부상 카드 */
 .plain { display: grid; gap: var(--gap-group, 16px); min-width: 0; padding: 18px 22px; border: 0; --nested-bg: var(--band); --field-bg: var(--band); border-radius: var(--r-card, 24px); background: #ffffff; box-shadow: var(--shadow-card); }
+@container (max-width: 560px) {
+  .signalTray.signalTray {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 14px;
+  }
+  .signalTray > .signalCol + .signalCol {
+    padding-top: 10px;
+    border-top: 1px solid var(--hairline);
+  }
+  .factsTray.factsTray {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 14px;
+  }
+  .factsTray > .factCell + .factCell:not(.factFull) {
+    padding-top: 10px;
+    border-top: 1px solid var(--hairline);
+  }
+}
 @container (max-width: 480px) {
   .plain { padding: var(--space-4); border-radius: var(--r-panel, 18px); }
   .detail > .related.related { padding: 2px 16px; }
+  .informTray { padding: 8px 11px; }
 }
 
 /* 540px 이하 아래 고정 주 버튼(E4 5차 3-3): 수락 양식의 수락 줄(수락·기각·⋯)이 갈린 지점 카드 안에서 화면 아래에 붙는다.
@@ -125,9 +324,11 @@
   .form[id="triage-accept"] .actions {
     position: sticky; bottom: 0; z-index: 6; flex-wrap: nowrap;
     padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
-    background: #ffffff; border-image: linear-gradient(to bottom, var(--line-subtle) 1px, #ffffff 1px) fill 0 / 0 / 0 var(--space-4);
+    background: #ffffff; border-top: 1px solid var(--hairline);
+    border-image: linear-gradient(to bottom, var(--hairline) 1px, #ffffff 1px) fill 0 / 0 / 0 var(--space-4);
   }
-  .form[id="triage-accept"] .actions > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); }
+  .form[id="triage-accept"] .actions > button[class*="__primary"] { flex: 1 1 auto; min-height: var(--control-h-sticky); box-shadow: none; }
+  .form[id="triage-accept"]:has(textarea:focus, input:focus) .actions { position: static; border-top: 0; border-image: none; }
 }
 
 @media print {

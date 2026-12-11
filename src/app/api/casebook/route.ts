@@ -3,7 +3,8 @@
 import { z } from "zod";
 import { bearerToken } from "@/server/auth";
 import { casebookScope, listPrecedents, type CasebookScope } from "@/server/casebook";
-import { adminAccess, handle, ok, parseWith, requireActor } from "@/server/http";
+import { isDemoMeeting } from "@/server/demo/marker";
+import { adminAccess, handle, ok, optionalActor, parseWith, requireActor } from "@/server/http";
 import { getRuntime } from "@/server/runtime";
 
 export const runtime = "nodejs";
@@ -19,12 +20,14 @@ export async function GET(request: Request) {
   return handle(() => {
     const ctx = getRuntime();
     const via = adminAccess(request);
-    const hasExplicitAdminHeader = via === "token";
+    const hasAuthHeader = Boolean(request.headers.get("authorization")?.trim());
+    const wantsAdminScope = via === "token" || (via !== null && request.headers.get("x-bm-admin-scope") === "1");
+    const cookieActor = !hasAuthHeader && bearerToken(request) ? optionalActor(ctx, request) : null;
     let scope: CasebookScope;
-    if (!bearerToken(request) && hasExplicitAdminHeader) {
+    if (!hasAuthHeader && wantsAdminScope && (!cookieActor || isDemoMeeting(ctx.db, cookieActor.meetingId))) {
       scope = { allMeetings: true, hiddenMeetingId: null };
     } else {
-      const actor = requireActor(ctx, request);
+      const actor = cookieActor ?? requireActor(ctx, request);
       scope = casebookScope(ctx.db, actor, { isAdmin: via !== null });
     }
     const params = new URL(request.url).searchParams;

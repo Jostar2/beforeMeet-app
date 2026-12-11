@@ -158,7 +158,14 @@ export type ArtifactSummaryView = Omit<Artifact, "content"> & { content: string 
 
 export interface MeetingView {
   me: { participantId: Id; name: string; roleLabel: string; isOrganizer: boolean; submitted: boolean };
-  meeting: Meeting;
+  /** inviteCode(여는 사람만), inviteOpen, github* 필드는 getMeetingView가 항상 채워 내려준다. */
+  meeting: Meeting & {
+    inviteCode?: string | null;
+    inviteOpen?: boolean;
+    githubRepo?: string | null;
+    githubBaseBranch?: string | null;
+    githubDocsPath?: string | null;
+  };
   participants: ParticipantView[];
   agenda: AgendaItem[];
   /** 수집 창과 참여율. 참석자·여는 사람 모두 본다. */
@@ -285,6 +292,7 @@ export interface SettingsView {
   testMode: boolean;
   plan: PlanView;
   selectableModels: string[];
+  github?: { configured: boolean; via: "settings" | "env" | null; defaultRepo: string | null };
 }
 
 export type { DivergenceRoute };

@@ -1,6 +1,7 @@
 "use client";
 // 내 입장 탭의 답변 입력. 화면설계.md "내 입장 탭" — 안건별 카드 1장(현재 생각 + 결정 필요한 것) → 제출.
 // 원칙: 붙여넣기·AI 압축은 기본 흐름이 아니다. 답변만으로 끝나야 참여율이 오른다(검증계획.md).
+import { FileText } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { AgendaItem } from "@/domain/types";
 import type { AiRunView, MyPasteView, MyResponseView } from "@/domain/view-types";
@@ -13,7 +14,7 @@ import { Dialog } from "../../kit/Dialog";
 import { EmptyState } from "../../kit/EmptyState";
 import { Label } from "../../kit/Label";
 import { Meta } from "../../kit/Meta";
-import { TextArea } from "../../kit/Field";
+import { TextArea, TextField } from "../../kit/Field";
 import { RunStatus } from "../../kit/RunStatus";
 import { clearParticipantDrafts, dismissRun, readDraft, useRunDismissed, writeDraft } from "../../store";
 import { SAMPLE_AI_CHAT_STANCE, copySampleText } from "../../samples/sample-kits";
@@ -290,7 +291,7 @@ function ResponseCard({ index, participantId, agenda, response, pastes, compress
             }}
           >
             임시 저장
-          </Button>{" "}
+          </Button>
           <Button
             variant="primary"
             loading={pendingKind === "submit"}
@@ -389,13 +390,15 @@ function PasteSection({ pastes, compressRun, pendingKind, cardBusy, canCompress,
         </p>
 
         {pastes.length > 0 && (
-          <ul className={styles.plainList}>
+          <ul className={styles.pasteTray} aria-label="붙여넣은 자료">
             {pastes.map((p) => (
-              <li key={p.pasteId}>
-                {p.label} · {p.charCount.toLocaleString("ko-KR")}자
-                {p.purged ? (
-                  <span className={styles.quietState}> · 제출로 파기됨</span>
-                ) : (
+              <li key={p.pasteId} className={styles.pasteRow}>
+                <div className={styles.pasteInfo}>
+                  <FileText size={14} className={styles.pasteIcon} aria-hidden="true" />
+                  <span className={styles.pasteLabel}>{p.label}</span>
+                  <span className={styles.quietState}>{p.charCount.toLocaleString("ko-KR")}자{p.purged ? " · 제출로 파기됨" : ""}</span>
+                </div>
+                {p.purged ? null : (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -418,13 +421,13 @@ function PasteSection({ pastes, compressRun, pendingKind, cardBusy, canCompress,
         </div>
         {sampleCopied === false ? <Alert tone="warn" announce={false} onDismiss={() => setSampleCopied(null)}>클립보드에 복사하지 못했습니다. 「AI 대화 예시 채우기」를 눌러 칸에서 직접 복사하세요.</Alert> : null}
 
-        <TextArea
+        <TextField
           label="이름"
           hint="나중에 알아보기 위한 이름입니다. 예: Claude 대화 11/06"
           value={label}
           disabled={cardBusy}
           maxLength={80}
-          rows={1}
+          autoComplete="off"
           onChange={(e) => setLabel(e.target.value)}
         />
         <TextArea
@@ -501,8 +504,15 @@ function SummaryEditor({ responseId, summary, saving, disabled, readOnly, onUpda
         : "AI 제안";
 
   return (
-    <div id={`summary-${responseId}`}>
-      <h4 className={styles.subTitle}>공유될 압축문</h4>
+    <div id={`summary-${responseId}`} className={styles.summaryTray}>
+      <div className={styles.summaryHead}>
+        <h4 className={styles.summaryTitle}>공유될 압축문</h4>
+        {!editing && !readOnly ? (
+          <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setEditing(true)}>
+            고치기
+          </Button>
+        ) : null}
+      </div>
       {editing ? (
         <div className={styles.stepBody}>
           <TextArea
@@ -533,14 +543,9 @@ function SummaryEditor({ responseId, summary, saving, disabled, readOnly, onUpda
           </div>
         </div>
       ) : (
-        <div>
-          <p>{summary.text}</p>
+        <div className={styles.summaryRead}>
+          <p className={styles.summaryBody}>{summary.text}</p>
           <Meta items={[label]} />
-          {readOnly ? null : (
-            <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setEditing(true)}>
-              고치기
-            </Button>
-          )}
         </div>
       )}
     </div>

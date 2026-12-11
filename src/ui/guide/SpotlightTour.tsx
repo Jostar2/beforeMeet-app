@@ -66,13 +66,15 @@ function stickyTop(): number {
   return position === "sticky" || position === "fixed" ? Math.max(0, nav.getBoundingClientRect().bottom) : 0;
 }
 
-/** 대상이 화면 밖(또는 위 막대 밑)이면 화면 안으로 옮긴다. 화면보다 큰 대상은 머리를 위 막대 아래에 맞춘다. */
+/** 대상이 화면 밖(또는 위 막대 밑)이면 화면 안으로 옮긴다. 화면보다 큰 대상은 머리를 위 막대 아래에 맞춘다.
+ * 완전히 뷰포트 밖에 있는 원거리 타깃은 즉시("auto") 이동해 첫 layout() 측정 시 링이 0x0으로 소실·점프하지 않게 한다. */
 function bringIntoView(el: Element) {
-  const behavior: ScrollBehavior = reducedMotion() ? "auto" : "smooth";
   const r = el.getBoundingClientRect();
   const top = stickyTop();
   const vh = window.innerHeight;
   if (r.top >= top + 8 && r.bottom <= vh - 8) return;
+  const farOffscreen = r.bottom < top || r.top > vh;
+  const behavior: ScrollBehavior = reducedMotion() || farOffscreen ? "instant" : "smooth";
   if (r.height <= vh - top - 240) el.scrollIntoView({ behavior, block: "center" });
   else if (r.top < top + 8 || r.top > vh * 0.5) window.scrollBy({ top: r.top - top - 16, behavior });
 }
@@ -98,9 +100,12 @@ function markGuideSeen(pathname: string): void {
 export function SpotlightTour({ autoOpen = false }: { autoOpen?: boolean } = {}) {
   const pathname = usePathname() ?? "/";
   const [open, setOpen] = useState(false);
+  const [openedPath, setOpenedPath] = useState(pathname);
+  const activeOpen = open && openedPath === pathname;
   const [steps, setSteps] = useState<ResolvedTourStep[]>([]);
   const [index, setIndex] = useState(0);
   const restoreRef = useRef<HTMLElement | null>(null);
+  const autoTimerRef = useRef(0);
   /** 이번에 연 뒤 첫 단계를 이미 그렸는지(그다음 단계부터 전환한다). */
   const shownRef = useRef(false);
   const layerRef = useRef<HTMLDivElement>(null);
@@ -118,23 +123,34 @@ export function SpotlightTour({ autoOpen = false }: { autoOpen?: boolean } = {})
   const titleId = `guide-title-${uid}`;
   const bodyId = `guide-body-${uid}`;
 
+  const clearAutoTimer = useCallback(() => {
+    if (autoTimerRef.current) {
+      window.clearTimeout(autoTimerRef.current);
+      autoTimerRef.current = 0;
+    }
+  }, []);
+
   const begin = useCallback((resolved: ResolvedTourStep[], targetPath?: string) => {
-    markGuideSeen(targetPath ?? pathname);
+    clearAutoTimer();
+    const resolvedPath = targetPath ?? pathname;
+    markGuideSeen(resolvedPath);
     const active = document.activeElement;
     restoreRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
     shownRef.current = false;
+    setOpenedPath(resolvedPath);
     setSteps(resolved);
     setIndex(0);
     setOpen(true);
-  }, [pathname]);
+  }, [clearAutoTimer, pathname]);
 
   const close = useCallback(() => {
+    clearAutoTimer();
     markGuideSeen(pathname);
     setOpen(false);
     const back = restoreRef.current;
     restoreRef.current = null;
     requestAnimationFrame(() => { if (back && back.isConnected) back.focus({ preventScroll: true }); });
-  }, [pathname]);
+  }, [clearAutoTimer, pathname]);
 
   // 여는 이벤트(위 막대 링크·홈 안내 링크).
   useEffect(() => {
@@ -143,23 +159,32 @@ export function SpotlightTour({ autoOpen = false }: { autoOpen?: boolean } = {})
     return () => window.removeEventListener(GUIDE_OPEN_EVENT, onOpen);
   }, [begin, pathname]);
 
-  // 화면(홈·새 회의·작업공간·결정 노트)별 첫 진입 시(또는 ?guide=1) 화면이 그려진 뒤 자동으로 연다.
+  // 화면(홈·새 회의·작업공간·결정 노트·결정 노트 상세)별 첫 진입 시(또는 ?guide=1) 화면이 그려진 뒤 자동으로 연다.
   useEffect(() => {
+    clearAutoTimer();
     const mode = shouldAutoOpenGuide({ autoOpen, search: window.location.search, seen: readGuideSeen(pathname) });
     if (!mode) return;
     let tries = 0;
-    let timer = 0;
     const attempt = () => {
+      autoTimerRef.current = 0;
+      if (mode !== "forced" && readGuideSeen(pathname)) return;
       const resolved = resolveNow(pathname);
       tries += 1;
-      if (resolved.every((s) => s.target !== null) || tries >= 20) begin(resolved, pathname);
-      else timer = window.setTimeout(attempt, 200);
+      if (resolved.every((s) => s.target !== null)) {
+        begin(resolved, pathname);
+        return;
+      }
+      if (tries >= 20) {
+        if (mode === "forced" || resolved.some((s) => s.target !== null)) begin(resolved, pathname);
+        return;
+      }
+      autoTimerRef.current = window.setTimeout(attempt, 200);
     };
-    timer = window.setTimeout(attempt, 380);
-    return () => window.clearTimeout(timer);
-  }, [autoOpen, begin, pathname]);
+    autoTimerRef.current = window.setTimeout(attempt, 380);
+    return () => clearAutoTimer();
+  }, [autoOpen, begin, clearAutoTimer, pathname]);
 
-  const step = open ? steps[index] ?? null : null;
+  const step = activeOpen ? steps[index] ?? null : null;
   const last = index >= steps.length - 1;
 
   const next = useCallback(() => {
@@ -170,7 +195,7 @@ export function SpotlightTour({ autoOpen = false }: { autoOpen?: boolean } = {})
 
   // 위치: 대상(없으면 가운데) → 구멍·링 → 설명 자리 → 지시선. 스크롤·크기 바뀜마다 다음 프레임에 다시 잰다.
   useEffect(() => {
-    if (!open || !step) return;
+    if (!activeOpen || !step) return;
     const layer = layerRef.current;
     const note = noteRef.current;
     const ring = ringRef.current;
@@ -261,21 +286,21 @@ export function SpotlightTour({ autoOpen = false }: { autoOpen?: boolean } = {})
       window.removeEventListener("scroll", schedule, { capture: true });
       observer.disconnect();
     };
-  }, [open, step]);
+  }, [activeOpen, step]);
 
   // 처음 열면 주 버튼으로 포커스(설명은 단계가 바뀌어도 같은 요소라 포커스가 남는다).
   useEffect(() => {
-    if (!open) return;
+    if (!activeOpen) return;
     const frame = requestAnimationFrame(() => {
       const primary = noteRef.current?.querySelector<HTMLElement>("[data-guide-primary]");
       (primary ?? noteRef.current)?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [open]);
+  }, [activeOpen]);
 
   // 키보드: → 다음, ← 이전, Esc 닫기, Tab은 설명 안에서 돈다.
   useEffect(() => {
-    if (!open) return;
+    if (!activeOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return;
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); return; }
@@ -297,9 +322,9 @@ export function SpotlightTour({ autoOpen = false }: { autoOpen?: boolean } = {})
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, next, prev, close]);
+  }, [activeOpen, next, prev, close]);
 
-  if (!open || !step || typeof document === "undefined") return null;
+  if (!activeOpen || !step || typeof document === "undefined") return null;
   const total = steps.length;
   const pad = (n: number) => String(n).padStart(2, "0");
 

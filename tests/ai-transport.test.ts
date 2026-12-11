@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeTestCtx } from "./helpers";
 import {
@@ -339,7 +339,8 @@ test("resolveClaudeBin · claudeCliPresent · claudeSubprocessEnv 동작 확인"
     assert.equal(claudeCliPresent((p) => p === "/custom/claude"), true);
     assert.equal(claudeCliPresent(() => false), false);
     delete process.env.BM_CLAUDE_BIN;
-    assert.equal(resolveClaudeBin((p) => p === "/Users/jostar2/.local/bin/claude"), "/Users/jostar2/.local/bin/claude");
+    const localBin = join(homedir(), ".local", "bin", "claude");
+    assert.equal(resolveClaudeBin((p) => p === localBin), localBin);
     assert.equal(resolveClaudeBin(() => false), "claude");
     assert.equal(claudeCliPresent((p) => p === "/usr/local/bin/claude", "/bin:/usr/local/bin"), true);
   } finally {

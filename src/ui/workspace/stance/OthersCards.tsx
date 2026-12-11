@@ -22,6 +22,12 @@ import styles from "./Stance.module.css";
 import { isSynthetic } from "../../demo/model";
 import { SyntheticMark } from "../../demo/SyntheticMark";
 
+const DEMO_AGENT_ORIGIN: Record<string, string> = {
+  나래: "AI 시안 대화에서 확정",
+  다온: "코드·아키텍처 분석에서 확정",
+  라온: "문의 로그 정리에서 확정",
+};
+
 /** 역할 카드 줄이 한 열(줄 폭 420px 미만)인지. 그때 줄은 사람마다 앞 1장만 보인다(Stance.module.css 컨테이너 규칙과 같은 폭). */
 const NARROW_ROW = 420;
 
@@ -68,6 +74,7 @@ export function OthersCards({ view, send, expandSignal, expand }: Pick<TabProps,
       {people.map(({ p, cards }) => {
           const who = rolePerson(view, p.id);
           const mineCount = cards.filter((c) => view.paraphrases.some((x) => x.cardId === c.id && x.authorId === view.me.participantId)).length;
+          const syntheticOrigin = isSynthetic(view, p.id) ? DEMO_AGENT_ORIGIN[p.name] ?? null : null;
           return (
             <Collapsible
               key={p.id}
@@ -80,7 +87,7 @@ export function OthersCards({ view, send, expandSignal, expand }: Pick<TabProps,
                   {isSynthetic(view, p.id) ? <SyntheticMark /> : null}
                 </span>
               )}
-              summary={[`카드 ${cards.length}개`, mineCount > 0 ? `내가 바꿔 말함 ${mineCount}` : null].filter(Boolean).join(" · ")}
+              summary={[syntheticOrigin, `카드 ${cards.length}개`, mineCount > 0 ? `내가 바꿔 말함 ${mineCount}` : null].filter(Boolean).join(" · ")}
               open={openMap[p.id] ?? allOpen}
               onOpenChange={(o) => setOpenMap((m) => ({ ...m, [p.id]: o }))}
             >

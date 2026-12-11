@@ -8,7 +8,7 @@ import { BellRing, Check, Copy, MessageSquareText, Send, Share2, TriangleAlert }
 import { useState, useSyncExternalStore } from "react";
 import type { MeetingView, ParticipantView } from "@/domain/view-types";
 import type { TabProps } from "../types";
-import { formatDateTime, meetingPath } from "../../format";
+import { cleanDisplayTitle, formatDateTime, meetingPath } from "../../format";
 import { LiveRegion } from "../../kit/Alert";
 import { Button } from "../../kit/Button";
 import { Collapsible } from "../../kit/Collapsible";
@@ -80,8 +80,9 @@ export function buildInviteMessage(
   ctx?: InviteContext,
 ): string {
   const from = ctx?.organizerName ? `${ctx.organizerName} 님이 ` : "";
+  const title = cleanDisplayTitle(meetingTitle);
   return [
-    `[${meetingTitle}] 사전 입장 조율 초대`,
+    `[${title}] 사전 입장 조율 초대`,
     `${p.name}(${p.roleLabel}) 님, ${from}회의 전에 입장을 부탁드립니다.`,
     ...scheduleLines(ctx),
     `${EFFORT_LINE}. 모두 제출한 뒤 갈린 지점만 추려 회의합니다.`,
@@ -101,8 +102,9 @@ export function buildNudgeMessage(
   ctx?: InviteContext,
 ): string {
   const from = ctx?.organizerName ? `${ctx.organizerName} 님이 ` : "";
+  const title = cleanDisplayTitle(meetingTitle);
   return [
-    `[${meetingTitle}] 입장 제출 부탁드립니다`,
+    `[${title}] 입장 제출 부탁드립니다`,
     `${p.name} 님, 앞서 ${from}보내 드린 전용 링크로 입장을 내 주세요.`,
     ...scheduleLines(ctx),
     `${EFFORT_LINE}.`,
@@ -133,6 +135,14 @@ export function LanNotice() {
   );
 }
 
+/** 초대코드로 자가 합류해 여는 사람에게 토큰 사본이 애초에 없었던 참석자인지(타임라인 최신순). */
+function isSelfJoinedParticipant(timeline: MeetingView["timeline"], participantId: string): boolean {
+  const latest = timeline.find(
+    (e) => e.targetId === participantId && e.type.startsWith("participant.") && /(?:joined|claimed|rotated)$/.test(e.type),
+  );
+  return latest?.type === "participant.joined";
+}
+
 export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["send"] }) {
   const { copied, failed, copy } = useCopy();
   const canShare = useSyncExternalStore(noopSub, supportsMobileShare, () => false);
@@ -143,18 +153,26 @@ export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["s
   const targets = view.participants.filter((p) => !p.isOrganizer && !p.submittedAt);
   if (!view.me.isOrganizer || targets.length === 0) return null;
 
-  const withUrl = targets.map((p) => ({ p, url: urlOf(p), stale: issuedLinkStale(view.timeline, p.id, view.me.participantId) }));
+  const withUrl = targets.map((p) => ({
+    p,
+    url: urlOf(p),
+    stale: issuedLinkStale(view.timeline, p.id, view.me.participantId),
+    selfJoined: isSelfJoinedParticipant(view.timeline, p.id),
+  }));
   const ready = withUrl.filter((x) => x.url);
   const missing = withUrl.filter((x) => !x.url);
+  const reissueCount = missing.filter((x) => !x.selfJoined).length;
+  const selfJoinedCount = missing.filter((x) => x.selfJoined).length;
   const all = ready.map(({ p, url }) => `${p.name}(${p.roleLabel}): ${url}`).join("\n");
   const failedId = failed?.replace(/^(invite|nudge):/, "") ?? null;
   const failedName = targets.find((p) => p.id === failedId)?.name;
   const ctx = inviteContext(view);
 
   async function shareInvite(p: ParticipantView, url: string) {
-    const text = buildInviteMessage(view.meeting.title, p, url, ctx);
+    const title = cleanDisplayTitle(view.meeting.title);
+    const text = buildInviteMessage(title, p, url, ctx);
     try {
-      await navigator.share({ title: `${view.meeting.title} — ${p.name} 님 초대`, text, url });
+      await navigator.share({ title: `${title} — ${p.name} 님 초대`, text, url });
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return;
       await copy(`invite:${p.id}`, text);
@@ -163,7 +181,8 @@ export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["s
 
   const summary = [
     ready.length > 0 ? `복사할 링크 ${ready.length}` : null,
-    missing.length > 0 ? `재발급 필요 ${missing.length}` : null,
+    reissueCount > 0 ? `재발급 필요 ${reissueCount}` : null,
+    selfJoinedCount > 0 ? `초대코드 합류 ${selfJoinedCount}` : null,
   ].filter(Boolean).join(" · ");
 
   return (
@@ -184,7 +203,7 @@ export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["s
         </div>
       ) : null}
       <Collapsible title="참석자별 링크" summary={summary} defaultOpen={ready.length > 0} className={styles.linkFold}>
-        {missing.length > 0 ? <p className={[notice.noticeBody, styles.sentence].join(" ")}>{LINK_ONCE_NOTICE}</p> : null}
+        {reissueCount > 0 ? <p className={[notice.noticeBody, styles.sentence].join(" ")}>{LINK_ONCE_NOTICE}</p> : null}
         <p className={[notice.noticeBody, styles.sentence].join(" ")}>{NUDGE_NOTICE}</p>
         <ul className={styles.linkRows}>
           {ready.map(({ p, url }) => {
@@ -223,7 +242,7 @@ export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["s
               </li>
             );
           })}
-          {missing.map(({ p, stale }) => {
+          {missing.map(({ p, stale, selfJoined }) => {
             const who = rolePerson(view, p.id);
             return (
               <li key={p.id} className={styles.linkRow}>
@@ -231,10 +250,16 @@ export function SendLinks({ view, send }: { view: MeetingView; send: TabProps["s
                   <RoleToken tone={who.tone} initial={who.initial} avatarSrc={roleAvatarSrc(who.tone)} size="sm" hollow />
                   <span className={styles.linkWho}>{p.name} · {p.roleLabel}</span>
                 </div>
-                <span className={styles.linkState}>{stale ? "본인이 링크를 새로 받아 내가 가진 링크는 열리지 않습니다." : "이 탭에 저장된 링크가 없습니다."}</span>
+                <span className={styles.linkState}>
+                  {selfJoined
+                    ? "초대코드로 직접 합류해 본인 전용 링크를 사용 중입니다."
+                    : stale
+                      ? "본인이 링크를 새로 받아 내가 가진 링크는 열리지 않습니다."
+                      : "이 탭에 저장된 링크가 없습니다."}
+                </span>
                 <div className={styles.linkActions}>
                   <NudgeButton name={p.name} copied={copied === `nudge:${p.id}`} onCopy={() => void copy(`nudge:${p.id}`, buildNudgeMessage(view.meeting.title, p, null, ctx))} />
-                  <Button size="sm" variant="ghost" onClick={() => setRotating(p)} aria-label={`${p.name} 링크 재발급`}>재발급</Button>
+                  {selfJoined ? null : <Button size="sm" variant="ghost" onClick={() => setRotating(p)} aria-label={`${p.name} 링크 재발급`}>재발급</Button>}
                 </div>
               </li>
             );

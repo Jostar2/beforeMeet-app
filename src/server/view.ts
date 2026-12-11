@@ -333,7 +333,14 @@ export function getMeetingView(ctx: Ctx, actor: Actor, options: GetMeetingViewOp
 
   return {
     me: { participantId: meId, name: meRow.name, roleLabel: meRow.roleLabel, isOrganizer, submitted: iSubmitted },
-    meeting,
+    meeting: {
+      ...meeting,
+      inviteCode: isOrganizer ? (meeting.inviteCode ?? null) : null,
+      inviteOpen: meeting.inviteOpen !== false,
+      githubRepo: meeting.githubRepo ?? null,
+      githubBaseBranch: meeting.githubBaseBranch ?? null,
+      githubDocsPath: meeting.githubDocsPath ?? null,
+    },
     participants,
     agenda,
     artifacts,

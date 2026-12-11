@@ -115,7 +115,7 @@
   .heroCard { align-items: flex-start; gap: 14px; }
   .heroBadge { flex-basis: 52px; width: 52px; height: 52px; border-radius: 14px; }
   .heroBadge > img { width: 38px; height: 38px; }
-  .back { min-height: 24px; margin-bottom: -8px; }
+  .back { min-height: 36px; margin-bottom: -4px; }
   .intro { font-size: var(--text-app); line-height: var(--lh-app); }
   .section { padding: 22px 20px; border-radius: var(--radius-panel); }
   .sectionTitle { font-size: var(--text-lg); gap: 6px 10px; }

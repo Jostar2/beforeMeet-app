@@ -75,7 +75,7 @@ export function RunStatus({ run, onRetry, retrying, onDismiss, onCancel, cancell
           {controls.retry ? <Button size="sm" icon={<RotateCw size={13} aria-hidden="true" />} onClick={onRetry} loading={retrying}>다시 시도</Button> : null}
           {controls.dismiss ? <Button size="sm" variant="ghost" icon={<X size={13} aria-hidden="true" />} onClick={dismiss}>닫기<span className="sr-only">: {stage} 실패</span></Button> : null}
         </div>
-        <p className={styles.error}>{run.error ?? "오류 문장이 없습니다."}</p>
+        <p className={styles.error}>{run.error ?? "일시적인 오류가 발생했습니다. 잠시 뒤 다시 시도해 주세요."}</p>
       </div>
     );
   }

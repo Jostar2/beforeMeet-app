@@ -146,6 +146,10 @@
 .moreChevron { flex: none; transition: transform var(--duration-hover) var(--ease-out); }
 .moreToggle[aria-expanded="true"] .moreChevron { transform: rotate(180deg); }
 .moreToggle:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 540px), (pointer: coarse) {
+  .moreToggle { position: relative; }
+  .moreToggle::before { content: ""; position: absolute; inset: -6px 0; }
+}
 .unavailable { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 
 /* 인용 아래 한 줄: 사실 줄(왼쪽) + 근거 펼치기(오른쪽). 좁으면 줄 바꿈. */

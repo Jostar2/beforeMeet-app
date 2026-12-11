@@ -1,5 +1,5 @@
 "use client";
-import { ArrowDown, ArrowRight, Eye, EyeOff, FileText, LockKeyhole, PenLine } from "lucide-react";
+import { ArrowDown, ArrowRight, Eye, EyeOff, FileSearch, LockKeyhole, PenLine } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../kit/Button";
 import { Collapsible } from "../kit/Collapsible";
@@ -95,7 +95,7 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
       </Button>
     ))
     : guideActive && guide.tab === nextTab ? undefined
-    // 체험을 마쳤으면 완료 띠의 "판례 보기"가 주 행동이라 이 버튼은 보조로 둔다(첫 화면 주 버튼 하나)
+    // 체험을 마쳤으면 완료 띠의 "결정 노트 보기"가 주 행동이라 이 버튼은 보조로 둔다(첫 화면 주 버튼 하나)
     : <Button variant={guide?.done ? "secondary" : "primary"} icon={<ArrowRight size={16} aria-hidden="true" />} onClick={() => navigate(nextTab, nextTodo?.targetId)}>{nextLabel}</Button>;
   // 낸 뒤 설명 줄: 서버 할 일 문장(버튼 글자와 다를 때) → 게시된 브리프 안내 → 상태 기본 설명(아직 안 낸 사람이 있을 때).
   // 제출 전: "제출해야 다른 사람의 입장이 보인다"는 뜻을 화면에 한 번. 먼저 낸 사람이 있으면 탭 머리 기본 설명(subBefore),
@@ -104,6 +104,36 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
   const leadDescription = !view.me.submitted ? undefined
     : nextTodo && nextTodo.label !== nextLabel && !(guideActive && guide.tab === nextTab) ? STANCE_CARD_TEXT.nextTodo(nextTodo.label)
     : view.brief.published ? STANCE_CARD_TEXT.nextBrief : undefined;
+
+  function switchMethod(next: "response" | "artifacts") {
+    setMethod(next);
+    requestAnimationFrame(() => {
+      const target = next === "artifacts"
+        ? (document.querySelector<HTMLElement>("#stance-artifacts button[aria-expanded]") ?? document.getElementById("stance-prep"))
+        : (document.querySelector<HTMLElement>("[data-stance-extract-btn]") ?? document.getElementById("stance-responses"));
+      if (target) {
+        if (next === "artifacts") {
+          const rect = target.getBoundingClientRect();
+          if (rect.top < 0 || rect.bottom > window.innerHeight) {
+            target.scrollIntoView({ block: "nearest" });
+          }
+        }
+        if (!target.matches("button, a, input, textarea, [tabindex]")) target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  const showResponse = !view.me.submitted ? method === "response" : view.myResponses.length > 0;
+  const activeCardCount = sharedCardCount + draftCardCount;
+  const hasGoalCard = view.myCards.some((c) => c.kind === "goal" && c.status !== "withdrawn");
+  const pendingCandidates = view.candidates.filter((c) => c.status === "pending").length;
+  const artifactsReady = !view.me.submitted && !demo && method === "artifacts" && hasGoalCard && pendingCandidates === 0;
+  const trackPct = view.me.submitted
+    ? 100
+    : !demo && method === "artifacts"
+      ? (artifactsReady ? 100 : activeCardCount > 0 ? 60 : view.artifacts.length > 0 ? 30 : 0)
+      : (view.agenda.length ? (done / view.agenda.length) * 100 : 0);
 
   return (
     <div className={styles.page}>
@@ -115,31 +145,32 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
       leadId={view.me.submitted ? "stance-share" : undefined} />
     <div className={styles.layout}>
       <div className={styles.main}>
-        {/* 쓰는 곳: 직접 작성(기본)일 때 머리. 자료에서 추출·체험은 아래 '내 입장 준비'가 머리다. */}
+        {/* 쓰는 곳: 직접 작성(기본)일 때 머리. 오른쪽에 'AI 대화·자료에서 추출하기'를 바로 배치해 핵심 경로를 전면에 드러낸다. */}
         {!view.me.submitted && !demo && method === "response" ? (
           <header className={styles.preparationHead}>
-            <div className={styles.writeHead}>
-              <h2>{STANCE_CARD_TEXT.writeTitle}</h2>
-              <span className={styles.lockMark}><LockKeyhole size={12} aria-hidden="true" />{STANCE_CARD_TEXT.writeMark}</span>
+            <div className={styles.writeHeadRow}>
+              <div className={styles.writeHead}>
+                <h2>{STANCE_CARD_TEXT.writeTitle}</h2>
+                <span className={styles.lockMark}><LockKeyhole size={12} aria-hidden="true" />{STANCE_CARD_TEXT.writeMark}</span>
+              </div>
+              <Button data-stance-extract-btn="" data-tour="stance-extract" variant="secondary" size="sm" icon={<FileSearch size={14} aria-hidden="true" />} onClick={() => switchMethod("artifacts")}>
+                {STANCE_CARD_TEXT.toExtract}
+              </Button>
             </div>
           </header>
         ) : null}
 
-        {/* 자료에서 추출은 보조 도구라 첫 화면에 고르는 상자를 두지 않는다(E4 6차 덜어내기): 직접 작성이 기본이고, 추출은 아래 한 줄 버튼으로 연다.
-            추출 중이면 맨 위에 직접 작성으로 돌아가는 한 줄을 둔다. */}
+        {/* AI 대화·자료에서 추출 모드일 때 직접 작성으로 돌아가는 한 줄을 맨 위에 둔다. */}
         {!view.me.submitted && !demo && method === "artifacts" ? (
-          <div><Button variant="ghost" size="sm" icon={<PenLine size={16} aria-hidden="true" />} onClick={() => setMethod("response")}>{STANCE_CARD_TEXT.backToWrite}</Button></div>
+          <div><Button variant="ghost" size="sm" icon={<PenLine size={16} aria-hidden="true" />} onClick={() => switchMethod("response")}>{STANCE_CARD_TEXT.backToWrite}</Button></div>
         ) : null}
 
-        {hidden && (method === "response" || view.myResponses.length > 0) ? <p className={styles.help}>비공개 영역을 가렸습니다. 가리기 버튼으로 다시 볼 수 있습니다.</p> : null}
+        {hidden && showResponse ? <p className={styles.help}>비공개 영역을 가렸습니다. 가리기 버튼으로 다시 볼 수 있습니다.</p> : null}
         {demo ? null : (
-          <div hidden={hidden || !(method === "response" || view.myResponses.length > 0)}>
+          <div hidden={hidden || !showResponse}>
             <ResponsePanel view={view} send={send} />
           </div>
         )}
-        {!view.me.submitted && !demo && method === "response" ? (
-          <div><Button variant="ghost" size="sm" icon={<FileText size={16} aria-hidden="true" />} onClick={() => setMethod("artifacts")}>{STANCE_CARD_TEXT.toExtract}</Button></div>
-        ) : null}
         {!view.me.submitted && method === "artifacts" ? (
           <PrepSteps view={view} token={token} send={send} ex={ex} step={step} onSubmitted={onSubmitted} />
         ) : null}
@@ -157,8 +188,9 @@ export function StanceTab({ view, token, send, navigate, focusId }: TabProps) {
           {/* 이름·역할은 맨 위 역할 카드 줄의 내 카드("나")가 말한다. 이 열은 진행 수와 비공개 안내만(E4 6차 덜어내기). */}
           {legacyComplete ? <div className={styles.completionCount}><strong>제출 완료</strong><span>공유 카드 {sharedCardCount}개</span></div>
             : demo && !view.me.submitted ? <div className={styles.completionCount}><strong>{DEMO_TEXT.stanceDraftCount(view.myCards.filter((c) => c.status === "draft").length)}</strong><span>{DEMO_TEXT.stanceDraftCards}</span></div>
+            : !view.me.submitted && method === "artifacts" ? <div className={styles.completionCount}><strong>{activeCardCount}</strong><span>입장 카드 준비</span></div>
             : <div className={styles.completionCount}><strong>{done}</strong><span>/ {view.agenda.length} 안건 제출</span></div>}
-          <div className={styles.completionTrack} aria-hidden="true" data-full={view.me.submitted || (view.agenda.length > 0 && done >= view.agenda.length) ? "" : undefined}><span style={{ width: `${view.me.submitted ? 100 : view.agenda.length ? done / view.agenda.length * 100 : 0}%` }} /></div>
+          <div className={styles.completionTrack} aria-hidden="true" data-full={view.me.submitted || artifactsReady || (view.agenda.length > 0 && done >= view.agenda.length) ? "" : undefined}><span style={{ width: `${trackPct}%` }} /></div>
           {/* 체험에서 제출 전: "제출하면 열린다"는 체험 안내와 아래 잠김 상자가 이미 말한다. 한 번만 쓴다. */}
           {/* "모든 안건을 제출하면 다른 사람의 입장이 열립니다"는 탭 머리 설명이 같은 말을 하지 않을 때만(먼저 낸 사람이 없을 때).
               낸 뒤의 "다른 사람의 입장을 볼 수 있습니다"는 탭 머리 문장이 말한다. */}

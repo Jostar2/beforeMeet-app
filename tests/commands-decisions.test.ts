@@ -137,7 +137,7 @@ test("raise-concern 거부: 없는 항목 key, 다른 회의·없는 결정, 승
   rejects(() => raise(ctx, ORG, "divergence", "div_2"), "invalid");
   const { decisionId } = save(ctx);
   approve(ctx, decisionId);
-  rejects(() => raise(ctx, B, "decision", decisionId), "invalid", /승인된 결정에는 이의를 걸 수 없습니다. 새 판례로 대체하세요/);
+  rejects(() => raise(ctx, B, "decision", decisionId), "invalid", /승인된 결정에는 이의를 걸 수 없습니다\. 새 결정 노트로 대체하세요\./);
 });
 
 test("resolve-concern: 건 사람만, open만", () => {
@@ -351,7 +351,7 @@ test("link-precedent: active만 연결, 중복·미연결 해제 거부, 연결�
   run(ctx, ORG, { type: "link-precedent", precedentId: p.precedentId, linked: false });
   assert.equal(list(ctx.db, "precedentLinks").length, 0);
   ctx.db.prepare("UPDATE precedents SET status = 'superseded'").run();
-  rejects(() => run(ctx, ORG, { type: "link-precedent", precedentId: p.precedentId, linked: true }), "invalid", /대체된 판례/);
+  rejects(() => run(ctx, ORG, { type: "link-precedent", precedentId: p.precedentId, linked: true }), "invalid", /대체된 결정 노트/);
   rejects(() => run(ctx, ORG, { type: "link-precedent", precedentId: "prc_none", linked: true }), "not_found");
 });
 
@@ -405,13 +405,13 @@ function otherMeetingPrecedent(ctx: Ctx): string {
 test("#0 supersedes는 이 회의의 판례이거나 이 회의에 연결된 판례만. 아니면 not_found(있는지 알리지 않음)", () => {
   const ctx = setup();
   const other = otherMeetingPrecedent(ctx);
-  rejects(() => save(ctx, { supersedes: other }), "not_found", /대체할 판례/);
+  rejects(() => save(ctx, { supersedes: other }), "not_found", /대체할 결정 노트/);
   // 연결하면 대체할 수 있다.
   run(ctx, ORG, { type: "link-precedent", precedentId: other, linked: true });
   const { decisionId } = save(ctx, { supersedes: other });
   // 저장 뒤 연결이 풀리면 승인할 때 다시 막는다.
   run(ctx, ORG, { type: "link-precedent", precedentId: other, linked: false });
-  rejects(() => approve(ctx, decisionId), "not_found", /대체할 판례/);
+  rejects(() => approve(ctx, decisionId), "not_found", /대체할 결정 노트/);
   assert.equal(get(ctx.db, "precedents", { id: other })!.status, "active");
   run(ctx, ORG, { type: "link-precedent", precedentId: other, linked: true });
   approve(ctx, decisionId);

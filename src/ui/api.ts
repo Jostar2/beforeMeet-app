@@ -3,7 +3,7 @@
 import type { AssistantReply, AssistantRequest } from "@/domain/assistant";
 import type { Command, CreateMeetingInput } from "@/domain/commands";
 import type { ErrorCode } from "@/domain/errors";
-import type { DivergenceCategory, PrecedentStatus } from "@/domain/types";
+import type { ArtifactKind, DivergenceCategory, PrecedentStatus } from "@/domain/types";
 import type { PlanId, UsageEstimate } from "@/domain/plan";
 import type { MeetingDraft, MeetingDraftInput, MeetingDraftEstimate } from "@/domain/meeting-draft";
 import type { ClaudeAuthStatus, MeetingView, PrecedentDetail, PrecedentListItem, SettingsView, StageSetting } from "@/domain/view-types";
@@ -153,6 +153,8 @@ function unwrap<T>(body: unknown, key?: string): T {
 
 export interface CreatedMeetingResponse {
   meetingId: string;
+  /** 공유용 초대코드(체험 회의는 null). */
+  inviteCode?: string | null;
   /** 여는 사람 링크 토큰. 이 브라우저에 저장한다. */
   organizerToken: string | null;
   /** 참석자별 링크 토큰(여는 사람 포함). 링크는 이 응답에서 한 번만 받는다(뷰에는 없다). */
@@ -374,4 +376,122 @@ export async function testSlack(signal?: AbortSignal): Promise<{ slack: SlackSta
       error: typeof raw.error === "string" ? raw.error : null,
     },
   };
+}
+
+// ── 초대코드 합류 ───────────────────────────────────────
+
+export interface JoinPreviewResponse {
+  code: string;
+  meeting: {
+    title: string;
+    goal: string | null;
+    nonGoals: string | null;
+    successCriteria: string | null;
+    scheduledAt: string | null;
+    organizerName: string | null;
+    githubRepo: string | null;
+  };
+  agenda: { question: string }[];
+  participantCount: number;
+  plan: {
+    label: string;
+    maxParticipants: number | null;
+    limitReached: boolean;
+  };
+}
+
+export interface JoinedParticipantResponse {
+  token: string;
+  participantId: string;
+  meetingId: string;
+  title: string;
+  roleLabel: string;
+}
+
+export async function getJoinPreview(code: string, signal?: AbortSignal): Promise<JoinPreviewResponse> {
+  return unwrap<JoinPreviewResponse>(await request(`/api/join?code=${encodeURIComponent(code.trim())}`, { signal }));
+}
+
+export async function joinByInviteCode(
+  input: { code: string; name: string; roleLabel: string },
+  signal?: AbortSignal,
+): Promise<JoinedParticipantResponse> {
+  return unwrap<JoinedParticipantResponse>(await request("/api/join", { method: "POST", body: input, signal }));
+}
+
+// ── GitHub 연동 (폴더 불러오기 · 후속 작업 PR · 설정) ──────
+
+export interface GithubStatusView {
+  configured: boolean;
+  via: "settings" | "env" | null;
+  defaultRepo: string | null;
+}
+
+export interface GithubImportResponse {
+  repo: string;
+  branch: string;
+  files: { name: string; content: string; kind: ArtifactKind }[];
+  excluded: { path: string; reason: string }[];
+}
+
+export type GithubPrResponse =
+  | {
+    mode: "api";
+    prUrl: string;
+    prNumber: number;
+    branchName: string;
+    filePath: string;
+    actionReflected: boolean;
+  }
+  | {
+    mode: "web-fallback";
+    prUrl: null;
+    webUrl: string;
+    filePath: string;
+    fileContent: string;
+    title: string;
+    body: string;
+    reason: string;
+  };
+
+export async function importGithubFolder(
+  input: { repo: string; path?: string; branch?: string },
+  options?: { token?: string; admin?: boolean; signal?: AbortSignal },
+): Promise<GithubImportResponse> {
+  return unwrap<GithubImportResponse>(
+    await request("/api/github/import", {
+      method: "POST",
+      body: input,
+      token: options?.token,
+      admin: options?.admin,
+      signal: options?.signal,
+    }),
+  );
+}
+
+export async function createGithubPr(
+  token: string,
+  input: {
+    precedentCode: string;
+    actionId?: string | null;
+    repo?: string | null;
+    baseBranch?: string | null;
+    docsPath?: string | null;
+    title?: string | null;
+    body?: string | null;
+  },
+  signal?: AbortSignal,
+): Promise<GithubPrResponse> {
+  return unwrap<GithubPrResponse>(await request("/api/github/pr", { method: "POST", token, body: input, signal }));
+}
+
+export async function saveGithubSettings(
+  patch: { token?: string | null; defaultRepo?: string | null },
+  signal?: AbortSignal,
+): Promise<GithubStatusView> {
+  return unwrap<GithubStatusView>(await request("/api/settings/github", { method: "PUT", body: patch, signal, admin: true }), "github");
+}
+
+export async function testGithubSettings(token?: string | null, signal?: AbortSignal): Promise<{ login: string | null }> {
+  return unwrap<{ login: string | null }>(await request("/api/settings/github", { method: "POST", body: token ? { token } : {}, signal, admin: true }));
 }
