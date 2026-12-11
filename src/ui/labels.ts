@@ -118,9 +118,9 @@ export const LOCK_TEXT = {
  */
 export const DEMO_TEXT = {
   /** 홈 */
-  homeHeading: ["회의 전에,", "각자의 입장부터 맞춥니다"] as const,
-  homeEyebrow: "회의 전 사전 조율",
-  homeDescription: "각자 입장을 비공개로 내고 한꺼번에 열어, 갈린 지점만 회의에 올립니다.",
+  homeHeading: ["에이전트보다 먼저,", "사람의 의도부터 맞춥니다"] as const,
+  homeEyebrow: "AI 에이전트 시대의 회의 전 조율",
+  homeDescription: "각자 AI와 나눈 대화·작업물에서 사람의 의도를 뽑아 비공개로 맞추고, 갈린 지점만 회의에 올립니다.",
   start: "혼자 체험해 보기",
   starting: "체험 회의 만드는 중…",
   resume: "하던 체험 이어서 하기",

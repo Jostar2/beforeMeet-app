@@ -305,7 +305,7 @@ export function MeetingDraftPanel({ editing, onApply, onManual, onForbidden, onD
           <span className={styles.uploadIcon}><Upload size={24} aria-hidden="true" /></span><p className={styles.dropTitle}>파일을 놓거나 선택하세요.</p>
           <Button onClick={() => fileInput.current?.click()} disabled={!!busy || !settings}>파일 선택</Button>
           <input ref={fileInput} type="file" multiple hidden aria-label="회의 준비 자료" onChange={e => { const selected = Array.from(e.target.files ?? []); e.target.value = ""; void readFiles(selected); }} />
-          <p className={styles.fileFormats}>문서(TXT · MD{settings?.plan.formats.includes("pdf") ? " · DOCX · 텍스트 PDF" : ""}) · ZIP · 회의록 · 표/설정(JSON) · 실무 자료</p>
+          <p className={styles.fileFormats}>AI 대화(JSON) · 문서(TXT · MD{settings?.plan.formats.includes("pdf") ? " · DOCX · 텍스트 PDF" : ""}) · ZIP · 회의록 · 실무 자료</p>
         </div>
         <div className={styles.sampleBar} role="group" aria-label="샘플로 바로 시험하기">
           <span className={styles.sampleLabel}>샘플로 바로 시험하기</span>

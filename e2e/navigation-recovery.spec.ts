@@ -30,7 +30,7 @@ test("홈 조회 실패를 다시 불러와도 저장한 회의 링크는 유지
 
   await page.goto("/");
   // 실제 회의 링크가 저장된 상태에서도 상시 히어로 쇼케이스(h1 + 합성 예시 미리보기)와 저장된 회의 목록을 함께 보인다.
-  await expect(page.getByRole("heading", { level: 1, name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /에이전트보다 먼저,\s*사람의 의도부터 맞춥니다/ })).toBeVisible();
   await expect(page.getByRole("figure", { name: /예시 시나리오/ })).toBeVisible();
   const meetings = page.getByRole("list", { name: "이 브라우저에 저장된 회의" });
   await expect(meetings).toBeVisible();
@@ -63,7 +63,7 @@ test("키보드로 저장 링크를 지우면 다음 행·이전 행·페이지 
   const people = seeded.participants.slice(0, 3);
   await saveLinks(page, seeded, people);
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /에이전트보다 먼저,\s*사람의 의도부터 맞춥니다/ })).toBeVisible();
   const meetings = page.getByRole("list", { name: "이 브라우저에 저장된 회의" });
   await expect(meetings.getByText("상태 확인 중…")).toHaveCount(0);
 
@@ -85,7 +85,7 @@ test("키보드로 저장 링크를 지우면 다음 행·이전 행·페이지 
   await expect(meetings.locator(`a[href="/p/${people[1].token}"]`)).toBeFocused();
   await removeAt(1);
   // 저장된 회의가 모두 빠지면 첫 방문 소개 면이 되고, 그 제목(h1)으로 포커스가 간다.
-  await expect(page.getByRole("heading", { level: 1, name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: /에이전트보다 먼저,\s*사람의 의도부터 맞춥니다/ })).toBeFocused();
   await expect(meetings).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("beforemeet.links"))).toBeNull();
 });

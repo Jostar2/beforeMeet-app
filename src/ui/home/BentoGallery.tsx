@@ -31,9 +31,9 @@ export function BentoGallery() {
     <section ref={bandRef} className={styles.bentoBand} aria-labelledby="workflow-heading">
       <div className={styles.bentoInner}>
         <header className={styles.bentoHead}>
-          <p className={styles.bentoEyebrow}>좋은 결정을 위한 세 단계</p>
+          <p className={styles.bentoEyebrow}>에이전트 시대의 사람 정렬</p>
           <h2 id="workflow-heading" className={styles.bentoHeading}>
-            회의 시간은 절반으로 줄이고, 결정의 이유까지 남깁니다
+            AI 결과물이 부딪히기 전에, 사람의 의도부터 맞춥니다
           </h2>
         </header>
 
@@ -45,20 +45,20 @@ export function BentoGallery() {
               </div>
               <div className={styles.memoStrip} aria-hidden="true">
                 <div className={styles.memoRow}>
-                  <p className={styles.memoLabel}>내 원본 메모와 초안</p>
+                  <p className={styles.memoLabel}>내 AI 대화·작업물 원문</p>
                   <p className={styles.memoStateMuted}>제출 시 파기</p>
                 </div>
                 <div className={styles.memoRow}>
-                  <p className={styles.memoLabel}>내가 고른 입장 카드</p>
+                  <p className={styles.memoLabel}>내가 확인한 의도 카드</p>
                   <p className={styles.memoStateOk}>선택분만 공유</p>
                 </div>
               </div>
             </div>
             <div className={styles.cardCopy}>
-              <p className={styles.cardEyebrow}>01 · 비공개 준비</p>
-              <h3 className={styles.cardTitle}>설익은 메모는 나만 보고, 제출 즉시 비웁니다</h3>
+              <p className={styles.cardEyebrow}>01 · 비공개 의도 추출</p>
+              <h3 className={styles.cardTitle}>AI와 나눈 대화·작업물은 나만 보고, 의도만 꺼냅니다</h3>
               <p className={styles.cardBody}>
-                회의 자료나 개인 메모에서 내 입장 후보만 뽑고, 원문은 제출과 동시에 파기됩니다.
+                각자 AI 에이전트와 나눈 대화나 작업물에서 핵심 의도 후보만 뽑고, 원문은 제출 즉시 파기됩니다.
               </p>
             </div>
           </article>
@@ -71,9 +71,9 @@ export function BentoGallery() {
             </div>
             <div className={styles.cardCopy}>
               <p className={styles.cardEyebrow}>02 · 동시 공개</p>
-              <h3 className={styles.cardTitle}>먼저 말한 의견에 쏠리지 않습니다</h3>
+              <h3 className={styles.cardTitle}>매끈한 보고서나 먼저 말한 의견에 쏠리지 않습니다</h3>
               <p className={styles.cardBody}>
-                전원이 제출하기 전에는 여는 사람도 남의 답을 볼 수 없어 먼저 말한 의견에 쏠리지 않는 진짜 입장이 모입니다.
+                전원이 제출하기 전에는 여는 사람도 남의 답을 볼 수 없어, 각자의 작업물에서 꺼낸 진짜 기준이 동등하게 모입니다.
               </p>
             </div>
           </article>
@@ -86,9 +86,9 @@ export function BentoGallery() {
             </div>
             <div className={styles.cardCopy}>
               <p className={styles.cardEyebrow}>03 · 사람 확정</p>
-              <h3 className={styles.cardTitle}>AI는 비교 초안만, 결정은 사람이 찍습니다</h3>
+              <h3 className={styles.cardTitle}>AI는 갈린 지점 초안만, 결정은 사람이 찍습니다</h3>
               <p className={styles.cardBody}>
-                같은 생각은 미리 걷어내고 기준이 갈린 지점만 회의에 올려 사람이 직접 승인합니다.
+                서로의 AI 결과물을 다 읽고 반박하는 대신, 기준이 갈린 지점만 회의에 올려 사람이 직접 승인합니다.
               </p>
             </div>
           </article>
@@ -111,9 +111,9 @@ export function BentoGallery() {
             </div>
             <div className={styles.cardCopy}>
               <p className={styles.cardEyebrow}>결정 노트 기록</p>
-              <h3 className={styles.cardTitle}>어떤 조직이든 결정의 이유가 다음 기준으로 남습니다</h3>
+              <h3 className={styles.cardTitle}>사람이 확정한 기준이 다음 회의와 AI 작업의 출발점이 됩니다</h3>
               <p className={styles.cardBody}>
-                예산·행사 운영, 고객 약관, 연구·학사, 제품 정책까지 합의의 근거가 결정 노트로 쌓입니다.
+                예산·운영, 고객 약관, 연구·학사, 제품 정책까지 합의의 근거가 결정 노트로 남아 팀과 다음 에이전트 작업의 기준이 됩니다.
               </p>
               <div className={styles.domainPills}>
                 {DOMAIN_ITEMS.map((item) => (

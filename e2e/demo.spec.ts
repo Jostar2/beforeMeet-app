@@ -60,7 +60,7 @@ test("홈에서 클릭 한 번으로 체험을 시작해 다음 행동만 따라
 
   // 홈(첫 방문): 주 행동은 "혼자 체험해 보기"(관리자 실행 서버에서도), 보조 행동으로 새 회의 만들기·초대 링크로 참여
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /에이전트보다 먼저,\s*사람의 의도부터 맞춥니다/ })).toBeVisible();
   const start = page.getByRole("button", { name: "혼자 체험해 보기" });
   await expect(start).toBeVisible();
   await expect(page.getByText("가입·로그인 없이 시작 · 가상 참석자 3명과 미리 준비한 AI 결과로 진행 · 약 3분")).toBeVisible();
@@ -475,7 +475,7 @@ test("홈 체험 시작의 상태: 소개 문장은 바로 보이고 주 행동 
     else await route.fallback();
   });
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /에이전트보다 먼저,\s*사람의 의도부터 맞춥니다/ })).toBeVisible();
   await expect(page.getByRole("figure", { name: /예시 시나리오/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "혼자 체험해 보기" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "내 회의" })).toHaveCount(0); // 첫 방문은 소개 문장이 유일한 큰 제목
@@ -534,7 +534,7 @@ test("서버가 체험을 껐으면(enabled false) 체험 버튼이 없고 새 �
     ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, enabled: false }) })
     : route.fallback()));
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /회의 전에,\s*각자의 입장부터 맞춥니다/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /에이전트보다 먼저,\s*사람의 의도부터 맞춥니다/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "혼자 체험해 보기" })).toHaveCount(0);
   await expect(page.getByText(/가상 참석자 3명과 미리 준비한 AI 결과로 진행/)).toHaveCount(0);
   const newMeeting = page.getByRole("link", { name: "새 회의 만들기", exact: true });

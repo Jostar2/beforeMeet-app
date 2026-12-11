@@ -41,7 +41,7 @@ for (const width of [1440, 390]) {
   test(`첫 방문 홈 미리보기는 3단계 쇼케이스로 전환되며 넘치지 않는다(${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: width > 800 ? 900 : 844 });
     await page.goto("/");
-    const heading = page.getByRole("heading", { level: 1, name: /회의 전에,\s*각자의 입장부터 맞춥니다/ });
+    const heading = page.getByRole("heading", { level: 1, name: /에이전트보다 먼저,\s*사람의 의도부터 맞춥니다/ });
     await expect(heading).toBeVisible();
     // 제목의 코랄 강조는 끝 낱말 하나(E4 3차 진단 4·10번)
     await expect(heading.locator("span"), "제목 강조는 한 낱말").toHaveCount(1);
@@ -68,7 +68,7 @@ for (const width of [1440, 390]) {
 test("서버 렌더 HTML이 첫 방문 배치를 온전히 담는다(세 단계·초대 링크·AI 안내)", async ({ request }) => {
   // hydration 전에도 소개 면 아래가 비지 않고, AI 기본법 안내는 어떤 경우에도 서버 렌더에 있다(E4 4차 검토 M3).
   const html = await (await request.get("/")).text();
-  expect(html, "세 단계").toContain("좋은 결정을 위한 세 단계");
+  expect(html, "세 단계").toContain("에이전트 시대의 사람 정렬");
   expect(html, "초대 링크로 참여").toContain("받은 개인 링크를 붙여 넣으면");
   expect(html, "AI 안내").toContain("생성형 AI가 초안을 작성하며 최종 결정은 사람이 확정합니다.");
 });
