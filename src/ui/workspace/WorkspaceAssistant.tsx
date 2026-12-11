@@ -15,6 +15,41 @@ export const ASSISTANT_INPUT_ID = "ws-assistant-input";
 /** 서버가 받는 대화 기록 최대 수(domain/assistant.ts history max 8)와 한 턴 최대 글자 수(1500). */
 const HISTORY_MAX = 8;
 const TURN_MAX = 1500;
+/** 혼자 체험 응답이 즉시 돌아올 때도 로딩 연출이 자연스럽게 보이도록 두는 최소 대기 시간(ms). */
+const DEMO_MIN_LOADING_MS = 500;
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const nowMs = () => Date.now();
+
+/** 로딩 경과 시간(ms)에 따라 단계별 상태 문구를 돌려준다. 순수 함수. */
+export function assistantLoadingStage(elapsedMs: number): string {
+  if (elapsedMs < 1400) return "공개 맥락 확인 중…";
+  if (elapsedMs < 2000) return "질문에 맞는 초안 정리 중…";
+  return `질문에 맞는 초안 정리 중… · ${Math.floor(elapsedMs / 1000)}초`;
+}
+
+/** 답변 길이에 맞춰 350~620ms 안에 자연스럽게 끝나도록 스트리밍 재생 시간(ms)을 정한다. 순수 함수. */
+export function assistantStreamDuration(charCount: number): number {
+  if (charCount <= 0) return 0;
+  return Math.min(620, Math.max(350, Math.round(280 + charCount * 2.2)));
+}
+
+function waitAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const timer = window.setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 type Turn =
   | { id: number; role: "user"; content: string }
@@ -72,30 +107,88 @@ export function WorkspaceAssistant({ className, token, view, tab, activeAgendaId
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [stream, setStream] = useState<{ turnId: number; chars: number } | null>(null);
+  const [revealTurnId, setRevealTurnId] = useState<number | null>(null);
   const [error, setError] = useState<{ message: string; retry: string } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const pendingStartRef = useRef(0);
+  const streamRafRef = useRef(0);
   const seqRef = useRef(0);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // 화면을 떠나면 돌던 요청을 끊는다.
-  useEffect(() => () => abortRef.current?.abort(), []);
+  const streaming = stream !== null;
 
-  // 새 말이 붙으면 읽을 위치로 스크롤한다(긴 AI 답은 맨 윗줄이 잘리지 않게 말풍선 시작점에 맞춘다).
+  function stopStream() {
+    if (streamRafRef.current) {
+      cancelAnimationFrame(streamRafRef.current);
+      streamRafRef.current = 0;
+    }
+    setStream(null);
+  }
+
+  function startStream(turnId: number, text: string) {
+    stopStream();
+    const glyphs = Array.from(text);
+    if (glyphs.length === 0 || prefersReducedMotion()) {
+      setRevealTurnId(turnId);
+      return;
+    }
+    const duration = assistantStreamDuration(glyphs.length);
+    let startAt = 0;
+    let lastChars = 1;
+    setStream({ turnId, chars: 1 });
+    const tick = (now: number) => {
+      if (!startAt) startAt = now;
+      const progress = Math.min(1, (now - startAt) / duration);
+      const nextChars = Math.max(1, Math.min(glyphs.length, Math.ceil(glyphs.length * progress)));
+      if (progress >= 1 || nextChars >= glyphs.length) {
+        streamRafRef.current = 0;
+        setStream(null);
+        setRevealTurnId(turnId);
+        return;
+      }
+      if (nextChars !== lastChars) {
+        lastChars = nextChars;
+        setStream({ turnId, chars: nextChars });
+      }
+      streamRafRef.current = requestAnimationFrame(tick);
+    };
+    streamRafRef.current = requestAnimationFrame(tick);
+  }
+
+  // 화면을 떠나면 돌던 요청과 스트리밍 프레임을 끊는다.
+  useEffect(() => () => {
+    abortRef.current?.abort();
+    if (streamRafRef.current) cancelAnimationFrame(streamRafRef.current);
+  }, []);
+
+  // 대기 중 경과 시간 갱신(단계 문구 전환 + 2초 이후 경과 초 표시).
+  useEffect(() => {
+    if (!pending) return;
+    const timer = window.setInterval(() => {
+      setElapsedMs(Math.max(0, Date.now() - pendingStartRef.current));
+    }, 200);
+    return () => window.clearInterval(timer);
+  }, [pending]);
+
+  // 새 말이 붙거나 스트리밍이 자라면 읽을 위치로 스크롤한다(긴 완성 답은 맨 윗줄이 잘리지 않게 말풍선 시작점에 맞춘다).
   useEffect(() => {
     const el = threadRef.current;
     if (!el) return;
     const last = el.lastElementChild as HTMLElement | null;
-    if (last && !pending && last.offsetHeight > el.clientHeight) {
+    if (last && !pending && !streaming && last.offsetHeight > el.clientHeight) {
       el.scrollTop = Math.max(0, last.offsetTop - 2);
     } else {
       el.scrollTop = el.scrollHeight;
     }
-  }, [turns.length, pending]);
+  }, [turns.length, pending, streaming, stream?.chars]);
 
   async function ask(raw: string, opts: { appendUser: boolean } = { appendUser: true }) {
     const message = raw.trim().slice(0, 1000);
     if (!message || pending) return;
+    stopStream();
     const history = assistantHistory(turns);
     if (opts.appendUser) {
       seqRef.current += 1;
@@ -104,6 +197,9 @@ export function WorkspaceAssistant({ className, token, view, tab, activeAgendaId
     }
     setDraft("");
     setError(null);
+    const startedAt = nowMs();
+    pendingStartRef.current = startedAt;
+    setElapsedMs(0);
     setPending(true);
     abortRef.current?.abort();
     const ac = new AbortController();
@@ -111,9 +207,15 @@ export function WorkspaceAssistant({ className, token, view, tab, activeAgendaId
     try {
       const reply = await askAssistant(token, { message, tab, agendaId: activeAgendaId, history }, ac.signal);
       if (ac.signal.aborted) return;
+      if (view.demo) {
+        const remain = DEMO_MIN_LOADING_MS - (nowMs() - startedAt);
+        if (remain > 0) await waitAbortable(remain, ac.signal);
+        if (ac.signal.aborted) return;
+      }
       seqRef.current += 1;
       const id = seqRef.current;
       setTurns((list) => [...list, { id, role: "assistant", content: reply.reply, reply }]);
+      startStream(id, reply.reply);
     } catch (e) {
       if (ac.signal.aborted) return;
       setError({ message: errorMessage(e), retry: message });
@@ -129,7 +231,10 @@ export function WorkspaceAssistant({ className, token, view, tab, activeAgendaId
     e.preventDefault();
     abortRef.current?.abort();
     abortRef.current = null;
+    stopStream();
     setTurns([]);
+    setRevealTurnId(null);
+    setElapsedMs(0);
     setError(null);
     setPending(false);
     inputRef.current?.focus();
@@ -153,7 +258,7 @@ export function WorkspaceAssistant({ className, token, view, tab, activeAgendaId
 
   const lastAi = [...turns].reverse().find((t): t is Extract<Turn, { role: "assistant" }> => t.role === "assistant") ?? null;
   const suggestions = turns.length === 0 && !pending ? assistantSuggestions(tab, view.me.submitted) : [];
-  const followUps = !pending && !error && lastAi && turns[turns.length - 1]?.id === lastAi.id ? lastAi.reply.followUps.slice(0, 2) : [];
+  const followUps = !pending && !streaming && !error && lastAi && turns[turns.length - 1]?.id === lastAi.id ? lastAi.reply.followUps.slice(0, 2) : [];
   const hasText = draft.trim().length > 0;
 
   return (
@@ -179,41 +284,61 @@ export function WorkspaceAssistant({ className, token, view, tab, activeAgendaId
       ) : null}
 
       {turns.length > 0 || pending ? (
-        <div ref={threadRef} className={styles.thread} aria-live="polite" aria-busy={pending ? "true" : undefined}>
-          {turns.map((t) => t.role === "user" ? (
-            <p key={t.id} className={styles.msgUser}><span className="sr-only">나: </span>{t.content}</p>
-          ) : (
-            <div key={t.id} className={styles.msgAi}>
-              <p className={styles.msgText}><span className="sr-only">AI 도우미: </span>{t.content}</p>
-              {t.reply.draftSuggestion ? (
-                <div className={styles.draft}>
-                  <p className={styles.draftLabel}>초안 제안</p>
-                  <p className={styles.draftText}>{t.reply.draftSuggestion}</p>
-                  {onApplyDraft ? (
-                    <a
-                      href="#ws-compose"
-                      className={styles.apply}
-                      onClick={(e) => { e.preventDefault(); onApplyDraft(t.reply.draftSuggestion ?? ""); }}
-                    >
-                      아래 메모·의견칸에 채우기 ↓
-                    </a>
-                  ) : null}
-                </div>
-              ) : null}
-              {SOURCE_NOTE[t.reply.source] ? <p className={styles.sourceNote}>{SOURCE_NOTE[t.reply.source]}</p> : null}
-            </div>
-          ))}
+        <div ref={threadRef} className={styles.thread} aria-live="polite" aria-busy={pending || streaming ? "true" : undefined}>
+          {turns.map((t) => {
+            if (t.role === "user") {
+              return <p key={t.id} className={styles.msgUser}><span className="sr-only">나: </span>{t.content}</p>;
+            }
+            const isStreamingTurn = stream?.turnId === t.id;
+            const shownText = isStreamingTurn ? Array.from(t.content).slice(0, stream.chars).join("") : t.content;
+            const animateReveal = !isStreamingTurn && t.id === revealTurnId;
+            return (
+              <div key={t.id} className={styles.msgAi}>
+                <p className={styles.msgText}>
+                  <span className="sr-only">AI 도우미: </span>
+                  {shownText}
+                  {isStreamingTurn ? <span className={styles.cursor} aria-hidden="true" /> : null}
+                </p>
+                {!isStreamingTurn && t.reply.draftSuggestion ? (
+                  <div className={[styles.draft, animateReveal ? styles.reveal : ""].filter(Boolean).join(" ")}>
+                    <p className={styles.draftLabel}>초안 제안</p>
+                    <p className={styles.draftText}>{t.reply.draftSuggestion}</p>
+                    {onApplyDraft ? (
+                      <a
+                        href="#ws-compose"
+                        className={styles.apply}
+                        onClick={(e) => { e.preventDefault(); onApplyDraft(t.reply.draftSuggestion ?? ""); }}
+                      >
+                        아래 메모·의견칸에 채우기 ↓
+                      </a>
+                    ) : null}
+                  </div>
+                ) : null}
+                {!isStreamingTurn && SOURCE_NOTE[t.reply.source] ? <p className={styles.sourceNote}>{SOURCE_NOTE[t.reply.source]}</p> : null}
+              </div>
+            );
+          })}
           {pending ? (
-            <p className={styles.loading} role="status">
-              <Loader2 size={13} aria-hidden="true" className={styles.spinner} />
-              답을 정리하는 중…
-            </p>
+            <div className={styles.loadingCard} role="status">
+              <div className={styles.loadingTop}>
+                <Loader2 size={13} aria-hidden="true" className={styles.spinner} />
+                <span className={styles.loadingStage}>{assistantLoadingStage(elapsedMs)}</span>
+                <span className={styles.typingDots} aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              </div>
+              <div className={styles.loadingBar} aria-hidden="true">
+                <span className={styles.loadingBarSweep} />
+              </div>
+            </div>
           ) : null}
         </div>
       ) : null}
 
       {followUps.length > 0 ? (
-        <ul className={styles.suggestList} aria-label="이어서 물어보기">
+        <ul className={[styles.suggestList, lastAi && lastAi.id === revealTurnId ? styles.reveal : ""].filter(Boolean).join(" ")} aria-label="이어서 물어보기">
           {followUps.map((q) => (
             <li key={q}><a href={`#${ASSISTANT_INPUT_ID}`} className={styles.suggest} onClick={askLink(q)}>{q}</a></li>
           ))}

@@ -2,7 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeTestCtx } from "./helpers";
-import type { AiCallRequest, AiTransport } from "@/ai/transport";
+import { AiCallError, AiOutputError, type AiCallRequest, type AiTransport } from "@/ai/transport";
+import { AiFailedError } from "@/ai/failure";
+import type { AssistantTab } from "@/domain/assistant";
 import { askMeetingAssistant } from "@/server/assistant";
 import { resolveActor } from "@/server/auth";
 import { dispatch } from "@/server/commands/dispatch";
@@ -118,4 +120,122 @@ test("AI 회의 도우미 체험 모드: 외부 AI 전송을 호출하지 않고
   assert.ok(res.reply.length > 10);
   assert.ok(typeof res.draftSuggestion === "string" && res.draftSuggestion.length > 10);
   assert.ok(res.followUps.length >= 1);
+});
+
+test("AI 회의 도우미 체험 모드: 7개 탭 추천 질문과 자유 질문(제출 후·반대 의견·완료)에 맥락별 응답을 돌려준다", async () => {
+  const ctx = makeTestCtx();
+  const demo = createDemoMeeting(ctx);
+  const visitor = resolveActor(ctx, demo.token)!;
+  const agendaId = getMeetingView(ctx, visitor).agenda[0].id;
+
+  const tabs: [AssistantTab, readonly string[]][] = [
+    ["overview", ["내 AI 작업 의도 다듬기", "숨은 제약·충돌 기준 점검", "이 안건 핵심 쟁점 정리"]],
+    ["stance", ["내 AI 작업 의도 다듬기", "숨은 제약·충돌 기준 점검", "이 안건 핵심 쟁점 정리"]],
+    ["cases", ["내 기준 답변 초안", "역할 간 충돌 기준 점검", "이 안건 핵심 쟁점 정리"]],
+    ["triage", ["갈린 지점 핵심 요약", "절충안·예외 조건 초안", "사람 승인 전 확인할 점"]],
+    ["align", ["갈린 지점 핵심 요약", "절충안·예외 조건 초안", "사람 승인 전 확인할 점"]],
+    ["brief", ["갈린 지점 핵심 요약", "절충안·예외 조건 초안", "사람 승인 전 확인할 점"]],
+    ["decisions", ["사람 승인 전 확인할 점", "절충안·반대 의견 초안", "갈린 지점 핵심 요약"]],
+  ];
+
+  const allPrompts = new Set(tabs.flatMap(([, list]) => list));
+  for (const [tab, list] of tabs.slice(0, 3)) {
+    for (const message of list) {
+      const r = await askMeetingAssistant(ctx, visitor, { message, tab, agendaId, history: [] });
+      assert.equal(r.source, "demo");
+      assert.ok(r.reply.length > 10);
+      assert.ok(r.followUps.every((f) => allPrompts.has(f)), `${tab}/${message}: ${r.followUps.join(", ")}`);
+    }
+  }
+
+  // 제출 후에는 타인 입장 요약, 반대 의견, 남은 4개 탭 추천 질문, 완료 회의 안내가 자연스럽게 동작한다.
+  dispatch(ctx, visitor, { type: "submit-stance" });
+  const peerRes = await askMeetingAssistant(ctx, visitor, { message: "나래랑 다온 입장은 뭐야?", tab: "triage", agendaId, history: [] });
+  assert.ok(peerRes.reply.includes("나래") && peerRes.reply.includes("다온"));
+
+  const dissentRes = await askMeetingAssistant(ctx, visitor, { message: "반대 의견 초안 써줘", tab: "decisions", agendaId, history: [] });
+  assert.ok(dissentRes.draftSuggestion && dissentRes.draftSuggestion.includes("30초"));
+
+  // 다른 데모 회의로 rate-limit 버킷을 분리해 나머지 탭을 검증한다.
+  const demo2 = createDemoMeeting(ctx);
+  const visitor2 = resolveActor(ctx, demo2.token)!;
+  const agendaId2 = getMeetingView(ctx, visitor2).agenda[0].id;
+  dispatch(ctx, visitor2, { type: "submit-stance" });
+  for (const [tab, list] of tabs.slice(3)) {
+    for (const message of list) {
+      const r = await askMeetingAssistant(ctx, visitor2, { message, tab, agendaId: agendaId2, history: [] });
+      assert.equal(r.source, "demo");
+      assert.ok(r.reply.length > 10);
+      assert.ok(r.followUps.every((f) => allPrompts.has(f)), `${tab}/${message}: ${r.followUps.join(", ")}`);
+    }
+  }
+
+  // 결정 승인 완료 후에는 입력칸 지시 없이 draftSuggestion: null 반환
+  const dec = dispatch(ctx, visitor2, {
+    type: "save-decision",
+    decisionId: null,
+    expectedRevision: null,
+    agendaId: agendaId2,
+    statement: "S",
+    rationale: "R",
+    dissent: null,
+    consequences: null,
+    confirmation: null,
+    reviewAt: null,
+    appliesWhen: null,
+    supersedes: null,
+    divergenceIds: [],
+  }).result as { decisionId: string };
+  dispatch(ctx, visitor2, { type: "approve-decision", decisionId: dec.decisionId, expectedRevision: 1 });
+  const doneRes = await askMeetingAssistant(ctx, visitor2, { message: "초안 작성해줘", tab: "decisions", agendaId: agendaId2, history: [] });
+  assert.equal(doneRes.draftSuggestion, null);
+  assert.ok(doneRes.reply.includes("새 회의로 대체 결정 노트"));
+});
+
+test("AI 회의 도우미 복구: 길이·개수 초과 정규화, 형식 오류 1회 재시도, API 오류 시 키 비노출 한국어 안내", async () => {
+  const ctx = makeTestCtx();
+  const created = createMeeting(ctx, {
+    title: "오류 복구 테스트",
+    goal: "목표",
+    nonGoals: "",
+    successCriteria: "",
+    scheduledAt: null,
+    organizer: { name: "가람", roleLabel: "PM" },
+    participants: [{ name: "나래", roleLabel: "개발" }],
+    agenda: [{ question: "Q?", context: null, ownerIndex: 0, reversibility: "two-way" }],
+  });
+  const pm = resolveActor(ctx, created.participants[0].token)!;
+  const agendaId = getMeetingView(ctx, pm).agenda[0].id;
+
+  let calls = 0;
+  const recovering: AiTransport = {
+    async callStructured() {
+      calls++;
+      if (calls === 1) throw new AiOutputError("truncated", null, "stream");
+      return {
+        output: {
+          reply: "정리된 답변입니다.",
+          draftSuggestion: "   ",
+          followUps: ["질문1", "가".repeat(70), "세번째-잘려야-함"],
+        },
+        usage: null,
+        model: "gpt-5-mini",
+      };
+    },
+  };
+  const recovered = await askMeetingAssistant(ctx, pm, { message: "정리해줘", tab: "overview", agendaId, history: [] }, recovering);
+  assert.equal(calls, 2);
+  assert.equal(recovered.draftSuggestion, null);
+  assert.equal(recovered.followUps.length, 2);
+  assert.equal(recovered.followUps[1].length, 60);
+
+  const failing: AiTransport = {
+    async callStructured() {
+      throw new AiCallError("OpenAI HTTP 401 sk-proj-SECRETKEY1234567890", "http", 401, null, "invalid_api_key");
+    },
+  };
+  await assert.rejects(
+    askMeetingAssistant(ctx, pm, { message: "질문", tab: "overview", agendaId, history: [] }, failing),
+    (err: unknown) => err instanceof AiFailedError && err.retryable === false && !err.message.includes("sk-proj") && err.message.includes("운영자"),
+  );
 });

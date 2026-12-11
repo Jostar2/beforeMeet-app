@@ -1,12 +1,12 @@
 /* 갈린 지점 카드: 동심원 24px(.card.lg) → 16px(.splitTray) → 12px(.splitLeft/.splitRight/.splitRest), 상자 중첩 깊이 2 유지 */
-.card { display: grid; gap: 12px; min-width: 0; }
+.card { display: grid; gap: 8px; min-width: 0; }
 .lg {
-  padding: 18px 22px; border: 0; --nested-bg: #ffffff; --field-bg: var(--band);
+  padding: 14px 20px; border: 0; --nested-bg: #ffffff; --field-bg: var(--band);
   border-radius: var(--r-card, 24px); background: #ffffff; box-shadow: var(--shadow-card); container-type: inline-size;
 }
 .md { gap: var(--space-2); }
 
-.header { display: grid; gap: 8px; min-width: 0; }
+.header { display: grid; gap: 6px; min-width: 0; }
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 .category { color: var(--ink); font-size: var(--text-meta); line-height: var(--lh-meta); font-weight: var(--weight-strong); }
 .meta { min-width: 0; line-height: var(--lh-meta); }
@@ -38,8 +38,8 @@
   isolation: isolate;
   grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr);
   column-gap: 6px;
-  row-gap: 8px;
-  padding: 10px;
+  row-gap: 6px;
+  padding: 8px;
   border: 0;
   border-radius: var(--r-stage, 16px);
   background: transparent;
@@ -56,7 +56,7 @@
 }
 .splitTray > .splitLeft,
 .splitTray > .splitRight {
-  padding: 12px 14px;
+  padding: 10px 14px;
   border: 0;
   border-radius: 12px;
   background: #ffffff;
@@ -66,7 +66,7 @@
 }
 .splitTray > .splitRest {
   grid-column: 1 / -1;
-  padding: 10px 14px;
+  padding: 8px 14px;
   border: 0;
   border-radius: 12px;
   background: #ffffff;
@@ -139,7 +139,7 @@
 .flag { color: var(--attention-text); }
 .confirmed { color: var(--muted); }
 .moreToggle {
-  --toggle-h: 28px;
+  --toggle-h: 24px;
   display: inline-flex; align-items: center; gap: 4px;
   justify-self: start; min-height: var(--toggle-h); padding: 0 6px; margin: 0 -6px; border: 0; border-radius: var(--radius-sm);
   /* 근거 펼침은 행동·갈림이 아니라 ink·muted(3차 지시 7.1 코랄 규칙). hover는 ink */
@@ -151,19 +151,19 @@
 .moreToggle:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 540px), (pointer: coarse) {
   .moreToggle { position: relative; }
-  .moreToggle::before { content: ""; position: absolute; inset: -8px 0; }
+  .moreToggle::before { content: ""; position: absolute; inset: -10px 0; }
 }
 .unavailable { color: var(--muted); font-size: var(--text-meta); line-height: var(--lh-meta); }
 
 /* 인용 아래 영역: 사실/전달 트레이를 카드 전폭으로 정렬하고, 근거 펼치기·볼 수 없는 근거는 아래 우측 정렬 줄에 정돈 */
-.under { display: grid; gap: 8px; min-width: 0; }
+.under { display: grid; gap: 4px; min-width: 0; }
 .underMain { min-width: 0; }
-.underSide { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; min-width: 0; }
+.underSide { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; min-width: 0; }
 .underSide .moreToggle { margin: 0 -6px 0 0; }
 
 /* 바닥: 근거/영향 구역과 행동 바 사이 1px 헤어라인 분리 */
-.footer { display: grid; gap: 10px; min-width: 0; }
-.lg .footer { padding-top: 12px; border-top: 1px solid var(--hairline, var(--line-subtle)); }
+.footer { display: grid; gap: 8px; min-width: 0; }
+.lg .footer { padding-top: 8px; border-top: 1px solid var(--hairline, var(--line-subtle)); }
 .lg .footer > div > form > div > div:last-child { padding-bottom: 4px; }
 
 /* 좁은 화면(390): 카드 안쪽 여백을 줄여 문장과 인용 폭을 지킨다 */

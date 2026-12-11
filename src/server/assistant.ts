@@ -38,6 +38,12 @@ function checkAssistantRateLimit(actorKey: string, now: number) {
   }
   recent.push(now);
   rateBuckets.set(actorKey, recent);
+  // 장기 실행 서버에서 만료된 버킷이 무한히 쌓이지 않게 정리한다.
+  if (rateBuckets.size > 500) {
+    for (const [k, list] of rateBuckets) {
+      if (list.every((ts) => now - ts >= RATE_WINDOW_MS)) rateBuckets.delete(k);
+    }
+  }
 }
 
 /** 서로게이트 쌍을 가르지 않고 max자 이내로 자른다. */
@@ -249,12 +255,20 @@ function demoAssistantReply(view: MeetingView, input: AssistantRequest): Assista
   const agendaQuestion = activeAgenda?.question ?? view.meeting.title;
   const completed = isMeetingCompleted(view);
 
-  if (/누가|남의|다른\s*사람|타인|먼저\s*볼|비공개/.test(q) && !view.me.submitted) {
+  if (/누가|남의|다른\s*사람|타인|먼저\s*볼|비공개|나래|다온|라온|참석자/.test(q)) {
+    if (!view.me.submitted) {
+      return {
+        source: "demo",
+        reply: `현재 ${view.readiness.submitted}/${view.readiness.participants}명이 비공개로 제출했지만, 앵커링 방지를 위해 내 입장을 제출하기 전에는 다른 참석자의 카드를 볼 수 없습니다. 먼저 내 입장 카드를 다듬어 제출하면 나래(디자인)·다온(백엔드)·라온(CS)의 입장이 한꺼번에 열립니다.`,
+        draftSuggestion: null,
+        followUps: ["내 AI 작업 의도 다듬기", "숨은 제약·충돌 기준 점검"],
+      };
+    }
     return {
       source: "demo",
-      reply: `현재 ${view.readiness.submitted}/${view.readiness.participants}명이 비공개로 제출했지만, 앵커링 방지를 위해 내 입장을 제출하기 전에는 다른 참석자의 카드를 볼 수 없습니다. 먼저 내 입장 카드를 다듬어 제출하면 나래(디자인)·다온(백엔드)·라온(CS)의 입장이 한꺼번에 열립니다.`,
+      reply: `제출이 완료되어 다른 역할의 입장이 열렸습니다. 나래(디자인)는 10초 뒤 '결제 확인 중' 전환과 버튼 숨김을, 다온(백엔드)은 최대 30초 대기와 주문 키 중복 차단을, 라온(CS)은 확정 전 '실패' 문구 금지를 요구하고 있습니다.`,
       draftSuggestion: null,
-      followUps: ["내 AI 작업 의도 다듬기", "숨은 제약·충돌 기준 점검"],
+      followUps: TAB_FOLLOW_UPS[input.tab],
     };
   }
 
@@ -330,15 +344,26 @@ function demoAssistantReply(view: MeetingView, input: AssistantRequest): Assista
     };
   }
 
+  if (/반대\s*의견|이의\s*제기|dissent/.test(q)) {
+    return {
+      source: "demo",
+      reply: `안건 "${agendaQuestion}"에서 남길 핵심 반대·보완 의견은 실제 실패 건의 재시도 지연(최대 30초 대기)과 확인 중 화면에서의 이탈 증가 가능성입니다. 아래 초안을 입력칸에 채워 수정한 뒤 등록해 보세요.`,
+      draftSuggestion: "실제로 실패한 결제도 최대 30초를 기다린 뒤에야 다시 시도할 수 있으므로, 확인 중 화면 안내 문구와 2주간 이탈률 모니터링 조건을 함께 남깁니다.",
+      followUps: ["사람 승인 전 확인할 점", "갈린 지점 핵심 요약"],
+    };
+  }
+
   if (/초안|다듬|문장|작성|써\s*줘|메모|이의|절충/.test(q)) {
     const draft = !view.me.submitted
       ? "결제 응답이 10초를 넘기면 즉시 실패로 끊지 않고 '결제 확인 중' 안내를 띄우되, 동일 주문 키로 중복 결제를 차단하는 조건을 명확히 하고 싶습니다."
-      : "예외적으로 30초 이후에도 승인 결과가 오지 않을 때의 고객 안내 문구와 자동 재조회 주기를 결정문에 함께 명시하면 현장 혼선을 줄일 수 있습니다.";
+      : input.tab === "decisions"
+        ? "실제로 실패한 결제의 재시도 지연과 확인 중 화면 이탈률 증가 가능성을 반대·유의 의견으로 함께 남기고, 출시 2주 뒤 지표를 재확인합니다."
+        : "예외적으로 30초 이후에도 승인 결과가 오지 않을 때의 고객 안내 문구와 자동 재조회 주기를 결정문에 함께 명시하면 현장 혼선을 줄일 수 있습니다.";
     return {
       source: "demo",
       reply: !view.me.submitted
         ? `현재 안건("${agendaQuestion}")을 기준으로 기획 관점의 핵심 조건을 한 문장으로 정리해 봤습니다. 아래 버튼을 눌러 입력칸에 채운 뒤 직접 다듬어 입장 카드에 추가해 보세요.`
-        : `이미 공개된 쟁점을 바탕으로 회의 전 합의가 필요한 예외 조건 초안을 제안합니다. 아래 입력칸에 넣고 직접 수정한 뒤 등록하시면 검토에 반영됩니다.`,
+        : `이미 공개된 쟁점을 바탕으로 회의 전 합의가 필요한 예외·보완 조건 초안을 제안합니다. 아래 입력칸에 넣고 직접 수정한 뒤 등록하시면 검토에 반영됩니다.`,
       draftSuggestion: draft,
       followUps: input.tab === "decisions" || input.tab === "triage" || input.tab === "align" || input.tab === "brief"
         ? ["사람 승인 전 확인할 점", "갈린 지점 핵심 요약"]
@@ -346,10 +371,12 @@ function demoAssistantReply(view: MeetingView, input: AssistantRequest): Assista
     };
   }
 
-  if (/리스크|놓친|주의|위험|점검|확인/.test(q)) {
+  if (/리스크|놓친|주의|위험|점검|확인|제약|충돌|한계/.test(q)) {
     return {
       source: "demo",
-      reply: `안건 "${agendaQuestion}"에서는 ① 10초 시점에 실패 화면을 띄울 때 발생하는 중복 결제 리스크, ② 대기 시간이 길어질 때 고객이 이탈·재시도하는 UX 혼선, ③ CS 문의 폭주 시 수동 확인 기준이 핵심 점검 포인트입니다. 이 중 내 역할에서 양보할 수 없는 제약 조건을 카드로 남겨 두면 사례 비교에서 쟁점이 또렷하게 드러납니다.`,
+      reply: view.me.submitted
+        ? `안건 "${agendaQuestion}"에서는 ① 백엔드의 30초 승인 대기 제약, ② 디자인의 10초 전환·버튼 숨김 기준, ③ CS의 확정 전 '실패' 금지 기준이 맞물려 충돌합니다. 이미 공개된 역할별 제약을 기준으로 사례 답과 갈린 지점을 비교하면 쟁점이 또렷해집니다.`
+        : `안건 "${agendaQuestion}"에서는 ① 10초 시점에 실패 화면을 띄울 때 발생하는 중복 결제 리스크, ② 대기 시간이 길어질 때 고객이 이탈·재시도하는 UX 혼선, ③ CS 문의 폭주 시 수동 확인 기준이 핵심 점검 포인트입니다. 이 중 내 역할에서 양보할 수 없는 제약 조건을 카드로 남겨 두면 사례 비교에서 쟁점이 또렷하게 드러납니다.`,
       draftSuggestion: "승인 지연 시 사용자가 중복 결제를 시도하지 않도록 버튼 잠금 기준과 최대 대기 시간(예: 30초)을 미리 합의해야 합니다.",
       followUps: input.tab === "cases"
         ? ["내 기준 답변 초안", "이 안건 핵심 쟁점 정리"]
@@ -357,7 +384,7 @@ function demoAssistantReply(view: MeetingView, input: AssistantRequest): Assista
     };
   }
 
-  if (/갈린|쟁점|요약|정리|비교/.test(q)) {
+  if (/갈린|쟁점|요약|정리|비교|브리프|정렬/.test(q)) {
     const accepted = view.divergences.filter((d) => d.status === "accepted" || d.status === "candidate");
     if (accepted.length > 0) {
       return {
@@ -389,7 +416,11 @@ function demoAssistantReply(view: MeetingView, input: AssistantRequest): Assista
   const nextTodo = view.todos[0]?.label;
   return {
     source: "demo",
-    reply: `${TAB_KO[input.tab]} 단계에서 "${agendaQuestion}" 안건을 보고 계십니다. ${nextTodo ? `지금 가장 먼저 할 일은 '${nextTodo}'입니다. ` : ""}원하시면 내 입장 문장을 다듬거나 숨은 제약·절충안 초안을 바로 만들어 드릴 수 있습니다(최종 제출과 확정은 사람이 합니다).`,
+    reply: `${TAB_KO[input.tab]} 단계에서 "${agendaQuestion}" 안건을 보고 계십니다. ${nextTodo ? `지금 가장 먼저 할 일은 '${nextTodo}'입니다. ` : ""}${
+      view.me.submitted
+        ? "원하시면 갈린 지점 요약이나 절충안·보완 의견 초안을 바로 만들어 드릴 수 있습니다(최종 제출과 확정은 사람이 합니다)."
+        : "원하시면 내 AI 작업 의도를 다듬거나 숨은 제약 초안을 바로 만들어 드릴 수 있습니다(최종 제출과 확정은 사람이 합니다)."
+    }`,
     draftSuggestion: !view.me.submitted
       ? "일정 준수도 중요하지만, 결제 지연 시 중복 승인을 막는 최소 안전장치는 출시 기준에 포함해야 합니다."
       : null,

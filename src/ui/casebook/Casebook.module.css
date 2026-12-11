@@ -246,7 +246,7 @@
   .precedentRow + .precedentRow::before { left: 16px; right: 16px; }
   .precedentRow > div > a { grid-template-columns: minmax(72px, auto) minmax(0, 1fr); column-gap: 10px; }
   .precedentRow > div > span { padding-left: 0; }
-  .precedentRow > span:last-child { width: 100%; padding-top: 8px; border-top: 1px solid var(--hairline); }
+  .precedentRow > span:last-child { width: 100%; padding-top: 8px; border-top: 1px solid var(--hairline); pointer-events: none; }
   .rowEnd { width: 100%; justify-content: flex-end; }
 }
 @media (max-width: 540px) {

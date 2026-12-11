@@ -169,7 +169,7 @@ const NEW_MEETING: readonly TourStep[] = [
     targets: ["section[aria-labelledby=\"draft-panel-title\"]", "section[aria-label=\"자료로 회의 초안 준비\"]", "section[aria-label=\"초안에 사용한 자료\"]"],
     title: "AI 대화·자료·GitHub 폴더로 회의 초안 만들기",
     body: "AI와 나눈 대화, 문서·ZIP, 또는 GitHub 저장소 폴더를 넣으면 제목·목표·안건 질문을 초안으로 채웁니다. 초안은 사람이 확인하기 전까지 회의가 되지 않으며 원문은 저장하지 않습니다.",
-    tip: "‘샘플 ZIP 바로 올리기’나 ‘GitHub 폴더 불러오기’로 바로 시험해 보세요.",
+    tip: "‘샘플 ZIP 바로 올리기’나 ‘GitHub 저장소에서 가져오기’로 바로 시험해 보세요.",
   },
   {
     id: "new-github",
@@ -265,7 +265,7 @@ const WORKSPACE: readonly TourStep[] = [
     targets: ["aside[aria-label=\"안건 맥락 및 실시간 근거\"]", "#ws-inspector-toggle"],
     optional: true,
     title: "할 일 바로가기·안건 맥락·AI 회의 도우미",
-    body: "오른쪽 맥락 패널(좁은 화면에서는 ‘맥락·도우미’ 버튼)을 열면 지금 할 일로 바로 이동하거나 안건별 빠른 메모·이의 작성, AI 회의 도우미 질문을 한곳에서 처리할 수 있습니다.",
+    body: "오른쪽 맥락 패널(좁은 화면에서는 ‘안건 맥락 · 의견 남기기’ 버튼)을 열면 지금 할 일로 바로 이동하거나 안건별 빠른 메모·이의 작성, AI 회의 도우미 질문을 한곳에서 처리할 수 있습니다.",
   },
   {
     id: "ws-assistant",
