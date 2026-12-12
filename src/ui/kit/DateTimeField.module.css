@@ -18,6 +18,8 @@
 .day { position: relative; display: grid; place-items: center; width: 100%; min-height: 44px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--ink); font-size: var(--text-body); line-height: var(--lh-body); font-variant-numeric: tabular-nums; cursor: pointer; }
 .day[data-outside] { color: var(--muted); }
 .day:hover:not(:disabled) { background: var(--surface-hover); }
+/* 다른 달 날짜(회색 글자)는 hover 배경 위에서 대비가 4.5 아래로 떨어진다(#6e6e73 on #f0f0f2 = 4.46). hover 때는 본문 글자색으로 올린다(선택된 날짜는 제외: 짙은 배경 위 흰 글자 유지). */
+.day[data-outside]:not([data-selected]):hover:not(:disabled) { color: var(--ink); }
 .day[aria-current="date"] { border-color: var(--line-hover); color: var(--ink); font-weight: var(--weight-strong); }
 .day[data-selected], .day[data-selected]:hover { background: var(--ink); border-color: var(--ink); color: var(--surface); font-weight: var(--weight-strong); }
 .day:focus-visible { outline-offset: -3px; }
